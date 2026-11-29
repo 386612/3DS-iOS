@@ -87,7 +87,19 @@ struct SkinSettingsView: View {
                 Text("A skin's artwork mode places both console screens where the skin draws them; screen rotation, screen swapping, aspect and integer scaling are disabled while it is on.")
             }
         }
-        .onAppear(perform: refresh)
+        .onAppear {
+            refresh()
+            // "Open with 3ds2apple" (Files / AirDrop) leaves the skin package in
+            // the inbox; consume it here so the pending import starts without the
+            // user having to pick the same file again.
+            if let url = SkinImportInbox.shared.take() {
+                importSkin(from: url)
+            }
+        }
+        .onReceive(SkinImportInbox.shared.$pendingArchiveURL.compactMap { $0 }) { _ in
+            guard !isWorking, let url = SkinImportInbox.shared.take() else { return }
+            importSkin(from: url)
+        }
         .sheet(isPresented: $isPickerPresented) {
             SkinArchivePicker { url in
                 isPickerPresented = false
