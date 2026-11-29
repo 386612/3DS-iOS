@@ -1,0 +1,342 @@
+//
+//  TestSuite.swift
+//  Skin artwork unit tests: pure geometry, asset path safety, the even-odd
+//  background mask, the screen picture rectangles and the M5 presentation rules.
+//
+
+import CoreGraphics
+import Foundation
+
+func runControllerSkinArtworkTests() {
+
+    // MARK: Render pixel budget
+
+    tests.test("pixelSize: full-screen background at 3x fits the budget exactly") {
+        let size = SkinArtworkGeometry.pixelSize(
+            forPointSize: CGSize(width: 414, height: 896),
+            displayScale: 3,
+            budget: .background
+        )
+        tests.expectEqual(size, CGSize(width: 1242, height: 2688))
+    }
+
+    tests.test("pixelSize: an oversized target is clamped to 4096 px / 16 MP") {
+        guard let size = SkinArtworkGeometry.pixelSize(
+            forPointSize: CGSize(width: 2000, height: 6000),
+            displayScale: 3,
+            budget: .background
+        ) else { return tests.fail("expected a clamped size") }
+        tests.expect(max(size.width, size.height) <= 4096,
+                     "long side \(size.width)x\(size.height) exceeds 4096")
+        tests.expect(size.width * size.height <= 16_000_000,
+                     "pixels \(size.width * size.height) exceed the cap")
+        let aspect = size.width / size.height
+        tests.expectClose(Double(aspect), 2000.0 / 6000.0, tolerance: 0.01)
+    }
+
+    tests.test("pixelSize: item artwork uses the smaller cap") {
+        guard let size = SkinArtworkGeometry.pixelSize(
+            forPointSize: CGSize(width: 1000, height: 1000),
+            displayScale: 3,
+            budget: .item
+        ) else { return tests.fail("expected a size") }
+        tests.expect(max(size.width, size.height) <= 2048,
+                     "item long side \(size.width)x\(size.height) exceeds 2048")
+        tests.expect(size.width * size.height <= 4_194_304,
+                     "item pixels \(size.width * size.height) exceed 4 MP")
+    }
+
+    tests.test("pixelSize: empty or non-finite input is rejected") {
+        let invalid: [CGSize] = [.zero,
+                                 CGSize(width: -10, height: 20),
+                                 CGSize(width: CGFloat.nan, height: 20),
+                                 CGSize(width: 20, height: CGFloat.infinity)]
+        for pointSize in invalid {
+            tests.expectNil(SkinArtworkGeometry.pixelSize(forPointSize: pointSize,
+                                                          displayScale: 3,
+                                                          budget: .item),
+                            "pointSize \(pointSize)")
+        }
+        tests.expectNil(SkinArtworkGeometry.pixelSize(
+            forPointSize: CGSize(width: 10, height: 10),
+            displayScale: 0,
+            budget: .item
+        ))
+    }
+
+    tests.test("isSourceSizeAllowed: 4096 px sides but <= 16 MP; bigger sources rejected") {
+        tests.expect(SkinArtworkGeometry.isSourceSizeAllowed(CGSize(width: 4000, height: 4000)))
+        tests.expect(!SkinArtworkGeometry.isSourceSizeAllowed(CGSize(width: 4096, height: 4096)),
+                     "16.7 MP source should be rejected")
+        tests.expect(!SkinArtworkGeometry.isSourceSizeAllowed(CGSize(width: 5000, height: 10)),
+                     "5000 px side should be rejected")
+        tests.expect(!SkinArtworkGeometry.isSourceSizeAllowed(.zero))
+        tests.expect(!SkinArtworkGeometry.isSourceSizeAllowed(CGSize(width: CGFloat.nan, height: 10)))
+    }
+
+    // MARK: Asset path safety
+
+    tests.test("assetURL: flat PDF/PNG names resolve inside the package directory") {
+        let directory = URL(fileURLWithPath: "/tmp/3ds2apple-skin-fixture", isDirectory: true)
+        for name in ["A.pdf", "thumbstick.png", "btn-a.PDF", "iphone_edgetoedge_portrait.png"] {
+            guard let url = SkinArtworkGeometry.assetURL(named: name, in: directory) else {
+                tests.fail("expected \(name) to resolve")
+                continue
+            }
+            tests.expectEqual(url.lastPathComponent, name)
+            tests.expect(url.standardizedFileURL.path.hasPrefix(directory.standardizedFileURL.path))
+        }
+    }
+
+    tests.test("assetURL: path traversal, absolute paths and other types are rejected") {
+        let directory = URL(fileURLWithPath: "/tmp/3ds2apple-skin-fixture", isDirectory: true)
+        let rejected = ["", "   ", "../evil.pdf", "sub/A.pdf", "/etc/evil.pdf",
+                        "a\\b.pdf", ".hidden.pdf", "x.svg", "x.pdf.enc", ".."]
+        for name in rejected {
+            tests.expectNil(SkinArtworkGeometry.assetURL(named: name, in: directory),
+                            "name \(name)")
+        }
+    }
+
+    // MARK: Background mask
+
+    tests.test("backgroundMaskPath: screen picture rectangles become even-odd holes") {
+        let container = CGSize(width: 414, height: 896)
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(
+            screens: Fixtures.consoleScreens
+        )), let presentation = SkinScreenPresentation(layout: layout) else {
+            return tests.fail("expected a screen presentation")
+        }
+        let holes = presentation.pictureRects(in: container)
+        tests.expectEqual(holes.count, 2)
+        let path = SkinArtworkGeometry.backgroundMaskPath(
+            in: CGRect(origin: .zero, size: container),
+            holes: holes
+        )
+        // Keep the corner of the background...
+        tests.expect(path.contains(CGPoint(x: 5, y: 5), using: .evenOdd),
+                     "the background corner should stay")
+        // ...and punch the top and bottom picture centres.
+        tests.expect(!path.contains(CGPoint(x: holes[0].midX, y: holes[0].midY), using: .evenOdd),
+                     "top screen hole")
+        tests.expect(!path.contains(CGPoint(x: holes[1].midX, y: holes[1].midY), using: .evenOdd),
+                     "bottom screen hole")
+        // Above the top screen and below the bottom screen the background stays.
+        tests.expect(path.contains(CGPoint(x: 5, y: 40), using: .evenOdd))
+        tests.expect(path.contains(CGPoint(x: 5, y: 700), using: .evenOdd))
+    }
+
+    tests.test("backgroundMaskPath: no screens leaves the whole background") {
+        let bounds = CGRect(x: 0, y: 0, width: 414, height: 896)
+        let path = SkinArtworkGeometry.backgroundMaskPath(in: bounds, holes: [])
+        tests.expect(path.contains(CGPoint(x: 207, y: 448), using: .evenOdd))
+    }
+
+    tests.test("backgroundMaskPath: a hole partly outside the stage is clipped") {
+        let bounds = CGRect(x: 0, y: 0, width: 414, height: 896)
+        let path = SkinArtworkGeometry.backgroundMaskPath(
+            in: bounds,
+            holes: [CGRect(x: 400, y: 880, width: 50, height: 50)]
+        )
+        tests.expect(!path.contains(CGPoint(x: 410, y: 890), using: .evenOdd),
+                     "the clipped hole should still be punched")
+        tests.expect(path.contains(CGPoint(x: 390, y: 890), using: .evenOdd),
+                     "outside the clipped hole the background stays")
+    }
+
+    // MARK: Screen picture fitting
+
+    tests.test("aspectFittedRect: the top screen keeps 5:3 inside the skin rectangle") {
+        let rect = CGRect(x: 0, y: 64, width: 414, height: 248)
+        let fitted = SkinArtworkGeometry.aspectFittedRect(rect, nativeAspect: 400.0 / 240.0)
+        tests.expectClose(Double(fitted.height), 248)
+        tests.expectClose(Double(fitted.width), 248 * 400.0 / 240.0)
+        tests.expectClose(Double(fitted.midX), Double(rect.midX))
+        tests.expectClose(Double(fitted.midY), Double(rect.midY))
+        tests.expect(fitted.width <= rect.width + 0.001)
+    }
+
+    tests.test("aspectFittedRect: a tall rectangle is fitted by width") {
+        let rect = CGRect(x: 0, y: 0, width: 100, height: 300)
+        let fitted = SkinArtworkGeometry.aspectFittedRect(rect, nativeAspect: 4.0 / 3.0)
+        tests.expectClose(Double(fitted.width), 100)
+        tests.expectClose(Double(fitted.height), 75)
+        tests.expectClose(Double(fitted.midY), 150)
+    }
+
+    tests.test("SkinScreenPresentation: placements match the normalised skin screens") {
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(
+            screens: Fixtures.consoleScreens
+        )), let presentation = SkinScreenPresentation(layout: layout) else {
+            return tests.fail("expected a presentation")
+        }
+        guard let screens = layout.screens else { return tests.fail("expected screens") }
+        tests.expectClose(presentation.top.placement.x, screens.normalizedTop.x)
+        tests.expectClose(presentation.top.placement.y, screens.normalizedTop.y)
+        tests.expectClose(presentation.top.placement.width, screens.normalizedTop.width)
+        tests.expectClose(presentation.top.placement.height, screens.normalizedTop.height)
+        tests.expectClose(presentation.bottom.placement.y, screens.normalizedBottom.y)
+
+        // The picture rectangles keep the console shapes and stay inside them.
+        let container = Fixtures.container
+        let topPicture = presentation.top.pictureRect(in: container)
+        let topPlacement = presentation.top.placementRect(in: container)
+        tests.expectClose(Double(topPicture.width / topPicture.height), 400.0 / 240.0, tolerance: 0.002)
+        tests.expect(topPlacement.contains(topPicture))
+        let bottomPicture = presentation.bottom.pictureRect(in: container)
+        tests.expectClose(Double(bottomPicture.width / bottomPicture.height), 320.0 / 240.0, tolerance: 0.002)
+    }
+
+    tests.test("SkinScreenPresentation: a skin without screens has no presentation") {
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(screens: nil)) else {
+            return tests.fail("expected a layout")
+        }
+        tests.expectNil(SkinScreenPresentation(layout: layout))
+    }
+
+    tests.test("SkinScreenPresentation: correctedAspect is carried through") {
+        // A 414x300 top screen is far from 5:3, so SkinGeometry corrects it.
+        let screens = [Fixtures.screen(x: 0, y: 40, width: 414, height: 300),
+                       Fixtures.screen(x: 0, y: 400, width: 414, height: 311)]
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(screens: screens)),
+              let presentation = SkinScreenPresentation(layout: layout) else {
+            return tests.fail("expected a presentation")
+        }
+        tests.expect(presentation.correctedAspect, "expected the aspect correction flag")
+    }
+
+    tests.test("SkinScreenPresentation: pictureRects returns both holes in stage points") {
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(
+            screens: Fixtures.consoleScreens
+        )), let presentation = SkinScreenPresentation(layout: layout) else {
+            return tests.fail("expected a presentation")
+        }
+        let holes = presentation.pictureRects(in: Fixtures.container)
+        tests.expectEqual(holes.count, 2)
+        tests.expect(holes[0].height > 0 && holes[1].height > 0)
+        tests.expect(holes[0].maxY <= holes[1].minY,
+                     "the top picture should stay above the bottom one")
+    }
+
+    // MARK: M5 presentation rules
+
+    tests.test("SkinScreenMode: inactive by default and when artwork is off") {
+        tests.expect(!SkinScreenMode.inactive.isArtworkActive)
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(
+            screens: Fixtures.consoleScreens
+        )) else { return tests.fail("expected a layout") }
+        let disabled = SkinScreenMode(portraitLayout: layout, artworkEnabled: false)
+        tests.expect(!disabled.isArtworkActive)
+        tests.expectNil(disabled.presentation(for: .portrait))
+        tests.expectEqual(disabled.policy(for: .portrait), SkinScreenPresentationPolicy.inactive)
+        tests.expectNil(disabled.screenEditingNotice(for: .portrait))
+    }
+
+    tests.test("SkinScreenMode: the skin forces upright, no swap, no aspect, no integer scale") {
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(
+            screens: Fixtures.consoleScreens
+        )) else { return tests.fail("expected a layout") }
+        let mode = SkinScreenMode(portraitLayout: layout,
+                                  artworkEnabled: true,
+                                  skinName: "Fixture")
+        tests.expect(mode.isArtworkActive(for: .portrait))
+        tests.expectNil(mode.presentation(for: .landscape), "no landscape layout")
+        let policy = mode.policy(for: .portrait)
+        tests.expect(policy.forcesUprightRotation)
+        tests.expect(policy.forcesSwapScreensOff)
+        tests.expect(policy.ignoresScreenAspect)
+        tests.expect(policy.forcesIntegerScalingOff)
+        tests.expect(policy.disablesScreenLayoutEditing)
+        guard let notice = mode.screenEditingNotice(for: .portrait) else {
+            return tests.fail("expected the screen editing notice")
+        }
+        tests.expectEqual(notice.skinName, "Fixture")
+    }
+
+    tests.test("SkinScreenMode: resolve builds both directions from the imported skin") {
+        let portrait = Fixtures.orientation(screens: Fixtures.consoleScreens)
+        let landscape = Fixtures.orientation(mappingSize: SkinSize(width: 896, height: 414),
+                                             screens: [Fixtures.screen(x: 52, y: 0, width: 589, height: 353),
+                                                       Fixtures.screen(x: 641, y: 0, width: 209, height: 157)])
+        let info = Fixtures.info(portrait: portrait, landscape: landscape)
+        guard let selection = Fixtures.selection(for: info) else {
+            return tests.fail("expected a device selection")
+        }
+        let mode = SkinScreenMode.resolve(
+            info: info,
+            selection: selection,
+            artworkEnabled: true,
+            skinName: "Fixture",
+            portraitContainer: CGSize(width: 414, height: 896),
+            landscapeContainer: CGSize(width: 896, height: 414)
+        )
+        tests.expect(mode.isArtworkActive(for: .portrait))
+        tests.expect(mode.isArtworkActive(for: .landscape))
+        tests.expectNotNil(mode.presentation(for: .portrait))
+        tests.expectNotNil(mode.presentation(for: .landscape))
+    }
+
+    tests.test("SkinScreenMode: layout(info:selection:orientation:container:) guards") {
+        let info = Fixtures.info(portrait: Fixtures.orientation(screens: Fixtures.consoleScreens))
+        guard let selection = Fixtures.selection(for: info) else {
+            return tests.fail("expected a device selection")
+        }
+        tests.expectNotNil(SkinScreenMode.layout(
+            info: info,
+            selection: selection,
+            orientation: .portrait,
+            container: Fixtures.container
+        ))
+        tests.expectNil(SkinScreenMode.layout(
+            info: info,
+            selection: selection,
+            orientation: .landscape,
+            container: Fixtures.container
+        ))
+        tests.expectNil(SkinScreenMode.layout(
+            info: info,
+            selection: selection,
+            orientation: .portrait,
+            container: .zero
+        ))
+        tests.expectNil(SkinScreenMode.layout(
+            info: nil,
+            selection: selection,
+            orientation: .portrait,
+            container: Fixtures.container
+        ))
+    }
+
+    // MARK: Item artwork canvas
+
+    tests.test("artworkExtent: a thumbstick larger than its range frame widens the canvas") {
+        let item = Fixtures.stickItem(
+            x: 59, y: 663, width: 98, height: 98,
+            inputMap: ["up": "leftThumbstickUp", "down": "leftThumbstickDown",
+                       "left": "leftThumbstickLeft", "right": "leftThumbstickRight"],
+            thumbstickName: "thumbstick.pdf",
+            thumbstickWidth: 175,
+            thumbstickHeight: 175
+        )
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(items: [item])),
+              let layoutItem = layout.items.first else {
+            return tests.fail("expected a layout item")
+        }
+        let extent = SkinArtworkGeometry.artworkExtent(for: layoutItem, skinScale: layout.frame.scale)
+        tests.expectClose(Double(extent.width), 175, tolerance: 0.01)
+        tests.expectClose(Double(extent.height), 175, tolerance: 0.01)
+        tests.expectClose(Double(extent.midX), 59 + 49, tolerance: 0.01)
+        tests.expectClose(Double(extent.midY), 663 + 49, tolerance: 0.01)
+        tests.expect(extent.contains(layoutItem.frame))
+    }
+
+    tests.test("thumbstickArtSize: scales the mappingSize artwork with the skin frame") {
+        let thumbstick = SkinThumbstick(name: "thumbstick.pdf", width: 175, height: 90)
+        tests.expectEqual(SkinArtworkGeometry.thumbstickArtSize(thumbstick, skinScale: 1),
+                          CGSize(width: 175, height: 90))
+        tests.expectEqual(SkinArtworkGeometry.thumbstickArtSize(thumbstick, skinScale: 0.5),
+                          CGSize(width: 87.5, height: 45))
+        tests.expectEqual(SkinArtworkGeometry.thumbstickArtSize(thumbstick, skinScale: 0),
+                          CGSize(width: 0, height: 0))
+    }
+}
