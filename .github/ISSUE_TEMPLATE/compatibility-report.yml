@@ -135,7 +135,7 @@ body:
     id: diagnostics
     attributes:
       label: 诊断文件 / Diagnostics
-      description: 用游戏内菜单的 Export logs / 导出日志 导出（主页 Settings -> More -> Export logs 也可，但卸载游戏后卡顿计数会清零），粘贴内容或拖入 .txt；0.1.1 起也可在 App 的 Documents/Diagnostics/ 找到，或用 devpush get 拉取。/ Export with Export logs in the in-game menu (the home page Settings -> More -> Export logs also works, but unloading a game resets the stutter counters) and paste/drop the .txt; from 0.1.1 it is also in Documents/Diagnostics/ and can be pulled with devpush get.
+      description: 在 设置 → 调试 / Settings → Debug 点 Export logs 导出诊断 .txt，粘贴内容或拖入文件；同页 Copy diagnostics path 复制 Documents/Diagnostics/ 路径，Copy diagnostics summary 复制可粘贴的简短摘要，也可用 devpush get 拉取。报告含 AOT/GPU/设备/皮肤/设置与日志，不含 Apple ID/UDID/序列号。/ Export the diagnostics .txt with Export logs in Settings → Debug and paste or drop it here; the same page has Copy diagnostics path for the Documents/Diagnostics/ path and Copy diagnostics summary for a short pasteable summary, and devpush get can pull the file. The report contains AOT/GPU/device/skins/settings/logs and no Apple ID, UDID or serial number.
       render: text
       placeholder: |
         拖入 3ds2apple-diagnostics-*.txt，或粘贴报告开头 40 行。报告已含 AOT 证明、渲染路径与帧耗时，无需另外跑基准。

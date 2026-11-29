@@ -748,6 +748,25 @@ check "scripts/README documents the combination" contains scripts/README.md 'bas
 check "scripts/README documents the visual checkpoints" contains scripts/README.md 'Visual checkpoints'
 check "zakuro-ios README documents the combined build" contains ios/zakuro-ios/README.md 'specfast'
 check "the app README documents the combination" contains ios/app/README.md 'specfast'
+section '0.3.4 controller skins and diagnostics'
+check "GameView passes the live orientation to the in-game menu" \
+  contains ios/app/Sources/GameView.swift 'orientation: isLandscape ? .landscape : .portrait'
+check "menu skin pin uses the passed orientation" \
+  contains ios/app/Sources/InGameMenuView.swift 'settings.isSkinArtworkActive(for: orientation)'
+check "skin lock notice has a QA identifier in all three menu places" \
+  bash -c 'test "$(grep -c menu-skin-screen-lock ios/app/Sources/InGameMenuView.swift)" -eq 3'
+check "the skin lock notice is not portrait-gated in the root menu" \
+  bash -c '! sed -n "/private var rootContent/,/private var virtualControlsContent/p" ios/app/Sources/InGameMenuView.swift | grep -q "orientation == .portrait"'
+check "diagnostics export has the issue summary" \
+  contains ios/app/Sources/DiagnosticsReport.swift 'static func issueSummary(model:'
+check "diagnostics names the GPU" contains ios/app/Sources/DiagnosticsReport.swift 'gpu_name='
+check "diagnostics names the device model" contains ios/app/Sources/DiagnosticsReport.swift 'device_identifier='
+check "Debug page offers the diagnostics copy rows" \
+  bash -c 'grep -q settings-copy-diagnostics-path ios/app/Sources/SettingsPages.swift && grep -q settings-copy-diagnostics-summary ios/app/Sources/SettingsPages.swift'
+check "controller skin thumbnails have a planner" test -f ios/app/Sources/ControllerSkin/SkinThumbnailPlanner.swift
+check "controller skin rows render a thumbnail" contains ios/app/Sources/SkinSettingsView.swift 'skin-thumbnail-'
+check "controller skin rows show device and orientation badges" contains ios/app/Sources/SkinSettingsView.swift 'skin-badges-'
+check "controller skin detail has a large preview" contains ios/app/Sources/ControllerSkinArtwork/SkinArtworkView.swift 'skin-layout-preview'
 section 'Repository hygiene'
 if git status --porcelain | grep -E '^(.. )?(ROM/|IPA/|build/)' >/dev/null 2>&1; then
   fail "ROM/, IPA/ or build/ has changes staged/untracked"

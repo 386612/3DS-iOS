@@ -136,7 +136,7 @@ body:
     id: diagnostics
     attributes:
       label: 游戏内诊断（可选）/ In-game diagnostics (optional)
-      description: App 能跑起来时，附上游戏内菜单 Export logs / 导出日志 导出的诊断 .txt（主页 Settings -> More -> Export logs 也可）。/ If the app runs, attach the diagnostics .txt exported with Export logs in the in-game menu (home page Settings -> More -> Export logs also works).
+      description: App 能跑起来时，在 设置 → 调试 / Settings → Debug 点 Export logs 导出诊断 .txt（同页 Copy diagnostics path 复制 Documents/Diagnostics/ 路径，Copy diagnostics summary 复制可粘贴的简短摘要）；完整报告在 App 的 Files/3ds2apple/Documents/Diagnostics/，也可用 devpush get 拉取。纯文本，含 AOT/GPU/设备/皮肤/设置与日志，不含 Apple ID/UDID/序列号。/ If the app runs, export the diagnostics .txt with Export logs in Settings → Debug (the same page has Copy diagnostics path for the Documents/Diagnostics/ path and Copy diagnostics summary for a short pasteable summary); the full report is in the app's Files/3ds2apple/Documents/Diagnostics/ and can also be pulled with devpush get. Plain text with AOT/GPU/device/skins/settings/logs, no Apple ID, UDID or serial number.
       render: text
 
   - type: checkboxes
