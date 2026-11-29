@@ -1404,7 +1404,7 @@ struct GraphicsSettingsPage: View {
             Section {
                 SettingsToggleRow(
                     title: "GPU vertex shading",
-                    description: "On by default: the vertex stage runs on the GPU, the fastest path for heavy scenes. Needs restart.",
+                    description: "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply.",
                     restartRequired: true,
                     isOn: persistedBinding(settings, \.gpuVertexShaders)
                 )

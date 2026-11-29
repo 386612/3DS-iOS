@@ -47,15 +47,15 @@ enum ShellRuntime {
     static let expectedSHA256 = "6cd5888490d08b36356d04c50c05e2eda5b9bcb3d0338ece693a28987de96aff"
 
     /// Pinned ROM-free shell template that carries the verified framework
-    /// (shell 0.3.2 build 1, Metal HUD + Documents file sharing enabled).
+    /// (shell 0.3.3 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Rebuilt 0.3.2 build 1 ROM-free shell IPA from current main (the 0.3.2
-    /// release; CFBundleShortVersionString and the package label are 0.3.2).
-    static let pinnedTemplateBytes: Int64 = 6_807_129
-    static let pinnedTemplateSHA256 = "140cf2b3f9def24a7da3f50d7d9f0f1b75229106e0fd5d0c46f21548115d579c"
+    /// Rebuilt 0.3.3 build 1 ROM-free shell IPA from current main (the 0.3.3
+    /// release; CFBundleShortVersionString and the package label are 0.3.3).
+    static let pinnedTemplateBytes: Int64 = 7_309_807
+    static let pinnedTemplateSHA256 = "ccbd7438ad0bb2915142a58051dec8b31d8bc439db348579f1be26b2ed26c69e"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
-    static let expectedShellVersion = "0.3.2"
+    static let expectedShellVersion = "0.3.3"
     static let expectedShellBuild = "1"
 
     /// Info.plist keys the shell must keep: the Metal HUD build flag and the

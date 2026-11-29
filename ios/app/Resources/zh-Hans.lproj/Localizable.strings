@@ -696,7 +696,7 @@
 "Apple's GPU performance overlay on the presented Metal layer." = "在呈现的 Metal 图层上显示 Apple 的 GPU 性能悬浮窗。";
 "GPU vertex shading" = "GPU 顶点着色";
 "Experimental: vertex stage on GPU; needs restart." = "实验性：GPU 顶点阶段；重启后生效。";
-"On by default: the vertex stage runs on the GPU, the fastest path for heavy scenes. Needs restart." = "默认开启：顶点阶段在 GPU 上运行，重场景下最快。重启后生效。";
+"Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply." = "默认开启：顶点阶段在 GPU 上运行，重场景更流畅。重启后生效。";
 "Precise shading" = "精确着色";
 "Experimental: precise fragment math; needs restart." = "实验性：精确片元运算；重启后生效。";
 "Restart required" = "需要重启 App";

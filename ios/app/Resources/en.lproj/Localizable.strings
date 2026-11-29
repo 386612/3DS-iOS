@@ -694,7 +694,7 @@
 "Apple's GPU performance overlay on the presented Metal layer." = "Apple's GPU performance overlay on the presented Metal layer.";
 "GPU vertex shading" = "GPU vertex shading";
 "Experimental: vertex stage on GPU; needs restart." = "Experimental: vertex stage on GPU; needs restart.";
-"On by default: the vertex stage runs on the GPU, the fastest path for heavy scenes. Needs restart." = "On by default: the vertex stage runs on the GPU, the fastest path for heavy scenes. Needs restart.";
+"Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply." = "Default: vertex stage on GPU; fastest for heavy scenes. Restart to apply.";
 "Precise shading" = "Precise shading";
 "Experimental: precise fragment math; needs restart." = "Experimental: precise fragment math; needs restart.";
 "Restart required" = "Restart required";
