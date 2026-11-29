@@ -83,11 +83,13 @@ tooltip and the log — there is no manual "check" button).
   The sheet shows only these format labels, the destination and the warnings; the
   long per-format descriptions were removed.
   The `.32a` export inherits the faster ROM-entry compression from the shared pack
-  CLI (see [../../builder/README.md](../../builder/README.md)); the Swift
-  single-game IPA export still packs the embedded ROM with the previous `ditto`
-  method, so the new Fastest default, the retry ROM-hash shortcut and the new
-  per-stage timing log lines are Windows/Linux Core features for now (aligning the
-  macOS Swift export is a follow-up).
+  CLI (see [../../builder/README.md](../../builder/README.md)), and the Swift
+  single-game IPA export now runs `ditto` with `--zlibCompressionLevel 1`
+  (Fastest), matching the Windows/Linux single-game policy: measured about **7%
+  faster** export for roughly **0.5–2% larger** IPA. `ditto` applies the level to
+  the whole archive (shell and pack entries included), unlike the Windows
+  per-entry override. The retry ROM-hash shortcut and the per-stage timing log
+  lines remain Windows/Linux Core features.
   Both files are named `<TITLEID>-<English SMDH name><ext>` (no build slug, version
   or `unsigned` suffix) and the success message is just `Exported: <path>`.
   After signing and installing the single-game IPA, the home screen shows the game's

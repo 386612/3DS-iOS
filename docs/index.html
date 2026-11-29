@@ -236,7 +236,7 @@ sha256sum 3ds2apple-0.3.3-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
           <h3>Controller skins you supply</h3>
-          <p>Settings → Layout → Controller skin imports your own DeltaSkin (<code>.deltaskin</code>) or ManicSkin (<code>.manicskin</code>) package: the skin's control geometry drives the pad, and <b>Use skin artwork</b> draws its background and button art and places both console screens where the skin draws them. Artwork mode fixes the screen layout — rotation, screen swap, aspect and integer scaling are disabled — and the app bundles no skins: files stay on the device and you need the right to use them.</p>
+          <p>Settings → Layout → Controller skin imports your own DeltaSkin (<code>.deltaskin</code>) or ManicSkin (<code>.manicskin</code>) package: the skin's control geometry drives the pad, and <b>Use skin artwork</b> draws its background and button art and places both console screens where the skin draws them. Artwork mode fixes the screen layout — rotation, screen swap, aspect and integer scaling are disabled — and the app bundles no skins: files stay on the device and you need the right to use them. The skin list shows per-skin thumbnails with iPhone/iPad and portrait/landscape badges, and every detail page opens with a large read-only preview of the artwork and screen layout (no game picture).</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
@@ -251,7 +251,7 @@ sha256sum 3ds2apple-0.3.3-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h8M8 13h8M8 17h5"/></svg>
           <h3>Save states + diagnostics</h3>
-          <p>Save and load from the pause menu or the on-screen Quick save / Quick load buttons, and export a diagnostics report with frame timings, stutter counters and logs.</p>
+          <p>Save and load from the pause menu or the on-screen Quick save / Quick load buttons. <b>Settings → Debug → Diagnostics</b> has <b>Export logs</b> (report and session log, then the share sheet), <b>Copy diagnostics path</b> and <b>Copy diagnostics summary</b> for issue reports; the report carries the app version, device model code, iOS build, GPU, AOT/runtime statistics, skins, settings and logs — with no Apple ID, UDID, serial number or vendor identifier.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 13h4l3-7 4 12 3-6h6"/></svg>
@@ -286,7 +286,12 @@ sha256sum 3ds2apple-0.3.3-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16v10H4z"/><path d="M8 7V5h8v2M9 12h6"/></svg>
           <h3>Portable builds and single-game IPA</h3>
-          <p>One Export dialog writes a portable <code>.32a</code> build package or an unsigned, self-contained single-game IPA; Import accepts ROMs and <code>.32a</code> packages (with build-cache reuse) and the Settings page tunes the AOT options. <b>Refresh signing</b> renews a free-Apple-ID signature without rebuilding.</p>
+          <p>One Export dialog writes a portable <code>.32a</code> build package or an unsigned, self-contained single-game IPA; Import accepts ROMs and <code>.32a</code> packages (with build-cache reuse) and the Settings page tunes the AOT options. <b>Refresh signing</b> renews a free-Apple-ID signature without rebuilding. Repeat local AOT builds on Linux reuse a generated-C object cache in <code>workspace/cc-cache</code>, and the macOS single-game IPA export uses the same Fastest compression as the other launchers (about 7% faster).</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <h3>Repeat builds in seconds</h3>
+          <p>The Linux launcher's local AOT toolchain keeps a generated-C object cache in <code>workspace/cc-cache</code>: rebuilding the same game with the same toolchain and options reuses the compiled objects, so a warm rebuild finishes in seconds instead of minutes. The folder can be deleted at any time and <code>THREEDS2APPLE_CC_CACHE=0</code> turns the reuse off.</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/><circle cx="12" cy="12" r="3"/></svg>

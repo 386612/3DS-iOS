@@ -235,7 +235,7 @@ sha256sum 3ds2apple-0.3.3-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
           <h3>自备控制器皮肤</h3>
-          <p>设置 → 布局 → 控制器皮肤 可导入你自备的 DeltaSkin（<code>.deltaskin</code>）或 ManicSkin（<code>.manicskin</code>）包：皮肤几何驱动虚拟按键；打开 <b>使用皮肤美术</b> 后还会绘制皮肤背景与按键美术，并按皮肤绘制的矩形放置两块游戏屏幕。美术模式固定屏幕布局——旋转、上下屏交换、宽高比与整数缩放都会被禁用；App 不内置任何皮肤，文件只留在本机，请确保你拥有使用权。</p>
+          <p>设置 → 布局 → 控制器皮肤 可导入你自备的 DeltaSkin（<code>.deltaskin</code>）或 ManicSkin（<code>.manicskin</code>）包：皮肤几何驱动虚拟按键；打开 <b>使用皮肤美术</b> 后还会绘制皮肤背景与按键美术，并按皮肤绘制的矩形放置两块游戏屏幕。美术模式固定屏幕布局——旋转、上下屏交换、宽高比与整数缩放都会被禁用；App 不内置任何皮肤，文件只留在本机，请确保你拥有使用权。皮肤列表会显示每个皮肤的小预览图与 iPhone/iPad、竖屏/横屏徽标，详情页顶部是只读的大预览（皮肤美术与屏幕布局，不含游戏画面）。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
@@ -250,7 +250,7 @@ sha256sum 3ds2apple-0.3.3-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h8M8 13h8M8 17h5"/></svg>
           <h3>存档状态 + 诊断</h3>
-          <p>在暂停菜单或屏幕上的快速保存/快速读取按钮存档/读档，并可导出含帧耗时、卡顿计数与日志的诊断报告。</p>
+          <p>在暂停菜单或屏幕上的快速保存/快速读取按钮存档/读档。<b>设置 → 调试 → 诊断</b> 提供 <b>导出日志</b>（写出报告与会话日志后打开分享面板）、<b>复制诊断路径</b> 与 <b>复制诊断摘要</b>，方便直接反馈 issue；报告包含 App 版本、设备型号代码、iOS build、GPU、AOT/运行时统计、皮肤、设置与日志——不含 Apple ID、UDID、序列号或 vendor identifier。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 13h4l3-7 4 12 3-6h6"/></svg>
@@ -285,7 +285,12 @@ sha256sum 3ds2apple-0.3.3-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16v10H4z"/><path d="M8 7V5h8v2M9 12h6"/></svg>
           <h3>便携构建包与单游戏 IPA</h3>
-          <p>同一个导出对话框可写入便携 <code>.32a</code> 构建包或未签名、自包含的单游戏 IPA；导入支持 ROM 与 <code>.32a</code>（并复用构建缓存），设置页可调 AOT 选项。<b>续签</b> 可在不重新构建的情况下续 7 天签名。</p>
+          <p>同一个导出对话框可写入便携 <code>.32a</code> 构建包或未签名、自包含的单游戏 IPA；导入支持 ROM 与 <code>.32a</code>（并复用构建缓存），设置页可调 AOT 选项。<b>续签</b> 可在不重新构建的情况下续 7 天签名。Linux 本地 AOT 重复构建会复用 <code>workspace/cc-cache</code> 里的生成 C 对象缓存，macOS 单游戏 IPA 导出也改用与其他启动器一致的 Fastest 压缩（约快 7%）。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <h3>秒级重复构建</h3>
+          <p>Linux 启动器的本地 AOT 工具链会在 <code>workspace/cc-cache</code> 保留生成 C 的对象缓存：同一游戏、同一工具链与选项再次构建时会复用已编译对象，热构建从数分钟缩短到数秒。该目录可随时删除，设置 <code>THREEDS2APPLE_CC_CACHE=0</code> 可关闭复用。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v6M12 15v6M3 12h6M15 12h6"/><circle cx="12" cy="12" r="3"/></svg>

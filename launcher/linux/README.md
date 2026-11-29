@@ -46,6 +46,19 @@ functional/parity reference and is not compiled here.
   clang `-target arm64-apple-ios16.0` → ld64.lld), then record/export a `.32a`.
   No Apple SDK, macOS or Windows is used. The staged LLVM pin is the exact official 23.1.6 release; the actual version is
   written to the payload's `PINS-local-aot.json` (no version is misreported).
+- **Repeat local-AOT builds reuse objects (0.3.4)**: the generated clang wrapper
+  keeps a content-addressed object cache in the portable workspace's
+  `workspace/cc-cache` (keyed by the clang binary, Darwin stubs/resource trees,
+  codegen and compiler flags, the generated headers and the source C; output and
+  input paths are excluded). A cache hit copies the cached arm64 object; a miss
+  compiles normally and stores it atomically; any cache problem falls back to a
+  real compile. Measured on a quiet host with the 0.3.3 payload: a warm rebuild of
+  the same ROM takes **6–10 s** instead of **190–300 s**, while a cold build costs
+  **under 2%** more; the GamePack dylib is byte-identical. The folder is safe to
+  delete at any time (it refills on the next build), `THREEDS2APPLE_CC_CACHE=0`
+  disables reuse and `THREEDS2APPLE_CC_SERIAL=1` serialises compilers for the
+  single-thread fallback. The launcher log reports `Local build cc-cache: hits=…
+  misses=…` after 3dsrecomp.
 
 ## Build
 
