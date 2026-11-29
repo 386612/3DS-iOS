@@ -75,6 +75,13 @@ struct VirtualControlsView: View {
     /// hidden, so `isVisible(.settings)` is true). Default false: the full
     /// overlay, unchanged.
     var showsOnlySettings: Bool = false
+    /// 0.3.3 P1-B (M4): elements the skin artwork layer already draws and
+    /// hit-tests. They are skipped here so a second vector control is not
+    /// painted over the skin art and does not intercept the touch. The skin's
+    /// own layer uses the item frame + extendedEdges hit rectangles; controls
+    /// the skin does not draw are left here as fill-ins. Default empty: the full
+    /// overlay, exactly as before.
+    var skippedElements: Set<ControlElement> = []
 
     var body: some View {
         GeometryReader { geometry in
@@ -88,7 +95,7 @@ struct VirtualControlsView: View {
                     // the in-game menu and Settings, so it must stay reachable;
                     // everything else (including the D-pad cross and the analog
                     // sticks) is skipped.
-                    if isVisible(.settings) {
+                    if isVisible(.settings), !skippedElements.contains(.settings) {
                         control(.settings, in: container)
                     }
                 } else {
@@ -96,11 +103,18 @@ struct VirtualControlsView: View {
                     // screen (round 7): they stay four elements in the profile for
                     // input/visibility/size, but only the cross is drawn.
                     ForEach(ControlElement.allCases) { element in
-                        if !element.isDpadDirection && isVisible(element) {
+                        if !element.isDpadDirection,
+                           !skippedElements.contains(element),
+                           isVisible(element) {
                             control(element, in: container)
                         }
                     }
-                    if profile.isDpadVisible(isVisible) {
+                    // The D-pad is drawn as one cross: skip it only when the
+                    // skin draws and hits all four directions (its own item).
+                    let skipsDpad = ControlLayoutProfile.dpadDirections.allSatisfy {
+                        skippedElements.contains($0)
+                    }
+                    if !skipsDpad, profile.isDpadVisible(isVisible) {
                         dpadCross(in: container)
                     }
                 }
