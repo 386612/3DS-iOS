@@ -212,6 +212,41 @@ public sealed class BuildFingerprintTests
     }
 
     [Fact]
+    public void HintIsOnlyReturnedWhenSizeAndWriteTimeStillMatch()
+    {
+        using var temp = new TempDir();
+        var rom = temp.Bytes("game.cci", new byte[] { 1, 2, 3, 4 });
+        var artifact = new BuildArtifact
+        {
+            RomSha256 = TestHash.Sha256Hex(rom),
+            RomBytes = new FileInfo(rom).Length,
+            RomLastWriteUtc = new FileInfo(rom).LastWriteTimeUtc,
+        };
+        var hint = BuildFingerprint.Hint(artifact, rom);
+        Assert.NotNull(hint);
+        Assert.Equal(artifact.RomSha256, hint!.Sha256);
+        Assert.Equal(artifact.RomBytes, hint.Bytes);
+        Assert.Equal(artifact.RomLastWriteUtc!.Value.UtcDateTime, hint.LastWriteUtc);
+
+        var stale = new BuildArtifact
+        {
+            RomSha256 = artifact.RomSha256,
+            RomBytes = artifact.RomBytes,
+            RomLastWriteUtc = artifact.RomLastWriteUtc!.Value.AddSeconds(-7),
+        };
+        Assert.Null(BuildFingerprint.Hint(stale, rom));
+        var resized = new BuildArtifact
+        {
+            RomSha256 = artifact.RomSha256,
+            RomBytes = artifact.RomBytes + 1,
+            RomLastWriteUtc = artifact.RomLastWriteUtc,
+        };
+        Assert.Null(BuildFingerprint.Hint(resized, rom));
+        Assert.Null(BuildFingerprint.Hint(null, rom));
+        Assert.Null(BuildFingerprint.Hint(artifact, null));
+    }
+
+    [Fact]
     public void MissingArtifactOrRomDoesNotMatch()
     {
         using var temp = new TempDir();

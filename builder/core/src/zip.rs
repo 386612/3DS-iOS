@@ -48,6 +48,40 @@ const COPY_BUFFER: usize = 1024 * 1024;
 /// NUL and backslash are the two bytes an archive entry name must never contain.
 const FORBIDDEN_NAME_BYTES: [u8; 2] = [0, 92];
 
+/// Compression applied to one ZIP entry when it is written.
+///
+/// The .32a format is a ZIP32 container; the reader already accepts stored and
+/// deflate entries, so this only changes size and compression CPU time.
+/// `Default` is the historical level-6 deflate output, `Fast` is deflate level 1
+/// (much cheaper for already-compressed payloads) and `Stored` writes the
+/// payload verbatim (ZIP method 0, fastest and largest).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZipCompression {
+    /// No compression: the entry is written verbatim (ZIP method 0).
+    Stored,
+    /// Deflate level 1: cheap compression for already-compressed payloads.
+    Fast,
+    /// Deflate level 6: the historical default, smallest output.
+    Default,
+}
+
+impl ZipCompression {
+    fn method(self) -> u16 {
+        match self {
+            ZipCompression::Stored => METHOD_STORED,
+            _ => METHOD_DEFLATE,
+        }
+    }
+
+    fn level(self) -> Option<Compression> {
+        match self {
+            ZipCompression::Stored => None,
+            ZipCompression::Fast => Some(Compression::fast()),
+            ZipCompression::Default => Some(Compression::default()),
+        }
+    }
+}
+
 fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
@@ -175,11 +209,24 @@ impl<W: Write> ZipWriter<W> {
         }
     }
 
-    /// Add one file entry, streaming the source through a deflate encoder.
+    /// Add one file entry, streaming the source through the historical default
+    /// (level-6 deflate) encoder. Kept unchanged for callers that must not move.
     pub fn add_file<R: Read>(
         &mut self,
         name: &str,
+        source: R,
+    ) -> io::Result<ZipEntryInfo> {
+        self.add_file_with(name, source, ZipCompression::Default)
+    }
+
+    /// Add one file entry with an explicit compression policy. The archive is
+    /// still ZIP32 with the same data descriptor/central-directory shape; only
+    /// the entry's method/compressed bytes differ.
+    pub fn add_file_with<R: Read>(
+        &mut self,
+        name: &str,
         mut source: R,
+        compression: ZipCompression,
     ) -> io::Result<ZipEntryInfo> {
         validate_file_entry_name(name)?;
         if self.entries.iter().any(|entry| entry.name == name) {
@@ -194,12 +241,13 @@ impl<W: Write> ZipWriter<W> {
         }
         let header_offset = checked_u32(self.position, "archive offset")?;
         let flags = FLAG_DATA_DESCRIPTOR | FLAG_UTF8_NAMES;
+        let method = compression.method();
 
         let mut header = Vec::with_capacity(30 + name.len());
         push_u32(&mut header, LOCAL_FILE_HEADER_SIGNATURE);
         push_u16(&mut header, VERSION_NEEDED);
         push_u16(&mut header, flags);
-        push_u16(&mut header, METHOD_DEFLATE);
+        push_u16(&mut header, method);
         push_u16(&mut header, DOS_TIME);
         push_u16(&mut header, DOS_DATE);
         push_u32(&mut header, 0);
@@ -213,24 +261,38 @@ impl<W: Write> ZipWriter<W> {
         let mut hasher = Hasher::new();
         let mut uncompressed = 0_u64;
         let mut buffer = vec![0_u8; COPY_BUFFER];
-        let mut counting = CountingWriter {
-            inner: &mut self.inner,
-            written: 0,
-        };
+        let compressed;
         {
-            let mut encoder = DeflateEncoder::new(&mut counting, Compression::default());
-            loop {
-                let read = source.read(&mut buffer)?;
-                if read == 0 {
-                    break;
+            let mut counting = CountingWriter {
+                inner: &mut self.inner,
+                written: 0,
+            };
+            match compression.level() {
+                Some(level) => {
+                    let mut encoder = DeflateEncoder::new(&mut counting, level);
+                    loop {
+                        let read = source.read(&mut buffer)?;
+                        if read == 0 {
+                            break;
+                        }
+                        hasher.update(&buffer[..read]);
+                        uncompressed += read as u64;
+                        encoder.write_all(&buffer[..read])?;
+                    }
+                    encoder.finish()?;
                 }
-                hasher.update(&buffer[..read]);
-                uncompressed += read as u64;
-                encoder.write_all(&buffer[..read])?;
+                None => loop {
+                    let read = source.read(&mut buffer)?;
+                    if read == 0 {
+                        break;
+                    }
+                    hasher.update(&buffer[..read]);
+                    uncompressed += read as u64;
+                    counting.write_all(&buffer[..read])?;
+                },
             }
-            encoder.finish()?;
+            compressed = counting.written;
         }
-        let compressed = counting.written;
         self.position += compressed;
 
         let crc32 = hasher.finalize();
@@ -247,7 +309,7 @@ impl<W: Write> ZipWriter<W> {
         self.entries.push(CentralEntry {
             name: name.to_string(),
             flags,
-            method: METHOD_DEFLATE,
+            method,
             crc32,
             compressed_size: compressed,
             uncompressed_size: uncompressed_u32,
@@ -657,6 +719,49 @@ mod tests {
         let mut archive = ZipArchive::open(Cursor::new(bytes)).unwrap();
         let index = archive.find("data.bin").unwrap();
         assert!(archive.copy_to(index, &mut Vec::new()).is_err());
+    }
+
+
+    #[test]
+    fn stored_entries_are_written_verbatim_and_round_trip() {
+        let payload = sample_payload(300_000);
+        let mut writer = ZipWriter::new(Vec::new());
+        writer
+            .add_file_with("rom.bin", payload.as_slice(), ZipCompression::Stored)
+            .unwrap();
+        let bytes = writer.finish().unwrap();
+        let mut archive = ZipArchive::open(Cursor::new(bytes)).unwrap();
+        let index = archive.find("rom.bin").unwrap();
+        assert_eq!(archive.entry(index).unwrap().method, METHOD_STORED);
+        assert_eq!(
+            archive.entry(index).unwrap().compressed_size,
+            payload.len() as u64
+        );
+        assert_eq!(archive.read_to_vec(index).unwrap(), payload);
+    }
+
+    #[test]
+    fn fast_and_default_entries_round_trip_through_deflate() {
+        let payload = sample_payload(300_000);
+        let mut writer = ZipWriter::new(Vec::new());
+        writer
+            .add_file_with("fast.bin", payload.as_slice(), ZipCompression::Fast)
+            .unwrap();
+        writer
+            .add_file_with("stored.bin", payload.as_slice(), ZipCompression::Stored)
+            .unwrap();
+        writer.add_file("default.bin", payload.as_slice()).unwrap();
+        let bytes = writer.finish().unwrap();
+        let mut archive = ZipArchive::open(Cursor::new(bytes)).unwrap();
+        let fast = archive.find("fast.bin").unwrap();
+        assert_eq!(archive.entry(fast).unwrap().method, METHOD_DEFLATE);
+        assert_eq!(archive.read_to_vec(fast).unwrap(), payload);
+        let stored = archive.find("stored.bin").unwrap();
+        assert_eq!(archive.entry(stored).unwrap().method, METHOD_STORED);
+        assert_eq!(archive.read_to_vec(stored).unwrap(), payload);
+        let default = archive.find("default.bin").unwrap();
+        assert_eq!(archive.entry(default).unwrap().method, METHOD_DEFLATE);
+        assert_eq!(archive.read_to_vec(default).unwrap(), payload);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.LauncherState;
 using ThreeDsTwoApple.Launcher.Core.Localization;
@@ -273,6 +274,9 @@ public sealed class DeployOrchestrator
         var tracker = new StepTrackingProgress(progress);
         progress = tracker;
         var games = new List<DeployGameResult>();
+        var deployWatch = Stopwatch.StartNew();
+        var stepWatch = Stopwatch.StartNew();
+        long buildMs = 0, composeMs = 0, installMs = 0, pushMs = 0, verifyMs = 0;
         try
         {
         var selected = new List<LibraryEntry>();
@@ -402,8 +406,10 @@ public sealed class DeployOrchestrator
                         "Re-import the ROM, then press Retry.", games);
                 }
                 var buildProgress = new BuildProgressAdapter(progress, entry.TitleID, displayName, index, buildTargets.Count);
+                // Retry-only shortcut: reuse the recorded digest when size+mtime still match.
+                var romHint = BuildFingerprint.Hint(entry.Build, rom.Path);
                 var outcome = await _buildProvider.BuildAsync(
-                    new PackBuildRequest(entry.TitleID, displayName, entry.ProductCode, rom.Path, _workspace.WorkDirectory, _workspace.BuildOptions),
+                    new PackBuildRequest(entry.TitleID, displayName, entry.ProductCode, rom.Path, _workspace.WorkDirectory, _workspace.BuildOptions, romHint),
                     buildProgress,
                     line => log?.Invoke("[build] " + line),
                     cancellationToken).ConfigureAwait(false);
@@ -448,6 +454,9 @@ public sealed class DeployOrchestrator
         }
         Report(progress, DeployStepKind.Build, DeployStepStatus.Succeeded,
             packs.Count + " game pack(s) ready", BuildEnd);
+        buildMs = stepWatch.ElapsedMilliseconds;
+        stepWatch.Restart();
+        log?.Invoke("deploy timing: build=" + buildMs + "ms (" + packs.Count + " pack(s))");
 
         // --- Authoritative device decision (after the build) -----------------
         // Builds refreshed every GamePack identity, so decide again: a rebuild that changed a
@@ -578,6 +587,9 @@ public sealed class DeployOrchestrator
             log?.Invoke("deploy: composed IPA verified (" + verification.Describe() + ", sha256 " + composed.Sha256[..16] + "…)");
             Report(progress, DeployStepKind.Compose, DeployStepStatus.Succeeded,
                 "Verified " + composed.GameCount + " pack(s) + schema-2 catalogue in the app IPA (sha256 " + composed.Sha256[..12] + "…)", ComposeEnd);
+            composeMs = stepWatch.ElapsedMilliseconds;
+            stepWatch.Restart();
+            log?.Invoke("deploy timing: compose=" + composeMs + "ms (" + composed.Bytes + " bytes)");
 
             // --- Step 3: sign + install the composed app ------------------------
             Report(progress, DeployStepKind.Install, DeployStepStatus.Running,
@@ -624,6 +636,9 @@ public sealed class DeployOrchestrator
             log?.Invoke("deploy: installed " + install.BundleId + " with " + packs.Count + " pack(s)");
             Report(progress, DeployStepKind.Install, DeployStepStatus.Succeeded,
                 "Installed " + install.BundleId + " with " + packs.Count + " game(s)", InstallEnd);
+            installMs = stepWatch.ElapsedMilliseconds;
+            stepWatch.Restart();
+            log?.Invoke("deploy timing: install=" + installMs + "ms");
         }
         else
         {
@@ -712,6 +727,9 @@ public sealed class DeployOrchestrator
             }
             Report(progress, DeployStepKind.Push, DeployStepStatus.Succeeded,
                 "Pushed " + plans.Count + " game(s) to " + pushBundleId, PushEnd);
+            pushMs = stepWatch.ElapsedMilliseconds;
+            stepWatch.Restart();
+            log?.Invoke("deploy timing: push=" + pushMs + "ms (" + plans.Count + " game(s))");
             foreach (var entry in selected.Where(entry => !pushTargets.Any(pushed => string.Equals(pushed.TitleID, entry.TitleID, StringComparison.OrdinalIgnoreCase))))
             {
                 MarkGame(games, entry.TitleID, game => game with { Pushed = true, Verified = true });
@@ -762,6 +780,8 @@ public sealed class DeployOrchestrator
             }
             Report(progress, DeployStepKind.Verify, DeployStepStatus.Succeeded,
                 "The game data pushed by this deploy is verified on the phone.", 100);
+            verifyMs = stepWatch.ElapsedMilliseconds;
+            log?.Invoke("deploy timing: verify=" + verifyMs + "ms");
         }
 
         // Record what is really on the phone so the next deploy can be incremental. The marker
@@ -795,6 +815,9 @@ public sealed class DeployOrchestrator
                             + "; the next deploy treats the phone state as unknown and updates once.");
             }
         }
+        deployWatch.Stop();
+        log?.Invoke("deploy timing: total=" + deployWatch.ElapsedMilliseconds + "ms build=" + buildMs
+            + "ms compose=" + composeMs + "ms install=" + installMs + "ms push=" + pushMs + "ms verify=" + verifyMs + "ms");
         log?.Invoke("deploy: done — " + plans.Count + " game(s) pushed/verified in " + pushBundleId + " (" + (decision?.Mode.ToString() ?? "full deploy") + ")");
         return new DeployOutcome(true, null, null, null, null, composed?.IpaPath, pushBundleId, games, Retryable: true,
             DeviceSummary: decision is null || device is null
@@ -888,8 +911,9 @@ public sealed class DeployOrchestrator
         }
         try
         {
+            var romHint = BuildFingerprint.Hint(entry.Build, rom.Path);
             var outcome = await _buildProvider.BuildAsync(
-                new PackBuildRequest(entry.TitleID, displayName, entry.ProductCode, rom.Path, _workspace.WorkDirectory, _workspace.BuildOptions),
+                new PackBuildRequest(entry.TitleID, displayName, entry.ProductCode, rom.Path, _workspace.WorkDirectory, _workspace.BuildOptions, romHint),
                 progress: null,
                 line => log?.Invoke("[build] " + line),
                 cancellationToken).ConfigureAwait(false);

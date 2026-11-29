@@ -99,8 +99,10 @@ public sealed class LibraryBuildService
                 log?.Invoke("build: " + entry.TitleID + " (" + name + ") needs a build: " + cached.Detail);
             }
 
+            // Retry-only shortcut: reuse the recorded digest when size+mtime still match.
+            var romHint = BuildFingerprint.Hint(entry.Build, rom.Path);
             var outcome = await _provider.BuildAsync(
-                new PackBuildRequest(entry.TitleID, name, entry.ProductCode, rom.Path, _workspace.WorkDirectory, _workspace.BuildOptions),
+                new PackBuildRequest(entry.TitleID, name, entry.ProductCode, rom.Path, _workspace.WorkDirectory, _workspace.BuildOptions, romHint),
                 new ScaledProgress(progress, index, total),
                 line => log?.Invoke("[build] " + line),
                 cancellationToken).ConfigureAwait(false);

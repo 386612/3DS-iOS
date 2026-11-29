@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using ThreeDsTwoApple.Launcher.Core.Deploy;
@@ -75,6 +76,9 @@ public sealed class IpaComposer : IComposedIpaComposer
         CancellationToken cancellationToken = default)
     {
         log?.Invoke("compose: shell template " + shellTemplateIpaPath + "; " + packs.Count + " real pack(s)");
+        var totalWatch = Stopwatch.StartNew();
+        var phaseWatch = Stopwatch.StartNew();
+        long catalogMs = 0, writeMs = 0, hashMs = 0;
         if (!File.Exists(shellTemplateIpaPath))
         {
             throw new LauncherToolException("shell_invalid", "The shell template IPA is missing: " + shellTemplateIpaPath, "Reinstall the launcher package or set the shell path in Settings.");
@@ -116,6 +120,8 @@ public sealed class IpaComposer : IComposedIpaComposer
         }
         var catalogJson = await File.ReadAllTextAsync(catalogPath, cancellationToken).ConfigureAwait(false);
         catalogJson = NormalizeCatalog(catalogJson, titleIds);
+        catalogMs = phaseWatch.ElapsedMilliseconds;
+        phaseWatch.Restart();
 
         using var template = ZipFile.OpenRead(shellTemplateIpaPath);
         var appRoot = FindAppRoot(template);
@@ -193,7 +199,13 @@ public sealed class IpaComposer : IComposedIpaComposer
             }
         }
 
+        writeMs = phaseWatch.ElapsedMilliseconds;
+        phaseWatch.Restart();
         var (sha256, bytes) = HashFile(ipaPath);
+        hashMs = phaseWatch.ElapsedMilliseconds;
+        totalWatch.Stop();
+        log?.Invoke("compose timing: total=" + totalWatch.ElapsedMilliseconds
+            + "ms catalog=" + catalogMs + "ms write=" + writeMs + "ms hash=" + hashMs + "ms");
         log?.Invoke("compose: wrote " + ipaPath + " (" + bytes + " bytes, sha256 " + sha256 + ", games " + string.Join(",", titleIds) + ")");
         return new ComposedAppIpa(ipaPath, sha256, bytes, packs.Count, titleIds, appRoot);
     }

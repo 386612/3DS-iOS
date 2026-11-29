@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using ThreeDsTwoApple.Launcher.Core.Models;
@@ -298,7 +299,12 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
         // failed at shim/link/record (or the recorded GamePack disappeared), reuse that
         // archive instead of recompiling the ROM again. Every identity component in
         // RecompArchiveKey must match and the archive itself is re-hashed before use.
-        var (romSha256, romBytes) = await FileHashes.Sha256WithSizeAsync(request.RomPath, cancellationToken).ConfigureAwait(false);
+        var totalWatch = Stopwatch.StartNew();
+        var phaseWatch = Stopwatch.StartNew();
+        long romIdentityMs = 0, cacheProbeMs = 0, recompMs = 0, archiveCacheSaveMs = 0, shimMs = 0, linkMs = 0, recordMs = 0;
+        var (romSha256, romBytes) = await ResolveRomIdentityAsync(request.RomPath, request.RomFingerprint, cancellationToken).ConfigureAwait(false);
+        romIdentityMs = phaseWatch.ElapsedMilliseconds;
+        phaseWatch.Restart();
         var compatibility = _compatibility is null
             ? null
             : await _compatibility.ResolveAsync(cancellationToken).ConfigureAwait(false);
@@ -332,6 +338,9 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
             }
         }
 
+        cacheProbeMs = phaseWatch.ElapsedMilliseconds;
+        phaseWatch.Restart();
+
         string archive;
         if (cachedArchive is not null)
         {
@@ -347,6 +356,8 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
                 onStdOutLine: line => OnRecompLine(line, progress, log),
                 onStdErrLine: line => log?.Invoke("[recomp] " + line),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
+            recompMs = phaseWatch.ElapsedMilliseconds;
+            phaseWatch.Restart();
             if (!recomp.Ok)
             {
                 return PackBuildOutcome.Failure(RecompFailedCode,
@@ -368,6 +379,8 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
                     log?.Invoke("warning: the generated-C archive was built but its retry cache marker could not be written; the next attempt will recompile.");
                 }
             }
+            archiveCacheSaveMs = phaseWatch.ElapsedMilliseconds;
+            phaseWatch.Restart();
         }
 
         progress?.Report(new BuildProgress("link", 90, "Linking the GamePack Mach-O with ld64.lld…"));
@@ -385,6 +398,8 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
             }, root, Timeout: TimeSpan.FromMinutes(5)),
             onStdErrLine: line => log?.Invoke("[clang] " + line),
             cancellationToken: cancellationToken).ConfigureAwait(false);
+        shimMs = phaseWatch.ElapsedMilliseconds;
+        phaseWatch.Restart();
         if (!shim.Ok)
         {
             return PackBuildOutcome.Failure(LinkFailedCode, "The GamePack shim did not compile: " + FirstMeaningfulLine(shim));
@@ -405,6 +420,8 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
             new ProcessRequest(_tools.Ld64LldPath!, linkArguments, root, Timeout: TimeSpan.FromMinutes(10)),
             onStdErrLine: line => log?.Invoke("[ld64.lld] " + line),
             cancellationToken: cancellationToken).ConfigureAwait(false);
+        linkMs = phaseWatch.ElapsedMilliseconds;
+        phaseWatch.Restart();
         if (!link.Ok)
         {
             return PackBuildOutcome.Failure(LinkFailedCode, "ld64.lld could not link the GamePack dylib: " + FirstMeaningfulLine(link));
@@ -419,6 +436,7 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
 
         progress?.Report(new BuildProgress("record", 98, "Recording GameInfo.json through 3ds2apple-pack…"));
         var record = await _packCli.RecordAsync(request.TitleID, dylibPath, request.DisplayName, request.ProductCode, cancellationToken).ConfigureAwait(false);
+        recordMs = phaseWatch.ElapsedMilliseconds;
         if (!record.Ok)
         {
             return PackBuildOutcome.Failure(RecordFailedCode, "The pack CLI could not record the pack: " + PackCli.FirstMeaningfulLine(record));
@@ -434,6 +452,16 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
         }
         var packRecord = new PackRecord(Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), bytes.LongLength, "gamepack-macho");
         progress?.Report(new BuildProgress("done", 100, "Real GamePack built locally"));
+        totalWatch.Stop();
+        log?.Invoke("Local build timing: total=" + totalWatch.ElapsedMilliseconds
+            + "ms romIdentity=" + romIdentityMs
+            + "ms cacheProbe=" + cacheProbeMs
+            + "ms recomp=" + recompMs
+            + "ms archiveCacheSave=" + archiveCacheSaveMs
+            + "ms shim=" + shimMs
+            + "ms link=" + linkMs
+            + "ms record=" + recordMs
+            + "ms cached=" + (cachedArchive is not null));
         log?.Invoke($"Local build done: {dylibPath} ({packRecord.Bytes} bytes, sha256 {packRecord.Sha256}, compat {(compatibility?.ShortVersion ?? "?")}, rom sha256 {BuildCachePolicy.ShortHash(romSha256)})");
         return new PackBuildOutcome(true, true, dylibPath, packRecord, null, null, buildName, compatibility, romSha256, romBytes);
     }
@@ -544,6 +572,36 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Resolve the ROM SHA-256 for the retry-cache key. A fingerprint hint is trusted
+    /// only when the file still matches its size and last-write time; any mismatch (or
+    /// no hint) falls back to a full re-hash, so the cache never keys off stale data.
+    /// </summary>
+    internal static async Task<(string Sha256, long Bytes)> ResolveRomIdentityAsync(
+        string romPath,
+        RomFingerprintHint? fingerprint,
+        CancellationToken cancellationToken)
+    {
+        if (fingerprint is not null && !string.IsNullOrWhiteSpace(fingerprint.Sha256))
+        {
+            try
+            {
+                var info = new FileInfo(romPath);
+                if (info.Exists
+                    && info.Length == fingerprint.Bytes
+                    && info.LastWriteTimeUtc == fingerprint.LastWriteUtc)
+                {
+                    return (fingerprint.Sha256, fingerprint.Bytes);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                // A hint is an optimisation only; fall through to a real hash.
+            }
+        }
+        return await FileHashes.Sha256WithSizeAsync(romPath, cancellationToken).ConfigureAwait(false);
     }
 
     private static string FirstMeaningfulLine(ProcessResult result)

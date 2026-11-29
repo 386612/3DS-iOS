@@ -134,6 +134,24 @@ public sealed class DeployFlowTests
         new(titleIds, pipeline.TemplatePath, BundleIdOverride: null, DeviceUdid: null);
 
     [Fact]
+    public async Task DeployLogsPerStepStopwatchTimings()
+    {
+        using var temp = new TempDir();
+        var pipeline = CreatePipeline(temp, Entry(TitleA, "Built game", temp, withRealPack: true));
+        var logs = new List<string>();
+
+        var outcome = await pipeline.Orchestrator.RunAsync(Request(pipeline, TitleA), pipeline.Progress, logs.Add);
+
+        Assert.True(outcome.Success, outcome.ErrorMessage);
+        foreach (var stage in new[] { "build=", "compose=", "install=", "push=", "verify=" })
+        {
+            Assert.Contains(logs, line => line.StartsWith("deploy timing: ", StringComparison.Ordinal)
+                                          && line.Contains(stage, StringComparison.Ordinal));
+        }
+        Assert.Contains(logs, line => line.StartsWith("deploy timing: total=", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task DeployBuildsMissingPacksChainsEveryStepAndPushesUsingInstalledBundleId()
     {
         using var temp = new TempDir();

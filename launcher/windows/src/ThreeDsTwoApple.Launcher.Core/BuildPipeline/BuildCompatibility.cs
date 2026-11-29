@@ -295,6 +295,26 @@ public static class BuildFingerprint
             return false;
         }
     }
+
+    /// <summary>
+    /// Turn a still-current recorded build into a provider ROM-hash hint, or null when
+    /// the cheap size+mtime check cannot trust the recorded digest (changed/missing ROM
+    /// or no recorded SHA). This is the retry-only shortcut; the provider re-checks the
+    /// same size+mtime before it trusts the hint.
+    /// </summary>
+    public static RomFingerprintHint? Hint(BuildArtifact? artifact, string? romPath)
+    {
+        if (artifact is null
+            || string.IsNullOrWhiteSpace(artifact.RomSha256)
+            || !MatchesUnchangedRom(artifact, romPath))
+        {
+            return null;
+        }
+        var recorded = artifact.RomLastWriteUtc;
+        return recorded is null
+            ? null
+            : new RomFingerprintHint(artifact.RomSha256, artifact.RomBytes, recorded.Value.UtcDateTime);
+    }
 }
 
 /// <summary>Creates the state.json build record from one successful build outcome.</summary>

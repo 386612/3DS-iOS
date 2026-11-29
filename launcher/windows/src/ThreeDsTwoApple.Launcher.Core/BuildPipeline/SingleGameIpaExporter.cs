@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -47,6 +48,14 @@ public sealed class SingleGameIpaExporter
 
     /// <summary>ROM extensions the runtime boots and the builder catalogue accepts.</summary>
     public static readonly IReadOnlyList<string> RomExtensions = new[] { "cci", "3ds", "ncch", "cxi" };
+
+    /// <summary>
+    /// Compression used for the embedded ROM entry when no explicit level is passed.
+    /// A user ROM (.cci/.3ds) is already compressed, so level-1 deflate (Fastest) trades
+    /// a few percent of IPA size for a large CPU saving on export. Callers that need the
+    /// smallest file (or want to measure) pass an explicit <see cref="CompressionLevel"/>.
+    /// </summary>
+    public static CompressionLevel DefaultRomCompression { get; } = CompressionLevel.Fastest;
 
     private readonly PackCli _packCli;
     private readonly IpaComposer _composer;
@@ -101,6 +110,7 @@ public sealed class SingleGameIpaExporter
         string outputDirectory,
         string? outputFileName = null,
         IReadOnlyDictionary<string, string>? displayNames = null,
+        CompressionLevel? romCompression = null,
         Action<string>? log = null,
         CancellationToken cancellationToken = default)
     {
@@ -143,6 +153,10 @@ public sealed class SingleGameIpaExporter
             return SingleGameIpaExportResult.Failure(romError ?? "The game's ROM could not be resolved.");
         }
         var resolvedRom = rom.Value;
+        var romCompressionLevel = romCompression ?? DefaultRomCompression;
+        var totalWatch = Stopwatch.StartNew();
+        var phaseWatch = Stopwatch.StartNew();
+        long catalogMs = 0, composeMs = 0, iconMs = 0, rewriteMs = 0, verifyMs = 0;
 
         Directory.CreateDirectory(outputDirectory);
         var staging = Path.Combine(outputDirectory, ".single-game-" + Guid.NewGuid().ToString("N")[..8]);
@@ -163,6 +177,8 @@ public sealed class SingleGameIpaExporter
             var catalogJson = await File.ReadAllTextAsync(catalogPath, cancellationToken).ConfigureAwait(false);
             catalogJson = IpaComposer.NormalizeCatalog(catalogJson, new[] { title });
             catalogJson = AddSingleGameFields(catalogJson, resolvedRom.RelativePath);
+            catalogMs = phaseWatch.ElapsedMilliseconds;
+            phaseWatch.Restart();
 
             var composed = await _composer.ComposeAsync(
                 shellTemplateIpaPath,
@@ -171,8 +187,12 @@ public sealed class SingleGameIpaExporter
                 log,
                 cancellationToken).ConfigureAwait(false);
 
+            composeMs = phaseWatch.ElapsedMilliseconds;
+            phaseWatch.Restart();
             var templateIcons = ReadTemplateIcons(composed.IpaPath, composed.AppRoot);
             var replacements = AppIconGenerator.Render(coverPath, templateIcons);
+            iconMs = phaseWatch.ElapsedMilliseconds;
+            phaseWatch.Restart();
             if (replacements is null)
             {
                 warnings.Add(coverPath is null
@@ -197,10 +217,14 @@ public sealed class SingleGameIpaExporter
                 composed.AppRoot + resolvedRom.RelativePath,
                 resolvedRom.Path,
                 pack.DisplayName,
-                displayNames);
+                displayNames,
+                romCompressionLevel);
+            rewriteMs = phaseWatch.ElapsedMilliseconds;
+            phaseWatch.Restart();
             File.Delete(composed.IpaPath);
 
             var verification = VerifyStructure(finalPath, title);
+            verifyMs = phaseWatch.ElapsedMilliseconds;
             if (!verification.Ok)
             {
                 TryDelete(finalPath);
@@ -209,6 +233,11 @@ public sealed class SingleGameIpaExporter
             }
             var (sha256, bytes) = HashFile(finalPath);
             var replacedCount = replacements is null ? 0 : replacedIcons;
+            totalWatch.Stop();
+            log?.Invoke("single-game IPA timing: total=" + totalWatch.ElapsedMilliseconds
+                + "ms catalog=" + catalogMs + "ms compose=" + composeMs + "ms icons=" + iconMs
+                + "ms rewrite=" + rewriteMs + "ms verify=" + verifyMs
+                + "ms romCompression=" + romCompressionLevel);
             log?.Invoke("single-game IPA: wrote " + finalPath + " (" + bytes + " bytes, sha256 " + sha256
                 + ", " + replacedCount + " icon(s) replaced, ROM " + resolvedRom.RelativePath
                 + " " + resolvedRom.Bytes + " bytes, autoLaunch=true)");
@@ -296,7 +325,8 @@ public sealed class SingleGameIpaExporter
         string romEntryName,
         string romPath,
         string displayName,
-        IReadOnlyDictionary<string, string>? displayNames)
+        IReadOnlyDictionary<string, string>? displayNames,
+        CompressionLevel romCompression)
     {
         var catalogEntryName = appRoot + GameCatalogFileName;
         var infoPlistEntryName = appRoot + AppDisplayNameRewriter.InfoPlistName;
@@ -360,7 +390,7 @@ public sealed class SingleGameIpaExporter
                 using var targetStream = copied.Open();
                 sourceStream.CopyTo(targetStream);
             }
-            var romEntry = destination.CreateEntry(romEntryName, CompressionLevel.Optimal);
+            var romEntry = destination.CreateEntry(romEntryName, romCompression);
             romEntry.ExternalAttributes = 0x81A4 << 16;
             using (var romSource = File.OpenRead(romPath))
             using (var romTarget = romEntry.Open())

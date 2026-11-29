@@ -145,7 +145,9 @@ public sealed class LocalWinbuildPackProviderTests
         var packCli = new PackCli(runner, toolchain.PackCliPath!, Path.Combine(temp.Path, "out"));
         var provider = new LocalWinbuildPackProvider(toolchain, packCli, runner, compatibility: new StaticBuildCompatibilityProvider());
         var progress = new List<BuildProgress>();
-        var outcome = await provider.BuildAsync(Request(temp, rom), new Progress<BuildProgress>(progress.Add), null);
+        var logs = new List<string>();
+        var outcome = await provider.BuildAsync(Request(temp, rom), new Progress<BuildProgress>(progress.Add), logs.Add);
+        Assert.Contains(logs, line => line.StartsWith("Local build timing: total=", StringComparison.Ordinal));
 
         Assert.True(outcome.Success, outcome.ErrorMessage);
         Assert.True(outcome.Installable);
@@ -403,4 +405,39 @@ public sealed class LocalWinbuildPackProviderTests
         Assert.NotNull(services.CreateBuildProvider(PackBuildMode.LocalWinbuild));
         Assert.NotNull(services.CreateDeployBuildProvider());
     }
+
+    [Fact]
+    public async Task RomFingerprintHintSkipsHashWhenSizeAndWriteTimeStillMatch()
+    {
+        using var temp = new TempDir();
+        var rom = temp.Bytes("Pokemon Y.cci", new byte[] { 9, 8, 7, 6, 5 });
+        var info = new FileInfo(rom);
+        var hint = new RomFingerprintHint(new string('a', 64), info.Length, info.LastWriteTimeUtc);
+
+        var (sha, bytes) = await LocalWinbuildPackProvider.ResolveRomIdentityAsync(rom, hint, CancellationToken.None);
+        Assert.Equal(hint.Sha256, sha);
+        Assert.Equal(hint.Bytes, bytes);
+    }
+
+    [Fact]
+    public async Task RomFingerprintHintFallsBackToFullHashWhenFileChanged()
+    {
+        using var temp = new TempDir();
+        var rom = temp.Bytes("Pokemon Y.cci", new byte[] { 9, 8, 7, 6, 5 });
+        var info = new FileInfo(rom);
+        var expected = TestHash.Sha256Hex(rom);
+        var hint = new RomFingerprintHint(new string('a', 64), info.Length, info.LastWriteTimeUtc);
+
+        var staleTime = hint with { LastWriteUtc = hint.LastWriteUtc.AddSeconds(-2) };
+        var (sha1, _) = await LocalWinbuildPackProvider.ResolveRomIdentityAsync(rom, staleTime, CancellationToken.None);
+        Assert.Equal(expected, sha1);
+
+        var resized = hint with { Bytes = hint.Bytes + 1 };
+        var (sha2, _) = await LocalWinbuildPackProvider.ResolveRomIdentityAsync(rom, resized, CancellationToken.None);
+        Assert.Equal(expected, sha2);
+
+        var (sha3, _) = await LocalWinbuildPackProvider.ResolveRomIdentityAsync(rom, null, CancellationToken.None);
+        Assert.Equal(expected, sha3);
+    }
+
 }
