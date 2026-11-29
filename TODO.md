@@ -1,36 +1,60 @@
 # Project TODO
 
-This file tracks behaviour seen in the reference emulator that 3ds2apple does
-not support yet. Only its layout/interaction ideas were studied; no GPL code or
-text is copied, and no game assets are stored in the repository.
+This file tracks work that 3ds2apple has not shipped yet. Only layout and
+interaction ideas from reference projects were studied; no GPL code or text is
+copied, and no game assets are stored in the repository.
 
-## 0.2.0 — implemented
+## 0.3.3 — implemented (2026-11-29)
 
-- [x] iOS 26/27 grouped Settings and in-game menu style (inset-grouped cards,
-      system semantic colours, light/dark follows the system, tap-outside-to-
-      resume, gear button, inline sub-page titles and single disclosure arrows).
-- [x] In-game menu options: Save state, Virtual controls, Screen layout,
-      Swap screens, Rotate screen, Global Settings, Per-Application Settings
-      and Close game. Save Manager / Export logs remain in Settings/Debug.
-- [x] Real unlimited run speed: Run speed limit off, Turbo limit off, 60 Hz
-      frame budget, audio muted, high-power warning. Default/Turbo fixed speeds
-      remain 1×–4×.
-- [x] Update channel Stable/Beta, single GitHub check, daily background check
-      and local notification via UNUserNotificationCenter.
-- [x] Analog deadzone for on-screen/physical sticks; physical controller button
-      remapping with reset; built-in Standard/High contrast control appearances;
-      per-app Gamepad profiles.
-- [x] Physical-controller 2–4 button hotkeys for Toggle Turbo, Quick save/load,
-      Swap screens, Rotate screen and Open menu, with live recording, presets,
-      persistence and reset.
-- [x] Per-game presentation overrides keyed by title ID.
+- [x] Controller skin import and rendering (ManicSkin / DeltaSkin): ZIP + info.json
+      validation, PDF/PNG artwork renderer, skin-driven virtual-control geometry,
+      skin screen rectangles with holes and touch mapping, import/list/detail UI,
+      Open in 3ds2apple import queue, skin artwork mode fixed screen layout.
+- [x] GPU vertex shading on by default (one-time migration; Settings toggle kept as
+      fallback): fixed heavy scene went from about 36 FPS to 60 FPS with unchanged
+      picture on the test device.
+- [x] Launcher export speedups: .32a ROM entry at level-1 deflate, single-game IPA
+      ROM at Fastest on Windows/Linux, AOT retry skips the repeated ROM SHA-256,
+      per-stage millisecond timings.
+- [x] Fixes: controller-skin list availability label, macOS launcher universal
+      release build.
 
-## 0.2.0 — remaining, requires emulator-core work (not UI-only)
+## 0.3.4 — planned (leftovers from 0.3.3 + second efficiency wave)
 
-- [ ] Delta-style controller skin import (custom button art). The app ships
-      built-in Standard/High contrast appearances; importing external skin
-      packs needs a skin format, asset loader and layout mapping.
-- [ ] Cheat code manager (Action Replay/memory patch engine).
+### A. 0.3.3 leftovers / polish
+- [ ] Landscape in-game menu: show the "screen layout is controlled by the active
+      skin" notice and disabled rows consistently in landscape (portrait works).
+- [ ] Touch tap matrix: re-test with WDA and a user hand test; confirm tap/long-press/
+      drag semantics on the lower screen and fix the touch map only if the event
+      layer (not the game UI) is at fault.
+- [ ] Skin list UX: add a thumbnail preview and clearer orientation/device badges;
+      keep the existing validation/delete flow.
+- [ ] Press media kit: refresh to 0.3.3 capabilities (docs work already planned).
+- [ ] macOS real-device issue #1: ship a diagnostics path and collect a user report
+      (cannot be reproduced on the local build machine).
+
+### B. Runtime efficiency, second wave
+- [ ] Re-baseline 0.3.4 with the 0.3.3 defaults (GPU vertex shading on) on the fixed
+      heavy scene and a multi-scene loop, same temperature band as 0.3.3 evidence.
+- [ ] Hunt the remaining runtime hot spots: texture copy/upload, presenter submit and
+      frame pacing, audio/IO wakes; target stable 60 FPS in the heavy scene at high
+      device temperature or a p95 frame-time improvement of at least 10%.
+
+### C. Build/compile pipeline, second wave
+- [ ] AOT compile is ~96% of build time: investigate parallel C compilation, cache
+      reuse for identical ROM/config, and compiler flag trade-offs; target at least
+      20% shorter warm build without hurting runtime performance.
+- [ ] macOS single-game IPA ROM compression alignment with the Windows/Linux Fastest
+      path (P0-A leftover).
+
+### D. Release 0.3.4
+- [ ] Full gates: host selfchecks, three-platform launchers, Windows native self-test,
+      macOS selfcheck, Linux payload self-test, device acceptance, verify-release.
+- [ ] Docs/README/pages/media kit and release notes for 0.3.4; release only after
+      explicit user approval.
+
+## Remaining, requires emulator-core work (not UI-only)
+
 - [ ] Game manual viewer (requires manual documents and a viewer).
 - [ ] Amiibo loading/simulation (NFC/amiibo service in the emulator core).
 - [ ] Simulated blow/microphone input (microphone capture into the HLE).
@@ -46,6 +70,7 @@ text is copied, and no game assets are stored in the repository.
 
 - [ ] In-game menu artwork/skin theming (the current menu intentionally follows
       the iOS system appearance; the user requested no game header).
-- [ ] Reference-emulator percentage speed limit (e.g. 150%). The runtime now
-      supports fixed 1×–4× and true unlimited speed; arbitrary percentages
-      would need fractional-speed scheduling.
+- [ ] Reference-emulator percentage speed limit (e.g. 150%). The runtime supports
+      fixed 1x-4x and true unlimited speed; fractional speeds need scheduling work.
+- [ ] Controller skin editing in the app (out of scope until the import/render
+      experience is final).
