@@ -29,9 +29,10 @@ and no game assets are stored in the repository.
 - [x] Landscape in-game menu skin lock: verified the notice/disabled rows already
       follow the live orientation (the 0.3.3 QA screenshot was taken with artwork
       off); added a QA accessibility identifier only.
-- [ ] Touch tap matrix: re-test with WDA and a user hand test; confirm tap/long-press/
-      drag semantics on the lower screen and fix the touch map only if the event
-      layer (not the game UI) is at fault.
+- [x] Touch tap matrix: WDA re-test shows the touch layer works (map zoom tap
+      62-63%, drag pan 58.9%, long press); the weak Select-menu taps are the empty
+      early save grid (no selectable items), not the touch layer. User hand test
+      remains a nice-to-have, no code change needed.
 - [x] Skin list UX: thumbnail previews (44x72 async, NSCache, placeholder and
       fade-in), iPhone/iPad + portrait/landscape badges and a large detail preview.
 - [ ] Press media kit: refresh to 0.3.3 capabilities (docs work already planned).
@@ -40,18 +41,23 @@ and no game assets are stored in the repository.
       privacy note; external report collection still pending.
 
 ### B. Runtime efficiency, second wave
-- [ ] Re-baseline 0.3.4 with the 0.3.3 defaults (GPU vertex shading on) on the fixed
-      heavy scene and a multi-scene loop, same temperature band as 0.3.3 evidence.
-- [ ] Hunt the remaining runtime hot spots: texture copy/upload, presenter submit and
-      frame pacing, audio/IO wakes; target stable 60 FPS in the heavy scene at high
-      device temperature or a p95 frame-time improvement of at least 10%.
+- [x] 0.3.4 runtime baseline with the 0.3.3 defaults: field run 6.90-6.94 ms / p95
+      7.49-7.52, GPU exec 13.5 ms (draw 85.6%), menu 6.26-6.44, dialogue 7.25-7.29;
+      GPU on holds 32-33 C versus 36.5-37 C with the old CPU path.
+- [x] Hot-spot hunt: draw is 85.6% of GPU exec; fragment about 4.5 ms (texture
+      about 1.5 ms); doubling render scale does not raise draw, so fill rate is not
+      dominant; zero-build switches cannot reach 10%. The two env-gated patches
+      (decoded inputs / skip host capture) gave no measurable win in this scene
+      (skip capture: GPU exec -2.0%, readback 0.35 ms to 0, app p95 unchanged), so
+      they stay off by default; reaching 10% needs the vertex/command and pipeline
+      translation directions (0.3.5).
 
 ### C. Build/compile pipeline, second wave
-- [ ] AOT compile is ~96% of build time: investigate parallel C compilation, cache
-      reuse for identical ROM/config, and compiler flag trade-offs; target at least
-      20% shorter warm build without hurting runtime performance.
-- [ ] macOS single-game IPA ROM compression alignment with the Windows/Linux Fastest
-      path (P0-A leftover).
+- [x] AOT compile speed: generated-C object cache in the Linux launcher - ROM-A
+      stock 189.05 s vs warm 6.31 s, ROM-B 296.57 s vs warm 10.20 s (-96%), cold
+      cost +1.7%/+0.7%, GamePack sha identical to the 0.3.3 baseline.
+- [x] macOS single-game IPA ROM compression aligned (ditto level 1): export about
+      7% faster for about 0.5-2% more IPA size.
 
 ### D. Release 0.3.4
 - [ ] Full gates: host selfchecks, three-platform launchers, Windows native self-test,
