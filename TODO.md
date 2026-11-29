@@ -1,8 +1,9 @@
 # Project TODO
 
-This file tracks work that 3ds2apple has not shipped yet. Only layout and
-interaction ideas from reference projects were studied; no GPL code or text is
-copied, and no game assets are stored in the repository.
+This file tracks behaviour seen in the reference emulator that 3ds2apple does
+not support yet, plus the current release plan. Only layout and interaction
+ideas from the reference emulator were studied; no GPL code or text is copied,
+and no game assets are stored in the repository.
 
 ## 0.3.3 — implemented (2026-11-29)
 
@@ -18,6 +19,9 @@ copied, and no game assets are stored in the repository.
       per-stage millisecond timings.
 - [x] Fixes: controller-skin list availability label, macOS launcher universal
       release build.
+- [x] Cheat code manager: user-supplied Citra/Azahar text files per title,
+      managed in Settings → Cheats and the in-game menu; runtime effect is
+      verified by the user.
 
 ## 0.3.4 — planned (leftovers from 0.3.3 + second efficiency wave)
 
