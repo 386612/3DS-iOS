@@ -20,6 +20,14 @@ public enum PackBuildMode
     LocalWinbuild = 1,
 }
 
+/// <summary>
+/// Cheap ROM identity captured when a GamePack was built: the recorded SHA-256 plus
+/// the size/last-write time it was recorded with. A provider may reuse the digest when
+/// the file still matches size+mtime (the same shortcut as <c>BuildFingerprint</c>), so
+/// a retry does not re-read a multi-GB ROM; any mismatch falls back to a real hash.
+/// </summary>
+public sealed record RomFingerprintHint(string Sha256, long Bytes, DateTime LastWriteUtc);
+
 /// <summary>One pack build request.</summary>
 public sealed record PackBuildRequest(
     string TitleID,
@@ -27,7 +35,8 @@ public sealed record PackBuildRequest(
     string? ProductCode,
     string RomPath,
     string WorkDirectory,
-    AdvancedBuildOptions? AdvancedOptions = null);
+    AdvancedBuildOptions? AdvancedOptions = null,
+    RomFingerprintHint? RomFingerprint = null);
 
 /// <summary>Progress from a pack build (stage + optional percent + human message).</summary>
 public sealed record BuildProgress(string Stage, double? Percent, string Message);

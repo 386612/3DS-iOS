@@ -29,7 +29,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use builder_core::hash::{sha256_file, sha256_hex, HashingWriter};
-use builder_core::zip::{ZipArchive, ZipWriter};
+use builder_core::zip::{ZipArchive, ZipCompression, ZipWriter};
 
 use crate::error::{PackError, Result};
 use crate::gameinfo::{
@@ -37,6 +37,14 @@ use crate::gameinfo::{
 };
 use crate::queue::{Queue, QueueEntry, QueueState};
 use crate::{plan, rom, GAMEPACK_ABI_VERSION};
+
+/// Compression policy for the optional bundled ROM entry inside a .32a.
+///
+/// A user ROM (a .cci/.3ds) is already compressed; level-1 deflate cuts the
+/// export CPU a lot while keeping the container smaller than a stored copy.
+/// Measured on 303/459/714 MB user ROMs: see
+/// /mnt/data/3ds2apple/perf-0.3.3/P0A-RESULTS.md.
+const ROM_ENTRY_COMPRESSION: ZipCompression = ZipCompression::Fast;
 
 /// Manifest format identifier written to every .32a.
 pub const BUILD_FORMAT: &str = "3ds2apple-build";
@@ -922,8 +930,11 @@ fn write_build_package(
             .file
             .as_deref()
             .ok_or_else(|| PackError::invalid("rom.file is missing from the manifest"))?;
+        // The ROM is usually already compressed game data; level-1 deflate keeps
+        // .32a export CPU low at a small size cost (measured: P0A-RESULTS.md).
+        // Pack/metadata entries keep the historical level-6 default.
         writer
-            .add_file(file_name, BufReader::new(source))
+            .add_file_with(file_name, BufReader::new(source), ROM_ENTRY_COMPRESSION)
             .map_err(|error| PackError::io(destination, error))?;
     }
     let buffered = writer

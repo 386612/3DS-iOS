@@ -1440,7 +1440,7 @@ public sealed class MainViewModel : ObservableObject
                 outputDirectory,
                 outputFileName,
                 displayNames: row.Entry.DisplayNames,
-                line => Log("[ipa] " + line)).ConfigureAwait(true);
+                log: line => Log("[ipa] " + line)).ConfigureAwait(true);
             if (!result.Ok)
             {
                 SetBuildPackageStatus(Loc.T("library.ipaExportFailed", result.Error ?? "unknown error"), warning: true);

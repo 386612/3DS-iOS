@@ -520,6 +520,33 @@ public sealed class SingleGameIpaExportTests
         return ReadPlistValue(archive, "Payload/demo.app/Info.plist", key);
     }
 
+    [Fact]
+    public async Task RomEntryCompressionDefaultsToFastestAndCanBeOverridden()
+    {
+        Assert.Equal(CompressionLevel.Fastest, SingleGameIpaExporter.DefaultRomCompression);
+
+        using var temp = new TempDir();
+        var template = BuildTemplate(temp);
+        var packPath = temp.Bytes("GamePack.dylib", MachOMagic);
+        // A compressible payload large enough that stored > fastest is deterministic.
+        var rom = temp.Bytes("Example Game.cci", Enumerable.Repeat((byte)0x41, 64 * 1024).ToArray());
+        var runner = CatalogRunner(CatalogJson());
+        var exporter = new SingleGameIpaExporter(new PackCli(runner, "pack", Path.Combine(temp.Path, "out")));
+        var pack = new ComposedPack(TitleId, "Demo", "CTR-P-DEMO", 1, packPath);
+
+        var fast = await exporter.ExportAsync(
+            template, pack, null, rom, "0.3.3", Path.Combine(temp.Path, "fast"));
+        var stored = await exporter.ExportAsync(
+            template, pack, null, rom, "0.3.3", Path.Combine(temp.Path, "stored"),
+            romCompression: CompressionLevel.NoCompression);
+
+        Assert.True(fast.Ok, fast.Error);
+        Assert.True(stored.Ok, stored.Error);
+        Assert.True(stored.Bytes >= fast.Bytes);
+        Assert.True(SingleGameIpaExporter.VerifyStructure(fast.IpaPath!, TitleId).Ok);
+        Assert.True(SingleGameIpaExporter.VerifyStructure(stored.IpaPath!, TitleId).Ok);
+    }
+
     private static string ReadPlistValue(ZipArchive archive, string entryName, string key)
     {
         var entry = archive.GetEntry(entryName) ?? throw new InvalidOperationException("missing " + entryName);
