@@ -1,0 +1,30 @@
+diff --git a/crates/zakuro-gpu/src/raster.rs b/crates/zakuro-gpu/src/raster.rs
+index 4c6f1b7..2a8f657 100644
+--- a/crates/zakuro-gpu/src/raster.rs
++++ b/crates/zakuro-gpu/src/raster.rs
+@@ -3065,7 +3065,7 @@ pub fn draw<M: GpuMemory>(
+         } else {
+             (first_vertex, vertex_count)
+         };
+-        if raw_inputs(plan, memory, attribute_base, first, span, &mut scratch.raw) {
++        if !decoded_inputs() && raw_inputs(plan, memory, attribute_base, first, span, &mut scratch.raw) {
+             // straight from the index buffer, the draw only needs its indices as words when the CPU decodes its arrays
+             let order = match indexed {
+                 true => hardware::RawOrder::Indexed { bytes: &scratch.bytes, short: index_short, first },
+@@ -3086,6 +3086,16 @@ pub fn draw<M: GpuMemory>(
+     vertex_count
+ }
+ 
++/// decode a draw's vertex inputs on the CPU even when the GPU shades it, for comparing the
++/// packed registers the CPU works out against the raw arrays the GPU decodes itself
++/// (ZAKURO_DECODED_INPUTS=1; the GPU's input reads then take the same simple path as the
++/// CPU-decoded fallback, at the cost of the CPU decode in the command walk)
++#[cfg(feature = "vulkan")]
++fn decoded_inputs() -> bool {
++    static DECODED_INPUTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *DECODED_INPUTS.get_or_init(|| std::env::var_os("ZAKURO_DECODED_INPUTS").is_some_and(|value| value != "0"))
++}
++
+ /// a draw's index buffer into scratch.bytes, all of it at once, a read per index costs way more
+ fn read_indices<M: GpuMemory>(registers: &[u32], memory: &mut M, scratch: &mut Scratch, indexed: bool) {
+     if !indexed {
