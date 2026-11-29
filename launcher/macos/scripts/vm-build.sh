@@ -44,9 +44,13 @@ fi
 echo "xcodegen ok"
 
 echo "== xcodebuild ($CONFIG) =="
+# Release assets are universal (arm64 + x86_64). The project sets ARCHS, but a
+# `-destination 'platform=macOS'` build can resolve to the host's own
+# architecture and produce a single-arch app (observed on the 2026-11-29 VM),
+# so the release build forces both architectures explicitly.
 if xcodebuild -project 3ds2apple-launcher.xcodeproj -scheme 3ds2apple-launcher \
-      -configuration "$CONFIG" -destination 'platform=macOS' \
-      -derivedDataPath build build > "$LOG" 2>&1; then
+      -configuration "$CONFIG" -destination 'generic/platform=macOS' \
+      -derivedDataPath build ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build > "$LOG" 2>&1; then
   echo "xcodebuild PASSED"
   grep -E "warning:" "$LOG" | head -20 || true
 else
