@@ -10,9 +10,18 @@
 //  behaviour (frame cap, render scale, screen layout, audio), so a device run
 //  can be checked against what the UI said it would do.
 //
+//  0.3.4 M1-4 (issue #1): the header also names the hardware model identifier
+//  (e.g. iPhone10,3), the board code and the Metal GPU, so an external tester's
+//  report identifies the device generation. Settings -> Debug can copy the
+//  compact issue summary (issueSummary) and the file path, and the exported log
+//  is stripped of a personalised device name (redactedForSharing). No Apple ID,
+//  UDID, serial number or vendor identifier is ever written.
+//
 
 import CoreGraphics
+import Darwin
 import Foundation
+import Metal
 import UIKit
 
 /// One 3DS screen as reported by the linked static library.
@@ -182,8 +191,63 @@ enum DiagnosticsExporter {
         guard written > 0 else { return "empty" }
         return String(cString: buffer)
     }
-    /// The report text: a header with the current state and both session logs.
-    static func report(model: ROMSession, settings: AppSettings) -> String {
+    // MARK: - Device / GPU facts for issue reports (0.3.4 M1-4)
+
+    /// A sysctl string such as the hardware model identifier; empty when the
+    /// key is unavailable.
+    private static func sysctlString(_ name: String) -> String {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "" }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return "" }
+        let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        let text = String(decoding: bytes, as: UTF8.self)
+        return text.isEmpty ? "" : text
+    }
+
+    /// The hardware model class, e.g. iPhone10,3. It names a model generation,
+    /// not a single unit: no serial number, UDID or vendor identifier.
+    private static var deviceModelIdentifier: String {
+        let value = sysctlString("hw.machine")
+        return value.isEmpty ? "unknown" : value
+    }
+
+    /// The board code, e.g. D22AP.
+    private static var deviceModelCode: String {
+        let value = sysctlString("hw.model")
+        return value.isEmpty ? "unknown" : value
+    }
+
+    /// The GPU the presented CAMetalLayer runs on, e.g. "Apple A11 GPU".
+    private static var gpuName: String {
+        MTLCreateSystemDefaultDevice()?.name ?? "unavailable"
+    }
+
+    /// The iOS build string, e.g. "Version 16.7.16 (Build 20H401)".
+    private static var operatingSystemBuild: String {
+        ProcessInfo.processInfo.operatingSystemVersionString
+    }
+
+    private static var appBundleIdentifier: String {
+        Bundle.main.bundleIdentifier ?? "unknown"
+    }
+
+    /// Issue #1 asks testers to redact personal data: the export is plain text
+    /// with model/OS/GPU facts and settings only (the device model identifier is
+    /// not a unit serial number or UDID).
+    private static let privacyExplanation = "no Apple ID, Apple ID password, UDID, serial number, vendor identifier or customised device name is included; device_identifier is a model code (e.g. iPhone10,3), not a unit serial"
+
+    /// The exported log's first line carries UIDevice.name, which a player may
+    /// have personalised. Replace it unless it is just the generic model name.
+    static func redactedForSharing(_ text: String) -> String {
+        let device = UIDevice.current
+        let name = device.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name.count >= 3, name != device.model else { return text }
+        return text.replacingOccurrences(of: name, with: "<device name>")
+    }
+
+    /// The report header: the current state facts, before the session logs.
+    private static func reportHeader(model: ROMSession, settings: AppSettings) -> String {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "?"
         let build = info["CFBundleVersion"] as? String ?? "?"
@@ -270,12 +334,19 @@ enum DiagnosticsExporter {
         } else {
             advancedNote = "inert: this game load fell back to the software renderer"
         }
-        var header = """
+        let header = """
         3ds2apple diagnostics
         date=\(Date())
         app=\(version) (\(build))
         package_version=\(packageVersion)
         device=\(device.model) · \(device.systemName) \(device.systemVersion)
+        device_identifier=\(deviceModelIdentifier)
+        device_model_code=\(deviceModelCode)
+        ios_build=\(operatingSystemBuild)
+        gpu_name=\(gpuName)
+        app_bundle=\(appBundleIdentifier)
+        diagnostics_privacy=\(privacyExplanation)
+        diagnostics_how_to_report=attach this .txt to the GitHub issue, or paste Settings -> Debug -> Copy diagnostics summary; never attach ROMs, keys, BIOS, generated C, game-art screenshots/recordings or signed IPAs/packs
         screen=\(Int(screen.bounds.width * screen.scale))x\(Int(screen.bounds.height * screen.scale)) @\(screen.scale)x
         phase=\(phaseDescription(model.phase))
         game=\(model.currentGame.map { "\($0.title) (\($0.titleID))" } ?? "none")
@@ -398,8 +469,40 @@ enum DiagnosticsExporter {
         gpu_exec_definition=real GPU execution time from the renderer's own Vulkan timestamp queries (ZAKURO_GPU_TIMES=1), averaged over the last 60-frame zk_perf window: the number the system Metal HUD shows as GPU time. timing_ms_run_gpu is the host command-walk time instead. A/B: compare this field, timing_ms_interval and a Metal HUD screenshot between profile IPAs in the same scene for the same duration
         gpu_times_line=\(gpuTimesLine)
         """
-        header += "\n\n"
-        return AppLog.shared.exportReport(header: header)
+        return header
+    }
+
+    /// The full report: the header above plus the previous and current session
+    /// logs, with a personalised device name removed before the file is shared.
+    static func report(model: ROMSession, settings: AppSettings) -> String {
+        let text = AppLog.shared.exportReport(header: reportHeader(model: model, settings: settings))
+        return redactedForSharing(text)
+    }
+
+    /// A compact key=value block for pasting into an issue: the facts a
+    /// maintainer needs first, without the session logs or the long definition
+    /// lines. The full report is still attached as the .txt file.
+    static func issueSummary(model: ROMSession, settings: AppSettings) -> String {
+        let wantedKeys: Set<String> = [
+            "date", "app", "package_version", "app_bundle",
+            "device", "device_identifier", "device_model_code", "ios_build",
+            "screen", "gpu_name", "metal_moltenvk_embedded", "display", "hardware",
+            "phase", "game", "single_game_build", "memory_warnings",
+            "aot", "aot_percent", "aot_interpreted_percent", "aot_fallbacks",
+            "screen_layout", "render_scale", "touch_controls",
+            "fps", "frames", "speed", "last_result"
+        ]
+        var lines = [
+            "3ds2apple diagnostics summary",
+            "summary=compact list for a GitHub issue; the attached .txt has the full logs and timing tables"
+        ]
+        for line in reportHeader(model: model, settings: settings).split(separator: "\n") {
+            guard let separator = line.firstIndex(of: "=") else { continue }
+            let key = String(line[line.startIndex..<separator])
+            guard wantedKeys.contains(key) || key.hasPrefix("controller_skin") else { continue }
+            lines.append(String(line))
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// The stutter block of the header: thresholds, counters, per-phase

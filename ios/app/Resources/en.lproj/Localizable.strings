@@ -1048,3 +1048,13 @@
 
 "In use" = "In use";
 "Skin preview" = "Skin preview";
+/* --- 0.3.4 diagnostics export (Settings -> Debug) --- */
+"Write the diagnostics report and session log, then share them." = "Write the diagnostics report and session log, then share them.";
+"Copy diagnostics path" = "Copy diagnostics path";
+"Copy the path of the last report for an issue." = "Copy the path of the last report for an issue.";
+"Copy diagnostics summary" = "Copy diagnostics summary";
+"Copy a short report for pasting into an issue." = "Copy a short report for pasting into an issue.";
+"Diagnostics path copied to the clipboard." = "Diagnostics path copied to the clipboard.";
+"Diagnostics summary copied to the clipboard." = "Diagnostics summary copied to the clipboard.";
+"The diagnostics report could not be written." = "The diagnostics report could not be written.";
+"The report includes the app version, device model, GPU, AOT/runtime statistics, skins, settings and recent logs; it has no Apple ID, UDID, serial number or vendor identifier." = "The report includes the app version, device model, GPU, AOT/runtime statistics, skins, settings and recent logs; it has no Apple ID, UDID, serial number or vendor identifier.";

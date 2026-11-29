@@ -399,6 +399,10 @@ struct InGameMenuView: View {
                     .foregroundStyle(secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, rowHorizontalPadding)
+                    // Stable identifier for QA: the same notice must exist in
+                    // portrait and landscape while a skin's artwork pins the
+                    // picture (see the 0.3.4 M1-1 verification steps).
+                    .accessibilityIdentifier("menu-skin-screen-lock")
             }
             rowGroup {
                 actionRow(L10n.tr("Cheats"),
@@ -567,6 +571,10 @@ struct InGameMenuView: View {
                     .foregroundStyle(secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, rowHorizontalPadding)
+                    // Stable identifier for QA: the same notice must exist in
+                    // portrait and landscape while a skin's artwork pins the
+                    // picture (see the 0.3.4 M1-1 verification steps).
+                    .accessibilityIdentifier("menu-skin-screen-lock")
             }
             // The resolution row uses the system segmented control, the same
             // control the 0.2.1 Settings redesign uses for this setting. The
@@ -686,6 +694,7 @@ struct InGameMenuView: View {
                         .foregroundStyle(secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, rowHorizontalPadding)
+                        .accessibilityIdentifier("menu-skin-screen-lock")
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     sectionHeader(L10n.tr("Gamepad profile"))

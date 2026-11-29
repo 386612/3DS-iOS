@@ -1531,8 +1531,14 @@ struct DebugSettingsPage: View {
     @ObservedObject var model: ROMSession
 
     @State private var shareItem: SettingsShareItem?
-    /// Path of the last diagnostics export kept in Documents, if it was kept.
+    /// "Saved to Documents/<path>" after an export (and kept up to date when a
+    /// path is copied).
     @State private var diagnosticsHint: String?
+    /// Documents-relative path of the last diagnostics export, if one was made
+    /// in this session (Settings -> Debug -> Copy diagnostics path).
+    @State private var lastDiagnosticsPath: String?
+    /// "Copied to the clipboard" feedback for the copy rows.
+    @State private var clipboardHint: String?
 
     var body: some View {
         SettingsPageScaffold(title: "Debug") {
@@ -1582,22 +1588,58 @@ struct DebugSettingsPage: View {
                 ) {
                     CPUProfilerView(model: model)
                 }
+            } header: {
+                Text("Tools")
+            }
 
+            // 0.3.4 M1-4: the diagnostics export for user reports (issue #1 asks
+            // external testers to attach the app report). Export shares the .txt
+            // and keeps a copy in Documents/Diagnostics; the two copy rows make
+            // the path and a compact summary easy to paste into an issue without
+            // a Mac-side pull.
+            Section {
                 SettingsActionRow(
                     title: "Export logs",
-                    description: "Write a diagnostics report and the session log, then share them.",
+                    description: "Write the diagnostics report and session log, then share them.",
                     systemImage: "square.and.arrow.up",
                     identifier: "settings-export-logs"
                 ) {
                     exportDiagnostics()
                 }
+
+                SettingsActionRow(
+                    title: "Copy diagnostics path",
+                    description: "Copy the path of the last report for an issue.",
+                    systemImage: "doc.on.doc",
+                    identifier: "settings-copy-diagnostics-path"
+                ) {
+                    copyDiagnosticsPath()
+                }
+
+                SettingsActionRow(
+                    title: "Copy diagnostics summary",
+                    description: "Copy a short report for pasting into an issue.",
+                    systemImage: "doc.plaintext",
+                    identifier: "settings-copy-diagnostics-summary"
+                ) {
+                    copyDiagnosticsSummary()
+                }
             } header: {
-                Text("Tools")
+                Text("Diagnostics")
             } footer: {
-                if let diagnosticsHint {
-                    Text(diagnosticsHint)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("settings-diagnostics-hint")
+                VStack(alignment: .leading, spacing: 6) {
+                    if let diagnosticsHint {
+                        Text(diagnosticsHint)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("settings-diagnostics-hint")
+                    }
+                    if let clipboardHint {
+                        Text(clipboardHint)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("settings-diagnostics-clipboard-hint")
+                    }
+                    Text("The report includes the app version, device model, GPU, AOT/runtime statistics, skins, settings and recent logs; it has no Apple ID, UDID, serial number or vendor identifier.")
+                        .accessibilityIdentifier("settings-diagnostics-privacy")
                 }
             }
         }
@@ -1607,9 +1649,38 @@ struct DebugSettingsPage: View {
     }
 
     private func exportDiagnostics() {
-        guard let export = DiagnosticsExporter.write(model: model, settings: settings) else { return }
+        guard let export = DiagnosticsExporter.write(model: model, settings: settings) else {
+            clipboardHint = L10n.tr("The diagnostics report could not be written.")
+            return
+        }
+        lastDiagnosticsPath = export.documentsPath
         diagnosticsHint = export.documentsPath.map { L10n.format("Saved to Documents/%@", $0) }
+        clipboardHint = nil
         shareItem = SettingsShareItem(url: export.shareURL)
+    }
+
+    /// Copies the Documents-relative path of the newest report, writing one first
+    /// when this session has not exported yet, so the path can be pasted into an
+    /// issue.
+    private func copyDiagnosticsPath() {
+        var path = lastDiagnosticsPath
+        if path == nil, let export = DiagnosticsExporter.write(model: model, settings: settings) {
+            path = export.documentsPath
+            diagnosticsHint = export.documentsPath.map { L10n.format("Saved to Documents/%@", $0) }
+        }
+        guard let path else {
+            clipboardHint = L10n.tr("The diagnostics report could not be written.")
+            return
+        }
+        lastDiagnosticsPath = path
+        UIPasteboard.general.string = "Documents/" + path
+        clipboardHint = L10n.tr("Diagnostics path copied to the clipboard.")
+    }
+
+    /// Copies the compact issue summary (no session logs) to the clipboard.
+    private func copyDiagnosticsSummary() {
+        UIPasteboard.general.string = DiagnosticsExporter.issueSummary(model: model, settings: settings)
+        clipboardHint = L10n.tr("Diagnostics summary copied to the clipboard.")
     }
 
     /// "99.79%" for an AOT percentage, or "Not measured" when the runtime did

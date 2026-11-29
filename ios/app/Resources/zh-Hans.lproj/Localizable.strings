@@ -1050,3 +1050,13 @@
 
 "In use" = "使用中";
 "Skin preview" = "皮肤预览";
+/* --- 0.3.4 诊断导出（设置 -> Debug） --- */
+"Write the diagnostics report and session log, then share them." = "写入诊断报告与会话日志并分享。";
+"Copy diagnostics path" = "复制诊断路径";
+"Copy the path of the last report for an issue." = "复制最近一份报告的路径，便于附到 issue。";
+"Copy diagnostics summary" = "复制诊断摘要";
+"Copy a short report for pasting into an issue." = "复制可粘贴到 issue 的简短报告。";
+"Diagnostics path copied to the clipboard." = "诊断路径已复制到剪贴板。";
+"Diagnostics summary copied to the clipboard." = "诊断摘要已复制到剪贴板。";
+"The diagnostics report could not be written." = "无法写入诊断报告。";
+"The report includes the app version, device model, GPU, AOT/runtime statistics, skins, settings and recent logs; it has no Apple ID, UDID, serial number or vendor identifier." = "报告包含 App 版本、设备型号、GPU、AOT/运行时统计、皮肤、设置与最近日志；不包含 Apple ID、UDID、序列号或供应商标识。";
