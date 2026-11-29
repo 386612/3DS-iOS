@@ -194,6 +194,9 @@ struct GameView: View {
             .onChange(of: settings.skinLandscapeIdentifier) { _ in
                 syncPresentedLayout(isLandscape)
             }
+            .onChange(of: settings.customScreenLayout) { _ in
+                syncPresentedLayout(isLandscape)
+            }
             .onChange(of: settings.playbackSpeed) { _ in
                 // The menu's default speed overrides an active Turbo toggle.
                 fastForwardToggled = false
@@ -402,7 +405,11 @@ struct GameView: View {
                     return settings.isControlVisible(.dpadUp, orientation: orientation)
                 }
             },
-            hitTestingEnabled: settings.showTouchControls,
+            // The artwork stays visible while the menu is open; the hit layer
+            // follows the vector overlay's rule so the skin's Settings control
+            // remains reachable when "Show virtual controls" is off (its hit
+            // layer only responds to .settings in that case).
+            hitTestingEnabled: !model.isPaused,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             haptics: settings.haptics,
             showsOnlySettings: !settings.showTouchControls,
@@ -436,9 +443,12 @@ struct GameView: View {
     /// follows the first known size (skin rectangles depend on the stage).
     private func updateScreenStageSize(_ size: CGSize, isLandscape: Bool) {
         guard size.width >= 1, size.height >= 1, size != screenStageSize else { return }
-        let wasUnknown = screenStageSize == .zero
         screenStageSize = size
-        if wasUnknown {
+        // The stage changes size when skin artwork is toggled (safe-area box vs
+        // whole screen) and when the device rotates. Re-derive the presenter
+        // rectangles from the new stage; the session also re-normalises the
+        // custom viewports against the new drawable (presentedDrawableSizeChanged).
+        DispatchQueue.main.async {
             syncPresentedLayout(isLandscape)
         }
     }
@@ -525,14 +535,18 @@ struct GameView: View {
     /// the whole physical screen while skin artwork mode expands the stage to
     /// edge-to-edge (skin mappings are designed against the full screen).
     private func presentationStage(_ isLandscape: Bool) -> CGSize {
+        let metricsStage = GameViewDeviceMetrics.current()
+            .screenPointSize(for: presentationOrientation(isLandscape))
+        if isSkinArtworkActive(isLandscape) {
+            // Skin artwork maps the skin onto the whole physical screen and the
+            // stage is expanded to exactly that box, so the metrics value is the
+            // authoritative one (never the safe-area box of the previous mode).
+            return metricsStage
+        }
         if screenStageSize.width >= 1, screenStageSize.height >= 1 {
             return screenStageSize
         }
-        if isSkinArtworkActive(isLandscape) {
-            return GameViewDeviceMetrics.current()
-                .screenPointSize(for: presentationOrientation(isLandscape))
-        }
-        return screenStageSize
+        return metricsStage
     }
 
     /// Skin artwork mode forces the picture presentation the skin rectangles
@@ -694,9 +708,20 @@ struct GameView: View {
         }
     }
 
+    /// True while the active skin pins the picture to its own screen rectangles
+    /// in the interface direction that is on screen (rotation, swapping, aspect
+    /// and integer scaling are disabled then, design D5/D9).
+    private var isSkinScreenLayoutLocked: Bool {
+        isSkinArtworkActive(GameViewDeviceMetrics.currentLayoutOrientation == .landscape)
+    }
+
     /// Rotate the screen in 90° steps, updating a per-app override when one is
     /// active (same rule as the in-game menu's Rotate clockwise row).
     private func rotateScreensClockwise() {
+        guard !isSkinScreenLayoutLocked else {
+            showToast(L10n.tr("Screen layout and screen rotation are controlled by the active skin."))
+            return
+        }
         let current = settings.effectiveScreenRotation(titleID: presentationTitleID)
         let next: ScreenRotation
         switch current {
@@ -753,6 +778,10 @@ struct GameView: View {
     /// Swap screens: toggles the persisted setting; the session applies it to
     /// the GPU presenter immediately (the readback fallback swaps the images).
     private func performSwapScreens() {
+        guard !isSkinScreenLayoutLocked else {
+            showToast(L10n.tr("Screen layout and screen rotation are controlled by the active skin."))
+            return
+        }
         let current = settings.effectiveSwapScreens(titleID: presentationTitleID)
         if var overrides = settings.overrides(for: presentationTitleID) {
             overrides.swapScreens = !current

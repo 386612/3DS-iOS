@@ -303,6 +303,18 @@ final class ControllerSkins {
     /// and the readback path consume, normalised to the whole game-view stage
     /// (the skin art mode uses the full screen, see the design doc section
     /// 6.7.5). nil when the skin artwork mode cannot supply both screens.
+    /// Whether the skin supplies both console screen rectangles for a
+    /// direction. The artwork mode's screen takeover needs them; a skin that
+    /// only draws controls keeps the user's screen layout (validation reports
+    /// the missing screens as a warning).
+    func hasScreenLayout(identifier: String, orientation: ControlLayoutOrientation) -> Bool {
+        guard let selected = selectedSkin(identifier: identifier, orientation: orientation),
+              let variant = selected.info.variant(device: selected.selection.device,
+                                                  kind: selected.selection.variant),
+              let node = variant.orientation(selected.orientation) else { return false }
+        return (node.screens?.count ?? 0) >= 2
+    }
+
     func screenPlacement(identifier: String,
                          orientation: ControlLayoutOrientation,
                          stage: CGSize) -> CustomScreenPlacement? {

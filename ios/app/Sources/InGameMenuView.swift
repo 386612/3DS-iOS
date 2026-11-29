@@ -118,6 +118,19 @@ struct InGameMenuView: View {
     /// multi-game shell keeps both.
     private var isSingleGameBuild: Bool { GameCatalog.bundled.autoLaunch }
 
+    /// True while the active controller skin pins the picture to its own screen
+    /// rectangles in this direction; the screen-layout rows are then read-only
+    /// (design D5/D9, the same rule GameView enforces when syncing).
+    private var skinScreenLayoutPinned: Bool {
+        settings.isSkinArtworkActive(for: orientation)
+    }
+
+    /// The localized read-only explanation shown where the screen rows are
+    /// disabled by a skin.
+    private var skinScreenLayoutNotice: String {
+        L10n.tr("Screen layout and screen rotation are controlled by the active skin.")
+    }
+
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -379,6 +392,14 @@ struct InGameMenuView: View {
                     rotateScreenClockwise()
                 }
             }
+            .disabled(skinScreenLayoutPinned)
+            if skinScreenLayoutPinned {
+                Text(skinScreenLayoutNotice)
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, rowHorizontalPadding)
+            }
             rowGroup {
                 actionRow(L10n.tr("Cheats"),
                           systemImage: "wand.and.stars",
@@ -539,6 +560,14 @@ struct InGameMenuView: View {
                     .pickerStyle(.menu)
                 }
             }
+            .disabled(skinScreenLayoutPinned)
+            if skinScreenLayoutPinned {
+                Text(skinScreenLayoutNotice)
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, rowHorizontalPadding)
+            }
             // The resolution row uses the system segmented control, the same
             // control the 0.2.1 Settings redesign uses for this setting. The
             // internal 3D scale is fixed when a system loads (no run-time
@@ -649,6 +678,14 @@ struct InGameMenuView: View {
                         .labelsHidden()
                         .pickerStyle(.menu)
                     }
+                }
+                .disabled(skinScreenLayoutPinned)
+                if skinScreenLayoutPinned {
+                    Text(skinScreenLayoutNotice)
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, rowHorizontalPadding)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     sectionHeader(L10n.tr("Gamepad profile"))

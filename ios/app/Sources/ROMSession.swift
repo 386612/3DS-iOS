@@ -1930,9 +1930,32 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         guard let presenter else { return }
         let width = UInt32(max(1, size.width.rounded()))
         let height = UInt32(max(1, size.height.rounded()))
+        // 0.3.3 P1-B: a custom layout (the skin's two screen rectangles) is
+        // normalised against the drawable size, so a drawable change must
+        // re-send the layout and its viewports, not only resize the swapchain.
+        // Otherwise the picture and the skin's screen holes diverge after
+        // toggling skin artwork or rotating while a game is running.
+        let layout = screenLayout.presenterValue
+        let rotation = screenRotation.presenterValue
+        let swapped = screenSwapped
+        let customViewports = layout == 8 ? customPresenterViewports(for: size) : nil
         runtimeQueue.async { [weak self] in
             guard let self, self.framePresenter != nil else { return }
             _ = zk_presenter_resize(presenter, width, height)
+            guard layout == 8 else { return }
+            _ = zk_presenter_set_layout(presenter, layout)
+            _ = zk_presenter_set_orientation(presenter, rotation)
+            _ = zk_presenter_set_screen_swap(presenter, swapped ? 1 : 0)
+            _ = zk_presenter_set_custom_rotation(presenter, rotation)
+            if let customViewports {
+                _ = zk_presenter_set_custom_viewports(
+                    presenter,
+                    Float(customViewports.top.minX), Float(customViewports.top.minY),
+                    Float(customViewports.top.width), Float(customViewports.top.height),
+                    Float(customViewports.bottom.minX), Float(customViewports.bottom.minY),
+                    Float(customViewports.bottom.width), Float(customViewports.bottom.height)
+                )
+            }
         }
     }
 

@@ -208,34 +208,40 @@ struct ContentView: View {
             model.setFrameRateCap(cap.rawValue)
         }
         .onChange(of: settings.screenRotation) { _ in
-            model.setScreenRotation(settings.effectiveScreenRotation(titleID: model.currentGame?.titleID))
+            model.setScreenRotation(sessionScreenRotation(titleID: model.currentGame?.titleID))
         }
         .onChange(of: settings.landscapeScreenLayout) { _ in
             let isLandscape = GameViewDeviceMetrics.currentLayoutOrientation == .landscape
             model.setReadbackPresentationRequired(
                 settings.usesReadbackPresentation(isLandscape: isLandscape)
             )
-            model.setCustomScreenPlacement(
-                settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
-            )
+            if !isSkinScreenLayoutPinned {
+                model.setCustomScreenPlacement(
+                    settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
+                )
+            }
         }
         .onChange(of: settings.portraitScreenLayout) { _ in
             let isLandscape = GameViewDeviceMetrics.currentLayoutOrientation == .landscape
             model.setReadbackPresentationRequired(
                 settings.usesReadbackPresentation(isLandscape: isLandscape)
             )
-            model.setCustomScreenPlacement(
-                settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
-            )
+            if !isSkinScreenLayoutPinned {
+                model.setCustomScreenPlacement(
+                    settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
+                )
+            }
         }
         .onChange(of: settings.customScreenLayout) { _ in
             let isLandscape = GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-            model.setCustomScreenPlacement(
-                settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
-            )
+            if !isSkinScreenLayoutPinned {
+                model.setCustomScreenPlacement(
+                    settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
+                )
+            }
         }
         .onChange(of: settings.integerScale) { _ in
-            model.setIntegerScaling(settings.effectiveIntegerScale(titleID: model.currentGame?.titleID))
+            model.setIntegerScaling(sessionIntegerScale(titleID: model.currentGame?.titleID))
         }
         .onChange(of: settings.orientation) { orientation in
             AppOrientation.apply(orientation)
@@ -244,21 +250,21 @@ struct ContentView: View {
             model.setPlaybackSpeed(speed.rawValue)
         }
         .onChange(of: settings.swapScreens) { _ in
-            model.setScreenSwap(settings.effectiveSwapScreens(titleID: model.currentGame?.titleID))
+            model.setScreenSwap(sessionSwapScreens(titleID: model.currentGame?.titleID))
         }
         .onChange(of: settings.perGameOverrides) { _ in
             let titleID = model.currentGame?.titleID
-            model.setScreenRotation(settings.effectiveScreenRotation(titleID: titleID))
-            model.setIntegerScaling(settings.effectiveIntegerScale(titleID: titleID))
-            model.setScreenSwap(settings.effectiveSwapScreens(titleID: titleID))
+            model.setScreenRotation(sessionScreenRotation(titleID: titleID))
+            model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
+            model.setScreenSwap(sessionSwapScreens(titleID: titleID))
             model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: titleID))
             model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: titleID))
         }
         .onChange(of: model.currentGame?.titleID) { _ in
             let titleID = model.currentGame?.titleID
-            model.setScreenRotation(settings.effectiveScreenRotation(titleID: titleID))
-            model.setIntegerScaling(settings.effectiveIntegerScale(titleID: titleID))
-            model.setScreenSwap(settings.effectiveSwapScreens(titleID: titleID))
+            model.setScreenRotation(sessionScreenRotation(titleID: titleID))
+            model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
+            model.setScreenSwap(sessionSwapScreens(titleID: titleID))
             model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: titleID))
             model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: titleID))
         }
@@ -293,6 +299,43 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Controller skin presentation locks
+
+    /// The interface direction the running game view is in (the Settings sheets
+    /// and menus write for the same direction).
+    private var sessionLayoutOrientation: ControlLayoutOrientation {
+        GameViewDeviceMetrics.currentLayoutOrientation
+    }
+
+    /// True while the active skin pins the picture to its own screen rectangles
+    /// in this direction: the presentation values below must not be overridden
+    /// from Settings, menus or per-app overrides (design D5/D9). GameView's
+    /// syncPresentedLayout uses the same rule.
+    private var isSkinScreenLayoutPinned: Bool {
+        settings.isSkinArtworkActive(for: sessionLayoutOrientation)
+    }
+
+    private func sessionScreenRotation(titleID: String?) -> ScreenRotation {
+        if let skin = settings.skinPresentationOverride(for: sessionLayoutOrientation) {
+            return skin.rotation
+        }
+        return settings.effectiveScreenRotation(titleID: titleID)
+    }
+
+    private func sessionIntegerScale(titleID: String?) -> Bool {
+        if let skin = settings.skinPresentationOverride(for: sessionLayoutOrientation) {
+            return skin.integerScale
+        }
+        return settings.effectiveIntegerScale(titleID: titleID)
+    }
+
+    private func sessionSwapScreens(titleID: String?) -> Bool {
+        if let skin = settings.skinPresentationOverride(for: sessionLayoutOrientation) {
+            return skin.swapScreens
+        }
+        return settings.effectiveSwapScreens(titleID: titleID)
+    }
+
     // MARK: - State
 
     /// A single-game IPA marks its bundled GameCatalog.json with autoLaunch:
@@ -319,16 +362,18 @@ struct ContentView: View {
         model.setAudioBufferDuration(settings.audioBuffer.duration)
         model.setFrameRateCap(settings.frameCap.rawValue)
         model.setScreenLayout(settings.effectiveScreenLayout(isLandscape: false))
-        model.setCustomScreenPlacement(
-            settings.customScreenLayout.placement(
-                for: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-                    ? .landscape : .portrait
+        if !isSkinScreenLayoutPinned {
+            model.setCustomScreenPlacement(
+                settings.customScreenLayout.placement(
+                    for: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
+                        ? .landscape : .portrait
+                )
             )
-        )
+        }
         let titleID = model.currentGame?.titleID
-        model.setScreenRotation(settings.effectiveScreenRotation(titleID: titleID))
-        model.setScreenSwap(settings.effectiveSwapScreens(titleID: titleID))
-        model.setIntegerScaling(settings.effectiveIntegerScale(titleID: titleID))
+        model.setScreenRotation(sessionScreenRotation(titleID: titleID))
+        model.setScreenSwap(sessionSwapScreens(titleID: titleID))
+        model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
         model.applyRenderScale(CGFloat(settings.renderScale))
         model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: model.currentGame?.titleID))
         model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: model.currentGame?.titleID))

@@ -1489,8 +1489,14 @@ final class AppSettings: ObservableObject {
     }
 
     /// Whether the skin's artwork and screen rectangles drive the game view.
+    /// Needs the skin's two screen rectangles: artwork without screens has no
+    /// hole to show the picture through, so that skin keeps the user's screen
+    /// layout and only supplies the control geometry (design 6.7).
     func isSkinArtworkActive(for orientation: ControlLayoutOrientation) -> Bool {
-        skinArtworkEnabled && isSkinActive(for: orientation)
+        guard skinArtworkEnabled, isSkinActive(for: orientation),
+              let identifier = storedSkinIdentifier(for: orientation) else { return false }
+        return ControllerSkins.shared.hasScreenLayout(identifier: identifier,
+                                                      orientation: orientation)
     }
 
     /// The skin geometry as a ControlLayoutProfile (P1-A and the fill-in
