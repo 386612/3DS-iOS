@@ -70,6 +70,9 @@ struct GameView: View {
     /// and the toast reports quick save/load results.
     @State private var fastForwardToggled = false
     @State private var quickSaveToast: String?
+    /// The point size `screenStage` currently reports (the safe-area game-view
+    /// box, or the whole screen while skin artwork expands the stage).
+    @State private var screenStageSize: CGSize = .zero
 
     private let topScreen = ZakuroScreen(which: 0)
     private let bottomScreen = ZakuroScreen(which: 1)
@@ -182,6 +185,15 @@ struct GameView: View {
             .onChange(of: settings.portraitScreenLayout) { _ in
                 syncPresentedLayout(isLandscape)
             }
+            .onChange(of: settings.skinArtworkEnabled) { _ in
+                syncPresentedLayout(isLandscape)
+            }
+            .onChange(of: settings.skinPortraitIdentifier) { _ in
+                syncPresentedLayout(isLandscape)
+            }
+            .onChange(of: settings.skinLandscapeIdentifier) { _ in
+                syncPresentedLayout(isLandscape)
+            }
             .onChange(of: settings.playbackSpeed) { _ in
                 // The menu's default speed overrides an active Turbo toggle.
                 fastForwardToggled = false
@@ -267,7 +279,11 @@ struct GameView: View {
     /// The picture and the floating controls over it. Both orientations are the
     /// same ZStack: the screens fill the game view and everything else floats.
     private func gameContent(isLandscape: Bool) -> some View {
-        ZStack {
+        let orientation = presentationOrientation(isLandscape)
+        let skinArtwork = isSkinArtworkActive(isLandscape)
+        let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
+        let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
+        return ZStack {
             screenStage(isLandscape: isLandscape)
 
             if isEditingControls, let controlDraft {
@@ -283,7 +299,18 @@ struct GameView: View {
                     onDone: { finishControlEditing() }
                 )
             } else if isLoaded || isRuntimeStarting || isPreviewingGame {
-                controlsOverlay(isLandscape: isLandscape)
+                if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
+                    // 0.3.3 P1-B: the skin draws its artwork and the controls it
+                    // owns; the vector overlay only fills in controls the skin
+                    // does not draw (P1-A positions), e.g. C-stick / ZL / ZR.
+                    skinControllerOverlay(layout: layout,
+                                          packageDirectory: directory,
+                                          orientation: orientation)
+                    controlsOverlay(isLandscape: isLandscape,
+                                    skippedElements: skinDrawnControlElements(layout: layout))
+                } else {
+                    controlsOverlay(isLandscape: isLandscape)
+                }
             }
 
             // The pause/FPS HUD is hidden while the controls are edited.
@@ -309,18 +336,118 @@ struct GameView: View {
         .accessibilityIdentifier("screens")
     }
 
+    // MARK: - Controller skin artwork (0.3.3 P1-B)
+
+    /// The resolved skin layout for the current direction and stage when the
+    /// active skin draws its own artwork here; nil keeps the normal path.
+    private func activeSkinArtworkLayout(_ isLandscape: Bool) -> SkinLayout? {
+        let orientation = presentationOrientation(isLandscape)
+        guard let identifier = settings.storedSkinIdentifier(for: orientation) else { return nil }
+        let stage = presentationStage(isLandscape)
+        guard stage.width >= 1, stage.height >= 1 else { return nil }
+        return ControllerSkins.shared.artworkLayout(identifier: identifier,
+                                                    orientation: orientation,
+                                                    stage: stage)
+    }
+
+    private func activeSkinInstalledSkin(_ isLandscape: Bool) -> SkinInstalledSkin? {
+        let orientation = presentationOrientation(isLandscape)
+        guard let identifier = settings.storedSkinIdentifier(for: orientation) else { return nil }
+        return ControllerSkins.shared.installedSkin(identifier: identifier)
+    }
+
+    /// The controls the skin's own layer draws and hit-tests (first mapped item
+    /// wins); the vector overlay skips them and keeps the rest as fill-ins.
+    private func skinDrawnControlElements(layout: SkinLayout) -> Set<ControlElement> {
+        var claimed = Set<SkinControlKey>()
+        var elements = Set<ControlElement>()
+        for item in layout.items {
+            switch item.kind {
+            case .touch, .passive:
+                continue
+            case .button(let key), .analog(let key):
+                guard !claimed.contains(key) else { continue }
+                claimed.insert(key)
+                guard item.hasArtwork, let element = key.controlElement else { continue }
+                elements.insert(element)
+            case .dpad:
+                let keys: [SkinControlKey] = [.dpadUp, .dpadDown, .dpadLeft, .dpadRight]
+                guard !keys.contains(where: { claimed.contains($0) }) else { continue }
+                claimed.formUnion(keys)
+                guard item.hasArtwork else { continue }
+                elements.formUnion([.dpadUp, .dpadDown, .dpadLeft, .dpadRight])
+            }
+        }
+        return elements
+    }
+
+    /// The skin's artwork plus its own interactive controls on the full-screen
+    /// stage. The artwork itself is never hit-tested; only the skin's item frames
+    /// are, so a control drawn over the picture does not swallow the touchscreen.
+    private func skinControllerOverlay(layout: SkinLayout,
+                                       packageDirectory: URL,
+                                       orientation: ControlLayoutOrientation) -> some View {
+        SkinControllerOverlay(
+            layout: layout,
+            packageDirectory: packageDirectory,
+            opacityScale: settings.controlsBackgroundOpacity,
+            isItemVisible: { item in
+                switch item.kind {
+                case .touch, .passive:
+                    return true
+                case .button(let key), .analog(let key):
+                    guard let element = key.controlElement else { return true }
+                    return settings.isControlVisible(element, orientation: orientation)
+                case .dpad:
+                    return settings.isControlVisible(.dpadUp, orientation: orientation)
+                }
+            },
+            hitTestingEnabled: settings.showTouchControls,
+            deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
+            haptics: settings.haptics,
+            showsOnlySettings: !settings.showTouchControls,
+            onButton: { bit, pressed in model.setOverlayButton(bit, pressed: pressed) },
+            onCirclePad: { x, y in model.setOverlayStick(x: x, y: y) },
+            onCStick: { x, y in model.setOverlayCStick(x: x, y: y) },
+            onFastForward: { _ in toggleFastForward() },
+            onQuickSave: { performQuickSave() },
+            onQuickLoad: { performQuickLoad() },
+            onSwapScreens: { performSwapScreens() },
+            onSettings: { openInGameMenu() }
+        )
+        .ignoresSafeArea()
+        .accessibilityIdentifier("skin-controls-overlay")
+    }
+
     /// The picture area: the whole game view, plain black, with no card styling.
     private func screenStage(isLandscape: Bool) -> some View {
         GeometryReader { geometry in
             screenContent(available: geometry.size, isLandscape: isLandscape)
+                .onAppear { updateScreenStageSize(geometry.size, isLandscape: isLandscape) }
+                .onChange(of: geometry.size) { updateScreenStageSize($0, isLandscape: isLandscape) }
         }
         .background(Color.black)
+        .modifier(SkinEdgeToEdgeStageModifier(active: isSkinArtworkActive(isLandscape)))
         .accessibilityIdentifier("screens-area")
     }
 
+    /// Keeps the stage size the presentation values are derived from. The first
+    /// layout pass can report the stage before the parent's onAppear, so a resync
+    /// follows the first known size (skin rectangles depend on the stage).
+    private func updateScreenStageSize(_ size: CGSize, isLandscape: Bool) {
+        guard size.width >= 1, size.height >= 1, size != screenStageSize else { return }
+        let wasUnknown = screenStageSize == .zero
+        screenStageSize = size
+        if wasUnknown {
+            syncPresentedLayout(isLandscape)
+        }
+    }
+
     /// The full-screen floating on-screen controls. They take no layout space, so
-    /// hiding them never moves the picture.
-    private func controlsOverlay(isLandscape: Bool) -> some View {
+    /// hiding them never moves the picture. `skippedElements` is passed through
+    /// while skin artwork draws those controls itself (P1-B).
+    private func controlsOverlay(isLandscape: Bool,
+                                 skippedElements: Set<ControlElement> = []) -> some View {
         // Turning "Show virtual controls" off hides every button except the
         // Settings button: it stays in its HOME slot and keeps opening the
         // in-game menu. While the menu is paused the whole layer stays hidden.
@@ -344,7 +471,8 @@ struct GameView: View {
             onSwapScreens: { performSwapScreens() },
             onSettings: { openInGameMenu() },
             fastForwardActive: fastForwardToggled,
-            showsOnlySettings: settingsOnly
+            showsOnlySettings: settingsOnly,
+            skippedElements: skippedElements
         )
         .ignoresSafeArea()
         .opacity(showsTouchControls ? 1 : (settingsOnly && !model.isPaused ? 1 : 0))
@@ -380,20 +508,62 @@ struct GameView: View {
     /// The running game's title ID and its effective (per-game override or
     /// global) presentation values. 0.2.0 MVP overrides are keyed by title ID.
     private var presentationTitleID: String? { model.currentGame?.titleID }
-    private var presentedScreenRotation: ScreenRotation {
-        settings.effectiveScreenRotation(titleID: presentationTitleID)
+
+    private func presentationOrientation(_ isLandscape: Bool) -> ControlLayoutOrientation {
+        isLandscape ? .landscape : .portrait
     }
-    private var presentedIntegerScale: Bool {
-        settings.effectiveIntegerScale(titleID: presentationTitleID)
+
+    /// True while the active controller skin drives the picture through its own
+    /// artwork in this direction (0.3.3 P1-B). The skin's screen rectangles are
+    /// fixed, so the picture is upright, not swapped and keeps its native shape.
+    private func isSkinArtworkActive(_ isLandscape: Bool) -> Bool {
+        settings.isSkinArtworkActive(for: presentationOrientation(isLandscape))
     }
-    private var presentedSwapScreens: Bool {
-        settings.effectiveSwapScreens(titleID: presentationTitleID)
+
+    /// The point space the current direction is laid out in: the game view's
+    /// safe-area box normally (what `screenStage`'s GeometryReader reports),
+    /// the whole physical screen while skin artwork mode expands the stage to
+    /// edge-to-edge (skin mappings are designed against the full screen).
+    private func presentationStage(_ isLandscape: Bool) -> CGSize {
+        if screenStageSize.width >= 1, screenStageSize.height >= 1 {
+            return screenStageSize
+        }
+        if isSkinArtworkActive(isLandscape) {
+            return GameViewDeviceMetrics.current()
+                .screenPointSize(for: presentationOrientation(isLandscape))
+        }
+        return screenStageSize
     }
-    private var presentedScreenAspect: ScreenAspect {
-        settings.effectiveScreenAspect(titleID: presentationTitleID)
+
+    /// Skin artwork mode forces the picture presentation the skin rectangles
+    /// were drawn for (design D5/D9); otherwise the user's settings apply.
+    private func presentedScreenRotation(_ isLandscape: Bool) -> ScreenRotation {
+        if let skin = settings.skinPresentationOverride(for: presentationOrientation(isLandscape)) {
+            return skin.rotation
+        }
+        return settings.effectiveScreenRotation(titleID: presentationTitleID)
+    }
+    private func presentedIntegerScale(_ isLandscape: Bool) -> Bool {
+        if let skin = settings.skinPresentationOverride(for: presentationOrientation(isLandscape)) {
+            return skin.integerScale
+        }
+        return settings.effectiveIntegerScale(titleID: presentationTitleID)
+    }
+    private func presentedSwapScreens(_ isLandscape: Bool) -> Bool {
+        if let skin = settings.skinPresentationOverride(for: presentationOrientation(isLandscape)) {
+            return skin.swapScreens
+        }
+        return settings.effectiveSwapScreens(titleID: presentationTitleID)
+    }
+    private func presentedScreenAspect(_ isLandscape: Bool) -> ScreenAspect {
+        if let skin = settings.skinPresentationOverride(for: presentationOrientation(isLandscape)) {
+            return skin.screenAspect
+        }
+        return settings.effectiveScreenAspect(titleID: presentationTitleID)
     }
 
     private func syncPresentedLayout(_ isLandscape: Bool) {
+        let orientation = presentationOrientation(isLandscape)
         let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
         if model.screenLayout != layout {
             model.setScreenLayout(layout)
@@ -401,13 +571,16 @@ struct GameView: View {
         model.setReadbackPresentationRequired(
             settings.usesReadbackPresentation(isLandscape: isLandscape)
         )
-        model.setScreenSwap(presentedSwapScreens)
-        model.setScreenRotation(presentedScreenRotation)
-        model.setIntegerScaling(presentedIntegerScale)
+        model.setScreenSwap(presentedSwapScreens(isLandscape))
+        model.setScreenRotation(presentedScreenRotation(isLandscape))
+        model.setIntegerScaling(presentedIntegerScale(isLandscape))
         // The GPU custom layout needs the current direction's rectangles; every
-        // other preset ignores this.
+        // other preset ignores this. One source of truth for the presenter, the
+        // readback fallback and the skin artwork holes: the effective placement
+        // (skin rectangles while skin artwork is on, the user's layout else).
         model.setCustomScreenPlacement(
-            settings.customScreenLayout.placement(for: isLandscape ? .landscape : .portrait)
+            settings.effectiveCustomScreenPlacement(for: orientation,
+                                                    stage: presentationStage(isLandscape))
         )
     }
 
@@ -451,6 +624,12 @@ struct GameView: View {
     /// runtime, so this only closes the menu and keeps that pause in place.
     private func beginControlEditing(isLandscape: Bool) {
         let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
+        guard !isSkinArtworkActive(isLandscape) else {
+            // P1-B: the skin's own layer draws and hit-tests the controls; the
+            // vector editor would desync the artwork from the layout.
+            quickSaveToast = L10n.tr("Virtual controls follow the skin layout and cannot be edited while skin artwork is on.")
+            return
+        }
         editingOrientation = orientation
         controlDraft = settings.controlLayout(for: orientation)
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
@@ -715,7 +894,9 @@ struct GameView: View {
                 // A custom GPU layout fills the whole game-view stage (the
                 // presenter draws the two screens at their user rectangles); the
                 // arrangements keep their fitted box.
-                let box = layout == .custom ? available : contentSize(in: available, layout: layout)
+                let box = layout == .custom
+                    ? available
+                    : contentSize(in: available, layout: layout, isLandscape: isLandscape)
                 ZStack {
                     presentedSurface(view: metalView, size: box)
                 }
@@ -749,23 +930,38 @@ struct GameView: View {
     /// copy of the upper screen).
     @ViewBuilder
     private func readbackArrangement(in area: CGSize, isLandscape: Bool) -> some View {
-        let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
-        if let viewports = PresetScreenGeometry.readbackViewports(
+        let orientation = presentationOrientation(isLandscape)
+        let rotation = presentedScreenRotation(isLandscape)
+        if isSkinArtworkActive(isLandscape) {
+            // P1-B fallback: the skin's own rectangles keep the picture and the
+            // custom touch map aligned when the Metal presenter is unavailable.
+            let placement = settings.effectiveCustomScreenPlacement(for: orientation, stage: area)
+            let viewports = CustomScreenGeometry.viewports(
+                available: area,
+                placement: placement,
+                rotation: rotation,
+                displayScale: displayScale,
+                integerScale: presentedIntegerScale(isLandscape)
+            )
+            readbackScreens((top: viewports.top, bottom: viewports.bottom, topSmall: nil),
+                            layoutBox: area, area: area,
+                            stretches: false, alignTop: true, isLandscape: isLandscape)
+        } else if let viewports = PresetScreenGeometry.readbackViewports(
             settings: settings,
             orientation: orientation,
             stage: area,
-            rotation: presentedScreenRotation,
+            rotation: rotation,
             displayScale: displayScale,
-            integerScale: presentedIntegerScale
+            integerScale: presentedIntegerScale(isLandscape)
         ) {
             readbackScreens(viewports, layoutBox: area, area: area,
-                            stretches: false, alignTop: true)
+                            stretches: false, alignTop: true, isLandscape: isLandscape)
         } else {
             let layout = settings.effectiveScreenLayout(isLandscape: isLandscape)
-            let stretch = presentedScreenAspect == .stretch
+            let stretch = presentedScreenAspect(isLandscape) == .stretch
             let arrangementAspect = ScreenGeometry.contentAspect(
                 layout: layout,
-                rotation: presentedScreenRotation
+                rotation: rotation
             )
             // Fit/4:3 and integer scaling: the content box from the settings,
             // which keeps the arrangement's aspect and may be snapped to whole
@@ -773,16 +969,16 @@ struct GameView: View {
             // area after (CoreAnimation does the same to the presented layer).
             let layoutBox: CGSize = stretch
                 ? ScreenGeometry.fittedSize(aspect: arrangementAspect, in: area)
-                : contentSize(in: area, layout: layout)
+                : contentSize(in: area, layout: layout, isLandscape: isLandscape)
             let viewports = ScreenGeometry.layoutViewports(
                 available: layoutBox,
                 layout: layout,
-                rotation: presentedScreenRotation
+                rotation: rotation
             )
             // The arrangement box is top-aligned in both directions, like the
             // presented layer; a stretched arrangement always fills the area.
             readbackScreens(viewports, layoutBox: layoutBox, area: area,
-                            stretches: stretch, alignTop: true)
+                            stretches: stretch, alignTop: true, isLandscape: isLandscape)
         }
     }
 
@@ -797,18 +993,20 @@ struct GameView: View {
                                  layoutBox: CGSize,
                                  area: CGSize,
                                  stretches: Bool,
-                                 alignTop: Bool) -> some View {
+                                 alignTop: Bool,
+                                 isLandscape: Bool) -> some View {
         let stretchX = stretches && layoutBox.width > 0 ? area.width / layoutBox.width : 1
         let stretchY = stretches && layoutBox.height > 0 ? area.height / layoutBox.height : 1
         return ZStack(alignment: .topLeading) {
             Color.clear
-            let swapped = presentedSwapScreens
+            let swapped = presentedSwapScreens(isLandscape)
             if let top = viewports.top {
                 readbackScreen(
                     image: screenImage(isUpper: !swapped),
                     screen: swapped ? bottomScreen : topScreen,
                     identifier: "top-screen",
-                    isTouchscreen: swapped
+                    isTouchscreen: swapped,
+                    isLandscape: isLandscape
                 )
                 .frame(width: top.width, height: top.height)
                 .offset(x: top.minX, y: top.minY)
@@ -820,7 +1018,8 @@ struct GameView: View {
                     image: screenImage(isUpper: !swapped),
                     screen: swapped ? bottomScreen : topScreen,
                     identifier: "top-small-screen",
-                    isTouchscreen: false
+                    isTouchscreen: false,
+                    isLandscape: isLandscape
                 )
                 .frame(width: topSmall.width, height: topSmall.height)
                 .offset(x: topSmall.minX, y: topSmall.minY)
@@ -830,7 +1029,8 @@ struct GameView: View {
                     image: screenImage(isUpper: swapped),
                     screen: swapped ? topScreen : bottomScreen,
                     identifier: "bottom-screen",
-                    isTouchscreen: !swapped
+                    isTouchscreen: !swapped,
+                    isLandscape: isLandscape
                 )
                 .frame(width: bottom.width, height: bottom.height)
                 .offset(x: bottom.minX, y: bottom.minY)
@@ -857,9 +1057,10 @@ struct GameView: View {
         image: CGImage?,
         screen: ZakuroScreen,
         identifier: String,
-        isTouchscreen: Bool
+        isTouchscreen: Bool,
+        isLandscape: Bool
     ) -> some View {
-        let rotation = presentedScreenRotation
+        let rotation = presentedScreenRotation(isLandscape)
         return ZStack {
             Color.black
             if let image {
@@ -909,13 +1110,13 @@ struct GameView: View {
     /// The picture's box inside `available`, from the display settings (used for
     /// the presenter arrangements; the custom layouts place their screens
     /// explicitly in the whole game view).
-    private func contentSize(in available: CGSize, layout: ScreenLayout) -> CGSize {
+    private func contentSize(in available: CGSize, layout: ScreenLayout, isLandscape: Bool) -> CGSize {
         ScreenGeometry.contentSize(
             available: available,
             layout: layout,
-            rotation: presentedScreenRotation,
-            aspect: presentedScreenAspect,
-            integerScale: presentedIntegerScale,
+            rotation: presentedScreenRotation(isLandscape),
+            aspect: presentedScreenAspect(isLandscape),
+            integerScale: presentedIntegerScale(isLandscape),
             displayScale: displayScale
         )
     }
@@ -1035,5 +1236,23 @@ struct GameView: View {
         // (and the app log) so it can be fetched later from the Files app.
         diagnosticsHint = export.documentsPath.map { "Saved to Documents/\($0)" }
         sheet = .diagnostics(export.shareURL)
+    }
+}
+
+// MARK: - Skin artwork stage (0.3.3 P1-B)
+
+/// Skin artwork mode lays the skin out edge-to-edge over the whole physical
+/// screen (the skin's mappingSize space); every other mode keeps the game view's
+/// safe-area box, unchanged.
+private struct SkinEdgeToEdgeStageModifier: ViewModifier {
+    let active: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if active {
+            content.ignoresSafeArea()
+        } else {
+            content
+        }
     }
 }

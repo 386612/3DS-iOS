@@ -1039,3 +1039,8 @@
 "%ld skin(s)" = "%ld skin(s)";
 
 "Skin details" = "Skin details";
+"Top screen" = "Top screen";
+"Bottom screen" = "Bottom screen";
+"Screen layout and screen rotation are controlled by the active skin." = "Screen layout and screen rotation are controlled by the active skin.";
+"Screen layout and screen rotation are controlled by the skin “%@”." = "Screen layout and screen rotation are controlled by the skin “%@”.";
+"Virtual controls follow the skin layout and cannot be edited while skin artwork is on." = "Virtual controls follow the skin layout and cannot be edited while skin artwork is on.";

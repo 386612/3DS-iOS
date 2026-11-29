@@ -93,6 +93,25 @@ targets:
         # Package label for diagnostics: Apple's short version stays numeric,
         # this key carries the beta label so an exported log names the build.
         ThreeDS2ApplePackageVersion: "0.3.2"
+        # Controller skins (0.3.3): route user-supplied .deltaskin / .manicskin
+        # files to the app from the Files app ("Open with 3ds2apple") or AirDrop.
+        # The declaration only rules the file into the app; SkinArchiveReader
+        # validates the ZIP/info.json itself (untrusted input).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.kratos.3ds2apple.skin
+            UTTypeDescription: Controller skin
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - deltaskin
+                - manicskin
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Controller skin
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.kratos.3ds2apple.skin
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
