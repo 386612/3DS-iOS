@@ -343,6 +343,7 @@ enum DiagnosticsExporter {
         control_layout_mode=\(settings.controlLayoutMode.rawValue)
         control_layout_portrait_version=\(settings.storedControlLayout(for: .portrait).version)
         control_layout_landscape_version=\(settings.storedControlLayout(for: .landscape).version)
+        \(ControllerSkins.shared.diagnosticsLines(settings: settings))
         playback_speed=\(settings.playbackSpeed.rawValue)
         playback_speed_effective=\(model.effectivePlaybackSpeed)
         playback_speed_auto_reduced=\(model.playbackSpeedAutoReduced ? 1 : 0)

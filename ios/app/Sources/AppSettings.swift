@@ -767,6 +767,20 @@ final class AppSettings: ObservableObject {
     /// used by `.custom`). Archive version 2; see CustomScreenLayout.swift.
     @Published var customScreenLayout: CustomScreenLayout
 
+    // MARK: Controller skins (0.3.3; see ControllerSkinIntegration.swift)
+
+    /// The imported ManicSkin/DeltaSkin package selected for the portrait
+    /// direction, or nil for the built-in layout. The skin supplies the on-screen
+    /// control geometry; `skinArtworkEnabled` decides whether its artwork and
+    /// screen layout are also drawn.
+    @Published var skinPortraitIdentifier: String?
+    /// The selected skin for the landscape direction, or nil.
+    @Published var skinLandscapeIdentifier: String?
+    /// Draw the selected skin's artwork and its screen rectangles in game. When
+    /// off, the skin only supplies the control geometry (the vector controls are
+    /// still drawn by the app).
+    @Published var skinArtworkEnabled: Bool = true
+
     @Published var frameCap: FrameRateCap
 
     /// Show the system Metal Performance HUD (FPS / GPU time / memory) over the
@@ -1250,6 +1264,23 @@ final class AppSettings: ObservableObject {
         } else {
             advancedGraphics = .none
         }
+        // Controller skins (0.3.3): the stored identifiers are hints; the
+        // installed packages are the source of truth. An identifier whose
+        // package is gone (failed import, deleted package) is dropped so the app
+        // cannot start in a half-enabled state.
+        let storedSkinPortrait = Self.sanitizedSkinIdentifier(
+            defaults.string(forKey: Keys.skinPortraitIdentifier)
+        )
+        let storedSkinLandscape = Self.sanitizedSkinIdentifier(
+            defaults.string(forKey: Keys.skinLandscapeIdentifier)
+        )
+        skinPortraitIdentifier = ControllerSkins.shared.installedSkinExists(storedSkinPortrait)
+            ? storedSkinPortrait
+            : nil
+        skinLandscapeIdentifier = ControllerSkins.shared.installedSkinExists(storedSkinLandscape)
+            ? storedSkinLandscape
+            : nil
+        skinArtworkEnabled = Self.bool(defaults, Keys.skinArtworkEnabled, fallback: true)
     }
 
     /// Stores the current values. Called by the settings UI after a change.
@@ -1325,6 +1356,18 @@ final class AppSettings: ObservableObject {
         if let data = customScreenLayout.encoded() {
             defaults.set(data, forKey: Keys.customScreenLayout)
         }
+        // Controller skins (0.3.3).
+        if let identifier = skinPortraitIdentifier {
+            defaults.set(identifier, forKey: Keys.skinPortraitIdentifier)
+        } else {
+            defaults.removeObject(forKey: Keys.skinPortraitIdentifier)
+        }
+        if let identifier = skinLandscapeIdentifier {
+            defaults.set(identifier, forKey: Keys.skinLandscapeIdentifier)
+        } else {
+            defaults.removeObject(forKey: Keys.skinLandscapeIdentifier)
+        }
+        defaults.set(skinArtworkEnabled, forKey: Keys.skinArtworkEnabled)
         // In-game virtual-control options (per-direction hidden rows since
         // 0.1.6-beta2, global size scales).
         defaults.set(hiddenControlItemsPortrait.map(\.rawValue).sorted(),
@@ -1353,6 +1396,12 @@ final class AppSettings: ObservableObject {
     /// draw return a sensible fallback; those directions use the readback path
     /// instead (see `usesReadbackPresentation(isLandscape:)`).
     func effectiveScreenLayout(isLandscape: Bool) -> ScreenLayout {
+        let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
+        if isSkinArtworkActive(for: orientation) {
+            // The skin supplies both screen rectangles; the custom presenter (and
+            // the readback fallback) place the pictures there.
+            return .custom
+        }
         if isLandscape {
             return landscapeScreenLayout.presenterLayout ?? .largeTop
         }
@@ -1393,18 +1442,143 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Whether the active choice for one direction is the custom layout.
+    /// Whether the active choice for one direction is the custom layout. A
+    /// skin's artwork mode also uses the custom screen placement (the skin's
+    /// rectangles instead of the user's stored custom layout).
     func usesCustomLayout(for orientation: ControlLayoutOrientation) -> Bool {
+        if isSkinArtworkActive(for: orientation) { return true }
         switch orientation {
         case .landscape: return landscapeScreenLayout == .custom
         case .portrait: return portraitScreenLayout == .custom
         }
     }
 
-    /// The control profile the runtime should draw: the shipped default in
-    /// Default mode, the stored (possibly edited) profile in Custom mode.
+    /// The control profile the runtime should draw: the shipped default (or the
+    /// selected skin's geometry) in Default mode, the stored (possibly edited)
+    /// profile in Custom mode. A skin's controls the app does not have keep the
+    /// shipped fill-in placements (see ControllerSkins.controlLayout).
     func controlLayout(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
-        controlLayoutMode == .custom ? storedControlLayout(for: orientation) : .standard(for: orientation)
+        if controlLayoutMode == .custom {
+            return storedControlLayout(for: orientation)
+        }
+        if let skinLayout = skinControlLayout(for: orientation) {
+            return skinLayout
+        }
+        return .standard(for: orientation)
+    }
+
+    // MARK: - Controller skins (0.3.3)
+
+    /// The imported skin selected for a direction, or nil.
+    func storedSkinIdentifier(for orientation: ControlLayoutOrientation) -> String? {
+        switch orientation {
+        case .portrait: return skinPortraitIdentifier
+        case .landscape: return skinLandscapeIdentifier
+        }
+    }
+
+    /// The selected skin as the runtime sees it (installed, validated, with a
+    /// representation for this device and a layout for this orientation).
+    func selectedSkin(for orientation: ControlLayoutOrientation) -> SelectedSkin? {
+        guard let identifier = storedSkinIdentifier(for: orientation) else { return nil }
+        return ControllerSkins.shared.selectedSkin(identifier: identifier, orientation: orientation)
+    }
+
+    func isSkinActive(for orientation: ControlLayoutOrientation) -> Bool {
+        selectedSkin(for: orientation) != nil
+    }
+
+    /// Whether the skin's artwork and screen rectangles drive the game view.
+    func isSkinArtworkActive(for orientation: ControlLayoutOrientation) -> Bool {
+        skinArtworkEnabled && isSkinActive(for: orientation)
+    }
+
+    /// The skin geometry as a ControlLayoutProfile (P1-A and the fill-in
+    /// controls of P1-B), or nil when the direction has no usable skin.
+    func skinControlLayout(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile? {
+        guard let identifier = storedSkinIdentifier(for: orientation) else { return nil }
+        return ControllerSkins.shared.controlLayout(identifier: identifier, orientation: orientation)
+    }
+
+    /// The skin's screen rectangles as the custom screen placement the presenter
+    /// and the readback path consume, normalised to the whole game-view stage.
+    /// This is the single source of truth for the skin artwork mode: callers
+    /// must use it instead of reading `customScreenLayout` directly. When the
+    /// direction has no skin artwork the user's stored custom layout is returned.
+    func effectiveCustomScreenPlacement(for orientation: ControlLayoutOrientation,
+                                        stage: CGSize) -> CustomScreenPlacement {
+        if isSkinArtworkActive(for: orientation),
+           let identifier = storedSkinIdentifier(for: orientation),
+           let placement = ControllerSkins.shared.screenPlacement(identifier: identifier,
+                                                                  orientation: orientation,
+                                                                  stage: stage) {
+            return placement
+        }
+        return customScreenLayout.placement(for: orientation)
+    }
+
+    /// The presentation values a skin forces while its artwork is shown: the
+    /// skin's screen rectangles are fixed, so screen rotation, screen swapping,
+    /// aspect changes and integer scaling would move the picture away from them.
+    /// nil when the direction is not in skin artwork mode. GameView applies
+    /// these (Lead integration).
+    func skinPresentationOverride(for orientation: ControlLayoutOrientation) -> SkinPresentationOverride? {
+        guard isSkinArtworkActive(for: orientation) else { return nil }
+        return SkinPresentationOverride(rotation: .upright,
+                                        swapScreens: false,
+                                        screenAspect: .fit,
+                                        integerScale: false)
+    }
+
+    /// The layout source label shown by Settings (the skin name when a skin
+    /// drives the direction, nil for the built-in layout).
+    func skinSourceName(for orientation: ControlLayoutOrientation) -> String? {
+        selectedSkin(for: orientation)?.installed.name
+    }
+
+    /// Selects (or clears) the skin for one direction. Activating a skin also
+    /// migrates the shipped default hidden rows once so the controls the skin
+    /// draws are visible and the app fill-ins stay hidden; a hidden set the user
+    /// customised is kept untouched.
+    func setSkinIdentifier(_ identifier: String?, for orientation: ControlLayoutOrientation) {
+        let sanitized = identifier.flatMap { Self.sanitizedSkinIdentifier($0) }
+        switch orientation {
+        case .portrait: skinPortraitIdentifier = sanitized
+        case .landscape: skinLandscapeIdentifier = sanitized
+        }
+        guard let identifier = sanitized,
+              let selected = ControllerSkins.shared.selectedSkin(identifier: identifier,
+                                                                 orientation: orientation) else {
+            return
+        }
+        migrateHiddenItemsForActivatedSkin(selected, orientation: orientation)
+    }
+
+    /// Drops skin identifiers that no longer name an installed, usable skin.
+    /// Called by the Settings page after import/delete and when the page opens.
+    func reconcileControllerSkins() {
+        if let portrait = skinPortraitIdentifier,
+           ControllerSkins.shared.selectedSkin(identifier: portrait, orientation: .portrait) == nil {
+            skinPortraitIdentifier = nil
+        }
+        if let landscape = skinLandscapeIdentifier,
+           ControllerSkins.shared.selectedSkin(identifier: landscape, orientation: .landscape) == nil {
+            skinLandscapeIdentifier = nil
+        }
+    }
+
+    private func migrateHiddenItemsForActivatedSkin(_ skin: SelectedSkin,
+                                                    orientation: ControlLayoutOrientation) {
+        let userDefaults = defaults
+        guard userDefaults.object(forKey: Keys.skinHiddenDefaultsMigrated) == nil else { return }
+        let stored = hiddenItems(for: orientation)
+        guard stored == Self.defaultHiddenItems(for: orientation) else { return }
+        let provided = skin.providedOptionItems
+        for item in ControlOptionItem.allCases where item.canToggleVisibility {
+            setControlItem(item, visible: provided.contains(item), orientation: orientation)
+        }
+        userDefaults.set(true, forKey: Keys.skinHiddenDefaultsMigrated)
+        AppLog.log("[3ds2apple] controller skin: hidden rows migrated for %@", skin.installed.identifier)
     }
 
     /// The stored profile, regardless of the Default/Custom choice. The editor
@@ -1757,6 +1931,12 @@ final class AppSettings: ObservableObject {
         static let controlLayoutPortrait = "UI.controlLayoutPortrait"
         static let controlLayoutLandscape = "UI.controlLayoutLandscape"
         static let customScreenLayout = "UI.customScreenLayout"
+        /// 0.3.3 controller skins: the selected skin per orientation, the
+        /// artwork switch and the one-time hidden-row migration marker.
+        static let skinPortraitIdentifier = "UI.skinPortraitIdentifier"
+        static let skinLandscapeIdentifier = "UI.skinLandscapeIdentifier"
+        static let skinArtworkEnabled = "UI.skinArtworkEnabled"
+        static let skinHiddenDefaultsMigrated = "UI.skinHiddenDefaultsMigrated"
         // Keys already used by earlier builds; kept so existing installs keep
         // their preference.
         static let showTouchControls = "I3.showTouchControls"
@@ -1804,6 +1984,17 @@ final class AppSettings: ObservableObject {
         default:
             return (.large, .topFullWidth)
         }
+    }
+
+    /// A stored controller-skin identifier checked against the safe identifier
+    /// character set (the package existing is a separate question, answered by
+    /// ControllerSkins).
+    private static func sanitizedSkinIdentifier(_ raw: String?) -> String? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        return SkinValidator.identifierIsValid(raw) ? raw : nil
     }
 
     private static func decodeControlLayout(_ defaults: UserDefaults,

@@ -90,6 +90,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         AppOrientation.currentMask()
     }
 
+    /// "Open in 3ds2apple" for a .manicskin/.deltaskin file. The document type
+    /// declarations live in Info.plist (Lead integration); this only queues the
+    /// URL for the Settings -> Controller skin page, which is the only place that
+    /// can import it.
+    func application(_ app: UIApplication,
+                     open url: URL,
+                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        SkinImportInbox.shared.enqueue(url)
+        AppLog.log("[3ds2apple] controller skin: received a file to import")
+        return true
+    }
+
     /// iOS warns before memory pressure turns into a termination. The runtime
     /// owns the large allocations (FCRAM, the software renderer, the GPU
     /// resources), so the shell cannot free much here; it records the warning so

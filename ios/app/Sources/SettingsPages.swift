@@ -719,6 +719,14 @@ struct LayoutSettingsPage: View {
                     ScreenLayoutSettingsView(settings: settings)
                 }
 
+                SettingsNavigationRow(
+                    title: "Controller skin",
+                    description: "Import ManicSkin/DeltaSkin packages and use their control layout and artwork.",
+                    identifier: "settings-controller-skin"
+                ) {
+                    SkinSettingsView(settings: settings)
+                }
+
                 SettingsChoiceRow(
                     title: "Screen rotation",
                     description: "Rotate the picture for a sideways-held console.",
@@ -969,6 +977,15 @@ struct OtherSettingsPage: View {
                 SettingsInfoRow(
                     title: "Graphics pipeline cache",
                     value: StorageFormat.size(storage.cacheBytes)
+                )
+                SettingsInfoRow(
+                    title: "Controller skins",
+                    value: storage.skinCount == 0
+                        ? StorageFormat.size(0)
+                        : StorageFormat.size(storage.skinBytes),
+                    description: storage.skinCount == 0
+                        ? nil
+                        : LocalizedStringKey(L10n.format("%ld skin(s)", storage.skinCount))
                 )
                 SettingsActionRow(
                     title: "Clear graphics pipeline cache",

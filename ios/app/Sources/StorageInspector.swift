@@ -31,10 +31,14 @@ struct StorageSnapshot {
     var logFileCount = 0
     var cacheBytes: UInt64 = 0
     var cacheFileCount = 0
+    /// Application Support/ControllerSkins: imported ManicSkin/DeltaSkin
+    /// packages (0.3.3).
+    var skinBytes: UInt64 = 0
+    var skinCount = 0
 
     static let empty = StorageSnapshot()
 
-    var totalBytes: UInt64 { gamesBytes + romBytes + saveDataBytes + logBytes + cacheBytes }
+    var totalBytes: UInt64 { gamesBytes + romBytes + saveDataBytes + logBytes + cacheBytes + skinBytes }
 
     static func sizeText(_ bytes: UInt64) -> String {
         // ByteCountFormatter renders 0 as "Zero KB", which reads like a bug.
@@ -108,6 +112,11 @@ enum StorageInspector {
             snapshot.cacheBytes = cache.bytes
             snapshot.cacheFileCount = cache.files
         }
+        // Imported controller skins live under Application Support, not
+        // Documents. The store is read-only here; it does not create folders.
+        let skins = ControllerSkins.shared.installedSkins()
+        snapshot.skinCount = skins.count
+        snapshot.skinBytes = skins.reduce(UInt64(0)) { $0 + $1.manifest.totalBytes }
         return snapshot
     }
 
