@@ -525,6 +525,13 @@ enum SelfCheckCore {
         expect("devpush: stall hint is actionable", BridgeExitCodes.hint(for: "stall_timeout").lowercased().contains("stalled"))
         expect("devpush: container hint mentions file sharing", BridgeExitCodes.hint(for: "container_unavailable").lowercased().contains("file sharing"))
 
+        // 20. Single-game IPA compression parity (0.3.4): ditto creates the PKZip
+        // archive at level 1 (Fastest), matching the Windows/Linux ROM policy.
+        let archiveArgs = SingleGameIpaExporter.archiveArguments(outputPath: "/tmp/selfcheck.ipa")
+        expect("single-game IPA: ditto archive uses level-1 compression",
+               archiveArgs.contains("--zlibCompressionLevel") && archiveArgs.contains("1") && archiveArgs.contains("/tmp/selfcheck.ipa"),
+               String(describing: archiveArgs))
+
         return checks
     }
 

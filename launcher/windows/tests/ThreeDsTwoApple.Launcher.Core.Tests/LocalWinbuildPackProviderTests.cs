@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ThreeDsTwoApple.Launcher.Core;
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.Tools;
@@ -438,6 +439,115 @@ public sealed class LocalWinbuildPackProviderTests
 
         var (sha3, _) = await LocalWinbuildPackProvider.ResolveRomIdentityAsync(rom, null, CancellationToken.None);
         Assert.Equal(expected, sha3);
+    }
+
+
+    [Fact]
+    public void LinuxWrapperEmbedsGeneratedCObjectCachePolicy()
+    {
+        using var temp = new TempDir();
+        var tools = CreateToolchain(temp);
+        var content = LocalWinbuildPackProvider.BuildLinuxCompilerWrapperContent(
+            tools, AdvancedBuildOptions.Default, temp.Path);
+
+        Assert.Contains("THREEDS2APPLE_CC_CACHE", content, StringComparison.Ordinal);
+        Assert.Contains("THREEDS2APPLE_CC_SERIAL", content, StringComparison.Ordinal);
+        Assert.Contains("cc-cache-v1", content, StringComparison.Ordinal);
+        Assert.Contains("CLANG_SHA=", content, StringComparison.Ordinal);
+        Assert.Contains("stats.log", content, StringComparison.Ordinal);
+        Assert.Contains("-target arm64-apple-ios16.0", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LinuxWrapperReusesCachedObjectAndFallsBackWhenDisabled()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return; // generated wrapper is a POSIX shell script; covered on Linux CI
+        }
+        using var temp = new TempDir();
+        var llvmBin = Path.Combine(temp.Path, "llvm", "bin");
+        Directory.CreateDirectory(llvmBin);
+        var fakeClang = Path.Combine(llvmBin, "clang");
+        File.WriteAllText(fakeClang, """
+#!/bin/sh
+out=
+prev=
+for arg in "$@"; do
+  if [ "$prev" = "-o" ]; then out="$arg"; fi
+  prev="$arg"
+done
+[ -n "$out" ] || exit 3
+printf 'object\n' > "$out"
+""");
+        File.SetUnixFileMode(fakeClang, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var resource = Path.Combine(temp.Path, "llvm", "lib", "clang", "23", "include");
+        var stubs = Path.Combine(temp.Path, "stubs");
+        Directory.CreateDirectory(resource);
+        Directory.CreateDirectory(stubs);
+        var tools = new LocalToolchain(
+            RecompilerPath: fakeClang,
+            LlvmBinDirectory: llvmBin,
+            ResourceIncludeDirectory: resource,
+            DarwinStubsDirectory: stubs,
+            ShimSourcePath: null,
+            GamePackIncludeDirectory: null,
+            PackCliPath: null);
+        var wrapper = Path.Combine(temp.Path, "wrapper.sh");
+        File.WriteAllText(wrapper, LocalWinbuildPackProvider.BuildLinuxCompilerWrapperContent(
+            tools, AdvancedBuildOptions.Default, temp.Path));
+        File.SetUnixFileMode(wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var code = Path.Combine(temp.Path, "code");
+        Directory.CreateDirectory(code);
+        var source = Path.Combine(code, "code000.c");
+        File.WriteAllText(source, "int f(void) { return 1; }\n");
+        var output = Path.Combine(temp.Path, "objects", "code000.o");
+        Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+        var cache = Path.Combine(temp.Path, "cc-cache");
+
+        async Task<int> RunWrapper(bool cacheEnabled, string outputPath)
+        {
+            var start = new ProcessStartInfo(wrapper)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.ArgumentList.Add("-O2");
+            start.ArgumentList.Add("-fPIC");
+            start.ArgumentList.Add("-I");
+            start.ArgumentList.Add(code);
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add(source);
+            start.ArgumentList.Add("-o");
+            start.ArgumentList.Add(outputPath);
+            start.Environment["THREEDS2APPLE_CC_CACHE_DIR"] = cache;
+            start.Environment["THREEDS2APPLE_CC_CACHE"] = cacheEnabled ? "1" : "0";
+            using var process = Process.Start(start)!;
+            await process.WaitForExitAsync();
+            return process.ExitCode;
+        }
+
+        Assert.Equal(0, await RunWrapper(cacheEnabled: true, outputPath: output));
+        var first = File.ReadAllBytes(output);
+
+        // A stale object file in the generated-code directory must not change the
+        // key: only generated headers are hashed, never .c/.o artifacts.
+        File.WriteAllText(Path.Combine(code, "stale.o"), "old object");
+        // The cache key deliberately ignores the -o output path (and the -c source
+        // path): a rebuild into another directory still reuses the object.
+        var output2 = Path.Combine(temp.Path, "objects2", "code000.o");
+        Directory.CreateDirectory(Path.GetDirectoryName(output2)!);
+        Assert.Equal(0, await RunWrapper(cacheEnabled: true, outputPath: output2));
+        Assert.Equal(first, File.ReadAllBytes(output2));
+        var stats = File.ReadAllLines(Path.Combine(cache, "stats.log"));
+        Assert.Single(stats, line => line == "hit");
+        Assert.Single(stats, line => line == "miss");
+
+        File.Delete(output);
+        Assert.Equal(0, await RunWrapper(cacheEnabled: false, outputPath: output));
+        Assert.True(File.Exists(output));
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(cache, "stats.log")).Length);
     }
 
 }

@@ -53,6 +53,16 @@ final class SingleGameIpaExporter {
         "Roms/" + titleID.uppercased() + "." + extensionName.lowercased()
     }
 
+    /// ditto arguments for the unsigned single-game IPA. Level 1 (Fastest) matches
+    /// the Windows/Linux single-game compression policy; ditto exposes the level for
+    /// the whole PKZip archive, so shell/pack entries also use level 1 (unlike the
+    /// Windows per-entry override, which keeps them at Optimal). Measured on the
+    /// macOS build VM: 304 MB ROM + 60 MB pack, level 1 saves ~11% wall over ditto's
+    /// default level with ~0.5% IPA size growth on already-compressed ROM data.
+    static func archiveArguments(outputPath: String) -> [String] {
+        ["-c", "-k", "--zlibCompressionLevel", "1", "--sequesterRsrc", "--keepParent", "Payload", outputPath]
+    }
+
     func export(
         shellTemplateIpaPath: String,
         packPath: String,
@@ -281,10 +291,11 @@ final class SingleGameIpaExporter {
         if fileManager.fileExists(atPath: outputPath) {
             try? fileManager.removeItem(atPath: outputPath)
         }
-        onLine(.command, "ditto -c -k --sequesterRsrc --keepParent Payload " + outputPath)
+        let archiveArguments = Self.archiveArguments(outputPath: outputPath)
+        onLine(.command, "ditto " + archiveArguments.joined(separator: " "))
         let zip = try await run(
             "/usr/bin/ditto",
-            ["-c", "-k", "--sequesterRsrc", "--keepParent", "Payload", outputPath],
+            archiveArguments,
             workingDirectory: templateRoot
         )
         if !zip.succeeded || !fileManager.fileExists(atPath: outputPath) {
