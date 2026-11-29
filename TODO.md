@@ -26,16 +26,18 @@ and no game assets are stored in the repository.
 ## 0.3.4 — planned (leftovers from 0.3.3 + second efficiency wave)
 
 ### A. 0.3.3 leftovers / polish
-- [ ] Landscape in-game menu: show the "screen layout is controlled by the active
-      skin" notice and disabled rows consistently in landscape (portrait works).
+- [x] Landscape in-game menu skin lock: verified the notice/disabled rows already
+      follow the live orientation (the 0.3.3 QA screenshot was taken with artwork
+      off); added a QA accessibility identifier only.
 - [ ] Touch tap matrix: re-test with WDA and a user hand test; confirm tap/long-press/
       drag semantics on the lower screen and fix the touch map only if the event
       layer (not the game UI) is at fault.
-- [ ] Skin list UX: add a thumbnail preview and clearer orientation/device badges;
-      keep the existing validation/delete flow.
+- [x] Skin list UX: thumbnail previews (44x72 async, NSCache, placeholder and
+      fade-in), iPhone/iPad + portrait/landscape badges and a large detail preview.
 - [ ] Press media kit: refresh to 0.3.3 capabilities (docs work already planned).
-- [ ] macOS real-device issue #1: ship a diagnostics path and collect a user report
-      (cannot be reproduced on the local build machine).
+- [x] macOS real-device issue #1 diagnostics path: device model/GPU/iOS build in
+      the report, issue summary, Copy diagnostics path/summary rows and a shorter
+      privacy note; external report collection still pending.
 
 ### B. Runtime efficiency, second wave
 - [ ] Re-baseline 0.3.4 with the 0.3.3 defaults (GPU vertex shading on) on the fixed
