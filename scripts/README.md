@@ -48,6 +48,19 @@ The repository never stores the ROM, the generated C or the resulting IPA. The
 per-game IPA carries a build-time `GameCatalog.json`; the phone only selects and
 launches AOT code, it never recompiles a ROM on device.
 
+### Export packaging, retry hashes and stage timings (0.3.3)
+
+The launcher-facing output stages around the AOT build were tuned without changing
+any compiler flag: the `.32a` writer stores the user ROM with deflate level 1 while
+every other entry keeps level 6, the Windows/Linux single-game IPA embeds the ROM at
+`.NET` `CompressionLevel.Fastest`, a retry whose ROM size and last-write time still
+match reuses the recorded SHA-256 instead of re-hashing, and build / compose /
+single-game export / deploy each log their own millisecond timings. Details,
+measured numbers and the one-line rollbacks are in
+[builder/README.md](../builder/README.md) and
+[launcher/windows/README.md](../launcher/windows/README.md); the flags in this
+section are unchanged.
+
 ### Split build
 
 ```bash

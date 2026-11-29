@@ -32,6 +32,13 @@ functional/parity reference and is not compiled here.
   `THREEDS2APPLE_USBMUXD_SOCKET`). USB + unlock + Trust is required.
 - Imported `.32a` packages deploy without recompiling: their embedded GamePack +
   build cache are used directly.
+- Export uses the same core as the Windows launcher: the `.32a` ROM entry is
+  written with level-1 deflate (shared pack CLI) and a single-game IPA embeds the
+  ROM at `CompressionLevel.Fastest`, so exports are roughly **55–65 %** (`.32a`)
+  and **39–55 %** (IPA) faster at **+1.2–4.6 %** / **+9.5–10.1 %** size. Retry
+  builds skip the repeated ROM SHA-256 when the recorded size and last-write time
+  still match, and the launcher log carries per-step timings (`Local build
+  timing:`, `compose timing:`, `single-game IPA timing:`, `deploy timing:`).
 - **Local AOT build on Linux (P2)**: when the payload includes the local-AOT tools
   (`Bin/3dsrecomp`, `Bin/llvm/bin/{clang,llvm-ar,ld64.lld}`, `Bin/llvm/lib/clang/<ver>/include`,
   `tools/winbuild/darwin-stubs`, the GamePack shim and headers), Deploy/Library can

@@ -82,6 +82,12 @@ tooltip and the log — there is no manual "check" button).
     size.
   The sheet shows only these format labels, the destination and the warnings; the
   long per-format descriptions were removed.
+  The `.32a` export inherits the faster ROM-entry compression from the shared pack
+  CLI (see [../../builder/README.md](../../builder/README.md)); the Swift
+  single-game IPA export still packs the embedded ROM with the previous `ditto`
+  method, so the new Fastest default, the retry ROM-hash shortcut and the new
+  per-stage timing log lines are Windows/Linux Core features for now (aligning the
+  macOS Swift export is a follow-up).
   Both files are named `<TITLEID>-<English SMDH name><ext>` (no build slug, version
   or `unsigned` suffix) and the success message is just `Exported: <path>`.
   After signing and installing the single-game IPA, the home screen shows the game's

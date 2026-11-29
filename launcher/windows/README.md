@@ -167,6 +167,18 @@ template with an unchanged recipe keeps every GamePack. Packs built by a launche
 older than 0.1.2 have no marker yet: they are rebuilt once on the next Deploy or
 "Build now", after which the cache applies normally.
 
+On a retry of a build whose ROM is unchanged, the ROM SHA-256 is now skipped: the
+launcher records the SHA-256 together with the ROM's size and last-write time, and
+`BuildFingerprint.Hint` passes that digest only when both still match exactly, so a
+retry of a 300–460 MB ROM saves the 0.7–1.0 s ROM hash (retry build time down by
+roughly a quarter to a third in the retry-cache baseline). Any mismatch, a missing
+hint or an error falls back to the full hash; cold builds are unchanged and the
+cache never keys off a stale digest. Build, compose, single-game export and deploy
+also log their own timing lines — `Local build timing:` (romIdentity/cacheProbe/
+recomp/archiveCacheSave/shim/link/record/cached), `compose timing:`,
+`single-game IPA timing:` and `deploy timing:` — so a slow step is visible in the
+launcher log without instrumenting by hand.
+
 ### Device-aware incremental deploy (0.1.6-beta2)
 
 Deploy no longer always composes, installs and pushes everything. Once the phone is
@@ -231,6 +243,12 @@ a ZIP with `manifest.json` (schema v1), `GamePack-<TITLEID>.dylib`, `GameInfo.js
 optional `cover.png` and the user's `GameRom.<ext>` when the CLI can find it (the
 package copy, the queued ROM path or `workspace/launcher-roms`). Without a ROM the
 export still succeeds and the UI states that deploying it needs the original ROM.
+The bundled ROM entry is written with deflate **level 1** (`ROM_ENTRY_COMPRESSION =
+Fast` in `builder/pack/src/builds.rs`) while the manifest, GameInfo, cover and
+GamePack entries keep the level-6 default: measured `.32a` export is about
+**55–65 %** faster for **+1.2–4.6 %** more bytes, and the constant flips back to
+`Default` in one line. The ZIP reader accepts both levels, so packages from either
+CLI import cleanly.
 Picking a `.32a` in the header **Import** runs the build-package import: it validates
 the ZIP/manifest/SHA-256/Mach-O structure, installs into
 `workspace/out/packages/<TITLEID>/`, marks the queue built and refreshes the Library
@@ -329,6 +347,12 @@ screen instead of a library:
    matching the catalogue `romFile`, no extra `Roms/` entries, schema-2 catalogue
    with one title + autoLaunch + romFile, GamePack present, SHA-256) and written to
    `<portable data root>/workspace/export/ipa/<TITLEID>-<English SMDH name>.ipa`.
+
+The ROM entry is written with `CompressionLevel.Fastest` by default
+(`SingleGameIpaExporter.DefaultRomCompression`): measured single-game export is
+about **39–55 %** faster for roughly **+9.5–10.1 %** more IPA bytes. Callers that
+prefer the smallest file pass `romCompression: CompressionLevel.Optimal` (or flip
+the one constant); the default can be overridden per call.
 
 The output is roughly the GamePack plus the ROM in size (logged with the byte
 counts). A successful export shows just `Exported: <path>`; the export dialog's

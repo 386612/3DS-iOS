@@ -156,6 +156,15 @@ Mach-O magic, `GameInfo.json` hash/shape and every optional payload hash before
 installing into `<out>/packages/<TITLEID>/`; an existing package is only
 replaced with `--replace`, and unrelated files in it are never deleted.
 
+The bundled ROM entry is written with **deflate level 1** (`ZipCompression::Fast`,
+`ROM_ENTRY_COMPRESSION` in `builder/pack/src/builds.rs`) while the manifest,
+`GameInfo.json`, `cover.png` and GamePack entries keep the previous level-6
+default. A user ROM is already compressed data, so this trades a small size
+increase for much less export CPU: measured on 303–714 MB ROMs, export time drops
+about **55–65 %** for roughly **+1.2–4.6 %** more `.32a` bytes. The trade-off is
+one constant to flip back to `Default`, and the ZIP reader accepts stored and
+deflated entries either way, so old and new CLIs import each other's packages.
+
 **A .32a can contain the user's game data.** It is user data like `out/`: keep it
 in the gitignored launcher workspace, never commit or upload it.
 

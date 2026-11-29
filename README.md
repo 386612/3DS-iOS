@@ -62,7 +62,7 @@
   <tr>
     <td align="center" width="25%">⚡<br><b>Native AOT, not emulation</b><br><sub>Every game is recompiled to ARM64 before it runs. No CPU JIT, no interpreter fallback on the shipping path.</sub></td>
     <td align="center" width="25%">📚<br><b>One app, your whole library</b><br><sub>Each selected title is a GamePack inside one signed app; pushed game data survives updates.</sub></td>
-    <td align="center" width="25%">🎮<br><b>Full New 3DS controls</b><br><sub>D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, a real analog Circle Pad and the C-stick; editable Fast-forward, Quick save, Quick load and Swap screens buttons; the default layout follows two Delta reference skins (ModernFS portrait, ModernHybrid landscape) with the Settings button always visible in the skins' HOME slot; MFi, Xbox and DualSense controllers.</sub></td>
+    <td align="center" width="25%">🎮<br><b>Full New 3DS controls</b><br><sub>D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, a real analog Circle Pad and the C-stick; editable Fast-forward, Quick save, Quick load and Swap screens buttons; the default layout follows two Delta reference skins (ModernFS portrait, ModernHybrid landscape) with the Settings button always visible in the skins' HOME slot; import your own .deltaskin / .manicskin packages to drive the pad, optionally with their artwork and screen layout; MFi, Xbox and DualSense controllers.</sub></td>
     <td align="center" width="25%">🧭<br><b>6 + 3 layouts, all on the GPU</b><br><sub>Six landscape and three portrait presets plus custom rectangles — all drawn by the GPU presenter with zero per-frame readback; four-way rotation and screen swap included, plus six experimental renderer optimisation switches.</sub></td>
   </tr>
   <tr>
@@ -117,6 +117,14 @@ The paused game's **Virtual controls** card is where the pad is customised:
 - **Adjust opacity** and **Reset**.
 
 Visibility is per orientation (the Toggle controls sheet edits the current one); size and opacity are global, and portrait and landscape positions stay separate. The C-stick needs a game that uses the New 3DS nub, and a shell built with the current runtime (building `scripts/build-zakuro-ios.sh` from source includes it).
+
+## Controller skins
+
+**Settings → Layout → Controller skin** imports skins you supply yourself: tap **Import skin…** and pick a `.deltaskin` or `.manicskin` package from the Files app. A skin can provide one orientation or both; the page lists installed skins with their identifier, source file, size, supported orientations and import notes, and lets you pick the skin used in portrait and landscape, verify its files or delete it.
+
+- **Control layout** — with a skin selected, its control positions and sizes become the pad for that direction, drawn with the app's own vector buttons (the shipped default layout was derived the same way). Controls the skin does not draw keep the built-in positions and the usual Toggle controls / Adjust size options; if you never changed which controls are shown, activating a skin for the first time also hides the controls that skin does not draw.
+- **Skin artwork** — turn on **Use skin artwork** to draw the skin's background and button art on a full-bleed stage and to place both console screens where the skin draws them, with the artwork cut out over the screens. While it is on the picture follows the skin's rectangles: screen rotation and screen swapping are unavailable, screen aspect and integer scaling are ignored, and the virtual controls cannot be edited — the skin's own hit areas apply, and size scaling only affects controls the skin does not draw. Your screen layout settings are kept and apply again when the switch is off; the skin still supplies the control positions.
+- **Your own files, on your device** — the app includes no skins, downloads none and shares none. Imported packages stay in the app's data container (excluded from iCloud backup) and are validated on import (ZIP safety, `info.json` schema, a 64 MiB package / 128 MiB unpacked / 256-entry limit, and at most 50 installed skins). The list shows which devices a skin covers, a skin with no layout for a direction cannot be enabled for it, a skin item that covers a screen does not take touch input away from it, and unsupported or unknown skin inputs are ignored and listed in the import notes. Make sure you have the right to use any skin you import.
 
 ## Edit layout in-game
 

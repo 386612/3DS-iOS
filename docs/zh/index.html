@@ -233,6 +233,11 @@ sha256sum 3ds2apple-0.3.2-linux-x86_64.tar.gz</code></pre>
           <p>十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量 Circle Pad 与 New 3DS C 杆，并支持手柄映射；默认布局取竖屏 ModernFS / 横屏 ModernHybrid 两套 Delta 参考皮肤，其 HOME 槽是始终显示的设置按钮。手柄层还支持模拟死区、物理按键重映射、2–4 键 hotkey、Standard / High contrast 控件外观与按游戏 profile。</p>
         </article>
         <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
+          <h3>自备控制器皮肤</h3>
+          <p>设置 → 布局 → 控制器皮肤 可导入你自备的 DeltaSkin（<code>.deltaskin</code>）或 ManicSkin（<code>.manicskin</code>）包：皮肤几何驱动虚拟按键；打开 <b>使用皮肤美术</b> 后还会绘制皮肤背景与按键美术，并按皮肤绘制的矩形放置两块游戏屏幕。美术模式固定屏幕布局——旋转、上下屏交换、宽高比与整数缩放都会被禁用；App 不内置任何皮肤，文件只留在本机，请确保你拥有使用权。</p>
+        </article>
+        <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
           <h3>6 + 3 种屏幕布局</h3>
           <p>横向六种、纵向三种预设，外加任意自定义矩形，横竖各自独立，全部由 GPU presenter 绘制，每帧零屏幕回读；横屏时「大屏幕」「并排屏幕」「混合式屏幕」贴住画面顶边。</p>
@@ -326,7 +331,7 @@ sha256sum 3ds2apple-0.3.2-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">虚拟按键</p>
         <h2>完整的 3DS 虚拟按键。</h2>
-        <p>屏幕上的按键是完整的 New 3DS 键位，带真模拟量摇杆，并可在暂停菜单里逐项自定义。默认布局基于两套 Delta 参考皮肤（竖屏 ModernFS、横屏 ModernHybrid），关闭虚拟按键后设置按钮仍常显；快进、快速保存、快速读取、交换屏幕是可编辑的屏幕按钮。</p>
+        <p>屏幕上的按键是完整的 New 3DS 键位，带真模拟量摇杆，并可在暂停菜单里逐项自定义。默认布局基于两套 Delta 参考皮肤（竖屏 ModernFS、横屏 ModernHybrid），关闭虚拟按键后设置按钮仍常显；快进、快速保存、快速读取、交换屏幕是可编辑的屏幕按钮。也可以在 设置 → 布局 → 控制器皮肤 导入自备的 DeltaSkin/ManicSkin 包：选中后皮肤提供按键几何，打开 <b>使用皮肤美术</b> 后还会绘制皮肤美术并决定两块屏幕的矩形。</p>
       </div>
       <div class="controls-grid">
         <div class="two-shots">
@@ -524,7 +529,7 @@ sha256sum 3ds2apple-0.3.2-linux-x86_64.tar.gz</code></pre>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Linux 启动器更新一些</h3><p>它用内置 3dsrecomp + LLVM/LLD 23.1.6 本地构建 GamePack，用 plumesign-linux 签名/安装，并通过 usbmuxd/devpush 推送；导入的 <code>.32a</code> 包会复用其构建缓存。真机使用量比 Windows 路径少——遇到问题请到 issue 反馈。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「切换控制」里开启。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。README 里的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>Delta 风格皮肤导入、内置金手指数据库、游戏说明书查看器、amiibo、麦克风、摄像头与网络/在线功能暂不包含——这些需要模拟器核心工作。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、amiibo、麦克风、摄像头与网络/在线功能暂不包含——这些需要模拟器核心工作；控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
         <article class="limit legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>法律边界</h3><p>不提供 ROM、密钥、BIOS、系统文件或游戏资源，也不提供盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 无任何隶属关系。</p></div></article>
       </div>
     </div>
