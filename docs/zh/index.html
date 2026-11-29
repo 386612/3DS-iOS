@@ -263,6 +263,11 @@ sha256sum 3ds2apple-0.3.3-linux-x86_64.tar.gz</code></pre>
           <p>Hybrid、LargeTopRight、TopFullWidth 增加 presenter 排列；自定义矩形现在也走同一条 GPU 路径，并支持旋转与交换屏幕。</p>
         </article>
         <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></svg>
+          <h3>默认开启的 GPU 顶点着色</h3>
+          <p>顶点阶段改由 GPU 执行，是重场景的最快路径，默认开启且画面保持一致。该选项在游戏加载时读取，修改后需重启 App；如出现画面差异可在 设置 → 图形 中关闭。</p>
+        </article>
+        <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
           <h3>分组设置与游戏内菜单</h3>
           <p>设置页采用 iOS 26/27 inset-grouped 分组——General、System、Gamepad、Cheats、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，子页为原生 push/pop。</p>
