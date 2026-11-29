@@ -1047,3 +1047,6 @@
 "Screen layout and screen rotation are controlled by the active skin." = "屏幕布局与屏幕旋转由当前皮肤控制。";
 "Screen layout and screen rotation are controlled by the skin “%@”." = "屏幕布局与屏幕旋转由皮肤「%@」控制。";
 "Virtual controls follow the skin layout and cannot be edited while skin artwork is on." = "虚拟按键跟随皮肤布局；开启皮肤美化后无法编辑。";
+
+"In use" = "使用中";
+"Skin preview" = "皮肤预览";

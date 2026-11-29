@@ -23,6 +23,14 @@ import CoreGraphics
 import Foundation
 import UIKit
 
+/// A read-only preview source for the skin list/detail pages: the layout
+/// computed for the requested preview box plus the package directory its
+/// assets live in.
+struct SkinPreviewSource {
+    let layout: SkinLayout
+    let packageDirectory: URL
+}
+
 // MARK: - Orientation bridge
 
 extension SkinOrientationName {
@@ -277,6 +285,104 @@ final class ControllerSkins {
         return ControlLayoutProfile(placements: placements)
     }
 
+    // MARK: Settings previews (0.3.4)
+
+    /// The plan for one list/detail thumbnail: which representation and
+    /// artwork file to render, and at what size. Pure apart from the device
+    /// context (UIKit reads the key window's safe area; callers are on the
+    /// main thread, like the rest of this class).
+    func thumbnailPlan(identifier: String,
+                       preferredOrientation: ControlLayoutOrientation,
+                       box: CGSize,
+                       assetSizeClass: SkinAssetSizeClass = .large) -> SkinThumbnailPlan? {
+        guard let document = document(for: identifier) else { return nil }
+        let packageFiles = Set(document.installed.manifest.files.map { $0.name })
+        return SkinThumbnailPlanner.plan(info: document.info,
+                                         deviceContext: deviceContext,
+                                         preferredOrientation: SkinOrientationName(preferredOrientation),
+                                         packageFiles: packageFiles,
+                                         box: box,
+                                         assetSizeClass: assetSizeClass)
+    }
+
+    /// Renders (or returns the cached) thumbnail bitmap for one skin. The
+    /// bitmap comes from the skin's background artwork through
+    /// SkinAssetRenderer (its own NSCache, background render queue, pixel caps
+    /// and memory-warning purge). Returns nil for a missing/corrupt package or
+    /// a skin without artwork, so the row shows its placeholder icon.
+    func thumbnailImage(identifier: String,
+                        preferredOrientation: ControlLayoutOrientation,
+                        box: CGSize,
+                        displayScale: CGFloat) async -> UIImage? {
+        guard displayScale > 0,
+              let plan = thumbnailPlan(identifier: identifier,
+                                       preferredOrientation: preferredOrientation,
+                                       box: box),
+              let assetName = plan.assetName,
+              let installed = installedSkin(identifier: identifier) else {
+            return nil
+        }
+        return await SkinAssetRenderer.shared.image(named: assetName,
+                                                    in: installed.skinDirectoryURL,
+                                                    pointSize: plan.pointSize,
+                                                    displayScale: displayScale,
+                                                    role: .background)
+    }
+
+    /// The orientation a thumbnail/preview should show: portrait when the skin
+    /// has it, otherwise landscape.
+    func previewOrientation(identifier: String) -> ControlLayoutOrientation? {
+        guard let plan = thumbnailPlan(identifier: identifier,
+                                       preferredOrientation: .portrait,
+                                       box: CGSize(width: 72, height: 128)) else {
+            return nil
+        }
+        return plan.orientation == .landscape ? .landscape : .portrait
+    }
+
+    /// The layout plus package directory for the detail page's large preview.
+    /// The caller passes the exact stage size it will draw the preview in.
+    func previewSource(identifier: String,
+                       orientation: ControlLayoutOrientation,
+                       stage: CGSize) -> SkinPreviewSource? {
+        guard stage.width >= 1, stage.height >= 1,
+              let installed = installedSkin(identifier: identifier),
+              let layout = previewLayout(identifier: identifier,
+                                         orientation: orientation,
+                                         stage: stage) else {
+            return nil
+        }
+        return SkinPreviewSource(layout: layout, packageDirectory: installed.skinDirectoryURL)
+    }
+
+    /// Like artworkLayout, but for a skin the current device cannot use (an
+    /// iPhone-only skin on an iPad) it falls back to the representation the
+    /// thumbnail plan picked, so the detail preview still shows its artwork.
+    /// In-game artwork always uses artworkLayout and never falls back.
+    private func previewLayout(identifier: String,
+                               orientation: ControlLayoutOrientation,
+                               stage: CGSize) -> SkinLayout? {
+        if let layout = artworkLayout(identifier: identifier,
+                                      orientation: orientation,
+                                      stage: stage) {
+            return layout
+        }
+        guard let document = document(for: identifier),
+              let plan = thumbnailPlan(identifier: identifier,
+                                       preferredOrientation: orientation,
+                                       box: CGSize(width: 72, height: 128)) else {
+            return nil
+        }
+        let selection = SkinDeviceSelection(device: plan.device,
+                                            variant: plan.variant,
+                                            orientations: [plan.orientation])
+        return SkinGeometry.layout(info: document.info,
+                                   selection: selection,
+                                   orientation: plan.orientation,
+                                   container: stage,
+                                   options: SkinGeometryOptions())
+    }
+
     // MARK: P1-B art and screen layout
 
     /// The skin layout at a given game-view stage size: skinFrame, item frames,
@@ -345,12 +451,17 @@ final class ControllerSkins {
                                           sourceFileName: url.lastPathComponent,
                                           appVersion: appVersion)
         documents.removeValue(forKey: result.installed.identifier)
+        // The renderer cache is keyed by file path and pixel size; a replaced
+        // package has the same paths, so drop its decoded artwork (rare
+        // settings-only action; the in-game layer re-renders on the next load).
+        SkinAssetRenderer.shared.clearCache()
         return result
     }
 
     func deleteSkin(identifier: String) throws {
         try store.deleteSkin(identifier: identifier)
         documents.removeValue(forKey: identifier)
+        SkinAssetRenderer.shared.clearCache()
     }
 
     func verify(identifier: String) throws -> SkinVerifyReport {

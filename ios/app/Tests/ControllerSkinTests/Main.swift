@@ -11,6 +11,7 @@ struct ControllerSkinTestsMain {
     static func main() {
         runControllerSkinTests()
         runArchiveAndStoreTests()
+        runSkinThumbnailTests()
         exit(tests.finish())
     }
 }

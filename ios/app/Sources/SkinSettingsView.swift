@@ -183,18 +183,6 @@ private struct SkinRow: View {
     let isPortrait: Bool
     let isLandscape: Bool
 
-    private var availability: String {
-        var parts: [String] = []
-        if skin.manifest.orientations(device: .iPhone, variant: .edgeToEdge).isEmpty == false
-            || skin.manifest.orientations(device: .iPhone, variant: .standard).isEmpty == false {
-            parts.append("iPhone")
-        }
-        if skin.manifest.orientations(device: .iPad, variant: .standard).isEmpty == false {
-            parts.append("iPad")
-        }
-        return parts.joined(separator: " · ")
-    }
-
     private var activeText: String? {
         var parts: [String] = []
         if isPortrait { parts.append(L10n.tr("Portrait")) }
@@ -202,32 +190,171 @@ private struct SkinRow: View {
         return parts.isEmpty ? nil : L10n.format("Using in %@", parts.joined(separator: " · "))
     }
 
+    /// Whether the skin has a representation for the device family this app is
+    /// running on (the badges show everything the package supports; this flag
+    /// only drives the "not available" note).
+    private var availableOnThisDevice: Bool {
+        let variants = skin.manifest.variants.keys
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return variants.contains { $0.hasPrefix("ipad.") }
+        }
+        return variants.contains { $0.hasPrefix("iphone.") }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(skin.name)
-                    .font(.body)
-                Spacer(minLength: 8)
-                if isPortrait || isLandscape {
-                    Image(systemName: "checkmark.circle.fill")
+        HStack(alignment: .top, spacing: 12) {
+            SkinThumbnailView(identifier: skin.identifier,
+                              preferredOrientation: .portrait,
+                              box: CGSize(width: 44, height: 72))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(skin.name)
+                        .font(.body)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if isPortrait || isLandscape {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Color.accentColor)
+                            .accessibilityLabel(Text(L10n.tr("In use")))
+                    }
+                }
+                Text(skin.identifier)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                SkinBadgeRow(skin: skin)
+                if let activeText {
+                    Text(activeText)
+                        .font(.footnote)
                         .foregroundStyle(Color.accentColor)
+                } else if !availableOnThisDevice {
+                    Text("Not available on this device")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
-            Text(skin.identifier)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if let activeText {
-                Text(activeText)
-                    .font(.footnote)
-                    .foregroundStyle(Color.accentColor)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Thumbnail
+
+/// One async-rendered skin thumbnail. The bitmap comes from the skin's
+/// background artwork through SkinAssetRenderer's shared NSCache (background
+/// queue, pixel caps, memory-warning purge); until it arrives, or when the
+/// package has no renderable artwork, a neutral placeholder icon is shown.
+private struct SkinThumbnailView: View {
+    let identifier: String
+    let preferredOrientation: ControlLayoutOrientation
+    /// Fixed thumbnail box in points; the artwork is letterboxed inside it.
+    let box: CGSize
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.secondary.opacity(0.12))
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .transition(.opacity)
             } else {
-                Text(availability.isEmpty ? L10n.tr("Not available on this device") : availability)
-                    .font(.footnote)
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 15, weight: .regular))
                     .foregroundStyle(.secondary)
             }
         }
+        .frame(width: box.width, height: box.height)
+        .task(id: loadKey) { await load() }
+        .animation(.easeOut(duration: 0.12), value: image != nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("skin-thumbnail-" + identifier)
+        .accessibilityLabel(Text(L10n.tr("Skin preview")))
+    }
+
+    private var loadKey: String {
+        let scale = Int((displayScale * 100).rounded())
+        return "\(identifier)|\(Int(box.width))x\(Int(box.height))|\(scale)"
+    }
+
+    private func load() async {
+        let rendered = await ControllerSkins.shared.thumbnailImage(
+            identifier: identifier,
+            preferredOrientation: preferredOrientation,
+            box: box,
+            displayScale: displayScale
+        )
+        guard !Task.isCancelled else { return }
+        image = rendered
+    }
+}
+
+// MARK: - Badges
+
+/// One compact device/orientation badge (icon, optional short text).
+private struct SkinBadge: View {
+    let systemImage: String
+    let text: String?
+    let accessibilityText: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: systemImage)
+                .font(.caption2.weight(.semibold))
+            if let text {
+                Text(text)
+                    .font(.caption2.weight(.semibold))
+            }
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(Color.secondary.opacity(0.14)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(accessibilityText))
+    }
+}
+
+/// The device families and screen directions a skin supports, as small
+/// badges under its name: iPhone/iPad plus portrait/landscape.
+private struct SkinBadgeRow: View {
+    let skin: SkinInstalledSkin
+
+    private var variantKeys: [String] { Array(skin.manifest.variants.keys) }
+    private var hasIPhone: Bool { variantKeys.contains { $0.hasPrefix("iphone.") } }
+    private var hasIPad: Bool { variantKeys.contains { $0.hasPrefix("ipad.") } }
+    private var hasPortrait: Bool {
+        skin.manifest.variants.values.contains { $0.contains("portrait") }
+    }
+    private var hasLandscape: Bool {
+        skin.manifest.variants.values.contains { $0.contains("landscape") }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if hasIPhone {
+                SkinBadge(systemImage: "iphone", text: "iPhone", accessibilityText: "iPhone")
+            }
+            if hasIPad {
+                SkinBadge(systemImage: "ipad", text: "iPad", accessibilityText: "iPad")
+            }
+            if hasPortrait {
+                SkinBadge(systemImage: "rectangle.portrait", text: nil,
+                          accessibilityText: L10n.tr("Portrait"))
+            }
+            if hasLandscape {
+                SkinBadge(systemImage: "rectangle", text: nil,
+                          accessibilityText: L10n.tr("Landscape"))
+            }
+        }
+        .accessibilityIdentifier("skin-badges-" + skin.identifier)
     }
 }
 
@@ -249,6 +376,7 @@ private struct SkinDetailView: View {
     var body: some View {
         SettingsPageScaffold(title: LocalizedStringKey(skin?.name ?? L10n.tr("Skin details"))) {
             if let skin = skin {
+                previewSection
                 Section {
                     SettingsInfoRow(title: "Identifier", value: skin.identifier)
                     SettingsInfoRow(title: "Source", value: skin.manifest.sourceFileName)
@@ -320,6 +448,49 @@ private struct SkinDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The package is removed from this device; the game and save data are not touched.")
+        }
+    }
+
+    /// The large read-only artwork preview at the top of the detail page: the
+    /// skin's own background and item artwork with neutral screen placeholders,
+    /// rendered by the shared SkinArtworkView/SkinAssetRenderer path.
+    @ViewBuilder
+    private var previewSection: some View {
+        if let orientation = ControllerSkins.shared.previewOrientation(identifier: identifier) {
+            Section {
+                GeometryReader { proxy in
+                    let stage = CGSize(width: max(proxy.size.width, 1),
+                                       height: max(proxy.size.height, 1))
+                    if let source = ControllerSkins.shared.previewSource(identifier: identifier,
+                                                                          orientation: orientation,
+                                                                          stage: stage) {
+                        SkinLayoutPreview(layout: source.layout,
+                                          packageDirectory: source.packageDirectory)
+                            .frame(width: stage.width, height: stage.height)
+                    } else {
+                        previewPlaceholder
+                    }
+                }
+                .frame(height: 300)
+            } header: {
+                Text("Preview")
+            } footer: {
+                Text("Preview only: no game picture and no input.")
+            }
+        }
+    }
+
+    private var previewPlaceholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.secondary.opacity(0.12))
+            VStack(spacing: 6) {
+                Image(systemName: "gamecontroller")
+                    .font(.title3)
+                Text("Preview unavailable")
+                    .font(.footnote)
+            }
+            .foregroundStyle(.secondary)
         }
     }
 
