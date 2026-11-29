@@ -93,6 +93,15 @@ public struct SkinIssue: Equatable {
     static func warning(_ code: SkinIssueCode, _ field: String?, _ detail: String) -> SkinIssue {
         SkinIssue(code: code, severity: .warning, field: field, detail: detail)
     }
+
+    /// Convenience for import/storage failures that have no info.json field.
+    static func error(_ code: SkinIssueCode, _ detail: String) -> SkinIssue {
+        SkinIssue(code: code, severity: .error, field: nil, detail: detail)
+    }
+
+    static func warning(_ code: SkinIssueCode, _ detail: String) -> SkinIssue {
+        SkinIssue(code: code, severity: .warning, field: nil, detail: detail)
+    }
 }
 
 // MARK: - Options and report
