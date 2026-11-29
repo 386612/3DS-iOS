@@ -416,4 +416,30 @@ private func storeTests() {
             tests.expectEqual(result.installed.manifest.unsupportedInputs, ["volume"])
         }
     }
+
+    tests.test("manifest: orientations reads the importer's lower-case device keys") {
+        let zero = String(repeating: "0", count: 64)
+        var manifest = SkinManifest(identifier: "com.example.skin.3ds",
+                                    name: "Example",
+                                    gameTypeIdentifier: "com.rileytestut.delta.game.3ds",
+                                    sourceFileName: "Example.deltaskin",
+                                    sourceSHA256: zero,
+                                    sourceBytes: 1,
+                                    importedAt: Date(timeIntervalSince1970: 0),
+                                    importAppVersion: "0.3.3",
+                                    infoSHA256: zero,
+                                    variants: ["iphone.edgeToEdge": ["portrait", "landscape"]],
+                                    files: [])
+        tests.expectEqual(manifest.orientations(device: .iPhone, variant: .edgeToEdge),
+                          ["portrait", "landscape"],
+                          "the importer's lower-case key must resolve")
+        tests.expect(manifest.supports(device: .iPhone, variant: .edgeToEdge,
+                                       orientation: .landscape),
+                     "landscape must be reported as supported")
+        // Older or handwritten manifests may use the enum's own spelling.
+        manifest.variants = ["iPhone.edgeToEdge": ["portrait"]]
+        tests.expectEqual(manifest.orientations(device: .iPhone, variant: .edgeToEdge),
+                          ["portrait"],
+                          "the enum spelling must resolve too")
+    }
 }

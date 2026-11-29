@@ -1141,6 +1141,16 @@ final class AppSettings: ObservableObject {
         } else {
             systemMetalHUD = false
         }
+        // GPU vertex shading: ON by default since 0.3.3, including a one-time
+        // migration for installs that predate the default (the earlier builds
+        // shipped it off). The marker makes this run exactly once; afterwards
+        // the user's Settings toggle (on or off) is the stored value and wins.
+        if defaults.object(forKey: Keys.gpuVertexShadersDefaultOnMigrated) == nil {
+            gpuVertexShaders = true
+            defaults.set(true, forKey: Keys.gpuVertexShaders)
+            defaults.set(true, forKey: Keys.gpuVertexShadersDefaultOnMigrated)
+            AppLog.log("[3ds2apple] GPU vertex shading: enabled by the 0.3.3 default migration")
+        }
         // Performance overlay (0.2.1-beta4; OFF by default since 0.2.2-beta3).
         // The overlay replaces the FPS pill, but the shipped default is now off
         // with only the frame-rate line on. Both migrations below work on local
@@ -1251,9 +1261,13 @@ final class AppSettings: ObservableObject {
         } else {
             perGameOverrides = [:]
         }
-        // Debug page's experimental renderer options, both OFF by default: the
-        // values are read by App.init and only take effect on the next app launch.
-        gpuVertexShaders = Self.bool(defaults, Keys.gpuVertexShaders, fallback: false)
+        // Debug page's renderer options. GPU vertex shading is ON by default
+        // since 0.3.3: the fixed heavy-scene A/B (same save, ~36 °C) went from
+        // 36–59 FPS with 9–18 ms/frame of CPU command walking to 60 FPS with
+        // 1.7 ms, picture unchanged; the Settings toggle stays as the fallback.
+        // The values are read by App.init and only take effect on the next app
+        // launch. Precise shading stays experimental and off by default.
+        gpuVertexShaders = Self.bool(defaults, Keys.gpuVertexShaders, fallback: true)
         preciseShading = Self.bool(defaults, Keys.preciseShading, fallback: false)
         // Six experimental renderer optimisations (Settings -> Graphics): one
         // Codable value under one key, all off when the key is missing or not
@@ -1907,6 +1921,7 @@ final class AppSettings: ObservableObject {
         /// Debug page's experimental renderer options: read once by App.init,
         /// applied on the next app launch.
         static let gpuVertexShaders = "UI.experimental.gpuVertexShaders"
+        static let gpuVertexShadersDefaultOnMigrated = "UI.experimental.gpuVertexShadersDefaultOnMigrated"
         static let preciseShading = "UI.experimental.preciseShading"
         /// Settings -> Graphics: the six experimental renderer optimisations,
         /// one JSON value under one key; read once by App.init and applied on
