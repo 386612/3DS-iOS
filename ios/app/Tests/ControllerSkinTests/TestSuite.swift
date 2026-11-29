@@ -1,0 +1,628 @@
+//
+//  TestSuite.swift
+//  ControllerSkin unit tests
+//
+
+import CoreGraphics
+import Foundation
+
+private let portraitContainer = CGSize(width: 414, height: 896)
+private let landscapeContainer = CGSize(width: 896, height: 414)
+private let phoneContext = SkinDeviceContext(isPad: false, isEdgeToEdge: true)
+private let tabletContext = SkinDeviceContext(isPad: true, isEdgeToEdge: false)
+
+private func decoded(_ json: String) -> SkinInfo? {
+    try? SkinParser.decodeInfoJSON(json)
+}
+
+private func report(_ json: String,
+                    files: Set<String> = Fixtures.referencePackageFiles,
+                    options: SkinValidationOptions = .standard) -> SkinValidationReport? {
+    guard let data = json.data(using: .utf8) else { return nil }
+    return try? SkinValidator.validate(infoJSON: data, packageFiles: files, options: options)
+}
+
+private func makeLayout(_ json: String = Fixtures.referenceSkin(),
+                    context: SkinDeviceContext = phoneContext,
+                    orientation: SkinOrientationName = .portrait,
+                    container: CGSize = portraitContainer) -> SkinLayout? {
+    guard let info = decoded(json),
+          let selection = SkinSelection.select(info: info, context: context) else { return nil }
+    return SkinGeometry.layout(info: info,
+                               selection: selection,
+                               orientation: orientation,
+                               container: container)
+}
+
+private func placement(_ layout: SkinLayout?, _ key: SkinControlKey) -> SkinControlPlacement? {
+    layout?.controlPlacements.first { $0.key == key }
+}
+
+private func issue(_ report: SkinValidationReport?, _ code: SkinIssueCode,
+                   severity: SkinIssueSeverity? = nil) -> SkinIssue? {
+    guard let report = report else { return nil }
+    return report.allIssues.first { $0.code == code && (severity == nil || $0.severity == severity) }
+}
+
+private func item(_ layout: SkinLayout?, kind: SkinItemKind) -> SkinLayoutItem? {
+    layout?.items.first { $0.kind == kind }
+}
+
+func runControllerSkinTests() {
+    modelTests()
+    validationTests()
+    selectionTests()
+    frameTests()
+    geometryTests()
+    screenTests()
+    hitTestingTests()
+    assetSelectorTests()
+}
+
+// MARK: - Model / parsing
+
+private func modelTests() {
+    tests.test("decode minimal skin") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896,
+                                           items: [Fixtures.item(inputs: "[\"a\"]", x: 10, y: 10, width: 54, height: 54)]))))
+        guard let info = decoded(json) else { tests.fail("decoding failed"); return }
+        tests.expectEqual(info.name, "Test Skin")
+        tests.expectEqual(info.identifier, "com.example.3ds.test")
+        tests.expectEqual(info.gameTypeIdentifier, Fixtures.gameType)
+        tests.expectEqual(info.representations?.iphone?.edgeToEdge?.portrait?.items.count, 1)
+        tests.expectEqual(info.representations?.iphone?.edgeToEdge?.portrait?.mappingSize?.width, 414)
+    }
+
+    tests.test("decode all inputs shapes") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 1, y: 1, width: 10, height: 10),
+                Fixtures.item(inputs: "\"menu\"", x: 2, y: 2, width: 10, height: 10),
+                Fixtures.item(inputs: "{\"up\":\"up\",\"down\":\"down\",\"left\":\"left\",\"right\":\"right\"}",
+                              x: 3, y: 3, width: 10, height: 10),
+                Fixtures.item(inputs: "{\"up\":\"leftThumbstickUp\",\"down\":\"leftThumbstickDown\",\"left\":\"leftThumbstickLeft\",\"right\":\"leftThumbstickRight\"}",
+                              x: 4, y: 4, width: 10, height: 10),
+                Fixtures.item(inputs: "{\"x\":\"touchScreenX\",\"y\":\"touchScreenY\"}",
+                              x: 5, y: 5, width: 10, height: 10),
+                Fixtures.item(inputs: "{\"weird\":\"shape\"}", x: 6, y: 6, width: 10, height: 10)
+            ]))))
+        guard let items = decoded(json)?.representations?.iphone?.edgeToEdge?.portrait?.items else {
+            tests.fail("decoding failed"); return
+        }
+        tests.expectEqual(items.count, 6)
+        tests.expectEqual(items[0].inputs, .list(["a"]))
+        tests.expectEqual(items[1].inputs, .list(["menu"]))
+        tests.expectEqual(items[2].inputs, .directionMap([
+            "up": "up", "down": "down", "left": "left", "right": "right"
+        ]))
+        tests.expectEqual(items[3].inputs, .directionMap([
+            "up": "leftThumbstickUp", "down": "leftThumbstickDown",
+            "left": "leftThumbstickLeft", "right": "leftThumbstickRight"
+        ]))
+        tests.expectEqual(items[4].inputs, .touch)
+        tests.expectEqual(items[5].inputs, .unknown)
+    }
+
+    tests.test("decode item asset, thumbstick and extendedEdges") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 1, y: 1, width: 54, height: 54,
+                              asset: "a.pdf",
+                              edges: (top: 10, bottom: 0, left: 5, right: 5)),
+                Fixtures.item(inputs: "{\"up\":\"leftThumbstickUp\",\"down\":\"leftThumbstickDown\",\"left\":\"leftThumbstickLeft\",\"right\":\"leftThumbstickRight\"}",
+                              x: 1, y: 1, width: 100, height: 100,
+                              thumbstick: (name: "stick.pdf", width: 60, height: 60))
+            ]))))
+        guard let items = decoded(json)?.representations?.iphone?.edgeToEdge?.portrait?.items else {
+            tests.fail("decoding failed"); return
+        }
+        tests.expectEqual(items[0].asset?.normal, "a.pdf")
+        tests.expectEqual(items[0].extendedEdges, SkinExtendedEdges(top: 10, bottom: 0, left: 5, right: 5))
+        tests.expectEqual(items[1].thumbstick?.name, "stick.pdf")
+        tests.expectEqual(items[1].thumbstick?.width, 60)
+    }
+
+    tests.test("decode rejects malformed json") {
+        do {
+            _ = try SkinParser.decodeInfoJSON("{ not json")
+            tests.fail("expected a decoding error")
+        } catch {
+            tests.expect(error is SkinDocumentError, "expected SkinDocumentError")
+        }
+    }
+
+    tests.test("decode rejects oversized info.json") {
+        let data = Data(repeating: 0x20, count: SkinParser.maximumInfoBytes + 1)
+        do {
+            _ = try SkinParser.decodeInfoJSON(data)
+            tests.fail("expected tooLarge")
+        } catch let error as SkinDocumentError {
+            tests.expectEqual(error, .tooLarge(data.count))
+        } catch {
+            tests.fail("unexpected error \(error)")
+        }
+    }
+
+    tests.test("decode rejects missing frame") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: "{\"mappingSize\":{\"width\":414,\"height\":896},\"assets\":{\"resizable\":\"background.pdf\"},\"items\":[{\"inputs\":[\"a\"]}]}")))
+        tests.expect(decoded(json) == nil, "a frame-less item must fail decoding")
+    }
+}
+
+// MARK: - Validation
+
+private func validationTests() {
+    tests.test("valid reference skin is usable") {
+        guard let report = report(Fixtures.referenceSkin()) else { tests.fail("validation failed"); return }
+        if !report.errors.isEmpty {
+            tests.fail("errors: " + report.errors.map { $0.code.rawValue + " [" + ($0.field ?? "-") + "] " + $0.detail }.joined(separator: " | "))
+        }
+        tests.expect(report.isUsable, "expected usable")
+        tests.expectEqual(report.errors.count, 0)
+        tests.expectEqual(report.usableVariants.count, 2)
+        let phone = report.usableVariants.first { $0.device == .iPhone }
+        tests.expectEqual(phone?.variant, .edgeToEdge)
+        tests.expectEqual(phone?.orientations, [.portrait, .landscape])
+    }
+
+    tests.test("wrong game type is an error") {
+        let json = Fixtures.skin(gameType: "com.rileytestut.delta.game.ds",
+                                 iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+                                     portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: []))))
+        let report = report(json)
+        tests.expect(issue(report, .wrongGameType) != nil, "expected wrongGameType")
+        tests.expectEqual(report?.isUsable, false)
+    }
+
+    tests.test("invalid identifiers are errors") {
+        for identifier in ["nodots", "bad/id", ".leading", "has space", "..double", "-leading"] {
+            let json = Fixtures.skin(identifier: identifier,
+                                     iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+                                         portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: []))))
+            let report = report(json)
+            tests.expect(issue(report, .invalidIdentifier) != nil, "expected invalidIdentifier for \(identifier)")
+        }
+    }
+
+    tests.test("missing name is an error") {
+        let json = Fixtures.skin(name: "",
+                                 iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+                                     portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: []))))
+        tests.expect(issue(report(json), .invalidName) != nil, "expected invalidName")
+    }
+
+    tests.test("bad mapping size is an error") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 0, mappingHeight: 896, items: []))))
+        tests.expect(issue(report(json), .badMappingSize) != nil, "expected badMappingSize")
+    }
+
+    tests.test("missing background artwork is an error") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], assets: "{}"))))
+        tests.expect(issue(report(json), .missingAsset) != nil, "expected missingAsset")
+    }
+
+    tests.test("missing referenced asset is an error") {
+        let json = Fixtures.referenceSkin()
+        guard let report = report(json, files: ["background.pdf"]) else { tests.fail("validation failed"); return }
+        tests.expect(issue(report, .missingAsset, severity: .error) != nil, "expected missingAsset")
+        tests.expectEqual(report.isUsable, false)
+    }
+
+    tests.test("screen count rules") {
+        let three = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [],
+                                           screens: [Fixtures.screen(x: 0, y: 0, width: 400, height: 240),
+                                                     Fixtures.screen(x: 0, y: 300, width: 320, height: 240),
+                                                     Fixtures.screen(x: 0, y: 600, width: 320, height: 240)]))))
+        tests.expect(issue(report(three), .badScreens, severity: .error) != nil, "3 screens must be an error")
+
+        let one = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [],
+                                           screens: [Fixtures.screen(x: 0, y: 0, width: 400, height: 240)]))))
+        tests.expect(issue(report(one), .badScreens, severity: .warning) != nil, "1 screen must be a warning")
+
+        let zero = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: []))))
+        tests.expect(issue(report(zero), .badScreens, severity: .warning) != nil, "0 screens must be a warning")
+    }
+
+    tests.test("only unsupported variants is an error") {
+        let json = Fixtures.skin(iphone: Fixtures.device(duo: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 609, mappingHeight: 866, items: []))))
+        tests.expect(issue(report(json), .unsupportedDevice) != nil, "expected unsupportedDevice")
+    }
+
+    tests.test("unsupported input is a warning, not an error") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"volume\"]", x: 10, y: 10, width: 20, height: 20)
+            ]))))
+        guard let report = report(json) else { tests.fail("validation failed"); return }
+        tests.expect(issue(report, .unsupportedInput, severity: .warning) != nil, "expected unsupportedInput warning")
+        tests.expect(report.isUsable, "a warning must not block the import")
+    }
+
+    tests.test("bad frames and thumbstick are errors") {
+        let badFrame = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 0, y: 0, width: 0, height: 54)
+            ]))))
+        tests.expect(issue(report(badFrame), .badItemFrame) != nil, "expected badItemFrame")
+
+        let badStick = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"up\":\"leftThumbstickUp\",\"down\":\"leftThumbstickDown\",\"left\":\"leftThumbstickLeft\",\"right\":\"leftThumbstickRight\"}",
+                              x: 10, y: 10, width: 100, height: 100,
+                              thumbstick: (name: "stick.pdf", width: 0, height: 0))
+            ], assets: "{\"resizable\":\"background.pdf\"}"))))
+        tests.expect(issue(report(badStick), .badThumbstick) != nil, "expected badThumbstick")
+    }
+
+    tests.test("oversized extendedEdges are an error") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 10, y: 10, width: 54, height: 54,
+                              edges: (top: 2000, bottom: 0, left: 0, right: 0))
+            ]))))
+        tests.expect(issue(report(json), .badExtendedEdges) != nil, "expected badExtendedEdges")
+    }
+}
+
+// MARK: - Device selection
+
+private func selectionTests() {
+    tests.test("iPhone prefers edgeToEdge") {
+        guard let info = decoded(Fixtures.referenceSkin()) else { tests.fail("decode"); return }
+        let selection = SkinSelection.select(info: info, context: phoneContext)
+        tests.expectEqual(selection?.variant, .edgeToEdge)
+        tests.expectEqual(selection?.device, .iPhone)
+        tests.expectEqual(selection?.orientations, [.portrait, .landscape])
+    }
+
+    tests.test("iPhone falls back to standard") {
+        let json = Fixtures.skin(iphone: Fixtures.device(standard: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 375, mappingHeight: 667, items: []))))
+        guard let info = decoded(json) else { tests.fail("decode"); return }
+        tests.expectEqual(SkinSelection.select(info: info, context: phoneContext)?.variant, .standard)
+    }
+
+    tests.test("iPad uses standard and ignores iPhone-only skins") {
+        guard let reference = decoded(Fixtures.referenceSkin()) else { tests.fail("decode"); return }
+        tests.expectEqual(SkinSelection.select(info: reference, context: tabletContext)?.variant, .standard)
+
+        let phoneOnly = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: []))))
+        guard let info = decoded(phoneOnly) else { tests.fail("decode"); return }
+        tests.expect(SkinSelection.select(info: info, context: tabletContext) == nil,
+                     "a phone-only skin must not be selected on iPad")
+    }
+
+    tests.test("orientation availability follows the JSON") {
+        let portraitOnly = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: []))))
+        guard let info = decoded(portraitOnly),
+              let selection = SkinSelection.select(info: info, context: phoneContext) else {
+            tests.fail("decode"); return
+        }
+        tests.expectEqual(selection.orientations, [.portrait])
+    }
+}
+
+// MARK: - Frame
+
+private func frameTests() {
+    tests.test("skin frame is identity when the container equals the mapping") {
+        let frame = SkinFrame(mappingSize: CGSize(width: 414, height: 896),
+                              container: CGSize(width: 414, height: 896))
+        tests.expectClose(Double(frame.scale), 1)
+        tests.expectEqual(frame.origin, .zero)
+        tests.expectEqual(frame.size, CGSize(width: 414, height: 896))
+    }
+
+    tests.test("skin frame letterboxes and centres") {
+        let frame = SkinFrame(mappingSize: CGSize(width: 414, height: 896),
+                              container: CGSize(width: 393, height: 852))
+        tests.expectClose(Double(frame.scale), 393.0 / 414.0)
+        tests.expectClose(Double(frame.size.width), 393)
+        tests.expectClose(Double(frame.size.height), 896.0 * 393.0 / 414.0)
+        tests.expectClose(Double(frame.origin.x), 0)
+        tests.expectClose(Double(frame.origin.y), (852 - 896.0 * 393.0 / 414.0) / 2)
+    }
+
+    tests.test("skin frame handles a wider container") {
+        let frame = SkinFrame(mappingSize: CGSize(width: 414, height: 896),
+                              container: CGSize(width: 430, height: 932))
+        tests.expectClose(Double(frame.scale), 430.0 / 414.0)
+        tests.expectClose(Double(frame.origin.x), 0)
+        tests.expectClose(Double(frame.origin.y), (932 - 896.0 * 430.0 / 414.0) / 2)
+    }
+
+    tests.test("invalid frame inputs produce an empty frame") {
+        let frame = SkinFrame(mappingSize: .zero, container: CGSize(width: 100, height: 100))
+        tests.expectEqual(frame.scale, 0)
+        tests.expectEqual(frame.size, .zero)
+    }
+}
+
+// MARK: - Geometry
+
+private func geometryTests() {
+    tests.test("layout resolves the reference portrait skin") {
+        guard let layout = makeLayout() else { tests.fail("layout failed"); return }
+        tests.expectEqual(layout.items.count, 14)
+        tests.expectEqual(layout.orientation, .portrait)
+        tests.expectEqual(layout.device, .iPhone)
+        tests.expectEqual(layout.variant, .edgeToEdge)
+        tests.expect(layout.screens != nil, "expected skin screens")
+        tests.expectEqual(item(layout, kind: .touch) != nil, true)
+        tests.expectEqual(item(layout, kind: .dpad) != nil, true)
+    }
+
+    tests.test("face buttons share one cluster size") {
+        guard let layout = makeLayout() else { tests.fail("layout failed"); return }
+        for key in [SkinControlKey.buttonA, .buttonB, .buttonX, .buttonY] {
+            guard let placement = placement(layout, key) else {
+                tests.fail("missing placement for \(key)"); continue
+            }
+            tests.expectClose(placement.size, 54.0 / 414.0, "size of \(key)")
+        }
+    }
+
+    tests.test("shoulder buttons use the frame height") {
+        guard let layout = makeLayout() else { tests.fail("layout failed"); return }
+        tests.expectClose(placement(layout, .buttonL)?.size ?? 0, 32.0 / 414.0)
+        tests.expectClose(placement(layout, .buttonR)?.size ?? 0, 32.0 / 414.0)
+        let landscape = makeLayout(Fixtures.referenceSkin(), orientation: .landscape, container: landscapeContainer)
+        tests.expectClose(placement(landscape, .buttonL)?.size ?? 0, 31.0 / 414.0)
+    }
+
+    tests.test("quick chips keep a tappable minimum") {
+        guard let layout = makeLayout() else { tests.fail("layout failed"); return }
+        tests.expectClose(placement(layout, .quickSave)?.size ?? 0, 0.07)
+        tests.expectClose(placement(layout, .quickLoad)?.size ?? 0, 0.07)
+        tests.expectClose(placement(layout, .quickSave)?.centerX ?? 0, 307.5 / 414.0)
+        tests.expectClose(placement(layout, .quickSave)?.centerY ?? 0, 55.0 / 896.0)
+    }
+
+    tests.test("analog sticks use the longest side") {
+        guard let layout = makeLayout() else { tests.fail("layout failed"); return }
+        tests.expectClose(placement(layout, .circlePad)?.size ?? 0, 100.0 / 414.0)
+        let landscape = makeLayout(orientation: .landscape, container: landscapeContainer)
+        tests.expectClose(placement(landscape, .circlePad)?.size ?? 0, 115.0 / 414.0)
+        tests.expectClose(placement(landscape, .circlePad)?.centerY ?? 0, 334.5 / 414.0)
+    }
+
+    tests.test("D-pad portraits use half width arms and quarter width offsets") {
+        guard let layout = makeLayout() else { tests.fail("layout failed"); return }
+        guard let up = placement(layout, .dpadUp),
+              let down = placement(layout, .dpadDown),
+              let left = placement(layout, .dpadLeft),
+              let right = placement(layout, .dpadRight) else {
+            tests.fail("missing D-pad arms"); return
+        }
+        tests.expectClose(up.centerX, 185.0 / 414.0)
+        tests.expectClose(up.centerY, 742.5 / 896.0)
+        tests.expectClose(down.centerY, 793.5 / 896.0)
+        tests.expectClose(left.centerX, 159.5 / 414.0)
+        tests.expectClose(right.centerX, 210.5 / 414.0)
+        tests.expectClose(up.size, 51.0 / 414.0)
+        tests.expectClose(up.opacity, 0.85)
+    }
+
+    tests.test("D-pad landscape uses the item width on both axes") {
+        guard let landscape = makeLayout(orientation: .landscape, container: landscapeContainer) else {
+            tests.fail("layout failed"); return
+        }
+        guard let up = placement(landscape, .dpadUp),
+              let left = placement(landscape, .dpadLeft) else {
+            tests.fail("missing D-pad arms"); return
+        }
+        tests.expectClose(up.centerX, 313.5 / 896.0)
+        tests.expectClose(up.centerY, 314.25 / 414.0)
+        tests.expectClose(left.centerX, 287.25 / 896.0)
+        tests.expectClose(up.size, 52.5 / 414.0)
+    }
+
+    tests.test("menu is ignored when the skin also has HOME") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"homeMenu\"]", x: 100, y: 600, width: 34, height: 34),
+                Fixtures.item(inputs: "[\"menu\"]", x: 200, y: 600, width: 34, height: 34)
+            ]))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expectEqual(placement(layout, .settings)?.centerX, 117.0 / 414.0)
+        let menuItem = layout.items.first { $0.inputs.allInputNames.contains("menu") }
+        tests.expectEqual(menuItem?.kind, .passive)
+        tests.expect(layout.warnings.contains { $0.code == .ignoredMenu }, "expected ignoredMenu warning")
+    }
+
+    tests.test("unsupported D-pad shape becomes passive") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"up\":\"a\",\"down\":\"b\",\"left\":\"x\",\"right\":\"y\"}",
+                              x: 100, y: 700, width: 100, height: 100)
+            ]))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expectEqual(layout.items.first?.kind, .passive)
+        tests.expect(layout.warnings.contains { $0.code == .unsupportedInput }, "expected warning")
+        tests.expectEqual(layout.controlPlacements.count, 0)
+    }
+
+    tests.test("multi-input items import the first control") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\",\"b\"]", x: 300, y: 700, width: 54, height: 54)
+            ]))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expectEqual(layout.items.first?.kind, .button(.buttonA))
+        tests.expect(layout.warnings.contains { $0.code == .multiInput }, "expected multiInput warning")
+        tests.expectEqual(layout.controlPlacements.count, 1)
+    }
+
+    tests.test("duplicate controls keep the first placement") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 100, y: 700, width: 54, height: 54),
+                Fixtures.item(inputs: "[\"a\"]", x: 300, y: 700, width: 54, height: 54)
+            ]))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expectEqual(layout.controlPlacements.count, 1)
+        tests.expectClose(placement(layout, .buttonA)?.centerX ?? 0, 127.0 / 414.0)
+    }
+
+    tests.test("items over the bottom screen keep artwork but no touches") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            landscape: Fixtures.orientation(mappingWidth: 896, mappingHeight: 414, items: [
+                Fixtures.item(inputs: "[\"reverseScreens\"]", x: 726, y: 271, width: 141, height: 105)
+            ], screens: [
+                Fixtures.screen(x: 193, y: 36, width: 512, height: 306),
+                Fixtures.screen(x: 726, y: 271, width: 141, height: 105)
+            ]))))
+        guard let layout = makeLayout(json, orientation: .landscape, container: landscapeContainer) else {
+            tests.fail("layout failed"); return
+        }
+        let reversing = layout.items.first
+        tests.expectEqual(reversing?.isHiddenByScreenOverlap, true)
+        tests.expect(layout.warnings.contains { $0.code == .itemOverlapsScreen }, "expected itemOverlapsScreen")
+        tests.expect(placement(layout, .swapScreens) == nil, "the button must not intercept the touchscreen")
+    }
+
+    tests.test("layout returns nil for a missing orientation") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: []))))
+        tests.expect(makeLayout(json, orientation: .landscape, container: landscapeContainer) == nil,
+                     "landscape is not in the skin")
+    }
+
+    tests.test("layout keeps item artwork names") {
+        guard let layout = makeLayout() else { tests.fail("layout failed"); return }
+        let a = layout.items.first { $0.kind == .button(.buttonA) }
+        tests.expectEqual(a?.assetName, "a.pdf")
+        let circle = layout.items.first { $0.kind == .analog(.circlePad) }
+        tests.expectEqual(circle?.thumbstick?.name, "thumbstick.pdf")
+        tests.expectEqual(layout.backgroundAssetName, "background.pdf")
+        tests.expectEqual(layout.assets?.resizable, "background.pdf")
+    }
+}
+
+// MARK: - Screens
+
+private func screenTests() {
+    tests.test("reference screens map to normalised rectangles") {
+        guard let screens = makeLayout()?.screens else { tests.fail("missing screens"); return }
+        tests.expectClose(screens.normalizedTop.x, 0)
+        tests.expectClose(screens.normalizedTop.y, 64.0 / 896.0)
+        tests.expectClose(screens.normalizedTop.width, 1)
+        tests.expectClose(screens.normalizedTop.height, 248.0 / 896.0)
+        tests.expectClose(screens.normalizedBottom.y, 312.0 / 896.0)
+        tests.expectClose(screens.normalizedBottom.height, 311.0 / 896.0)
+        tests.expectEqual(screens.correctedAspect, false)
+        tests.expectEqual(screens.top, CGRect(x: 0, y: 64, width: 414, height: 248))
+    }
+
+    tests.test("wrong aspect is corrected to the console shape") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
+                Fixtures.screen(x: 0, y: 0, width: 400, height: 300),
+                Fixtures.screen(x: 0, y: 400, width: 400, height: 300)
+            ]))))
+        guard let layout = makeLayout(json), let screens = layout.screens else {
+            tests.fail("layout failed"); return
+        }
+        tests.expectEqual(screens.correctedAspect, true)
+        tests.expectClose(Double(screens.top.height), 400.0 / (400.0 / 240.0), "top keeps 5:3")
+        tests.expectClose(Double(screens.top.width), 400)
+        tests.expect(layout.warnings.contains { $0.code == .screenAspectMismatch }, "expected aspect warning")
+    }
+
+    tests.test("overlapping screens disable the skin screen layout") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
+                Fixtures.screen(x: 0, y: 100, width: 400, height: 240),
+                Fixtures.screen(x: 0, y: 200, width: 320, height: 240)
+            ]))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expect(layout.screens == nil, "overlapping screens must not be used")
+        tests.expect(layout.warnings.contains { $0.code == .screenOverlap }, "expected screenOverlap")
+    }
+}
+
+// MARK: - Hit testing
+
+private func hitTestingTests() {
+    tests.test("D-pad 3x3 cell mapping") {
+        guard let layout = makeLayout(), let dpad = item(layout, kind: .dpad) else {
+            tests.fail("missing D-pad"); return
+        }
+        let frame = dpad.frame
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.midX, y: frame.midY), item: dpad), .neutral)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.midX, y: frame.minY + 1), item: dpad), .up)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.midX, y: frame.maxY - 1), item: dpad), .down)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.minX + 1, y: frame.midY), item: dpad), .left)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.maxX - 1, y: frame.midY), item: dpad), .right)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.minX + 1, y: frame.minY + 1), item: dpad), .upLeft)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.maxX - 1, y: frame.maxY - 1), item: dpad), .downRight)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: frame.minX - 20, y: frame.midY), item: dpad), nil)
+    }
+
+    tests.test("extended edges widen the hit frame") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"up\":\"up\",\"down\":\"down\",\"left\":\"left\",\"right\":\"right\"}",
+                              x: 100, y: 700, width: 100, height: 100,
+                              edges: (top: 10, bottom: 10, left: 10, right: 10))
+            ], screens: [Fixtures.screen(x: 0, y: 0, width: 400, height: 240),
+                          Fixtures.screen(x: 0, y: 300, width: 320, height: 240)]))))
+        guard let layout = makeLayout(json), let dpad = layout.items.first else {
+            tests.fail("layout failed"); return
+        }
+        tests.expectEqual(dpad.hitFrame, CGRect(x: 90, y: 690, width: 120, height: 120))
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: 150, y: 695), item: dpad), .up)
+        tests.expectEqual(SkinHitTesting.dpadCell(at: CGPoint(x: 150, y: 685), item: dpad), nil)
+    }
+
+    tests.test("stick vector is normalised and clamped") {
+        let frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let centre = SkinHitTesting.stickVector(at: CGPoint(x: 50, y: 50), frame: frame)
+        tests.expectClose(Double(centre.dx), 0)
+        tests.expectClose(Double(centre.dy), 0)
+        let right = SkinHitTesting.stickVector(at: CGPoint(x: 100, y: 50), frame: frame)
+        tests.expectClose(Double(right.dx), 1)
+        let up = SkinHitTesting.stickVector(at: CGPoint(x: 50, y: 0), frame: frame)
+        tests.expectClose(Double(up.dy), 1)
+        let corner = SkinHitTesting.stickVector(at: CGPoint(x: 150, y: 150), frame: frame)
+        let length = (Double(corner.dx * corner.dx + corner.dy * corner.dy)).squareRoot()
+        tests.expectClose(length, 1.0, tolerance: 0.001)
+        tests.expect(Double(corner.dx) > 0, "corner points down-right")
+        tests.expect(Double(corner.dy) < 0, "corner points down-right")
+    }
+
+    tests.test("thumbstick artwork follows the stick") {
+        let frame = CGRect(x: 18, y: 690, width: 100, height: 100)
+        let art = CGSize(width: 50, height: 50)
+        let centre = SkinHitTesting.thumbstickArtCenter(frame: frame, artSize: art, vector: .zero)
+        tests.expectEqual(centre, CGPoint(x: 68, y: 740))
+        let right = SkinHitTesting.thumbstickArtCenter(frame: frame, artSize: art, vector: CGVector(dx: 1, dy: 0))
+        tests.expectEqual(right, CGPoint(x: 93, y: 740))
+    }
+}
+
+// MARK: - Asset selector
+
+private func assetSelectorTests() {
+    tests.test("resizable pdf wins over png sizes") {
+        let assets = SkinAssets(resizable: "bg.pdf", small: "s.png", medium: "m.png", large: "l.png")
+        tests.expectEqual(SkinAssetSelector.backgroundName(in: assets, sizeClass: .small), "bg.pdf")
+        tests.expectEqual(SkinAssetSelector.backgroundName(in: assets, sizeClass: .large), "bg.pdf")
+    }
+
+    tests.test("png size classes fall back") {
+        let assets = SkinAssets(resizable: nil, small: nil, medium: nil, large: "l.png")
+        tests.expectEqual(SkinAssetSelector.backgroundName(in: assets, sizeClass: .small), "l.png")
+        tests.expectEqual(SkinAssetSelector.backgroundName(in: nil, sizeClass: .small), nil)
+    }
+}
