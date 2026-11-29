@@ -51,8 +51,8 @@ enum ShellRuntime {
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
     /// Rebuilt 0.3.3 build 1 ROM-free shell IPA from current main (the 0.3.3
     /// release; CFBundleShortVersionString and the package label are 0.3.3).
-    static let pinnedTemplateBytes: Int64 = 7_309_807
-    static let pinnedTemplateSHA256 = "ccbd7438ad0bb2915142a58051dec8b31d8bc439db348579f1be26b2ed26c69e"
+    static let pinnedTemplateBytes: Int64 = 7_309_710
+    static let pinnedTemplateSHA256 = "0518c779bee0154a9e56afbf740eb69ac5e129f850de30154f12045c4a764ed3"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.3.3"
