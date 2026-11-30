@@ -79,11 +79,17 @@ fallback is allowed; all runtime work stays AOT.
       21, registers max 9/arrays max 3; Q1b FLAT draw 5.23 ms → Q1c 1.23 ms
       (−76.5%), exec 9.00→4.80, App p95 11.95→7.25. Report:
       `verification-0.3.5/P-Q-RESULTS.md`. Go/no-go for 0018 = GO.
-- [ ] C6 stage-2: 0018 plumbing smoke (VertexFetchLayout, pipeline/translation
-      key signature, vertex-input descriptors, per-draw binds; shader still byte
-      decodes) — env-gated, default off; verify per-draw bind overhead ≤3% draw,
-      pictures unchanged, then 0019 attribute shader and full R-matrix A/B.
-      Owner: gpu (task-30). Shell build/device A/B by Lead + qa after 0018 lands.
+- [x] C6 stage-2 0018 plumbing smoke: PASS (R matrix, verification-0.3.5/
+      R-RESULTS.md): bind cost draw p95 −0.42% (≤3%), exec p95 0.0%, App p95 0.0%,
+      3,161,457 draws/binds (1.0/draw, max 3), 31 layouts, 0 fallback/failure,
+      probe 100%/layouts 21/registers 9/arrays 3, visual equivalence PASS. R2 cold:
+      +2.44 MB pipeline cache, 31 layouts/32 fetch pipelines, compile max 65.2 ms,
+      inline max 31 ms, first-use spikes 211/127/81 ms.
+- [ ] C6 stage-3 0019 attribute shader: translated vertex shader really fetches
+      VkVertexInput attributes (env ZAKURO_HW_VERTEX_FETCH=1, default off, byte
+      decode fallback); 0020 base pipelines must carry matching fetch layout or
+      disable B for fetch keys. Budget R2 cache/spikes + C3 interaction. Owner:
+      gpu (task-33); S/C device matrix task-34 after shell build.
 - [x] C3 first-use pipeline stall: instrumentation done (P2: cold 33
       translations 466 ms / 14 pipeline compiles 434 ms max 57.1 / 13 inline
       145 ms max 39.0; hot compiles 0 but inline still 49 ms max 10.1). Prototype
