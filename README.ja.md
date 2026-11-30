@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.4"><img src="https://img.shields.io/badge/release-v0.3.4-brightgreen" alt="最新リリース: v0.3.4"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/release-v0.3.5-brightgreen" alt="最新リリース: v0.3.5"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.3.4</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.3.5</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -168,7 +168,9 @@
 - **完成済みビルドパッケージ（.32a）** — エクスポートダイアログの **完成済みビルドパッケージ** 形式が、`<TITLEID>-<SMDH の英語名>.32a` を `<ポータブルデータフォルダー>/workspace/export/32a`（または選択したフォルダー）に書き出します。ZIP にはエクスポートマニフェスト、GamePack、`GameInfo.json`、SMDH カバー、そして既定ではユーザー自身のゲームデータ（ROM）が入ります。ヘッダーの **インポート** で `.32a` を選ぶと、まずパッケージ全体（マニフェストの schema、タイトル ID、pack の SHA-256 と Mach-O、すべての任意ペイロードのハッシュ）を検証してからランチャーのワークスペースへインストールするため、ビルドを別のパソコンへ移してデプロイしたり再エクスポートしたりできます。同名タイトルが既にある場合、明示的な**置換**の確認があるまで上書きされません。`.32a` をインポートすると、ライブラリ項目の ROM パスはインポートした `.32a` ファイル自体になり、以降のビルド・デプロイ・IPA エクスポートではその中に含まれる ROM が使われるため、元の ROM ファイルを隣に置いておく必要はありません。Windows では、パッケージ内の `manifest.json` が現在のビルド方法（ツールチェーン、AOT オプションの O レベル/LTO/fast-math、GamePack ABI）と一致する場合、インポート時にビルド記録も復元されます。インポート状態に**ビルドキャッシュを記録**と表示され、次のデプロイではパッケージ内の GamePack をそのまま再利用するため再コンパイルは不要です。ビルド方法/ツールチェーンが異なる場合、ゲームデータ未内包、または manifest の無い旧 CLI のパッケージは安全に記録されず、理由が表示されて次のデプロイで再コンパイルされます。**.32a には自分のゲームデータが含まれることがあります。ローカルに保管し、決してアップロードしたりリポジトリへコミットしたりしないでください。**
 - **署名可能パッケージ（未署名の単体ゲーム IPA）** — エクスポートダイアログの **署名可能パッケージ** 形式が、`<TITLEID>-<SMDH の英語名>.ipa` を `<ポータブルデータフォルダー>/workspace/export/ipa`（または選択した保存先）に書き出します（未署名で自己完結した単体ゲーム IPA）。シェルテンプレートにその 1 つの GamePack と単体ゲーム用の `GameCatalog.json` を組み合わせ、アプリアイコンをゲームの SMDH カバーに置き換え、ライブラリの準備ができ次第そのゲームを開くようカタログに指定し、さらにユーザー自身のゲームデータ（ROM）を IPA に内包するため、ファイルサイズはおよそ ROM + コードになります。Sideloadly または AltStore で自分で署名してインストールすると、ホーム画面にはゲーム自身の名前（ランチャーが SMDH のローカライズ名でアプリ表示名を書き換え、該当言語がなければ英語名。3ds2apple ではない）が表示され、アプリを開くと直接そのゲームが始まります——単体ゲームビルドにはライブラリもホームページもありません。内蔵データの検証に失敗した場合は、ライブラリに戻らず **再試行** と **ログを書き出す** を備えた専用のエラー画面を表示します。ゲーム内メニューは通常と同じですが、単体ゲームビルドには **ゲームを閉じる** と **アプリ別設定** の行がありません（ランチャーからのプッシュは不要です）。IPA には自分のゲームデータが含まれるため、ローカルに保管してください。**決してアップロードしたりリポジトリへコミットしたりしないでください。** ランチャーは署名もアップロードも行いません。
 - **詳細ビルド設定** — ランチャーの **設定** ページにあります（デプロイページにはもうありません）：AOT 最適化レベル（**O1 / O2 / O3 / Oz**、既定は **O2**）、リンク時最適化（既定は**オフ**。ビルド/リンクが遅くなります）、fast-math（既定は**オフ**。guest の浮動小数点結果が変わるため測定・実験用のみ）を設定できます。各項目に影響の説明と**既定値に戻す**があり、既定値は出荷時のビルドと同じで、変更は次回のビルドに適用され、影響を受ける GamePack のキャッシュが無効になるため、古い pack を再利用せず再ビルドされます。
-- **繰り返しビルド** — Linux ランチャーのローカル AOT ビルドは、ランチャーの `workspace/cc-cache` に生成 C のオブジェクトキャッシュを保持します。同じゲームを同じツールチェーンとオプションで再ビルドするとコンパイル済みオブジェクトを再利用するため、ウォームビルドは数分ではなく数秒で終わり、コールドビルドでも 2% 未満しか遅くなりません。フォルダーはいつ削除しても安全で（次のビルドで再生成されます）、ランチャーの環境変数 `THREEDS2APPLE_CC_CACHE=0` で再利用を無効にできます。
+- **繰り返しビルド（Windows）** — ローカル AOT ビルドは、ランチャーが同梱する `3ds2apple-cc` ヘルパー経由で生成 C のオブジェクトを再利用します。ソース・ツールチェーン・コンパイルフラグが同じなら変更分だけを再コンパイルし、キャッシュが無い/壊れている場合は実コンパイルにフォールバックして GamePack の出力は変わりません。
+- **繰り返しビルド（Linux）** — ローカル AOT キャッシュはランチャーの `workspace/cc-cache` にあり、既定で 2048 MB 上限の LRU 整理を行います（`THREEDS2APPLE_CC_CACHE_MAX_MB` で調整、0 で上限なし、回収した件数とバイト数をログ出力）。異常なエントリは実コンパイルにフォールバックし、フォルダーはいつ削除しても安全です。
+- **繰り返しビルド（macOS）** — macOS ランチャーはローカル AOT オブジェクトを `build/aot-cache/<game>` にキャッシュします。ウォームビルドは約 5 分から約 45 秒になり（コンパイル時間が約 90% 減）、コールドビルドは約 3–4% 増えるだけです。`THREEDS2APPLE_CC_CACHE=0` で無効化でき、キャッシュ異常時は実コンパイルにフォールバックします。
 - **カード操作** — 各カードに **今すぐビルド**、**エクスポート**、赤字の破壊的スタイルの **削除**（確認ダイアログ付き）が並びます。最小ウィンドウ幅ではボタン行が折り返し、はみ出しません。
 - **署名の更新 / Refresh signing** — 両方のランチャーの Deploy ページにある **署名の更新** ボタンは、直近にデプロイで構成した IPA、または単体ゲームとしてエクスポートした IPA をその場で再署名して上書きインストールし、無料 Apple ID の 7 日間の署名を更新します。Windows は同梱の Impactor/plumesign を使い、macOS はローカルの Apple Development 証明書と保存済みの entitlements/プロビジョニングプロファイルを再利用して `devicectl` で上書きインストールするため、同じアプリを更新します（置き換えではありません）。再コンパイル・再構成・ゲームの追加・GamePack の更新は行いません（それらはデプロイを使用）。インストール済みアプリのゲームデータとセーブは保持されます。IPA がまだ無いときはボタンが無効です（先にデプロイかエクスポートを一度実行）。macOS では前回署名した shell App も必要で、無い場合は先に一度デプロイするよう案内します。
 

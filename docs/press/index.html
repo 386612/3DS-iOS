@@ -40,7 +40,7 @@
         <path d="M16 44h32l4 8H12z" fill="#efe2ff" opacity=".92"/>
       </svg>
       <span class="brand-name">3ds2apple</span>
-      <span class="brand-ver">v0.3.4</span>
+      <span class="brand-ver">v0.3.5</span>
     </a>
     <nav class="site-nav" aria-label="Primary">
       <a href="../">Home</a>
@@ -62,7 +62,7 @@
       <h1>Press kit</h1>
       <p class="lede">Everything needed to write about 3ds2apple: fact sheet, quote-ready descriptions in English and Simplified Chinese, release digests, logos, synthetic screenshots and a demo-video shot list.</p>
       <div class="press-meta">
-        <span>Version <b>0.3.4</b></span>
+        <span>Version <b>0.3.5</b></span>
         <span>Released <b>2026-11-30</b></span>
         <span>Licence <b>Apache-2.0</b></span>
         <span>Contact <b>GitHub Issues / Discussions</b></span>
@@ -76,9 +76,9 @@
       <aside class="sidebar" aria-label="Press kit resources">
         <div class="card">
           <h3>Download media kit</h3>
-          <p>All text, logos, the hero/OG images, the demo GIF and 20 screenshots in one zip, updated for 0.3.4 (controller-skin thumbnails and preview, diagnostics export, repeat local-AOT builds and the faster macOS IPA export, plus the current capability list).</p>
-          <p class="mono dim" style="font-size:11.5px">media-kit.zip · 2,473,505 B (2.47 MB)</p>
-          <p class="mono dim" style="font-size:11.5px;word-break:break-all">sha256 c6f707392b1c368891325cf7088a6184c8d2191910d9de68fdf72c34cc8755a4</p>
+          <p>All text, logos, the hero/OG images, the demo GIF and 20 screenshots in one zip, updated for 0.3.5 (Windows/Linux/macOS build caches, controller-skin thumbnails and preview, diagnostics export and the faster macOS IPA export, plus the current capability list).</p>
+          <p class="mono dim" style="font-size:11.5px">media-kit.zip · 2,473,861 B (2.47 MB)</p>
+          <p class="mono dim" style="font-size:11.5px;word-break:break-all">sha256 08ad1ca51cf0918727e5140c36227a85c07585e1cc7e7ca394dae1e1d69c5dc5</p>
           <a class="btn btn-primary" href="media-kit.zip">Download ZIP</a>
         </div>
         <div class="card">
@@ -86,7 +86,7 @@
           <ul>
             <li><a href="https://github.com/HFYKratos/3ds2apple" rel="noopener">GitHub repository</a></li>
             <li><a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">Releases</a></li>
-            <li><a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.4" rel="noopener">v0.3.4 release</a></li>
+            <li><a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.5" rel="noopener">v0.3.5 release</a></li>
             <li><a href="https://github.com/HFYKratos/3ds2apple#readme" rel="noopener">README (usage + limits)</a></li>
             <li><a href="https://github.com/HFYKratos/3ds2apple/blob/main/CONTRIBUTING.md" rel="noopener">CONTRIBUTING</a></li>
             <li><a href="../">Public site (EN)</a> · <a href="../zh/" hreflang="zh-Hans" lang="zh-Hans">中文</a></li>
@@ -98,7 +98,7 @@
         </div>
         <div class="card">
           <h3>Status</h3>
-          <p>Windows and Linux launchers: verified paths. macOS launcher: ships with 0.3.4 but is a developer preview whose real-device install is unverified (<a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>).</p>
+          <p>Windows and Linux launchers: verified paths. macOS launcher: ships with 0.3.5 but is a developer preview whose real-device install is unverified (<a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>).</p>
         </div>
       </aside>
 
@@ -121,7 +121,7 @@
             <tbody>
               <tr><th>Product</th><td>3ds2apple</td></tr>
               <tr><th>One-liner</th><td>Your own Nintendo 3DS games, running natively on iPhone and iPad.</td></tr>
-              <tr><th>Version</th><td>0.3.4 — released 2026-11-30</td></tr>
+              <tr><th>Version</th><td>0.3.5 — released 2026-11-30</td></tr>
               <tr><th>Platforms</th><td>iPhone / iPad on iOS 16+ · Windows 10/11 launcher · macOS 13+ launcher (Intel + Apple silicon) · Linux x86_64 launcher</td></tr>
               <tr><th>Components</th><td>Windows launcher (C#/Avalonia, single executable) · macOS launcher (SwiftUI, Xcode signing) · Linux launcher (shared Avalonia/Core) · iOS app</td></tr>
               <tr><th>Rendering</th><td>Static recompilation to native ARM64; Metal through MoltenVK; the GPU presenter draws every screen layout — presets and custom rectangles — with zero per-frame readback; GPU vertex shading runs the vertex stage on the GPU and is on by default, keeping heavy scenes smooth with the picture unchanged</td></tr>
@@ -129,7 +129,7 @@
               <tr><th>No JIT</th><td>No CPU JIT and no interpreter fallback on the phone — AOT only. AOT state, coverage and interpreted/fallback counts are visible in Settings → Debug and the diagnostics export</td></tr>
               <tr><th>Diagnostics</th><td>Settings → Debug → Diagnostics has Export logs, Copy diagnostics path and Copy diagnostics summary; the report carries the app version, device model code, iOS build, GPU, AOT/runtime statistics, skins, settings and logs, with no Apple ID, UDID, serial number or vendor identifier</td></tr>
               <tr><th>Cheat codes</th><td>User-supplied Citra/Azahar text files per title, managed in Settings → Cheats and the in-game menu; no cheat database is bundled or downloaded, data patches only</td></tr>
-              <tr><th>Portable builds</th><td>Export a portable <code>.32a</code> build package or an unsigned, self-contained single-game IPA; import ROMs and <code>.32a</code> packages with build-cache reuse; advanced AOT options live in the launcher Settings page, and Refresh signing renews the 7-day signature in place; a generated-C object cache makes a repeat local-AOT build on Linux finish in seconds instead of minutes (<code>workspace/cc-cache</code>, removable, <code>THREEDS2APPLE_CC_CACHE=0</code> disables it), and the macOS single-game IPA export uses the same Fastest compression as the other launchers (about 7% faster)</td></tr>
+              <tr><th>Portable builds</th><td>Export a portable <code>.32a</code> build package or an unsigned, self-contained single-game IPA; import ROMs and <code>.32a</code> packages with build-cache reuse; advanced AOT options live in the launcher Settings page, and Refresh signing renews the 7-day signature in place; local AOT rebuilds reuse generated-C objects on all three launchers (the Windows <code>3ds2apple-cc</code> helper, the Linux cache with its 2048 MB LRU cap, and the macOS <code>build/aot-cache</code> cache — a warm macOS build drops from about 5 minutes to about 45 seconds), and the macOS single-game IPA export uses the same Fastest compression as the other launchers (about 7% faster)</td></tr>
               <tr><th>Licence / price</th><td>Apache-2.0 · free and open source</td></tr>
               <tr><th>Downloads</th><td><a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">GitHub Releases</a> (three platform packages, no game data)</td></tr>
               <tr><th>Website</th><td><a href="https://hfykratos.github.io/3ds2apple/">hfykratos.github.io/3ds2apple</a></td></tr>
@@ -145,25 +145,25 @@
           <h2>Descriptions</h2>
           <h3>Short — English</h3>
           <div class="copy-block">
-            <div class="label">Short · EN · ~138 words</div>
-            <p>3ds2apple is a free, open-source native port that recompiles your own Nintendo 3DS games to native ARM64 ahead of time and runs them on iPhone and iPad — Metal through MoltenVK, no CPU JIT, no interpreter fallback. Windows, macOS and Linux launchers handle import, compilation, signing, install and data push. The app has an iOS-style grouped Settings page, a default control layout from two Delta reference skins, an always-visible Settings button, an Azahar-style performance overlay at the top edge of the picture and top-aligned landscape layouts. It also imports user-supplied DeltaSkin/ManicSkin controller skins, runs GPU vertex shading by default for heavy scenes, has an issue-ready diagnostics export in Settings → Debug → Diagnostics, and reuses compiled objects so a repeat local-AOT build on Linux finishes in seconds. Bring your own legally owned, dumped games. Version 0.3.4, Apache-2.0.</p>
+            <div class="label">Short · EN · ~141 words</div>
+            <p>3ds2apple is a free, open-source native port that recompiles your own Nintendo 3DS games to native ARM64 ahead of time and runs them on iPhone and iPad — Metal through MoltenVK, no CPU JIT, no interpreter fallback. Windows, macOS and Linux launchers handle import, compilation, signing, install and data push. The app has an iOS-style grouped Settings page, a default control layout from two Delta reference skins, an always-visible Settings button, an Azahar-style performance overlay at the top edge of the picture and top-aligned landscape layouts. It also imports user-supplied DeltaSkin/ManicSkin controller skins, runs GPU vertex shading by default for heavy scenes, has an issue-ready diagnostics export in Settings → Debug → Diagnostics, and reuses compiled objects so a repeat local-AOT build finishes in seconds on Windows, Linux and macOS. Bring your own legally owned, dumped games. Version 0.3.5, Apache-2.0.</p>
           </div>
           <h3>Short — 简体中文</h3>
           <div class="copy-block zh">
-            <div class="label">Short · ZH · 约 363 字</div>
-            <p>3ds2apple 是一款免费开源的原生移植工具：它把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接运行在 iPhone 与 iPad 上——图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器包办导入、编译、签名、安装与数据推送。App 采用 iOS 风格分组设置页，默认按键布局基于两份 Delta 参考皮肤，设置按钮不可隐藏，性能覆盖层贴在画面顶端，横屏布局也贴住画面顶部。App 还可导入用户自备的 DeltaSkin/ManicSkin 控制器皮肤，并默认开启 GPU 顶点着色让重场景更流畅；设置 → 调试 → 诊断可导出适合反馈的报告，Linux 本地 AOT 重复构建会复用已编译对象、秒级完成。请自备合法拥有并自行导出的游戏。当前版本 0.3.4，Apache-2.0。</p>
+            <div class="label">Short · ZH · 约 379 字</div>
+            <p>3ds2apple 是一款免费开源的原生移植工具：它把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接运行在 iPhone 与 iPad 上——图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器包办导入、编译、签名、安装与数据推送。App 采用 iOS 风格分组设置页，默认按键布局基于两份 Delta 参考皮肤，设置按钮不可隐藏，性能覆盖层贴在画面顶端，横屏布局也贴住画面顶部。App 还可导入用户自备的 DeltaSkin/ManicSkin 控制器皮肤，并默认开启 GPU 顶点着色让重场景更流畅；设置 → 调试 → 诊断可导出适合反馈的报告，Windows、Linux 与 macOS 的本地 AOT 重复构建都会复用已编译对象、秒级完成。请自备合法拥有并自行导出的游戏。当前版本 0.3.5，Apache-2.0。</p>
           </div>
           <h3>Long — English</h3>
           <div class="copy-block">
-            <div class="label">Long · EN · ~479 words</div>
+            <div class="label">Long · EN · ~496 words</div>
             <p>3ds2apple brings your own Nintendo 3DS games to iPhone and iPad as a native port, not an emulator. Each game is statically recompiled to C on your Windows, macOS or Linux computer, built into an ARM64 GamePack with a local LLVM or Apple clang toolchain (the Linux launcher bundles its own 3dsrecomp + LLVM/LLD 23.1.6), and executed natively on the phone through the Zakuro HLE runtime. Graphics take the Metal path via MoltenVK, and the GPU presenter draws every screen layout — presets and custom rectangles — with no per-frame screen readback. GPU vertex shading is on by default, so the vertex stage also runs on the GPU and heavy scenes stay smooth with the picture unchanged. There is no CPU JIT and no interpreter fallback on the device.</p>
-            <p>One signed app holds the whole selected library: every game is its own GamePack plus a GameCatalog, and game data is pushed separately into the app's Documents folder, so adding or removing a title is a re-deploy and pushed data survives reinstalls. The on-screen pad is the complete New 3DS set — D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, an analog Circle Pad and the C-stick — with in-game drag-to-edit layout, per-control visibility, 10–200% sizes and opacity from the pause menu. The app has an iOS 26/27 grouped Settings page and an in-game menu in the same language with native push/pop sub-pages, a default control layout from two Delta reference skins, an always-visible Settings button in the skins' HOME slot, an Azahar-style performance overlay at the top edge of the picture, and landscape layouts flush to the top edge with SAVE/LOAD beside the notch; user-supplied DeltaSkin/ManicSkin controller skins can be imported, with the skin driving the pad geometry and, when skin artwork is on, drawing its own art and both console-screen rectangles. The skin list shows thumbnails with device and orientation badges and a large read-only detail preview, Settings → Debug → Diagnostics writes an issue-ready report (no Apple ID, UDID, serial number or vendor identifier), a repeat local-AOT build on Linux reuses a compiled-object cache to finish in seconds, and the macOS single-game IPA export is about 7% faster. It also includes true unlimited speed, Stable/Beta update channels, a full gamepad layer, per-application settings, Integer scaling and Screen aspect under Graphics, and your own Citra/Azahar cheat files. The launchers also export portable .32a build packages and unsigned single-game IPAs. Windows, macOS and Linux launchers share their import and build-package formats; the Linux launcher also bundles the local AOT toolchain and signing with plumesign-linux. The Windows and Linux launchers are the verified paths; the macOS launcher ships with 0.3.4 but its real-device installation is still unverified (issue #1). 3ds2apple is free and open source under Apache-2.0, ships no ROMs, keys, BIOS or game assets, and is not affiliated with Nintendo.</p>
+            <p>One signed app holds the whole selected library: every game is its own GamePack plus a GameCatalog, and game data is pushed separately into the app's Documents folder, so adding or removing a title is a re-deploy and pushed data survives reinstalls. The on-screen pad is the complete New 3DS set — D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, an analog Circle Pad and the C-stick — with in-game drag-to-edit layout, per-control visibility, 10–200% sizes and opacity from the pause menu. The app has an iOS 26/27 grouped Settings page and an in-game menu in the same language with native push/pop sub-pages, a default control layout from two Delta reference skins, an always-visible Settings button in the skins' HOME slot, an Azahar-style performance overlay at the top edge of the picture, and landscape layouts flush to the top edge with SAVE/LOAD beside the notch; user-supplied DeltaSkin/ManicSkin controller skins can be imported, with the skin driving the pad geometry and, when skin artwork is on, drawing its own art and both console-screen rectangles. The skin list shows thumbnails with device and orientation badges and a large read-only detail preview, Settings → Debug → Diagnostics writes an issue-ready report (no Apple ID, UDID, serial number or vendor identifier), local AOT rebuilds on Windows, Linux and macOS reuse compiled objects so a repeat build finishes in seconds (a warm macOS build drops from about 5 minutes to about 45 seconds), and the macOS single-game IPA export is about 7% faster. It also includes true unlimited speed, Stable/Beta update channels, a full gamepad layer, per-application settings, Integer scaling and Screen aspect under Graphics, and your own Citra/Azahar cheat files. The launchers also export portable .32a build packages and unsigned single-game IPAs. Windows, macOS and Linux launchers share their import and build-package formats; the Linux launcher also bundles the local AOT toolchain and signing with plumesign-linux. The Windows and Linux launchers are the verified paths; the macOS launcher ships with 0.3.5 but its real-device installation is still unverified (issue #1). 3ds2apple is free and open source under Apache-2.0, ships no ROMs, keys, BIOS or game assets, and is not affiliated with Nintendo.</p>
           </div>
           <h3>Long — 简体中文</h3>
           <div class="copy-block zh">
-            <div class="label">Long · ZH · 约 1189 字</div>
+            <div class="label">Long · ZH · 约 1225 字</div>
             <p>3ds2apple 以原生移植而非模拟器的方式，把你自有的 Nintendo 3DS 游戏带到 iPhone 与 iPad。每款游戏先在 Windows、macOS 或 Linux 电脑上被静态重编译为 C，再由本机 LLVM 或 Apple clang 工具链（Linux 启动器自带 3dsrecomp + LLVM/LLD 23.1.6）编译成 ARM64 GamePack，最后通过 Zakuro HLE 运行时在手机上原生执行。图形经 MoltenVK 走 Metal，所有屏幕布局（预设与自定义矩形）由 GPU presenter 绘制，每帧零屏幕回读；GPU 顶点着色默认开启，顶点阶段由 GPU 执行，重场景更流畅且画面不变。手机端没有 CPU JIT，也没有解释器兜底。</p>
-            <p>一个已签名 App 装下你选定的整个游戏库：每款游戏是独立的 GamePack 加 GameCatalog，游戏数据单独推送到 App 的 Documents 目录，因此增删一款游戏只需重新部署，已推送的数据在重装后仍然保留。屏幕上的虚拟按键是完整的 New 3DS 键位——十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量 Circle Pad 与 C 杆——并可在暂停菜单里游戏内拖动编辑布局、逐键显隐、调整 10%–200% 的大小与透明度。App 采用 iOS 26/27 分组式设置页，游戏内菜单使用同样的分组语言并支持原生 push/pop 子页；默认按键布局基于两份 Delta 参考皮肤，设置按钮固定显示在皮肤 HOME 槽、不可隐藏；Azahar 风格性能覆盖层贴在画面顶端；横屏布局贴住画面顶部，SAVE/LOAD 位于刘海旁。还可导入用户自备的 DeltaSkin/ManicSkin 控制器皮肤：皮肤提供按键几何，打开皮肤美术后还会绘制皮肤美术并放置两块游戏屏幕。皮肤列表提供缩略图与设备/方向徽标、详情页有只读大预览；设置 → 调试 → 诊断可导出适合反馈的报告（不含 Apple ID、UDID、序列号或 vendor identifier）；Linux 本地 AOT 重复构建复用已编译对象缓存、秒级完成；macOS 单游戏 IPA 导出约快 7%。此外还包括真正无限制速度、Stable/Beta 更新通道、完整手柄层、按游戏设置，以及图形设置中的 Integer scaling 与 Screen aspect，并支持自备 Citra/Azahar 金手指文件；启动器也能导出便携 .32a 构建包与未签名单游戏 IPA。Windows、macOS 与 Linux 启动器共用导入与构建包格式；Linux 启动器还内置本地 AOT 工具链，并用内置 plumesign-linux 签名安装。Windows 与 Linux 启动器是已验证路径；macOS 启动器随 0.3.4 发布，但真机安装仍以 issue #1 的验收进展为准。3ds2apple 以 Apache-2.0 免费开源，不附带 ROM、密钥、BIOS 或游戏资源，与 Nintendo 无隶属关系。</p>
+            <p>一个已签名 App 装下你选定的整个游戏库：每款游戏是独立的 GamePack 加 GameCatalog，游戏数据单独推送到 App 的 Documents 目录，因此增删一款游戏只需重新部署，已推送的数据在重装后仍然保留。屏幕上的虚拟按键是完整的 New 3DS 键位——十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量 Circle Pad 与 C 杆——并可在暂停菜单里游戏内拖动编辑布局、逐键显隐、调整 10%–200% 的大小与透明度。App 采用 iOS 26/27 分组式设置页，游戏内菜单使用同样的分组语言并支持原生 push/pop 子页；默认按键布局基于两份 Delta 参考皮肤，设置按钮固定显示在皮肤 HOME 槽、不可隐藏；Azahar 风格性能覆盖层贴在画面顶端；横屏布局贴住画面顶部，SAVE/LOAD 位于刘海旁。还可导入用户自备的 DeltaSkin/ManicSkin 控制器皮肤：皮肤提供按键几何，打开皮肤美术后还会绘制皮肤美术并放置两块游戏屏幕。皮肤列表提供缩略图与设备/方向徽标、详情页有只读大预览；设置 → 调试 → 诊断可导出适合反馈的报告（不含 Apple ID、UDID、序列号或 vendor identifier）；Windows、Linux 与 macOS 的本地 AOT 重复构建都会复用已编译对象、秒级完成（macOS 热构建从约 5 分钟降到约 45 秒）；macOS 单游戏 IPA 导出约快 7%。此外还包括真正无限制速度、Stable/Beta 更新通道、完整手柄层、按游戏设置，以及图形设置中的 Integer scaling 与 Screen aspect，并支持自备 Citra/Azahar 金手指文件；启动器也能导出便携 .32a 构建包与未签名单游戏 IPA。Windows、macOS 与 Linux 启动器共用导入与构建包格式；Linux 启动器还内置本地 AOT 工具链，并用内置 plumesign-linux 签名安装。Windows 与 Linux 启动器是已验证路径；macOS 启动器随 0.3.5 发布，但真机安装仍以 issue #1 的验收进展为准。3ds2apple 以 Apache-2.0 免费开源，不附带 ROM、密钥、BIOS 或游戏资源，与 Nintendo 无隶属关系。</p>
           </div>
           <p class="fine">Both long descriptions are also included as separate files in the media kit (<code>description-long-en.md</code>, <code>description-long-zh.md</code>).</p>
         </section>
@@ -175,7 +175,7 @@
             <li><strong>Metal via MoltenVK:</strong> the PICA200 GPU path is translated to Metal; the GPU presenter draws every screen layout — presets and custom rectangles — with zero per-frame screen readback.</li>
             <li><strong>GPU vertex shading on by default:</strong> the vertex stage runs on the GPU — the fastest path for heavy scenes, with the picture unchanged. It is read when a game loads, so restart the app to apply a change, and it can be switched off in Settings → Graphics.</li>
             <li><strong>One app, whole library:</strong> one signed app holds every selected game and catalog; only <code>GameRom.cci</code> + <code>GameInfo.json</code> are pushed into Documents.</li>
-            <li><strong>Three platform launchers with local AOT on Linux:</strong> Windows (self-contained single executable), macOS (SwiftUI + Xcode signing) and Linux (shared Avalonia engine) launchers share the import and build-package formats. The Linux payload bundles 3dsrecomp + LLVM/LLD 23.1.6, so it compiles GamePacks from the user's ROM; it also imports <code>.32a</code> packages and reuses their build cache, signs/overwrite-installs with the bundled plumesign-linux over USB/usbmuxd, and renews the 7-day signature with Refresh signing. A generated-C object cache makes a repeat local-AOT build on Linux finish in seconds instead of minutes, and the macOS single-game IPA export uses the same Fastest compression as the other launchers.</li>
+            <li><strong>Three platform launchers with local AOT on Linux:</strong> Windows (self-contained single executable), macOS (SwiftUI + Xcode signing) and Linux (shared Avalonia engine) launchers share the import and build-package formats. The Linux payload bundles 3dsrecomp + LLVM/LLD 23.1.6, so it compiles GamePacks from the user's ROM; it also imports <code>.32a</code> packages and reuses their build cache, signs/overwrite-installs with the bundled plumesign-linux over USB/usbmuxd, and renews the 7-day signature with Refresh signing. Generated-C object caches make a repeat local-AOT build finish in seconds instead of minutes on Windows (<code>3ds2apple-cc</code>), Linux (2048 MB LRU cap) and macOS (about 5 minutes → about 45 seconds), and the macOS single-game IPA export uses the same Fastest compression as the other launchers.</li>
             <li><strong>Issue-ready diagnostics:</strong> Settings → Debug → Diagnostics has Export logs, Copy diagnostics path and Copy diagnostics summary; the report carries the app version, device model code, iOS build, GPU, AOT/runtime statistics, skins, settings and logs — and no Apple ID, UDID, serial number or vendor identifier.</li>
             <li><strong>Full New 3DS controls:</strong> D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, analog Circle Pad and C-stick, plus a gamepad layer — analog deadzone, physical button remapping, 2–4 button hotkeys, Standard/High contrast controls and per-app profiles.</li>
             <li><strong>Default control layout:</strong> ModernFS portrait / ModernHybrid landscape geometry from two Delta reference skins, with the HOME slot as the Settings button and SAVE/LOAD beside the notch.</li>
@@ -205,23 +205,23 @@
             <thead><tr><th>Asset</th><th>Size</th><th>SHA-256</th></tr></thead>
             <tbody>
               <tr>
-                <th><a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-windows-x64.zip" rel="noopener">3ds2apple-0.3.4-windows-x64.zip</a></th>
-                <td>146,323,510 B<br>(146.3 MB)</td>
-                <td><code style="font-size:11px;word-break:break-all">32d400514980b97bee2d8c60a54a13fecbd455517bc8553193a9c55beb9673f4</code></td>
+                <th><a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-windows-x64.zip" rel="noopener">3ds2apple-0.3.5-windows-x64.zip</a></th>
+                <td>154,147,101 B<br>(154.1 MB)</td>
+                <td><code style="font-size:11px;word-break:break-all">39e0f60e6b25c0f555876daf13f351e0810b91532c4f856796a292b93c9541c7</code></td>
               </tr>
               <tr>
-                <th><a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-macos-universal.zip" rel="noopener">3ds2apple-0.3.4-macos-universal.zip</a></th>
-                <td>5,557,487 B<br>(5.56 MB)</td>
-                <td><code style="font-size:11px;word-break:break-all">c4d557496450b39076754c0fd11757fb9589d1be1db9421fcd7c1a2240f39b72</code></td>
+                <th><a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-macos-universal.zip" rel="noopener">3ds2apple-0.3.5-macos-universal.zip</a></th>
+                <td>5,557,478 B<br>(5.56 MB)</td>
+                <td><code style="font-size:11px;word-break:break-all">661b32fcba3b7b0b5abe5318226cf0e6c7844e378aa48bfccd3b7d526f5f9cee</code></td>
               </tr>
               <tr>
-                <th><a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-linux-x86_64.tar.gz" rel="noopener">3ds2apple-0.3.4-linux-x86_64.tar.gz</a></th>
-                <td>204,815,733 B<br>(204.8 MB)</td>
-                <td><code style="font-size:11px;word-break:break-all">ce5533e5fa05c7811df7306c68e7f932107b593a650ed07d87cc883157b7f4d8</code></td>
+                <th><a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-linux-x86_64.tar.gz" rel="noopener">3ds2apple-0.3.5-linux-x86_64.tar.gz</a></th>
+                <td>204,853,102 B<br>(204.8 MB)</td>
+                <td><code style="font-size:11px;word-break:break-all">d0dfb278c2654d0063825a13ad9264fde53839b1408b80da238a0a8f119808c9</code></td>
               </tr>
             </tbody>
           </table>
-          <p class="fine">The Windows and macOS zips carry <code>LICENSE</code>, <code>NOTICE</code> and <code>THIRD_PARTY.md</code> at their root; the Linux <code>tar.gz</code> carries the same texts inside the launcher folder. The Windows and Linux launchers are the verified paths; the macOS launcher ships with 0.3.4 but is a developer preview whose real-device install is unverified (issue #1). Never attach game data to coverage as if it were part of the project.</p>
+          <p class="fine">The Windows and macOS zips carry <code>LICENSE</code>, <code>NOTICE</code> and <code>THIRD_PARTY.md</code> at their root; the Linux <code>tar.gz</code> carries the same texts inside the launcher folder. The Windows and Linux launchers are the verified paths; the macOS launcher ships with 0.3.5 but is a developer preview whose real-device install is unverified (issue #1). Never attach game data to coverage as if it were part of the project.</p>
         </section>
 
         <section id="media">
@@ -307,8 +307,12 @@
               <div class="a"><p>Yes, with the user's own codes. The app imports, edits, toggles and exports Citra/Azahar cheat text files per title (Settings → Cheats) and switches them live from the in-game menu's Cheats page. No cheat database is bundled or downloaded, and only data patches are supported — codes that rewrite the game's code can slow an AOT build down.</p></div>
             </details>
             <details>
+              <summary>Why is a rebuilt game much faster?</summary>
+              <div class="a"><p>Local AOT builds keep a generated-C object cache on every launcher: the Windows launcher ships a <code>3ds2apple-cc</code> helper, the Linux cache defaults to a 2048 MB cap with LRU pruning and the macOS cache lives in <code>build/aot-cache/&lt;game&gt;</code>. Rebuilding the same game with the same toolchain and options reuses the compiled objects, so a repeat build finishes in seconds instead of minutes and the GamePack output stays identical; a warm macOS build drops from about 5 minutes to about 45 seconds while a cold build costs roughly 3–4% more. <code>THREEDS2APPLE_CC_CACHE=0</code> disables the Linux/macOS cache.</p></div>
+            </details>
+            <details>
               <summary>Which platform is verified?</summary>
-              <div class="a"><p>The Windows and Linux launchers are the verified paths. The macOS launcher ships with 0.3.4, but its package is not self-contained yet and real-device installation is unverified (issue #1). Please state that distinction.</p></div>
+              <div class="a"><p>The Windows and Linux launchers are the verified paths. The macOS launcher ships with 0.3.5, but its package is not self-contained yet and real-device installation is unverified (issue #1). Please state that distinction.</p></div>
             </details>
             <details>
               <summary>Do I need a jailbreak?</summary>
@@ -328,7 +332,7 @@
             </details>
             <details>
               <summary>Where do I get the media assets?</summary>
-              <div class="a"><p><a href="media-kit.zip">media-kit.zip</a> (2,473,505 B · 2.47 MB · sha256 <code style="font-size:11px;word-break:break-all">c6f707392b1c368891325cf7088a6184c8d2191910d9de68fdf72c34cc8755a4</code>) contains all text, logos, hero/OG images, the demo GIF and 20 screenshots. Every image is synthetic and project-owned; see <a href="../assets/CREDITS.md">CREDITS.md</a>.</p></div>
+              <div class="a"><p><a href="media-kit.zip">media-kit.zip</a> (2,473,861 B · 2.47 MB · sha256 <code style="font-size:11px;word-break:break-all">08ad1ca51cf0918727e5140c36227a85c07585e1cc7e7ca394dae1e1d69c5dc5</code>) contains all text, logos, hero/OG images, the demo GIF and 20 screenshots. Every image is synthetic and project-owned; see <a href="../assets/CREDITS.md">CREDITS.md</a>.</p></div>
             </details>
           </div>
         </section>
@@ -396,7 +400,7 @@
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · maintained by HFYKratos</span>
-      <span>Press kit · v0.3.4 · <a href="media-kit.zip">media-kit.zip</a></span>
+      <span>Press kit · v0.3.5 · <a href="media-kit.zip">media-kit.zip</a></span>
     </div>
   </div>
 </footer>

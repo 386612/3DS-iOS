@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="라이선스: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.4"><img src="https://img.shields.io/badge/release-v0.3.4-brightgreen" alt="최신 릴리스: v0.3.4"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/release-v0.3.5-brightgreen" alt="최신 릴리스: v0.3.5"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드 수"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 상태"></a>
@@ -31,13 +31,13 @@
 ## 다운로드
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub에서 모든 릴리스 보기"></a>
 </p>
 
-<p align="center"><sub><b>최신 안정 버전: v0.3.4</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 버전: v0.3.5</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -168,7 +168,9 @@
 - **빌드 완료 패키지(.32a)** — 내보내기 대화상자의 **빌드 완료 패키지** 형식이 `<TITLEID>-<SMDH 영어 이름>.32a`를 `<휴대용 데이터 폴더>/workspace/export/32a`(또는 선택한 폴더)에 씁니다. ZIP에는 내보내기 매니페스트, GamePack, `GameInfo.json`, SMDH 커버, 그리고 기본적으로 사용자 자신의 게임 데이터(ROM)가 들어 있습니다. 헤더의 **가져오기**에서 `.32a`를 고르면 먼저 패키지 전체(매니페스트 schema, 타이틀 ID, pack SHA-256과 Mach-O, 모든 선택적 페이로드 해시)를 검증한 뒤 런처 작업 공간에 설치하므로 빌드를 다른 컴퓨터로 옮겨 배포하거나 다시 내보낼 수 있습니다. 같은 타이틀이 이미 있으면 명시적인 **교체** 확인 후에만 덮어씁니다. `.32a`를 가져오면 라이브러리 항목의 ROM 경로가 가져온 `.32a` 파일 자체가 되며, 이후 빌드·배포·IPA 내보내기에서는 그 안에 담긴 ROM을 사용하므로 원본 ROM 파일을 옆에 둘 필요가 없습니다. Windows에서는 패키지의 `manifest.json`이 현재 빌드 방법(툴체인, AOT 옵션의 O 레벨/LTO/fast-math, GamePack ABI)과 일치하면 가져오기 시 빌드 기록도 복원됩니다. 가져오기 상태에 **빌드 캐시 기록됨**이 표시되고, 다음 배포에서는 패키지의 GamePack을 그대로 재사용하므로 다시 컴파일하지 않습니다. 빌드 방법/툴체인이 다르거나 게임 데이터가 내장되지 않았거나 manifest가 없는 구버전 CLI 패키지는 안전하게 기록되지 않으며, 가져오기 상태에 이유가 표시되고 다음 배포에서 다시 컴파일됩니다. **.32a에는 자신의 게임 데이터가 들어 있을 수 있습니다. 로컬에 보관하고 절대 업로드하거나 저장소에 커밋하지 마세요.**
 - **서명 가능한 패키지(서명되지 않은 단일 게임 IPA)** — 내보내기 대화상자의 **서명 가능한 패키지** 형식이 `<TITLEID>-<SMDH 영어 이름>.ipa`를 `<휴대용 데이터 폴더>/workspace/export/ipa`(또는 선택한 저장 경로)에 씁니다(서명되지 않은 자체 완결형 단일 게임 IPA). 셸 템플릿에 해당 GamePack 하나와 단일 게임용 `GameCatalog.json`을 조합하고, 앱 아이콘을 게임의 SMDH 커버로 바꾸며, 라이브러리가 준비되면 해당 게임을 바로 열도록 카탈로그를 표시하고, 사용자 자신의 게임 데이터(ROM)를 IPA에 내장하므로 파일 크기는 대략 ROM + 코드입니다. Sideloadly 또는 AltStore로 직접 서명해 설치하면 홈 화면에는 게임 자체의 이름(런처가 SMDH 로컬라이즈 이름으로 앱 표시 이름을 바꾸며, 해당 언어가 없으면 영어 이름. 3ds2apple 아님)이 표시되고, 앱을 열면 바로 해당 게임이 시작됩니다——단일 게임 빌드에는 라이브러리나 홈 페이지가 없습니다. 내장 데이터 검증에 실패하면 라이브러리로 돌아가지 않고 **다시 시도**와 **로그 내보내기**가 있는 전용 오류 화면을 표시합니다. 게임 내 메뉴는 일반과 같지만 단일 게임 빌드에는 **게임 종료**와 **앱별 설정** 행이 없습니다(런처에서 푸시할 필요가 없습니다) 파일에는 자신의 게임 데이터가 들어 있으므로 로컬에 보관하세요. **절대 업로드하거나 저장소에 커밋하지 마세요.** 런처는 서명도 업로드도 하지 않습니다.
 - **고급 빌드 설정** — 런처 **설정** 페이지에 있습니다(배포 페이지에는 더 이상 없음): AOT 최적화 수준(**O1 / O2 / O3 / Oz**, 기본 **O2**), 링크 타임 최적화(기본 **끔**. 빌드/링크가 느려짐), fast-math(기본 **끔**. guest 부동소수점 결과가 바뀌므로 측정·실험용)를 설정할 수 있습니다. 각 항목에 영향 설명과 **기본값으로 재설정**이 있으며, 기본값은 현재 출시 빌드와 같으며, 변경은 다음 빌드에 적용되고 영향을 받는 GamePack 캐시를 무효화하므로 오래된 pack을 재사용하지 않고 다시 빌드됩니다.
-- **반복 빌드** — Linux 런처의 로컬 AOT 빌드는 런처의 `workspace/cc-cache`에 생성 C 객체 캐시를 유지합니다. 같은 게임을 같은 툴체인과 옵션으로 다시 빌드하면 컴파일된 객체를 재사용하므로 웜 빌드가 몇 분 대신 몇 초 만에 끝나고, 콜드 빌드도 2% 미만만 느려집니다. 이 폴더는 언제든 삭제해도 안전하며(다음 빌드에서 다시 생성) 런처 환경의 `THREEDS2APPLE_CC_CACHE=0`으로 재사용을 끌 수 있습니다.
+- **반복 빌드(Windows)** — 로컬 AOT 빌드는 런처에 포함된 `3ds2apple-cc` 도우미로 생성 C 객체를 재사용합니다. 소스·툴체인·컴파일 플래그가 같으면 변경된 부분만 다시 컴파일하고, 캐시가 없거나 손상되면 실제 컴파일로 폴백하며 GamePack 출력은 그대로입니다.
+- **반복 빌드(Linux)** — 로컬 AOT 캐시는 런처의 `workspace/cc-cache`에 있으며 기본 2048 MB 상한으로 LRU 정리를 수행합니다(`THREEDS2APPLE_CC_CACHE_MAX_MB`로 조정, 0은 상한 없음, 회수한 개수와 바이트를 로그로 기록). 비정상 항목은 실제 컴파일로 폴백하고 폴더는 언제든 삭제해도 안전합니다.
+- **반복 빌드(macOS)** — macOS 런처는 로컬 AOT 객체를 `build/aot-cache/<game>`에 캐시합니다. 웜 빌드는 약 5분에서 약 45초로 줄고(컴파일 시간 약 90% 감소), 콜드 빌드는 약 3–4%만 늘어납니다. `THREEDS2APPLE_CC_CACHE=0`으로 끌 수 있고 캐시 오류 시 실제 컴파일로 폴백합니다.
 - **카드 동작** — 각 카드에 **지금 빌드**, **내보내기**, 빨간 파괴적 스타일의 **제거**(확인 대화상자 유지)가 있습니다. 최소 창 너비에서는 버튼 행이 줄바꿈되어 넘치지 않습니다.
 - **서명 갱신 / Refresh signing** — 두 런처의 Deploy 페이지에 있는 **서명 갱신** 버튼은 최근 배포로 구성했거나 단일 게임으로 내보낸 IPA를 그 자리에서 다시 서명해 덮어 설치하여 무료 Apple ID의 7일 서명을 갱신합니다. Windows는 내장 Impactor/plumesign을 사용하고, macOS는 로컬 Apple Development 인증서와 저장된 entitlements/프로비저닝 프로파일을 재사용해 `devicectl`로 덮어 설치하므로 같은 앱을 업데이트합니다(교체가 아님). 다시 컴파일·재구성·게임 추가·GamePack 업데이트는 하지 않으며(그것은 배포 사용), 설치된 앱의 게임 데이터와 세이브는 유지됩니다. 사용할 IPA가 없으면 버튼이 비활성화됩니다(먼저 배포하거나 한 번 내보내세요). macOS는 마지막으로 서명한 shell App도 필요하며, 없으면 먼저 한 번 배포하라고 안내합니다.
 

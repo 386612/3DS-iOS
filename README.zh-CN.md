@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.4"><img src="https://img.shields.io/badge/release-v0.3.4-brightgreen" alt="最新版本：v0.3.4"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/release-v0.3.5-brightgreen" alt="最新版本：v0.3.5"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.4/3ds2apple-0.3.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.3.4</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.3.5</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -165,7 +165,9 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 - **已完成构建包（.32a）**——导出对话框的 **已完成构建包** 格式会把 `<TITLEID>-<SMDH 英文名>.32a` 写入 `<便携数据目录>/workspace/export/32a`（或所选文件夹），这个 ZIP 包含导出清单、GamePack、`GameInfo.json`、SMDH 图标，并默认包含用户自有的游戏数据（ROM）。在标题栏 **导入** 中选择 `.32a` 时会先完整校验整包（清单 schema、title ID、pack SHA-256 与 Mach-O、所有可选载荷的哈希）再安装到启动器工作区，因此构建结果可以换到另一台电脑上部署或再次导出。已有同名游戏只有在明确确认**替换**后才会覆盖。导入 `.32a` 后，游戏库条目的 ROM 路径就是导入的 `.32a` 文件本身；后续构建、部署与 IPA 导出会从它内部取出 ROM，因此原始 ROM 文件不必继续留在旁边。在 Windows 上，若包内 `manifest.json` 与当前构建方法（工具链、AOT 选项 O 级别/LTO/fast-math、GamePack ABI）匹配，导入时还会恢复构建记录：导入状态显示**已记录构建缓存**，之后部署会直接复用包内的 GamePack，不再重新编译。构建方法或工具链不同、未内嵌游戏数据、或旧版 CLI 没有 manifest 的包会安全地不记录缓存，导入状态会说明原因，下次部署会重新编译。**.32a 可能包含你自己的游戏数据：请只在本地保存，绝不上传或提交到仓库。**
 - **可自签安装包（未签名单游戏 IPA）**——导出对话框的 **可自签安装包** 格式会把 `<TITLEID>-<SMDH 英文名>.ipa` 写入 `<便携数据目录>/workspace/export/ipa`（或所选保存路径），即未签名、自包含的单游戏 IPA。它把壳模板与该游戏唯一的 GamePack 组合起来，写入单游戏的 `GameCatalog.json`，用游戏的 SMDH 图标替换 App 图标，并标记为游戏库就绪后直接进入该游戏；同时把用户自有的游戏数据（ROM）内嵌进 IPA，因此文件体积约等于 ROM + 代码。自行用 Sideloadly 或 AltStore 签名安装后，设备桌面上显示的是游戏自己的名字（启动器按 SMDH 的本地化名称改写 App 显示名，缺该语言时用英文名，不再显示 3ds2apple），打开 App 会直接进入该游戏——单游戏构建没有游戏库或主页。若内嵌数据校验失败，App 会显示带 **重试** 与 **导出日志** 的错误界面，而不会回落到游戏库。游戏内菜单与多游戏构建相同，只是没有 **关闭游戏** 与 **按游戏设置** 两项。不需要启动器再推送。IPA 内含你自己的游戏数据，请只在本地保存：**绝不上传或提交到仓库**。启动器不签名也不上传它。
 - **高级构建设置**——位于启动器 **设置** 页（部署页不再有）：AOT 优化级别（**O1 / O2 / O3 / Oz**，默认 **O2**）、链接时优化（默认**关**；构建/链接更慢）与 fast-math（默认**关**；会改变 guest 浮点结果，仅供测量/实验）。每项都有影响说明与**恢复默认值**；默认值即当前出厂构建；改动会用于下一次构建，并使受影响的 GamePack 缓存失效，因此这些游戏会重新构建，而不是复用旧包。
-- **重复构建**——Linux 启动器的本地 AOT 构建会在启动器的 `workspace/cc-cache` 里保留生成 C 的对象缓存：同一游戏、同一工具链与选项再次构建时会复用已编译对象，热构建从数分钟缩短到数秒，冷构建只慢不到 2%。该目录可随时删除（下次构建自动重建），在启动器环境里设置 `THREEDS2APPLE_CC_CACHE=0` 可关闭复用。
+- **重复构建（Windows）**——启动器内置 `3ds2apple-cc` 帮助程序，为本地 AOT 构建复用生成 C 的对象：源文件、工具链与编译选项不变时只重新编译变化部分；缓存缺失或损坏时自动回退真实编译，GamePack 输出保持一致。
+- **重复构建（Linux）**——本地 AOT 缓存在启动器的 `workspace/cc-cache`，默认上限 2048 MB，构建成功后按 LRU 清理（`THREEDS2APPLE_CC_CACHE_MAX_MB` 可调，0 表示不限制，回收的对象与字节数会写入日志）；异常条目回退真实编译，目录可随时删除。
+- **重复构建（macOS）**——macOS 启动器把本地 AOT 对象缓存到 `build/aot-cache/<game>`：热构建从约 5 分钟降到约 45 秒（编译时间约减少 90%），冷构建只增加约 3–4%；设置 `THREEDS2APPLE_CC_CACHE=0` 可关闭，缓存异常时自动回退真实编译。
 - **卡片操作**——每张卡片有 **立即构建**、**导出** 与红色 destructive 样式的 **移除**（保留确认弹窗）；窗口缩到最小宽度时按钮行会换行而不溢出。
 - **续签**——两个启动器的 Deploy 页都提供 **续签** 按钮：对最近一次部署合成或单游戏导出的 IPA 原地重签并覆盖安装，续上免费 Apple ID 的 7 天签名。Windows 使用内置 Impactor/plumesign；macOS 复用本机 Apple Development 证书与已保存的 entitlements/描述文件，并通过 `devicectl` 覆盖安装，因此是更新同一个 App 而不是替换。它不会重新编译、重新合成、新增游戏或更新 GamePack（这些请用部署），已安装 App 的游戏数据与存档都会保留。没有可用 IPA 时按钮禁用（请先部署或导出一次）；macOS 还需要上次签名用的 shell App，缺失时会提示先部署一次。
 
