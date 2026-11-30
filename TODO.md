@@ -84,11 +84,14 @@ fallback is allowed; all runtime work stays AOT.
       decodes) — env-gated, default off; verify per-draw bind overhead ≤3% draw,
       pictures unchanged, then 0019 attribute shader and full R-matrix A/B.
       Owner: gpu (task-30). Shell build/device A/B by Lead + qa after 0018 lands.
-- [ ] C3 first-use pipeline stall: instrumentation done (P2: cold 33 translations
-      466 ms / 14 pipeline compiles 434 ms max 57.1 / 13 inline 145 ms max 39.0;
-      hot compiles 0 but inline still 49 ms max 10.1). Prototype pre-created
-      generic pipelines during loading vs never compile inline; startup increase
-      ≤2 s with visible progress, else plan B. Owner: gpu (task-31).
+- [x] C3 first-use pipeline stall: instrumentation done (P2: cold 33
+      translations 466 ms / 14 pipeline compiles 434 ms max 57.1 / 13 inline
+      145 ms max 39.0; hot compiles 0 but inline still 49 ms max 10.1). Prototype
+      0020 implemented (default off): A ZAKURO_PRECREATE_PIPELINES=1 pre-creates
+      the 32 generic pipelines during Starting (≤2 s budget, fallback async),
+      B ZAKURO_NO_INLINE_COMPILE=1 never compiles inline (base pipelines, first
+      frames approximate); patch merged main (d86b8b2), C matrix on the 0.3.7
+      shell pending. 0019 must keep B's base fetch-layout-compatible.
 - [x] C2/C5 re-validation under GPU shading (same shell/scene, QA P/Q):
       C2 skip-host-capture exec −1.5%, readback 0.34→0, App p95 unchanged;
       C5 MERGE_PASSES+DEDUPE_CAPTURE exec −3.2% / draw −1.5%, other switches flat.
