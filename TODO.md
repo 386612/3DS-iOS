@@ -74,23 +74,32 @@ Plan: `.internal/0.3.5-plan.md`. Evidence: `/mnt/data/3ds2apple/perf-0.3.4/` and
 fallback is allowed; all runtime work stays AOT.
 
 ### A. Runtime: GPU draw / vertex-command / pipeline translation (P0)
-- [ ] C6 hardware vertex fetch: translated vertex shader uses Vulkan vertex input
-      instead of per-draw storage-buffer byte decode (glsl.rs vertex attributes +
-      pipeline vertex input descriptors + raw staging mapping + fallback). Target
-      GPU draw −15…−35% if input decode dominates; env-gated, default off until
-      device A/B and visual equivalence pass. Owner: gpu.
-- [ ] C3 first-use pipeline stall: instrument the first-use stall (seen at ~9 s in
-      0.3.3, not reproduced in 0.3.4), then decide between pre-creating generic
-      pipelines during the loading screen and never compiling inline. Target
-      p99/hitch improvement without a steady-state regression. Owner: gpu + qa.
-- [ ] C2/C5 low-risk add-ons: re-validate skip-host-capture (G2: GPU exec −2.0%,
-      no App p95 change) on 3 scenes and multiple repetitions before considering
-      default-on; re-run the render-switch matrix under GPU shading
-      (FAST_CLEARS/FAST_BARRIERS/MERGE_PASSES/DEDUPE_CAPTURE/SAFE_SKIPS/SORT_OPAQUE)
-      because v4/v5 data predates GPU shading being the default.
-- [ ] Measurement contract: primary metric = app total frame p95 (metric B) with
-      GPU exec p95 and hitch/min as guardrails; same-temperature protocol, 3 scene
-      cycles, 2 games where possible. Do not promise ≥10% on metric A.
+- [x] C6 stage-1 gate (0016 probe + 0017 NO_VERTEX on the 0.3.5 experiment shell):
+      PASS strongly — 1,695,744 raw draws 100% feasible, unique attribute layouts
+      21, registers max 9/arrays max 3; Q1b FLAT draw 5.23 ms → Q1c 1.23 ms
+      (−76.5%), exec 9.00→4.80, App p95 11.95→7.25. Report:
+      `verification-0.3.5/P-Q-RESULTS.md`. Go/no-go for 0018 = GO.
+- [ ] C6 stage-2: 0018 plumbing smoke (VertexFetchLayout, pipeline/translation
+      key signature, vertex-input descriptors, per-draw binds; shader still byte
+      decodes) — env-gated, default off; verify per-draw bind overhead ≤3% draw,
+      pictures unchanged, then 0019 attribute shader and full R-matrix A/B.
+      Owner: gpu (task-30). Shell build/device A/B by Lead + qa after 0018 lands.
+- [ ] C3 first-use pipeline stall: instrumentation done (P2: cold 33 translations
+      466 ms / 14 pipeline compiles 434 ms max 57.1 / 13 inline 145 ms max 39.0;
+      hot compiles 0 but inline still 49 ms max 10.1). Prototype pre-created
+      generic pipelines during loading vs never compile inline; startup increase
+      ≤2 s with visible progress, else plan B. Owner: gpu (task-31).
+- [x] C2/C5 re-validation under GPU shading (same shell/scene, QA P/Q):
+      C2 skip-host-capture exec −1.5%, readback 0.34→0, App p95 unchanged;
+      C5 MERGE_PASSES+DEDUPE_CAPTURE exec −3.2% / draw −1.5%, other switches flat.
+      All remain default off; C5 is a low-risk candidate only after 0018 A/B.
+- [x] Measurement contract: same-temperature, app-total p95 primary; P5 vs 0.3.4
+      consistency PASS (exec 13.54 vs 13.50, draw 11.39 vs 11.55, App p95 16.65).
+      Do not compare absolute values across different scenes.
+
+- [ ] Touch-link manual check (2 min): tap the bottom-screen "B close" in the
+      pause/item menu and confirm it returns to the game (QA automation was
+      blocked by auto-lock; empty-grid behaviour is game-normal, not a bug).
 
 ### B. Build/compile pipeline: cache maintenance (P0)
 - [ ] Linux local-AOT generated-C object cache has no GC or size cap (0.3.4 M3-1).
