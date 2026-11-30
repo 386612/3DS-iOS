@@ -1,0 +1,125 @@
+diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
+index ea84886..a672f97 100644
+--- a/crates/zakuro-gpu/src/raster/hardware.rs
++++ b/crates/zakuro-gpu/src/raster/hardware.rs
+@@ -419,6 +419,15 @@ fn hw_vertex_fetch() -> bool {
+     *FETCH.get_or_init(|| std::env::var_os("ZAKURO_HW_VERTEX_FETCH").is_some_and(|value| value != "0"))
+ }
+ 
++/// 0017 measurement: ZAKURO_MEASURE_NO_VERTEX=1 translates vertex programs into ones
++/// that put every vertex at the same clip position and skip the title's program, so the
++/// vertex stage and vertex fetch cost (and the pixels) leave the picture; measurement only.
++#[cfg(feature = "vulkan")]
++fn measure_no_vertex() -> bool {
++    static MEASURE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *MEASURE.get_or_init(|| std::env::var_os("ZAKURO_MEASURE_NO_VERTEX").is_some_and(|value| value != "0"))
++}
++
+ /// C3: ZAKURO_PIPELINE_STATS=1 logs what translation and pipeline compilation cost,
+ /// on the draw path and on the compiler threads, and how many draws fall back while
+ /// a pipeline is not ready. Diagnostic only, no behaviour change.
+@@ -1779,7 +1788,7 @@ enum VertexStage {
+ }
+ 
+ /// a program translated, by its fingerprint, its entry point and where its outputs go, what the translation's made from
+-type ProgramKey = (u64, u32, [u32; SEMANTICS]);
++type ProgramKey = (u64, u32, [u32; SEMANTICS], bool);
+ 
+ /// how far a program's translation got
+ #[derive(Debug, Clone, Copy, PartialEq)]
+@@ -1979,10 +1988,15 @@ fn work(
+     match job {
+         Job::Translate(key, program) => {
+             // a panic is a bug in the translation, the interpreter can cover for it
+-            let source = std::panic::catch_unwind(|| glsl::translate(&program, key.1, &key.2))
++            let source = std::panic::catch_unwind(|| glsl::translate(&program, key.1, &key.2, key.3))
+                 .unwrap_or_else(|_| Err("the translation panicked".to_owned()));
+             let made = source.and_then(|source| Ok((glsl::compile(&source)?, source)));
+             match &made {
++                Ok(_) if key.3 => log::info!(
++                    target: "zakuro_gpu::programs",
++                    "measure no vertex: program {:016X} translated with constant positions (measurement only)",
++                    key.0
++                ),
+                 Ok(_) => log::debug!(
+                     target: "zakuro_gpu::programs",
+                     "translated program {:016X} from {} in {:.1} ms",
+@@ -2645,6 +2659,9 @@ impl Hardware {
+                     hardware.compiler.send_generic(Job::Compile(key, module));
+                 }
+             }
++            if measure_no_vertex() {
++                log::info!("measure no vertex: vertex programs draw constant positions, the picture is wrong on purpose (ZAKURO_MEASURE_NO_VERTEX=1, measurement only)");
++            }
+             Ok(hardware)
+         }
+     }
+@@ -4517,7 +4534,7 @@ impl Hardware {
+             return (VertexStage::Interpreted, false);
+         }
+         let unit = shading.unit;
+-        let key = (unit.fingerprint(), unit.entry_point, shading.semantics);
++        let key = (unit.fingerprint(), unit.entry_point, shading.semantics, measure_no_vertex());
+         let translation = match self.last_translation {
+             Some((last, translation)) if last == key => translation,
+             _ => self.translation(unit, key),
+diff --git a/crates/zakuro-gpu/src/shader/glsl.rs b/crates/zakuro-gpu/src/shader/glsl.rs
+index 6323301..e2bf130 100644
+--- a/crates/zakuro-gpu/src/shader/glsl.rs
++++ b/crates/zakuro-gpu/src/shader/glsl.rs
+@@ -44,7 +44,7 @@ impl ShaderUnit {
+     #[cfg(test)]
+     pub(crate) fn translate(&self, semantics: &[u32; SEMANTICS]) -> Result<String, String> {
+         let program = self.prepared().ok_or("the program was not prepared")?;
+-        translate(&program, self.entry_point, semantics)
++        translate(&program, self.entry_point, semantics, false)
+     }
+ 
+     /// the program as prepare decoded it, to translate it elsewhere
+@@ -53,11 +53,34 @@ impl ShaderUnit {
+     }
+ }
+ 
++/// the measurement variant's GLSL: every vertex at one clip position and the title's
++/// program not run, so the vertex stage and vertex fetch do no work worth measuring
++fn no_vertex_shader() -> String {
++    let mut out = String::with_capacity(HEADER.len() + 512);
++    out.push_str(HEADER);
++    out.push_str("void main() {\n");
++    out.push_str("    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n");
++    out.push_str("    out_color = vec4(1.0);\n");
++    out.push_str("    out_texcoords01 = vec4(0.0);\n");
++    out.push_str("    out_texcoord2 = vec2(0.0);\n");
++    out.push_str("    out_depth = 0.0;\n");
++    out.push_str("    out_quaternion = vec4(0.0);\n");
++    out.push_str("    out_view = vec4(0.0, 0.0, 0.0, 1.0);\n");
++    out.push_str("}\n");
++    out
++}
++
+ /// a program from an entry point as a GLSL vertex shader w/ shade.vert's interface,
+ /// its outputs going where semantics says, the output register times four plus the component for each,
+ /// or MISSING or ZERO like hardware.rs has them
+-pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; SEMANTICS]) -> Result<String, String> {
++pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; SEMANTICS], no_vertex: bool) -> Result<String, String> {
+     let translator = Translator::new(program, entry_point)?;
++    if no_vertex {
++        // a measurement variant: every vertex at the same clip position, the title's
++        // program not run and the triangles covering no pixels. the picture is wrong
++        // on purpose, the draw's cost is what is being measured (ZAKURO_MEASURE_NO_VERTEX=1)
++        return Ok(no_vertex_shader());
++    }
+     let length: usize = translator.runs.values().map(|run| run.length() as usize).sum();
+     if length > LONGEST {
+         return Err(format!("{length} reachable instructions, more than {LONGEST}"));
+@@ -1005,4 +1028,10 @@ mod tests {
+         let glsl = compiles(&unit, &semantics(&mut random));
+         assert!(glsl.contains("pc = 4096u;"), "{glsl}");
+     }
++
++    /// the no-vertex measurement variant is valid GLSL and SPIR-V
++    #[test]
++    fn the_no_vertex_measurement_shader_compiles() {
++        compile(&no_vertex_shader()).expect("the measurement shader compiles");
++    }
+ }
