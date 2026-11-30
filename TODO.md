@@ -96,14 +96,15 @@ fallback is allowed; all runtime work stays AOT.
       fetch on, plus S1w/S1c (warm/cold) and S2 no-regression; acceptance visual
       equivalence, draw/exec/App p95, cache ≤R2+10%, first-use spikes not >10%
       worse, attribute translation count/log checks.
-- [x] C3 first-use pipeline stall: instrumentation done (P2: cold 33
-      translations 466 ms / 14 pipeline compiles 434 ms max 57.1 / 13 inline
-      145 ms max 39.0; hot compiles 0 but inline still 49 ms max 10.1). Prototype
-      0020 implemented (default off): A ZAKURO_PRECREATE_PIPELINES=1 pre-creates
-      the 32 generic pipelines during Starting (≤2 s budget, fallback async),
-      B ZAKURO_NO_INLINE_COMPILE=1 never compiles inline (base pipelines, first
-      frames approximate); patch merged main (d86b8b2), C matrix on the 0.3.7
-      shell pending. 0019 must keep B's base fetch-layout-compatible.
+- [x] C3 first-use pipeline stall: C matrix done (verification-0.3.5/
+      C-RESULTS.md): A PRECREATE is NO-GO (32/32 generic pipelines took 8,474 ms
+      >2 s, dynamic.blend=false so pre-created set was not hit, first frame
+      +8.38 s); B NO_INLINE_COMPILE is partial (base 4/4 in 94 ms, inline=0,
+      avoided=272, first-use max −25% vs −30% target, zk p99 worse 90.3 vs 59.9,
+      blend-approximation transient not captured); A+B NO-GO. 0020 stays
+      env-gated default off as an experiment; no default change in 0.3.5. Future
+      (0.3.6): record the transient and reboot for a strict cold test; if A is
+      revisited it must cover blend-Some draw keys.
 - [x] C2/C5 re-validation under GPU shading (same shell/scene, QA P/Q):
       C2 skip-host-capture exec −1.5%, readback 0.34→0, App p95 unchanged;
       C5 MERGE_PASSES+DEDUPE_CAPTURE exec −3.2% / draw −1.5%, other switches flat.
