@@ -85,8 +85,10 @@ FORCE=0
 EXPECTED_RECOMP_SYMBOLS="$AOT_EXPECTED_RECOMP_SYMBOLS"
 
 NM_DUMP=""
+CC_CACHE_WRAPPER=""
 cleanup_nm_dump() {
   [[ -z "${NM_DUMP:-}" ]] || rm -f -- "$NM_DUMP"
+  [[ -z "${CC_CACHE_WRAPPER:-}" ]] || rm -f -- "$CC_CACHE_WRAPPER"
 }
 trap cleanup_nm_dump EXIT
 
@@ -366,6 +368,56 @@ mkdir -p "$LOG_DIR"
 LOG_FILE="${LOG_DIR}/build-recomp-ios-${NAME}-$(date +%Y%m%d-%H%M%S).log"
 : > "$LOG_FILE"
 
+# --- macOS generated-C object cache (0.3.5 M2, task-29) ----------------------
+# Generated C is deterministic for a ROM/revision; the expensive part is clang.
+# The wrapper is intentionally POSIX sh and lives outside OUT_DIR because the
+# normal port path removes OUT_DIR before regenerating C. Every cache problem
+# falls back to the real compiler; the archive/GamePack content is unchanged.
+CC_CACHE_WRAPPER=""
+CC_CACHE_DIR=""
+CC_CACHE_MAX_MB=0
+CC_CACHE_ENABLED=0
+if [[ "${THREEDS2APPLE_CC_CACHE:-1}" != "0" && "$REUSE" -ne 1 && -z "$ARCHIVE_ARG" ]]; then
+  if CC_CACHE_CLANG_SHA="$(aot_sha256 "$CC_BIN" 2>/dev/null)" && [[ -n "$CC_CACHE_CLANG_SHA" ]]; then
+    CC_CACHE_SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version 2>/dev/null || true)"
+    CC_CACHE_SDK_BUILD="$(xcrun --sdk iphoneos --show-sdk-build-version 2>/dev/null || true)"
+    CC_CACHE_SDK_SETTINGS_SHA="$(aot_sha256 "$SDK_PATH/SDKSettings.plist" 2>/dev/null || true)"
+    CC_CACHE_DEPS_SHA="$(printf '%s\n' "$SDK_PATH" "$CC_CACHE_SDK_VERSION" "$CC_CACHE_SDK_BUILD" "$CC_CACHE_SDK_SETTINGS_SHA" | aot_sha256_text 2>/dev/null || true)"
+    CC_CACHE_FLAGS_BLOCK="target=$IOS_TARGET;sdk=$SDK_PATH;sdkVersion=$CC_CACHE_SDK_VERSION;sdkBuild=$CC_CACHE_SDK_BUILD;opt=${THREEDS2APPLE_AOT_OPT:-O2};lto=${THREEDS2APPLE_AOT_LTO:-0};fastmath=${THREEDS2APPLE_AOT_FAST_MATH:-0}"
+    CC_CACHE_DIR="${THREEDS2APPLE_CC_CACHE_DIR:-$ROOT/build/aot-cache/$NAME}"
+    CC_CACHE_MAX_MB="$(aot_cc_cache_max_mb "${THREEDS2APPLE_CC_CACHE_MAX_MB:-}")"
+    if [[ -n "$CC_CACHE_DEPS_SHA" ]]; then
+      CC_CACHE_WRAPPER="$(mktemp "${TMPDIR:-/tmp}/3ds2apple-aot-cc.XXXXXX" 2>/dev/null || true)"
+      case "$CC_CACHE_WRAPPER" in
+        *" "*) warn "object cache disabled: temporary wrapper path contains a space ($CC_CACHE_WRAPPER)"; CC_CACHE_WRAPPER="" ;;
+      esac
+      if [[ -n "$CC_CACHE_WRAPPER" ]] && aot_write_cc_cache_wrapper "$CC_CACHE_WRAPPER" "$CC_CACHE_DIR" "$CC_BIN" "$CC_CACHE_CLANG_SHA" "$CC_CACHE_DEPS_SHA" "$CC_CACHE_FLAGS_BLOCK" "-target $IOS_TARGET -isysroot $SDK_PATH"; then
+        mkdir -p "$CC_CACHE_DIR" 2>/dev/null || true
+        : > "$CC_CACHE_DIR/stats.log" 2>/dev/null || true
+        CC_CACHE_ENABLED=1
+        log "cc-cache: enabled ($CC_CACHE_DIR; max $CC_CACHE_MAX_MB MB; sdk ${CC_CACHE_SDK_VERSION:-unknown})"
+      else
+        warn "object cache disabled: could not generate the compiler wrapper"
+        CC_CACHE_WRAPPER=""
+      fi
+    else
+      warn "object cache disabled: could not hash the iOS SDK identity"
+    fi
+  else
+    warn "object cache disabled: could not hash the iOS clang binary"
+  fi
+fi
+if [[ "$FORCE" -eq 1 && "$CC_CACHE_ENABLED" -eq 1 ]]; then
+  export THREEDS2APPLE_CC_CACHE_FORCE=1
+fi
+if [[ "$CC_CACHE_ENABLED" -eq 1 ]]; then
+  SERIAL_CC="$CC_CACHE_WRAPPER"
+  SERIAL_TARGET_FLAGS=""
+else
+  SERIAL_CC="$CC_BIN"
+  SERIAL_TARGET_FLAGS="-target $IOS_TARGET -isysroot $SDK_PATH"
+fi
+
 if [[ -n "$ROM_ABS" ]]; then
   log "repo root:  $ROOT"
   log "rom:        $ROM_ABS (${ROM_BYTES} bytes)"
@@ -496,6 +548,23 @@ write_recomp_info() {
   log "  title id: $TITLE_ID (source: ${TITLE_ID_SOURCE:-unknown})"
   log "  mode:     $COMPILE_MODE"
   log "  info:     $INFO_FILE"
+  if [[ "${CC_CACHE_ENABLED:-0}" -eq 1 && -n "${CC_CACHE_DIR:-}" ]]; then
+    local stats hits misses pruned removed rest reclaimed remaining
+    stats="$(aot_cc_cache_stats "$CC_CACHE_DIR")"
+    hits="${stats%% *}"
+    misses="${stats##* }"
+    log "  cc-cache: hits=$hits misses=$misses ($CC_CACHE_DIR)"
+    if [[ "${CC_CACHE_MAX_MB:-0}" -gt 0 ]]; then
+      pruned="$(aot_prune_cc_cache "$CC_CACHE_DIR" "$CC_CACHE_MAX_MB")"
+      removed="${pruned%% *}"
+      rest="${pruned#* }"
+      reclaimed="${rest%% *}"
+      remaining="${rest##* }"
+      if [[ "$removed" -gt 0 ]]; then
+        log "  cc-cache: pruned $removed object(s), $reclaimed bytes reclaimed (limit ${CC_CACHE_MAX_MB} MB; now $remaining bytes)"
+      fi
+    fi
+  fi
   log "next: scripts/build-linked-ios-lib.sh ${NAME}"
 }
 
@@ -600,8 +669,7 @@ serial_compile() {
     if (( index % 20 == 0 || index == total )); then
       log "  serial compile: ${index}/${total} (${base})"
     fi
-    if ! ( cd "$CODE_DIR" && "$CC_BIN" \
-        -target "$IOS_TARGET" -isysroot "$SDK_PATH" \
+    if ! ( cd "$CODE_DIR" && "$SERIAL_CC" $SERIAL_TARGET_FLAGS \
         $(aot_codegen_flags) -w \
         -fPIC -fvisibility=hidden -I. \
         -c "$base" -o "$obj" ) >>"$LOG_FILE" 2>&1; then
@@ -778,7 +846,13 @@ else
 fi
 
 # --- run port with the iOS clang (scripts/README.md §3.2) ----------------------------
-CC_STRING="${CC_BIN} -target ${IOS_TARGET} -isysroot ${SDK_PATH}"
+if [[ "$CC_CACHE_ENABLED" -eq 1 ]]; then
+  # The wrapper adds -target/-isysroot itself; no spaces in the temp path so
+  # 3dsrecomp's whitespace-based CC parsing works.
+  CC_STRING="$CC_CACHE_WRAPPER"
+else
+  CC_STRING="${CC_BIN} -target ${IOS_TARGET} -isysroot ${SDK_PATH}"
+fi
 log "CC: ${CC_STRING}"
 log "AR: ar"
 

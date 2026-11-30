@@ -205,6 +205,15 @@ adopted once (hardlink first, then a size-limited copy, then a `migration.json`
 marker; the legacy tree is left untouched). Imported games are restored from the
 workspace on every launch, so a restart no longer empties the library.
 
+Local AOT builds on macOS now reuse generated-C objects: `scripts/build-recomp-ios.sh`
+points 3dsrecomp's `CC` at a generated POSIX sh wrapper (and uses the same wrapper
+for the serial fallback), caching arm64 objects under `build/aot-cache/<game>`.
+The key covers the generated C, iOS clang hash, Xcode SDK identity, generated headers
+and compile flags; the cache falls back to the real compiler on any error and is safe
+to delete. Knobs are documented in `scripts/README.md` (`THREEDS2APPLE_CC_CACHE`,
+`_CACHE_DIR`, `_CACHE_MAX_MB`). This path still requires a checkout + Xcode + the
+built tools, as before; the release .app does not bundle the local-AOT scripts.
+
 The checkout is still auto-detected for the read-only tool inputs in this order:
 `THREEDS2APPLE_ROOT`, walking up from the executable, then `~/3ds2apple`,
 `~/Projects/3ds2apple`, `~/repos/3ds2apple`. Tool binaries (3ds2apple-pack,
