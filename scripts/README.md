@@ -83,6 +83,29 @@ scripts/build-game-pack.sh game-name --title-id 0004000000055E00 --out out \
 `build-game-pack.sh`/`build-multi-game-ipa.sh`: see `--help`; `--fake`/`--dry-run`
 and `--fake-shell` need no Xcode or ROM.
 
+### Local-AOT generated-C object cache (macOS, 0.3.5)
+
+By default `build-recomp-ios.sh` generates a small POSIX sh compiler driver and
+points 3dsrecomp's `CC` (and the serial fallback) at it. Objects are cached under
+`build/aot-cache/<game>` (outside `OUT_DIR`, which is regenerated/deleted on every
+normal port). The key is the generated C content, the iOS clang hash, the Xcode SDK
+identity (SDK path/version/build + `SDKSettings.plist` hash), the generated headers
+and the filtered compile flags — input/output paths do not participate. A hit copies
+the cached arm64 object, a miss compiles normally and stores it via `temp+rename`;
+any cache problem (missing `shasum`/`sha256sum`, unwritable directory, corrupt
+entry) falls back to the real compiler. The archive/GamePack content is unchanged.
+
+| Knob | Effect |
+|---|---|
+| `THREEDS2APPLE_CC_CACHE=0` | disable reuse (old behaviour) |
+| `THREEDS2APPLE_CC_CACHE_DIR=DIR` | override the cache directory (default `build/aot-cache/<game>`) |
+| `THREEDS2APPLE_CC_CACHE_MAX_MB=N` | cap/prune finished objects with LRU at the end of a successful build; default **2048 MB**, **0 disables the cap** |
+| `--force` | bypass cache hits for this run (still stores fresh objects) |
+
+The log reports `cc-cache: hits=… misses=…` and any LRU prune; the cache is safe to
+delete at any time. Fake-clang coverage lives in `tests/aot-cc-cache-selfcheck.sh`
+(run by `tests/aot-selfcheck.sh`) and needs no Xcode or ROM.
+
 ### Performance experiments (opt-in; defaults unchanged)
 
 A game pack is normally built at `-O2 -ffp-contract=off -fno-math-errno`. For an
@@ -251,7 +274,8 @@ Large generated files can exhaust memory on an 8 GB build VM:
 
 | Script | Purpose |
 |---|---|
-| `tests/aot-selfcheck.sh` | Linux/macOS checks for the AOT build scripts: `bash -n`, title-ID/manifest round-trip, `nm` regressions, `--help` smoke tests, repo hygiene |
+| `tests/aot-selfcheck.sh` | Linux/macOS checks for the AOT build scripts: `bash -n`, title-ID/manifest round-trip, `nm` regressions, macOS CC object-cache (fake clang), `--help` smoke tests, repo hygiene |
+| `tests/aot-cc-cache-selfcheck.sh` | macOS local-AOT generated-C object cache: wrapper miss/hit/disable/corrupt/missing-hash/paths-with-spaces, LRU prune and script wiring (fake clang, no Xcode/ROM) |
 | `tests/game-catalog-selfcheck.sh` | Catalog helper: generation, schema validation, builder/script wiring, `--help` checks (Linux and macOS) |
 | `tests/desktop-aot-selfcheck.sh` | Desktop pipeline: synthetic ROM import, fake build, schema-v2 catalogue, preview IPA and script safety checks (no Xcode/ROM needed) |
 | `tests/perf-selfcheck.sh` | Performance contract: this file's performance section, diagnostics badge, AOT flags, MoltenVK hook |

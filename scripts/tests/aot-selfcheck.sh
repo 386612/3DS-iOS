@@ -134,6 +134,19 @@ for name in "${AOT_SCRIPTS[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
+# 3b. macOS local-AOT object cache (fake clang; no Xcode/macOS required)
+# ---------------------------------------------------------------------------
+printf '\n[3b/4] macOS local-AOT object cache (fake clang)\n'
+CACHE_TEST_LOG="$(mktemp "${TMPDIR:-/tmp}/aot-cc-cache-selfcheck.XXXXXX")"
+if bash "${SCRIPT_DIR}/aot-cc-cache-selfcheck.sh" >"$CACHE_TEST_LOG" 2>&1; then
+  pass "aot-cc-cache-selfcheck"
+else
+  fail "aot-cc-cache-selfcheck"
+  tail -40 "$CACHE_TEST_LOG" >&2 || true
+fi
+rm -f "$CACHE_TEST_LOG"
+
+# ---------------------------------------------------------------------------
 # 4. repo hygiene
 # ---------------------------------------------------------------------------
 printf '\n[4/4] repo hygiene\n'
