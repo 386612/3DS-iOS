@@ -121,6 +121,23 @@ fallback is allowed; all runtime work stays AOT.
       cost. Report and defer to 0.3.6 if it needs >2 days or touches risky launcher
       code; it must not delay the Linux/Windows cache delivery.
 
+### D. Dependency maintenance (audited 2026-11-30)
+
+- [ ] GitHub Actions bump: checkout v4→v7.0.1, configure-pages v5→v6.0.0,
+      upload-pages-artifact v3→v5.0.0, deploy-pages v4→v5.0.1; add
+      `.github/dependabot.yml` (github-actions + nuget + cargo weekly). Validate
+      with the next push's CI/Pages run.
+- [ ] Cargo lock patch/minor updates: builder (clap 4.6.10, crc32fast 1.5.6,
+      zlib-rs 0.6.9) and devpush (plist 1.10.5 + transitive patch/minor); run
+      `cargo test --workspace` and `cargo test` in devpush.
+- [ ] Test-only NuGet bump: xunit 2.9.3, xunit.runner.visualstudio 4.0.1,
+      Microsoft.NET.Test.Sdk 18.12.0; run `dotnet test`.
+- [ ] Defer: Avalonia 12.2.0 (0.3.6 evaluation), SkiaSharp 4.x (major, 0.3.6+),
+      sha2 0.11 (major, not needed), Zakuro upstream rebase (0.3.6+).
+- [x] Audit: no vulnerable .NET packages; pinned toolchain deps (LLVM/MoltenVK/
+      Xcode/plumesign/idevice/zakuro) intentionally frozen. Details in
+      `.internal/DEPENDENCY-AUDIT-2026-11-30.md`.
+
 ### C. Quality / release
 - [ ] Re-test the two 0.3.4 M1 leftovers that the device automation could not
       capture (remaining skin-lock a11y ids + Copy diagnostics path/summary
