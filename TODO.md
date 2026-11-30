@@ -100,9 +100,10 @@ fallback is allowed; all runtime work stays AOT.
       consistency PASS (exec 13.54 vs 13.50, draw 11.39 vs 11.55, App p95 16.65).
       Do not compare absolute values across different scenes.
 
-- [ ] Touch-link manual check (2 min): tap the bottom-screen "B close" in the
-      pause/item menu and confirm it returns to the game (QA automation was
-      blocked by auto-lock; empty-grid behaviour is game-normal, not a bug).
+- [x] Touch-link manual check: user confirmed on device that the empty
+      "请设置道具" item grid not moving the selection frame is normal game
+      behaviour (cross-checked on Azahar too), not a touch bug. No code change;
+      the touch layer was already validated by the field map zoom/drag matrix.
 
 ### B. Build/compile pipeline: cache maintenance (P0)
 - [ ] Linux local-AOT generated-C object cache has no GC or size cap (0.3.4 M3-1).
