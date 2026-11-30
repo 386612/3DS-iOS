@@ -102,8 +102,11 @@ fallback is allowed; all runtime work stays AOT.
       wraps clang with the same source/toolchain/flags key scheme, integrates as
       the CC value on Windows, writes hit/miss stats, falls back to a real compile
       on any cache error, and keeps the GamePack byte-identical. Owner: launcher.
-- [ ] Optional: macOS local AOT can reuse the same wrapper path once the helper
-      is cross-platform; measure before shipping (no regression on first cold build).
+- [ ] macOS local AOT cache (in 0.3.5, lowest priority in M2): reuse the
+      Windows helper/wrapper path if the macOS local AOT compile path goes through
+      the same wrapper; target the same warm-build speedup and measure the cold
+      cost. Report and defer to 0.3.6 if it needs >2 days or touches risky launcher
+      code; it must not delay the Linux/Windows cache delivery.
 
 ### C. Quality / release
 - [ ] Re-test the two 0.3.4 M1 leftovers that the device automation could not
