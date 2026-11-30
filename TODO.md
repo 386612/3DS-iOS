@@ -85,11 +85,17 @@ fallback is allowed; all runtime work stays AOT.
       probe 100%/layouts 21/registers 9/arrays 3, visual equivalence PASS. R2 cold:
       +2.44 MB pipeline cache, 31 layouts/32 fetch pipelines, compile max 65.2 ms,
       inline max 31 ms, first-use spikes 211/127/81 ms.
-- [ ] C6 stage-3 0019 attribute shader: translated vertex shader really fetches
-      VkVertexInput attributes (env ZAKURO_HW_VERTEX_FETCH=1, default off, byte
-      decode fallback); 0020 base pipelines must carry matching fetch layout or
-      disable B for fetch keys. Budget R2 cache/spikes + C3 interaction. Owner:
-      gpu (task-33); S/C device matrix task-34 after shell build.
+- [x] C6 stage-3 0019 attribute shader: implemented + merged main (`1d97483`;
+      patch `055684da…`, +205/−47 hardware.rs+glsl.rs): glsl attribute declarations
+      for int/uint/float with defaults, translation key layout signature, env
+      ZAKURO_HW_VERTEX_FETCH=1 only, layout/format fallback to byte decode,
+      translation/pipeline fallback to interpreter/generic; 0020 rebased with
+      fetch-key compatibility (new sha `a496eda…`). Lead verified patch chain
+      0001-0020 apply + cargo check 16.56 s + 207 unit tests PASS.
+- [ ] C6 S matrix (task-34, 0.3.8 shell being built): S0 default vs S1 attribute
+      fetch on, plus S1w/S1c (warm/cold) and S2 no-regression; acceptance visual
+      equivalence, draw/exec/App p95, cache ≤R2+10%, first-use spikes not >10%
+      worse, attribute translation count/log checks.
 - [x] C3 first-use pipeline stall: instrumentation done (P2: cold 33
       translations 466 ms / 14 pipeline compiles 434 ms max 57.1 / 13 inline
       145 ms max 39.0; hot compiles 0 but inline still 49 ms max 10.1). Prototype
