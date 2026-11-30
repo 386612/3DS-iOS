@@ -85,17 +85,19 @@ fallback is allowed; all runtime work stays AOT.
       probe 100%/layouts 21/registers 9/arrays 3, visual equivalence PASS. R2 cold:
       +2.44 MB pipeline cache, 31 layouts/32 fetch pipelines, compile max 65.2 ms,
       inline max 31 ms, first-use spikes 211/127/81 ms.
-- [x] C6 stage-3 0019 attribute shader: implemented + merged main (`1d97483`;
-      patch `055684da…`, +205/−47 hardware.rs+glsl.rs): glsl attribute declarations
-      for int/uint/float with defaults, translation key layout signature, env
-      ZAKURO_HW_VERTEX_FETCH=1 only, layout/format fallback to byte decode,
-      translation/pipeline fallback to interpreter/generic; 0020 rebased with
-      fetch-key compatibility (new sha `a496eda…`). Lead verified patch chain
-      0001-0020 apply + cargo check 16.56 s + 207 unit tests PASS.
-- [ ] C6 S matrix (task-34, 0.3.8 shell being built): S0 default vs S1 attribute
-      fetch on, plus S1w/S1c (warm/cold) and S2 no-regression; acceptance visual
-      equivalence, draw/exec/App p95, cache ≤R2+10%, first-use spikes not >10%
-      worse, attribute translation count/log checks.
+- [x] C6 stage-3 0019 attribute shader: implemented + merged main
+      (`1d97483`; patch `055684da…`) and verified (207 unit tests), but the S
+      matrix (verification-0.3.5/S-RESULTS.md) is **NO-GO for default on**:
+      S1w steady-state draw p95 +0.68% (target −5…−15%), GPU exec p95 0.0%,
+      App p95 −5.4% (noise), correctness/visual PASS but no measurable win in
+      this scene; cold start FAIL (true first compile 50.8 s total / max 2.5 s,
+      2.31 s single-frame spike, cache +3.56 MB > budget; app-cold first-use
+      spike 464 ms vs R2 211 ms, zk p99 94.5 vs 81.0). Keep 0019/0020 env-gated
+      default off (experiments only); no default change in 0.3.5.
+- [ ] C6 restructure (0.3.6+): attribute fetch only for vertex-bound scenes,
+      limit/dedupe attribute shader variants, integrate with C3 precreation, then
+      re-run a same-scene A/B before considering any default; otherwise record
+      "no steady-state win + high cold cost".
 - [x] C3 first-use pipeline stall: C matrix done (verification-0.3.5/
       C-RESULTS.md): A PRECREATE is NO-GO (32/32 generic pipelines took 8,474 ms
       >2 s, dynamic.blend=false so pre-created set was not hit, first frame
@@ -128,7 +130,7 @@ fallback is allowed; all runtime work stays AOT.
       wraps clang with the same source/toolchain/flags key scheme, integrates as
       the CC value on Windows, writes hit/miss stats, falls back to a real compile
       on any cache error, and keeps the GamePack byte-identical. Owner: launcher.
-- [ ] macOS local AOT cache (in 0.3.5, lowest priority in M2): reuse the
+- [ ] macOS local AOT cache (task-29; code ready, macOS VM measurement pending): reuse the
       Windows helper/wrapper path if the macOS local AOT compile path goes through
       the same wrapper; target the same warm-build speedup and measure the cold
       cost. Report and defer to 0.3.6 if it needs >2 days or touches risky launcher
