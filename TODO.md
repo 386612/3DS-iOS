@@ -35,7 +35,8 @@ and no game assets are stored in the repository.
       remains a nice-to-have, no code change needed.
 - [x] Skin list UX: thumbnail previews (44x72 async, NSCache, placeholder and
       fade-in), iPhone/iPad + portrait/landscape badges and a large detail preview.
-- [ ] Press media kit: refresh to 0.3.3 capabilities (docs work already planned).
+- [x] Press media kit: refreshed to the 0.3.4 capabilities (2,473,505 B,
+      sha256 c6f70739…; images unchanged from 0.3.3).
 - [x] macOS real-device issue #1 diagnostics path: device model/GPU/iOS build in
       the report, issue summary, Copy diagnostics path/summary rows and a shorter
       privacy note; external report collection still pending.
@@ -60,10 +61,59 @@ and no game assets are stored in the repository.
       7% faster for about 0.5-2% more IPA size.
 
 ### D. Release 0.3.4
-- [ ] Full gates: host selfchecks, three-platform launchers, Windows native self-test,
+- [x] Full gates: host selfchecks, three-platform launchers, Windows native self-test,
       macOS selfcheck, Linux payload self-test, device acceptance, verify-release.
-- [ ] Docs/README/pages/media kit and release notes for 0.3.4; release only after
-      explicit user approval.
+- [x] Docs/README/pages/media kit and release notes for 0.3.4; released as v0.3.4
+      on 2026-11-30 after explicit user approval.
+
+## 0.3.5 — planned (2026-11-30)
+
+Theme: **runtime second wave + build-cache maintainability + release hygiene**.
+Plan: `.internal/0.3.5-plan.md`. Evidence: `/mnt/data/3ds2apple/perf-0.3.4/` and
+`/mnt/data/3ds2apple/verification-0.3.4/G-EXPERIMENTS.md`. No CPU JIT/Interpreter
+fallback is allowed; all runtime work stays AOT.
+
+### A. Runtime: GPU draw / vertex-command / pipeline translation (P0)
+- [ ] C6 hardware vertex fetch: translated vertex shader uses Vulkan vertex input
+      instead of per-draw storage-buffer byte decode (glsl.rs vertex attributes +
+      pipeline vertex input descriptors + raw staging mapping + fallback). Target
+      GPU draw −15…−35% if input decode dominates; env-gated, default off until
+      device A/B and visual equivalence pass. Owner: gpu.
+- [ ] C3 first-use pipeline stall: instrument the first-use stall (seen at ~9 s in
+      0.3.3, not reproduced in 0.3.4), then decide between pre-creating generic
+      pipelines during the loading screen and never compiling inline. Target
+      p99/hitch improvement without a steady-state regression. Owner: gpu + qa.
+- [ ] C2/C5 low-risk add-ons: re-validate skip-host-capture (G2: GPU exec −2.0%,
+      no App p95 change) on 3 scenes and multiple repetitions before considering
+      default-on; re-run the render-switch matrix under GPU shading
+      (FAST_CLEARS/FAST_BARRIERS/MERGE_PASSES/DEDUPE_CAPTURE/SAFE_SKIPS/SORT_OPAQUE)
+      because v4/v5 data predates GPU shading being the default.
+- [ ] Measurement contract: primary metric = app total frame p95 (metric B) with
+      GPU exec p95 and hitch/min as guardrails; same-temperature protocol, 3 scene
+      cycles, 2 games where possible. Do not promise ≥10% on metric A.
+
+### B. Build/compile pipeline: cache maintenance (P0)
+- [ ] Linux local-AOT generated-C object cache has no GC or size cap (0.3.4 M3-1).
+      Add one: configurable cap (env + settings default), LRU prune after builds,
+      log entries/bytes reclaimed, never prune the object being written, tests
+      for hit-rate/eviction correctness. Owner: launcher.
+- [ ] Windows native AOT has no generated-C object cache (0.3.4 only covered
+      Linux/macOS shell wrapper). Add a `3ds2apple-cc` helper executable that
+      wraps clang with the same source/toolchain/flags key scheme, integrates as
+      the CC value on Windows, writes hit/miss stats, falls back to a real compile
+      on any cache error, and keeps the GamePack byte-identical. Owner: launcher.
+- [ ] Optional: macOS local AOT can reuse the same wrapper path once the helper
+      is cross-platform; measure before shipping (no regression on first cold build).
+
+### C. Quality / release
+- [ ] Re-test the two 0.3.4 M1 leftovers that the device automation could not
+      capture (remaining skin-lock a11y ids + Copy diagnostics path/summary
+      clipboard rows) in a short targeted QA pass.
+- [ ] Media kit / docs refresh: light-theme screenshots where relevant, update
+      capabilities text for 0.3.5 runtime/build changes; no commercial game names.
+- [ ] Version bump, three-platform builds, Windows native self-test, macOS
+      selfcheck, Linux payload self-test, assemble/verify, device acceptance,
+      release notes; any tag/Release action needs explicit user approval.
 
 ## Remaining, requires emulator-core work (not UI-only)
 
@@ -86,3 +136,17 @@ and no game assets are stored in the repository.
       fixed 1x-4x and true unlimited speed; fractional speeds need scheduling work.
 - [ ] Controller skin editing in the app (out of scope until the import/render
       experience is final).
+
+## TODO-before.md review (2026-11-30)
+
+The untracked `TODO-before.md` was the 0.2.0-era planning file. Reviewed and
+merged/closed here:
+- Implemented in later releases: Delta/Manic controller skin import and
+  rendering (0.3.3), cheat code manager (0.3.3), GPU vertex shading default
+  (0.3.3), unlimited-speed/update-channel/hotkeys/per-game overrides (0.2.0).
+- Still open: manual viewer, Amiibo, microphone, camera, network/online, CPU/LLE
+  module settings, AirPlay external display, Android-only gallery hiding — all
+  already listed in "Remaining, requires emulator-core work (not UI-only)" or
+  "Optional / future UI polish" above.
+- Nothing new needed to be added; `TODO-before.md` was deleted to keep a single
+  TODO. History stays in git.
