@@ -190,9 +190,13 @@ fallback is allowed; all runtime work stays AOT.
       assemble+verify **34 passed/0 failed/0 skipped**; device acceptance on
       iPhone 10,3: app 0.3.5 build 1 installed, 2 games preserved, library and a
       game boot verified; release notes at out/release/release-notes-0.3.5.md.
-- [ ] Publish v0.3.5: push main, annotated tag v0.3.5, GitHub Release with the
-      three assets and release-notes-0.3.5.md — **only after explicit user
-      approval** (AGENTS §2.13).
+- [x] **v0.3.5 published (2026-11-30)**: main pushed `41fd24d`, annotated tag
+      `v0.3.5` (`984bbae`), GitHub Release **Latest** at
+      https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.5 with the three
+      assets; remote SHA-256/size verified against local (Windows 154,147,101 B
+      `39e0f60e…`, macOS 5,557,478 B `661b32fc…`, Linux 204,853,102 B
+      `d0dfb278…`); CI + Pages success, online EN/ZH/press show 0.3.5 and the
+      media-kit download sha `08ad1ca5…`; release notes match §2.12 format.
 
 ## Remaining, requires emulator-core work (not UI-only)
 
