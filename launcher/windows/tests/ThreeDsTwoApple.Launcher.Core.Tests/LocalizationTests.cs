@@ -192,6 +192,7 @@ public sealed class DistributionLayoutTests
         Assert.Contains("Shell/3ds2apple-shell.ipa", expected);
         Assert.Contains("ThirdParty/Impactor/plumesign-windows-x86_64.exe", expected);
         Assert.Contains("Bin/devpush.exe", expected);
+        Assert.Contains("Bin/3ds2apple-cc.exe", expected);
         Assert.Contains("licenses/NOTICE", expected);
     }
 

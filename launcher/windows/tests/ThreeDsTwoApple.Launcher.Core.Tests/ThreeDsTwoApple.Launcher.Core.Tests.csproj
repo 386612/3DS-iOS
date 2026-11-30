@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ThreeDsTwoApple.Launcher.Core\ThreeDsTwoApple.Launcher.Core.csproj" />
+    <ProjectReference Include="..\..\src\ThreeDsTwoApple.Cc\ThreeDsTwoApple.Cc.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- SkiaSharp native assets so the icon-resize tests run on the Linux CI host too. -->

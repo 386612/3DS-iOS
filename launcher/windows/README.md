@@ -307,10 +307,18 @@ keep the default build command unchanged.
   next **Build now**/**Deploy** instead of reusing a stale pack (unchanged
   defaults keep reusing existing packs until the toolchain marker changes).
 - The Windows local build (3dsrecomp + LLVM) compiles the generated C with a
-  fixed `-O2` after CC's leading arguments, so a non-default option writes a
-  small compiler wrapper (a `.cmd` invoked through `cmd.exe` with a space-free
-  relative path) that appends `-O3`/`-flto`/`-ffast-math` after the fixed flags.
-  The command is unchanged for the defaults.
+  fixed `-O2` after CC's leading arguments. 0.3.5 ships a `3ds2apple-cc`
+  compiler driver (self-contained .NET 10 single-file R2R, embedded in the
+  launcher payload as `Bin/3ds2apple-cc.exe`) as Windows' CC for **default and
+  advanced** builds: it appends non-default `-O3`/`-flto`/`-ffast-math`
+  after the fixed flags and keeps a content-addressed generated-C object cache
+  (source C + clang/deps hashes + flags; output/input paths and argument order do
+  not participate). A miss compiles normally and stores atomically; a hit copies
+  the cached arm64 object; any helper/cache error falls back to the real compile.
+  `THREEDS2APPLE_CC_CACHE=0` disables reuse and `THREEDS2APPLE_CC_CACHE_DIR`
+  overrides the cache folder; the launcher log reports
+  `Local build cc-cache: hits=… misses=…`. A developer build without the helper
+  keeps the previous direct-clang / small `.cmd` wrapper behaviour.
 - The macOS launcher passes the same options to `3ds2apple-pack build`, which
   forwards `THREEDS2APPLE_AOT_*` to `scripts/`.
 - Unverified on Windows hardware: the wrapper path is unit-tested but a real

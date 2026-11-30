@@ -55,6 +55,19 @@ public sealed class PlatformAbstractionTests
     }
 
     [Fact]
+    public void CompilerCacheHelperIsOptionalAndFoundInBin()
+    {
+        using var temp = new TempDir();
+        var locator = new ToolLocator(temp.Path);
+        Assert.Null(locator.FindCompilerCacheHelper());
+
+        var helper = Path.Combine(temp.Path, "Bin", "3ds2apple-cc.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(helper)!);
+        File.WriteAllText(helper, "stub");
+        Assert.Equal(helper, locator.FindCompilerCacheHelper());
+    }
+
+    [Fact]
     public void LinuxPackCliMarksADistributionRoot()
     {
         using var temp = new TempDir();
