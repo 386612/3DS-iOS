@@ -12,7 +12,7 @@ jobs:
     name: Host self-checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Check whitespace
         run: git diff --check
       - name: Run layout, AOT, catalog, desktop and release self-checks
@@ -27,7 +27,7 @@ jobs:
     name: Rust crates
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@stable
       - name: Pack CLI tests
         run: cd builder && cargo test --workspace
