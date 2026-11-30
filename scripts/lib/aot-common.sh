@@ -592,7 +592,11 @@ run_compiler() {
 if [ "${THREEDS2APPLE_CC_CACHE:-1}" = "0" ]; then
   run_compiler "$@"
 fi
-if command -v shasum >/dev/null 2>&1; then
+# openssl is the fastest startup on macOS (shasum is a Perl script there);
+# fall back to Info-ZIP shasum / GNU sha256sum when openssl is unavailable.
+if command -v openssl >/dev/null 2>&1; then
+  HASH_KIND=openssl
+elif command -v shasum >/dev/null 2>&1; then
   HASH_KIND=shasum
 elif command -v sha256sum >/dev/null 2>&1; then
   HASH_KIND=sha256sum
@@ -600,18 +604,18 @@ else
   run_compiler "$@"
 fi
 hash_file() {
-  if [ "$HASH_KIND" = "shasum" ]; then
-    shasum -a 256 "$1" | awk '{print $1}'
-  else
-    sha256sum "$1" | awk '{print $1}'
-  fi
+  case "$HASH_KIND" in
+    openssl) openssl dgst -sha256 "$1" | awk '{print $NF}' ;;
+    shasum) shasum -a 256 "$1" | awk '{print $1}' ;;
+    *) sha256sum "$1" | awk '{print $1}' ;;
+  esac
 }
 hash_text() {
-  if [ "$HASH_KIND" = "shasum" ]; then
-    shasum -a 256 | awk '{print $1}'
-  else
-    sha256sum | awk '{print $1}'
-  fi
+  case "$HASH_KIND" in
+    openssl) openssl dgst -sha256 | awk '{print $NF}' ;;
+    shasum) shasum -a 256 | awk '{print $1}' ;;
+    *) sha256sum | awk '{print $1}' ;;
+  esac
 }
 
 if ! mkdir -p "$CACHE_DIR" 2>/dev/null; then

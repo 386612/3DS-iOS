@@ -50,6 +50,12 @@
 # already-generated C serially with the documented flags.
 set -euo pipefail
 
+# Deterministic archives: macOS/BSD ar and GNU ar honour ZERO_AR_DATE=1, so both
+# 3dsrecomp's internal ar (AR=ar) and the serial fallback write byte-identical
+# libgame.a archives across cold/cache-warm builds. Without it the archive header
+# timestamps vary even when every object is identical.
+export ZERO_AR_DATE=1
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
