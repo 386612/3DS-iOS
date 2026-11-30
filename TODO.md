@@ -121,16 +121,16 @@ fallback is allowed; all runtime work stays AOT.
       the touch layer was already validated by the field map zoom/drag matrix.
 
 ### B. Build/compile pipeline: cache maintenance (P0)
-- [ ] Linux local-AOT generated-C object cache has no GC or size cap (0.3.4 M3-1).
-      Add one: configurable cap (env + settings default), LRU prune after builds,
-      log entries/bytes reclaimed, never prune the object being written, tests
-      for hit-rate/eviction correctness. Owner: launcher.
-- [ ] Windows native AOT has no generated-C object cache (0.3.4 only covered
-      Linux/macOS shell wrapper). Add a `3ds2apple-cc` helper executable that
-      wraps clang with the same source/toolchain/flags key scheme, integrates as
-      the CC value on Windows, writes hit/miss stats, falls back to a real compile
-      on any cache error, and keeps the GamePack byte-identical. Owner: launcher.
-- [ ] macOS local AOT cache (task-29; code ready, macOS VM measurement pending): reuse the
+- [x] Linux local-AOT generated-C object cache GC/limit: configurable
+      THREEDS2APPLE_CC_CACHE_MAX_MB (default 2048, 0 = no cap), LRU prune after a
+      successful build, entries/bytes logged, in-progress temp files untouched,
+      cache errors fall back to a real compile; tests added. Merged main ad7dc6a.
+- [x] Windows native AOT `3ds2apple-cc` helper: .NET 10 self-contained single-file
+      R2R (17,253,023 B), same key scheme (source/clang/deps/flags), atomic
+      write, fallback to real compile, stats; Windows zip 154,107,027 B (+5.32%,
+      under the 15 MB threshold), verify-release 7/0/2, no vulnerable packages.
+      Merged main ad7dc6a.
+- [ ] macOS local AOT cache (task-29; **code ready, macOS VM cold/warm measurement in progress**): reuse the
       Windows helper/wrapper path if the macOS local AOT compile path goes through
       the same wrapper; target the same warm-build speedup and measure the cold
       cost. Report and defer to 0.3.6 if it needs >2 days or touches risky launcher
@@ -138,15 +138,32 @@ fallback is allowed; all runtime work stays AOT.
 
 ### D. Dependency maintenance (audited 2026-11-30)
 
-- [ ] GitHub Actions bump: checkout v4→v7.0.1, configure-pages v5→v6.0.0,
-      upload-pages-artifact v3→v5.0.0, deploy-pages v4→v5.0.1; add
-      `.github/dependabot.yml` (github-actions + nuget + cargo weekly). Validate
-      with the next push's CI/Pages run.
-- [ ] Cargo lock patch/minor updates: builder (clap 4.6.10, crc32fast 1.5.6,
-      zlib-rs 0.6.9) and devpush (plist 1.10.5 + transitive patch/minor); run
-      `cargo test --workspace` and `cargo test` in devpush.
-- [ ] Test-only NuGet bump: xunit 2.9.3, xunit.runner.visualstudio 4.0.1,
-      Microsoft.NET.Test.Sdk 18.12.0; run `dotnet test`.
+- [x] GitHub Actions bump (checkout v7.0.1, configure-pages v6.0.0,
+      upload-pages-artifact v5.0.0, deploy-pages v5.0.1) + Dependabot config
+      (github-actions/nuget/cargo weekly); merged main fea615e. Needs one CI/Pages
+      run on the next push to validate.
+- [x] Cargo lock patch/minor updates applied and tested: builder 11/79/16 tests
+      pass, devpush 1/1 pass; merged main fea615e.
+- [x] Test-only NuGet bump (xunit 2.9.3, runner.visualstudio 4.0.1,
+      Microsoft.NET.Test.Sdk 18.12.0) applied; dotnet test 340/340 pass; merged
+      main fea615e.
+- [ ] Defer: Avalonia 12.2.0 (0.3.6 evaluation), SkiaSharp 4.x (major, 0.3.6+),
+      sha2 0.11 (major, not needed), Zakuro upstream rebase (0.3.6+).
+- [x] Audit: no vulnerable .NET packages; pinned toolchain deps (LLVM/MoltenVK/
+      Xcode/plumesign/idevice/zakuro) intentionally frozen. Details in
+      `.internal/DEPENDENCY-AUDIT-2026-11-30.md`.
+
+### D. Dependency maintenance (audited 2026-11-30)
+
+- [x] GitHub Actions bump (checkout v7.0.1, configure-pages v6.0.0,
+      upload-pages-artifact v5.0.0, deploy-pages v5.0.1) + Dependabot config
+      (github-actions/nuget/cargo weekly); merged main fea615e. Needs one CI/Pages
+      run on the next push to validate.
+- [x] Cargo lock patch/minor updates applied and tested: builder 11/79/16 tests
+      pass, devpush 1/1 pass; merged main fea615e.
+- [x] Test-only NuGet bump (xunit 2.9.3, runner.visualstudio 4.0.1,
+      Microsoft.NET.Test.Sdk 18.12.0) applied; dotnet test 340/340 pass; merged
+      main fea615e.
 - [ ] Defer: Avalonia 12.2.0 (0.3.6 evaluation), SkiaSharp 4.x (major, 0.3.6+),
       sha2 0.11 (major, not needed), Zakuro upstream rebase (0.3.6+).
 - [x] Audit: no vulnerable .NET packages; pinned toolchain deps (LLVM/MoltenVK/
