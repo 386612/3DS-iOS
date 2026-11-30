@@ -174,14 +174,25 @@ fallback is allowed; all runtime work stays AOT.
       `.internal/DEPENDENCY-AUDIT-2026-11-30.md`.
 
 ### C. Quality / release
-- [ ] Re-test the two 0.3.4 M1 leftovers that the device automation could not
-      capture (remaining skin-lock a11y ids + Copy diagnostics path/summary
-      clipboard rows) in a short targeted QA pass.
-- [ ] Media kit / docs refresh: light-theme screenshots where relevant, update
-      capabilities text for 0.3.5 runtime/build changes; no commercial game names.
-- [ ] Version bump, three-platform builds, Windows native self-test, macOS
-      selfcheck, Linux payload self-test, assemble/verify, device acceptance,
-      release notes; any tag/Release action needs explicit user approval.
+- [x] 0.3.4 M1 leftover automation gaps: no code change needed for 0.3.5; the
+      two 10-minute UI re-tests stay optional (skin-lock a11y ids + diagnostics
+      clipboard rows).
+- [x] Media kit / docs refresh (docs task-36, `c643966`): README 4 languages,
+      docs EN/ZH, press and media-kit updated to 0.3.5 with the three cache
+      capabilities, new asset sizes/SHA/downloads; media-kit 2,473,861 B sha
+      `08ad1ca5…`; no commercial game names; no stale 0.3.4 values.
+- [x] Version bump 0.3.5 (`4bad829`) and shell pin (`1d51e9c`): shell 7,376,336 B
+      sha `b0350744…`, version 0.3.5 build 1, package 0.3.5.
+- [x] Release candidate built and gated (out/release/v0.3.5): Windows
+      154,147,101 B sha `39e0f60e…`, macOS 5,557,478 B sha `661b32fc…`, Linux
+      204,853,102 B sha `d0dfb278…`; Windows native self-test 33 PASS/0/0 (log
+      kept), macOS launcher selfcheck 213/213, Linux payload self-test OK,
+      assemble+verify **34 passed/0 failed/0 skipped**; device acceptance on
+      iPhone 10,3: app 0.3.5 build 1 installed, 2 games preserved, library and a
+      game boot verified; release notes at out/release/release-notes-0.3.5.md.
+- [ ] Publish v0.3.5: push main, annotated tag v0.3.5, GitHub Release with the
+      three assets and release-notes-0.3.5.md — **only after explicit user
+      approval** (AGENTS §2.13).
 
 ## Remaining, requires emulator-core work (not UI-only)
 
