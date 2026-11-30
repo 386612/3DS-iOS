@@ -1,0 +1,450 @@
+diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
+index f7c677c..242401c 100644
+--- a/crates/zakuro-gpu/src/raster/hardware.rs
++++ b/crates/zakuro-gpu/src/raster/hardware.rs
+@@ -439,6 +439,9 @@ struct VertexFetchAttr {
+     binding: u16,
+     format: vk::Format,
+     offset: u32,
++    /// the PICA type and components, what the attribute shader's input type and defaults come from
++    ty: u8,
++    count: u8,
+ }
+ 
+ /// where a draw's raw arrays can be fetched from: each used array a vertex binding,
+@@ -464,6 +467,19 @@ impl VertexFetchLayout {
+     }
+ }
+ 
++/// the attribute input codes the translated shader declares for a layout: per register,
++/// none or the PICA type and components
++#[cfg(feature = "vulkan")]
++fn attribute_codes(layout: &VertexFetchLayout) -> [u8; 16] {
++    let mut codes = [0u8; 16];
++    for (register, attr) in layout.attrs.iter().enumerate() {
++        if let Some(attr) = attr {
++            codes[register] = glsl::attribute_code(u32::from(attr.ty), u32::from(attr.count));
++        }
++    }
++    codes
++}
++
+ /// the Vulkan format for a PICA attribute, its type and components, or none when
+ /// the driver's vertex fetch cannot take it (the draw keeps decoding in the shader)
+ #[cfg(feature = "vulkan")]
+@@ -512,7 +528,7 @@ fn vertex_fetch_layout(raw: &RawInputs, registers: &[usize]) -> Option<VertexFet
+             Some(_) => {}
+             None => bindings[field.array] = Some(VertexFetchBinding { stride: field.stride }),
+         }
+-        attrs[register] = Some(VertexFetchAttr { binding: field.array as u16, format, offset: field.offset });
++        attrs[register] = Some(VertexFetchAttr { binding: field.array as u16, format, offset: field.offset, ty: field.ty as u8, count: field.count as u8 });
+         used = used.max(field.array + 1);
+     }
+     // the translation depends on every register the program reads, w/ its type and components,
+@@ -542,12 +558,25 @@ struct VertexFetchStats {
+     pipelines: u64,
+     failures: u64,
+     fallbacks: u64,
++    attribute_programs: u64,
++    attribute_failures: u64,
+ }
+ 
+ #[cfg(feature = "vulkan")]
+ impl VertexFetchStats {
+     const fn new() -> Self {
+-        Self { draws: 0, binds: 0, bindings: 0, max_bindings: 0, layouts: 0, pipelines: 0, failures: 0, fallbacks: 0 }
++        Self {
++            draws: 0,
++            binds: 0,
++            bindings: 0,
++            max_bindings: 0,
++            layouts: 0,
++            pipelines: 0,
++            failures: 0,
++            fallbacks: 0,
++            attribute_programs: 0,
++            attribute_failures: 0,
++        }
+     }
+ }
+ 
+@@ -584,6 +613,24 @@ fn vertex_fetch_pipeline() {
+     });
+ }
+ 
++/// C6 0019: a program translated into an attribute shader the vertex fetch feeds
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_attribute_program(fingerprint: u64, attributes: usize) {
++    with_vertex_fetch_stats(|stats| {
++        stats.attribute_programs += 1;
++        if stats.attribute_programs <= 16 {
++            log::info!("hw vertex fetch: program {fingerprint:016X} translated with {attributes} attribute inputs");
++        }
++    });
++}
++
++/// C6 0019: an attribute translation the shader compiler turned down, the program stays interpreted
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_attribute_failure(fingerprint: u64) {
++    with_vertex_fetch_stats(|stats| stats.attribute_failures += 1);
++    log::warn!("hw vertex fetch: program {fingerprint:016X} stays interpreted, its attribute translation failed");
++}
++
+ #[cfg(feature = "vulkan")]
+ fn vertex_fetch_failure() {
+     with_vertex_fetch_stats(|stats| stats.failures += 1);
+@@ -614,14 +661,16 @@ fn vertex_fetch_stats_batch(batch: u64) {
+     let Some(stats) = guard.as_mut() else { return };
+     let average = if stats.binds == 0 { 0.0 } else { stats.bindings as f64 / stats.binds as f64 };
+     log::info!(
+-        "hw vertex fetch: {} draws bound, {} binds, {average:.1} bindings a draw (max {}), {} layouts, {} pipelines, {} fallbacks, {} failures",
++        "hw vertex fetch: {} draws bound, {} binds, {average:.1} bindings a draw (max {}), {} layouts, {} pipelines, {} fallbacks, {} failures, {} attribute programs, {} attribute failures",
+         stats.draws,
+         stats.binds,
+         stats.max_bindings,
+         stats.layouts,
+         stats.pipelines,
+         stats.fallbacks,
+-        stats.failures
++        stats.failures,
++        stats.attribute_programs,
++        stats.attribute_failures
+     );
+ }
+ 
+@@ -2020,8 +2069,8 @@ enum Translation {
+ 
+ /// work for the compiler thread
+ enum Job {
+-    /// a program to translate
+-    Translate(ProgramKey, Arc<Program>),
++    /// a program to translate, w/ the attribute inputs when the vertex fetch gives them
++    Translate(ProgramKey, Arc<Program>, Option<[u8; 16]>),
+     /// a pipeline to compile, w/ its vertex shader's module and the vertex input layout it binds
+     Compile(PipelineKey, vk::ShaderModule, Option<Arc<VertexFetchLayout>>),
+ }
+@@ -2204,9 +2253,9 @@ fn work(
+ ) -> Made {
+     let started = std::time::Instant::now();
+     match job {
+-        Job::Translate(key, program) => {
++        Job::Translate(key, program, attributes) => {
+             // a panic is a bug in the translation, the interpreter can cover for it
+-            let source = std::panic::catch_unwind(|| glsl::translate(&program, key.1, &key.2, key.3))
++            let source = std::panic::catch_unwind(|| glsl::translate(&program, key.1, &key.2, key.3, attributes))
+                 .unwrap_or_else(|_| Err("the translation panicked".to_owned()));
+             let made = source.and_then(|source| Ok((glsl::compile(&source)?, source)));
+             match &made {
+@@ -2215,6 +2264,10 @@ fn work(
+                     "measure no vertex: program {:016X} translated with constant positions (measurement only)",
+                     key.0
+                 ),
++                Ok(_) if attributes.is_some() => {
++                    #[cfg(feature = "vulkan")]
++                    vertex_fetch_attribute_program(key.0, attributes.map_or(0, |codes| codes.iter().filter(|code| **code != 0).count()));
++                }
+                 Ok(_) => log::debug!(
+                     target: "zakuro_gpu::programs",
+                     "translated program {:016X} from {} in {:.1} ms",
+@@ -2222,12 +2275,18 @@ fn work(
+                     key.1,
+                     started.elapsed().as_secs_f64() * 1000.0
+                 ),
+-                Err(error) => log::debug!(
+-                    target: "zakuro_gpu::programs",
+-                    "program {:016X} from {} stays interpreted, {error}",
+-                    key.0,
+-                    key.1
+-                ),
++                Err(error) => {
++                    #[cfg(feature = "vulkan")]
++                    if attributes.is_some() {
++                        vertex_fetch_attribute_failure(key.0);
++                    }
++                    log::debug!(
++                        target: "zakuro_gpu::programs",
++                        "program {:016X} from {} stays interpreted, {error}",
++                        key.0,
++                        key.1
++                    );
++                }
+             }
+             #[cfg(feature = "vulkan")]
+             pipeline_job(true, started.elapsed().as_secs_f64() * 1000.0);
+@@ -4459,7 +4518,7 @@ impl Hardware {
+         let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
+         let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
+         let started = std::time::Instant::now();
+-        let mut made = compile_pipeline(
++        let made = compile_pipeline(
+             &self.device,
+             self.pipeline_cache,
+             self.layout,
+@@ -4470,33 +4529,16 @@ impl Hardware {
+             self.dynamic,
+             self.depth_format,
+         );
+-        let mut pipeline_fetch = fetch.is_some();
+         if let Err(error) = &made {
+             if fetch.is_some() {
+-                pipeline_fetch = false;
+-                log::warn!("could not make a pipeline w/ vertex fetch, {error}, drawing w/ the shader's decode");
++                log::warn!("could not make a pipeline w/ vertex fetch, {error}, the draw falls back to the interpreter/generic");
+                 vertex_fetch_failure();
+                 vertex_fetch_fallback();
+-                made = compile_pipeline(
+-                    &self.device,
+-                    self.pipeline_cache,
+-                    self.layout,
+-                    modules,
+-                    &key,
+-                    None,
+-                    vk::PipelineCreateFlags::empty(),
+-                    self.dynamic,
+-                    self.depth_format,
+-                );
+             }
+         }
+         let pipeline = made?;
+-        match fetch.is_some() {
+-            true if pipeline_fetch => vertex_fetch_pipeline(),
+-            true => {
+-                self.fetch_fallbacks.insert(key);
+-            }
+-            false => {}
++        if fetch.is_some() {
++            vertex_fetch_pipeline();
+         }
+         #[cfg(feature = "vulkan")]
+         pipeline_inline(started.elapsed().as_secs_f64() * 1000.0);
+@@ -4825,17 +4867,19 @@ impl Hardware {
+ 
+     /// the stage a draw's program runs in, and if it's still being translated
+     /// the first time it's seen the compiler starts translating it, and it's interpreted till that's done, and for good if it can't be
+-    fn vertex_stage(&mut self, shading: &Shading, signature: u64) -> (VertexStage, bool) {
++    fn vertex_stage(&mut self, shading: &Shading, fetch: Option<StagedFetch>) -> (VertexStage, bool) {
+         if !self.translates {
+             #[cfg(feature = "vulkan")]
+             pipeline_interpreter();
+             return (VertexStage::Interpreted, false);
+         }
+         let unit = shading.unit;
++        let signature = fetch.map_or(0, |fetch| fetch.signature);
++        let attributes = fetch.and_then(|fetch| self.fetch_layouts.get(fetch.layout as usize).cloned()).map(|layout| attribute_codes(&layout));
+         let key = (unit.fingerprint(), unit.entry_point, shading.semantics, measure_no_vertex(), signature);
+         let translation = match self.last_translation {
+             Some((last, translation)) if last == key => translation,
+-            _ => self.translation(unit, key),
++            _ => self.translation(unit, key, attributes),
+         };
+         self.last_translation = Some((key, translation));
+         #[cfg(feature = "vulkan")]
+@@ -4848,14 +4892,14 @@ impl Hardware {
+     }
+ 
+     /// how far a program's translation got, the compiler starting on it the first time the program is seen
+-    fn translation(&mut self, unit: &ShaderUnit, key: ProgramKey) -> Translation {
++    fn translation(&mut self, unit: &ShaderUnit, key: ProgramKey, attributes: Option<[u8; 16]>) -> Translation {
+         if let Some(&translation) = self.translated.get(&key) {
+             return translation;
+         }
+         match unit.prepared() {
+             Some(program) => {
+                 self.translated.insert(key, Translation::Pending);
+-                self.hand(Job::Translate(key, program));
++                self.hand(Job::Translate(key, program, attributes));
+             }
+             None => {
+                 self.translated.insert(key, Translation::Failed);
+@@ -5360,9 +5404,8 @@ impl Hardware {
+             }
+             Geometry::Shaded(shading) => {
+                 let staged = self.stage_shading(memory, shading, depth_map)?;
+-                let signature = staged.fetch.map_or(0, |fetch| fetch.signature);
+                 let fetch = staged.fetch.map(|fetch| fetch.layout);
+-                (shading.primitives.count(), (0, 0), Some(staged), self.vertex_stage(shading, signature), fetch)
++                (shading.primitives.count(), (0, 0), Some(staged), self.vertex_stage(shading, staged.fetch), fetch)
+             }
+         };
+         // the vertex input state only goes w/ a translated shader; the interpreter fallback decodes the arrays itself
+@@ -8230,4 +8273,23 @@ mod tests {
+         raw.fields[0] = None;
+         assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "no attribute to fetch");
+     }
++
++    /// C6 0019: the layout's types and components become the attribute shader's input codes,
++    /// and a register only reading the defaults takes no attribute
++    #[test]
++    fn the_attribute_codes_follow_the_layouts_types_and_defaults() {
++        let mut raw = RawInputs::default();
++        raw.arrays = vec![(0x1000, 0x200)];
++        raw.fields[0] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 3, count: 3 });
++        raw.fields[1] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 2, count: 2 });
++        raw.fields[2] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 0, count: 1 });
++        raw.fields[3] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 1, count: 4 });
++        let layout = vertex_fetch_layout(&raw, &[0, 1, 2, 3, 4]).expect("the arrays fetch");
++        let codes = attribute_codes(&layout);
++        assert_eq!(codes[0], glsl::attribute_code(3, 3));
++        assert_eq!(codes[1], glsl::attribute_code(2, 2));
++        assert_eq!(codes[2], glsl::attribute_code(0, 1));
++        assert_eq!(codes[3], glsl::attribute_code(1, 4));
++        assert_eq!(codes[4], 0, "a register w/ only the defaults takes no attribute");
++    }
+ }
+diff --git a/crates/zakuro-gpu/src/shader/glsl.rs b/crates/zakuro-gpu/src/shader/glsl.rs
+index e2bf130..0274f53 100644
+--- a/crates/zakuro-gpu/src/shader/glsl.rs
++++ b/crates/zakuro-gpu/src/shader/glsl.rs
+@@ -44,7 +44,7 @@ impl ShaderUnit {
+     #[cfg(test)]
+     pub(crate) fn translate(&self, semantics: &[u32; SEMANTICS]) -> Result<String, String> {
+         let program = self.prepared().ok_or("the program was not prepared")?;
+-        translate(&program, self.entry_point, semantics, false)
++        translate(&program, self.entry_point, semantics, false, None)
+     }
+ 
+     /// the program as prepare decoded it, to translate it elsewhere
+@@ -70,10 +70,55 @@ fn no_vertex_shader() -> String {
+     out
+ }
+ 
++/// one input register's attribute the vertex fetch can give: 0 for none, else the
++/// PICA type (signed byte, byte, signed short, float) times five plus its components
++pub(crate) type AttributeCodes = [u8; 16];
++
++pub(crate) fn attribute_code(ty: u32, count: u32) -> u8 {
++    (ty * 5 + count) as u8
++}
++
++fn attribute_parts(code: u8) -> Option<(u32, u32)> {
++    match code {
++        0 => None,
++        _ => Some((u32::from(code) / 5, u32::from(code) % 5)),
++    }
++}
++
++/// the declaration and the vec4 the title's program reads for one attribute, the input
++/// register's defaults filling the components its array does not give
++fn attribute_input(register: usize, code: u8) -> (String, String) {
++    let (ty, count) = attribute_parts(code).expect("an attribute code");
++    let (scalar, vector) = match ty {
++        0 | 2 => ("int", "ivec"),
++        1 => ("uint", "uvec"),
++        _ => ("float", "vec"),
++    };
++    let declaration = match count {
++        1 => format!("layout(location = {register}) in {scalar} attr_{register};"),
++        _ => format!("layout(location = {register}) in {vector}{count} attr_{register};"),
++    };
++    let component = |which: usize| {
++        // GLSL has no one component vectors
++        let value = match count {
++            1 => format!("attr_{register}"),
++            _ => format!("attr_{register}.{}", ['x', 'y', 'z', 'w'][which]),
++        };
++        match ty {
++            3 => value,
++            _ => format!("float({value})"),
++        }
++    };
++    let mut parts: Vec<String> = (0..count as usize).map(component).collect();
++    parts.extend((count as usize..4).map(|which| format!("defaults[{register}].{}", ['x', 'y', 'z', 'w'][which])));
++    let _ = scalar;
++    (declaration, format!("vec4({})", parts.join(", ")))
++}
++
+ /// a program from an entry point as a GLSL vertex shader w/ shade.vert's interface,
+ /// its outputs going where semantics says, the output register times four plus the component for each,
+ /// or MISSING or ZERO like hardware.rs has them
+-pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; SEMANTICS], no_vertex: bool) -> Result<String, String> {
++pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; SEMANTICS], no_vertex: bool, attributes: Option<AttributeCodes>) -> Result<String, String> {
+     let translator = Translator::new(program, entry_point)?;
+     if no_vertex {
+         // a measurement variant: every vertex at the same clip position, the title's
+@@ -85,7 +130,7 @@ pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; S
+     if length > LONGEST {
+         return Err(format!("{length} reachable instructions, more than {LONGEST}"));
+     }
+-    Ok(translator.shader(semantics))
++    Ok(translator.shader(semantics, attributes))
+ }
+ 
+ /// a vertex shader in GLSL to SPIR-V for vkCreateShaderModule, or why not
+@@ -174,7 +219,7 @@ impl<'a> Translator<'a> {
+         self.runs.values().any(|run| matches!(run.exit, Exit::Flow(_)))
+     }
+ 
+-    fn shader(mut self, semantics: &[u32; SEMANTICS]) -> String {
++    fn shader(mut self, semantics: &[u32; SEMANTICS], attributes: Option<AttributeCodes>) -> String {
+         let flows = self.flows();
+         let mut run = String::new();
+         if flows {
+@@ -188,10 +233,31 @@ impl<'a> Translator<'a> {
+         if flows {
+             out.push_str(BLOCKS);
+         }
++        // 0019: the vertex arrays as vertex bindings the GPU fetches, one attribute a register
++        if let Some(codes) = attributes {
++            for (register, &code) in codes.iter().enumerate() {
++                if code != 0 {
++                    let (declaration, _) = attribute_input(register, code);
++                    let _ = writeln!(out, "{declaration}");
++                }
++            }
++        }
+         out.push_str("void run() {\n");
+-        // the inputs the code reads, each worked out once from the arrays like the draw's attributes say
++        // the inputs the code reads, each worked out once; the fetched attributes when
++        // there are any, else the arrays decoded out of the draw's storage buffer
+         for register in (0..16).filter(|register| self.read & (1 << register) != 0) {
+-            let _ = writeln!(out, "    vec4 v{register} = input_register({register}u);");
++            match attributes.map(|codes| codes[register]) {
++                Some(0) => {
++                    let _ = writeln!(out, "    vec4 v{register} = defaults[{register}];");
++                }
++                Some(code) => {
++                    let (_, expression) = attribute_input(register, code);
++                    let _ = writeln!(out, "    vec4 v{register} = {expression};");
++                }
++                None => {
++                    let _ = writeln!(out, "    vec4 v{register} = input_register({register}u);");
++                }
++            }
+         }
+         out.push_str(&run);
+         out.push_str("}\n\n");
+@@ -1034,4 +1100,34 @@ mod tests {
+     fn the_no_vertex_measurement_shader_compiles() {
+         compile(&no_vertex_shader()).expect("the measurement shader compiles");
+     }
++
++    /// the attribute inputs' types and the defaults filling what an array does not give
++    #[test]
++    fn attribute_inputs_use_the_right_types_and_defaults() {
++        let cases = [
++            (0, 1, "layout(location = 3) in int attr_3;", "vec4(float(attr_3), defaults[3].y, defaults[3].z, defaults[3].w)"),
++            (1, 2, "layout(location = 3) in uvec2 attr_3;", "vec4(float(attr_3.x), float(attr_3.y), defaults[3].z, defaults[3].w)"),
++            (2, 3, "layout(location = 3) in ivec3 attr_3;", "vec4(float(attr_3.x), float(attr_3.y), float(attr_3.z), defaults[3].w)"),
++            (3, 4, "layout(location = 3) in vec4 attr_3;", "vec4(attr_3.x, attr_3.y, attr_3.z, attr_3.w)"),
++        ];
++        for (ty, count, declaration, expression) in cases {
++            let (made, made_expression) = attribute_input(3, attribute_code(ty, count));
++            assert_eq!(made, declaration);
++            assert_eq!(made_expression, expression);
++        }
++    }
++
++    /// every attribute format the vertex fetch can take makes a shader naga compiles
++    #[test]
++    fn attribute_inputs_compile_for_every_format() {
++        for ty in 0..4 {
++            for count in 1..=4u32 {
++                let (declaration, expression) = attribute_input(0, attribute_code(ty, count));
++                let source = format!(
++                    "{HEADER}\n{declaration}\nvoid main() {{\n    vec4 v0 = {expression};\n    gl_Position = vec4(v0.xyz, 1.0);\n    out_color = v0;\n    out_texcoords01 = vec4(0.0);\n    out_texcoord2 = vec2(0.0);\n    out_depth = 0.0;\n    out_quaternion = vec4(0.0);\n    out_view = vec4(0.0, 0.0, 0.0, 1.0);\n}}\n"
++                );
++                compile(&source).unwrap_or_else(|error| panic!("ty {ty} count {count}: {error}"));
++            }
++        }
++    }
+ }

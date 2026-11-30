@@ -1,8 +1,8 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index f7c677c..56a183c 100644
+index 242401c..dfac030 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
-@@ -653,6 +653,23 @@ fn pipeline_stats() -> bool {
+@@ -702,6 +702,23 @@ fn pipeline_stats() -> bool {
      *STATS.get_or_init(|| std::env::var_os("ZAKURO_PIPELINE_STATS").is_some_and(|value| value != "0"))
  }
  
@@ -26,7 +26,7 @@ index f7c677c..56a183c 100644
  /// what the C6 stage 1 probe saw, and why a draw could not use vertex attributes
  #[cfg(feature = "vulkan")]
  struct VertexFetchProbe {
-@@ -810,6 +827,10 @@ struct PipelineStats {
+@@ -859,6 +876,10 @@ struct PipelineStats {
      fallback_pending: u64,
      fallback_failed: u64,
      interpreters: u64,
@@ -37,7 +37,7 @@ index f7c677c..56a183c 100644
  }
  
  #[cfg(feature = "vulkan")]
-@@ -828,10 +849,30 @@ impl PipelineStats {
+@@ -877,10 +898,30 @@ impl PipelineStats {
              fallback_pending: 0,
              fallback_failed: 0,
              interpreters: 0,
@@ -68,7 +68,7 @@ index f7c677c..56a183c 100644
  #[cfg(feature = "vulkan")]
  static PIPELINE_STATS: std::sync::Mutex<Option<PipelineStats>> = std::sync::Mutex::new(None);
  
-@@ -906,7 +947,7 @@ fn pipeline_stats_batch(batch: u64) {
+@@ -955,7 +996,7 @@ fn pipeline_stats_batch(batch: u64) {
      let mut guard = PIPELINE_STATS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
      let Some(stats) = guard.as_mut() else { return };
      log::info!(
@@ -77,7 +77,7 @@ index f7c677c..56a183c 100644
          stats.translations,
          stats.translation_ms,
          stats.translation_max_ms,
-@@ -918,7 +959,11 @@ fn pipeline_stats_batch(batch: u64) {
+@@ -967,7 +1008,11 @@ fn pipeline_stats_batch(batch: u64) {
          stats.inline_max_ms,
          stats.fallback_pending,
          stats.fallback_failed,
@@ -90,7 +90,7 @@ index f7c677c..56a183c 100644
      );
  }
  
-@@ -1921,6 +1966,34 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
+@@ -1970,6 +2015,34 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
      keys
  }
  
@@ -125,7 +125,7 @@ index f7c677c..56a183c 100644
  /// what the PICA's blend function register asks for
  fn blend_equation(config: u32) -> vk::ColorBlendEquationEXT {
      let factor = |raw: u32| {
-@@ -2484,6 +2557,10 @@ pub struct Hardware {
+@@ -2543,6 +2616,10 @@ pub struct Hardware {
      pipelines: QuickMap<PipelineKey, vk::Pipeline>,
      /// the last pipeline a draw found made for its own key, the next draw mostly shares it, a pipeline stays in the map for good
      last_pipeline: Option<(PipelineKey, vk::Pipeline)>,
@@ -136,7 +136,7 @@ index f7c677c..56a183c 100644
      /// made the first time a display transfer runs here
      transfer: Option<Compute>,
      /// made the first time a texture gets read out of a depth buffer, w/ where the samples go on the way
-@@ -2788,6 +2865,8 @@ impl Hardware {
+@@ -2847,6 +2924,8 @@ impl Hardware {
                  shading: Block::default(),
                  pipelines: QuickMap::default(),
                  last_pipeline: None,
@@ -145,7 +145,7 @@ index f7c677c..56a183c 100644
                  transfer: None,
                  depth: None,
                  upright: None,
-@@ -2915,8 +2994,47 @@ impl Hardware {
+@@ -2974,8 +3053,47 @@ impl Hardware {
                  vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
                  vk::ImageAspectFlags::COLOR,
              )?;
@@ -195,13 +195,15 @@ index f7c677c..56a183c 100644
                  for key in generic_keys(hardware.shades) {
                      let module = hardware.vertex_module(key.vertex);
                      hardware.compiler.send_generic(Job::Compile(key, module, None));
-@@ -4456,6 +4574,18 @@ impl Hardware {
+@@ -4515,6 +4633,20 @@ impl Hardware {
          if let Some(&pipeline) = self.pipelines.get(&key) {
              return Ok(pipeline);
          }
 +        // C3 B: a draw whose pipeline is not made yet goes thru a base, the compiler
-+        // makes its own on a thread meanwhile; no driver call happens on the draw path
-+        if no_inline_compile() && !self.precreating {
++        // makes its own on a thread meanwhile; no driver call happens on the draw path.
++        // C6 0019: the bases have no vertex input state, so the fetch pipelines (and
++        // their attribute shaders) keep the inline path instead of reading nothing.
++        if no_inline_compile() && !self.precreating && key.fetch.is_none() {
 +            if let Some(base) = self.inline_base(key) {
 +                if self.compiler.asked.insert(key) {
 +                    let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
@@ -214,7 +216,7 @@ index f7c677c..56a183c 100644
          let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
          let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
          let started = std::time::Instant::now();
-@@ -4527,6 +4657,12 @@ impl Hardware {
+@@ -4569,6 +4701,12 @@ impl Hardware {
          Some(pipeline)
      }
  
@@ -227,7 +229,7 @@ index f7c677c..56a183c 100644
      /// the pipeline a draw goes thru
      /// till the one made for its key is ready the compiler makes it,
      /// and the draw goes thru one that draws the same,
-@@ -4872,7 +5008,10 @@ impl Hardware {
+@@ -4916,7 +5054,10 @@ impl Hardware {
  
      /// has the compiler do a job, or does it here when waiting for it or when there's no compiler
      fn hand(&mut self, job: Job) {
@@ -239,9 +241,9 @@ index f7c677c..56a183c 100644
              true => job,
              false => match self.compiler.send(job) {
                  Some(job) => job,
-@@ -8230,4 +8369,31 @@ mod tests {
-         raw.fields[0] = None;
-         assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "no attribute to fetch");
+@@ -8292,4 +8433,31 @@ mod tests {
+         assert_eq!(codes[3], glsl::attribute_code(1, 4));
+         assert_eq!(codes[4], 0, "a register w/ only the defaults takes no attribute");
      }
 +
 +    /// C3: every generic a draw can need has a precreated base, and A's set is the generic set
