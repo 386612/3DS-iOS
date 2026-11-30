@@ -130,11 +130,14 @@ fallback is allowed; all runtime work stays AOT.
       write, fallback to real compile, stats; Windows zip 154,107,027 B (+5.32%,
       under the 15 MB threshold), verify-release 7/0/2, no vulnerable packages.
       Merged main ad7dc6a.
-- [ ] macOS local AOT cache (task-29; **code ready, macOS VM cold/warm measurement in progress**): reuse the
-      Windows helper/wrapper path if the macOS local AOT compile path goes through
-      the same wrapper; target the same warm-build speedup and measure the cold
-      cost. Report and defer to 0.3.6 if it needs >2 days or touches risky launcher
-      code; it must not delay the Linux/Windows cache delivery.
+- [x] macOS local AOT cache (task-29, merged main `dd93d46`): POSIX sh
+      CC wrapper in scripts/build-recomp-ios.sh + aot-common helpers, cache under
+      build/aot-cache/<game>, SDK identity + generated-C/header/flags key,
+      atomic write, fallback, LRU/cap, openssl-first hashing, ZERO_AR_DATE for
+      byte-identical archives. VM (Mario ROM, quiet host): warm 300.77→43.73 s
+      wall / −90.6% compile, cold +3.18~3.76% (target <2% missed, documented,
+      disable via THREEDS2APPLE_CC_CACHE=0), archive sha identical.
+      aot-cache selfcheck 16/0, aot 49/0, perf 531/0, release 70/70.
 
 ### D. Dependency maintenance (audited 2026-11-30)
 
