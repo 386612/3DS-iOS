@@ -23,6 +23,10 @@
     <EmbeddedResource Include="$(LauncherWindowsRoot)/vendor/impactor/PINS.json" LogicalName="Payload/ThirdParty/Impactor/PINS.json" Condition="Exists('$(LauncherWindowsRoot)/vendor/impactor/PINS.json')" />
     <EmbeddedResource Include="$(LauncherWindowsRoot)/Bin/3ds2apple-pack.exe" LogicalName="Payload/Bin/3ds2apple-pack.exe" Condition="Exists('$(LauncherWindowsRoot)/Bin/3ds2apple-pack.exe')" />
     <EmbeddedResource Include="$(LauncherWindowsRoot)/Bin/devpush.exe" LogicalName="Payload/Bin/devpush.exe" Condition="Exists('$(LauncherWindowsRoot)/Bin/devpush.exe')" />
+    <!-- 0.3.5: Windows generated-C object-cache compiler driver (built/staged by
+         tools/prepare-dist-singlefile.sh; absent in source Debug builds means the
+         local build falls back to the direct clang / advanced wrapper paths). -->
+    <EmbeddedResource Include="$(LauncherWindowsRoot)/Bin/3ds2apple-cc.exe" LogicalName="Payload/Bin/3ds2apple-cc.exe" Condition="Exists('$(LauncherWindowsRoot)/Bin/3ds2apple-cc.exe')" />
     <EmbeddedResource Include="$(RepoRoot)/LICENSE" LogicalName="Payload/licenses/LICENSE" Condition="Exists('$(RepoRoot)/LICENSE')" />
     <EmbeddedResource Include="$(RepoRoot)/NOTICE" LogicalName="Payload/licenses/NOTICE" Condition="Exists('$(RepoRoot)/NOTICE')" />
     <EmbeddedResource Include="$(RepoRoot)/THIRD_PARTY.md" LogicalName="Payload/licenses/THIRD_PARTY.md" Condition="Exists('$(RepoRoot)/THIRD_PARTY.md')" />

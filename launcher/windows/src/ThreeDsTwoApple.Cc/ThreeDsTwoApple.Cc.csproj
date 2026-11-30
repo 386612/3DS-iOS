@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>3ds2apple-cc</AssemblyName>
+    <RootNamespace>ThreeDsTwoApple.Cc</RootNamespace>
+    <Description>3ds2apple-cc: generated-C object cache for the Windows local AOT build. Invoked as the compiler driver by 3dsrecomp (CC) so a second build reuses unchanged clang objects; any cache error falls back to the real compiler.</Description>
+    <!-- Publish shape (self-contained single-file ReadyToRun, uncompressed) is set by
+         launcher/windows/tools/prepare-dist-singlefile.sh; keep the normal build plain. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+</Project>

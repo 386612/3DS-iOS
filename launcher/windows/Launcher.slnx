@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ThreeDsTwoApple.Launcher.Core/ThreeDsTwoApple.Launcher.Core.csproj" />
+    <Project Path="src/ThreeDsTwoApple.Cc/ThreeDsTwoApple.Cc.csproj" />
   </Folder>
   <Folder Name="/src/Launcher.Desktop/">
     <Project Path="src/Launcher.Desktop/ThreeDsTwoApple.Launcher.Desktop.csproj" />

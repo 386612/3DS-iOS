@@ -139,6 +139,45 @@ else
   echo "[single] WARN: Bin/3dsrecomp.exe is missing; the packaged launcher will show one actionable local-toolchain error on Deploy"
 fi
 
+# 3b2. Windows generated-C object-cache compiler driver (3ds2apple-cc).
+# 3dsrecomp invokes it as CC (default and advanced builds); it runs the real
+# clang on a miss and copies the cached arm64 object on a hit. Self-contained
+# .NET 10 single-file R2R: users do not need a .NET runtime installed, and the
+# ReadyToRun images keep the cold-build start-up overhead under ~2%.
+HELPER_PROJECT="$WINDOWS_ROOT/src/ThreeDsTwoApple.Cc/ThreeDsTwoApple.Cc.csproj"
+HELPER_PUBLISH="$OUTPUT_ROOT/publish-win-cc"
+HELPER_EXE="$HELPER_PUBLISH/3ds2apple-cc.exe"
+echo "[single] building 3ds2apple-cc helper from source"
+"$DOTNET_ROOT/dotnet" run --project "$HELPER_PROJECT" -c Release -- --self-test > "$OUTPUT_ROOT/cc-helper-self-test.log" 2>&1   || { echo "error: 3ds2apple-cc helper self-test failed (see $OUTPUT_ROOT/cc-helper-self-test.log)" >&2; exit 2; }
+cat "$OUTPUT_ROOT/cc-helper-self-test.log"
+rm -rf "$HELPER_PUBLISH"
+"$DOTNET_ROOT/dotnet" publish "$HELPER_PROJECT" -c Release -r win-x64 --self-contained true -o "$HELPER_PUBLISH" \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:PublishReadyToRun=true -p:PublishTrimmed=true -p:EnableCompressionInSingleFile=false \
+  -p:DebugType=None -p:DebugSymbols=false --nologo \
+  || { echo "error: could not publish the 3ds2apple-cc helper for win-x64" >&2; exit 2; }
+[ -f "$HELPER_EXE" ] || { echo "error: 3ds2apple-cc.exe was not produced at $HELPER_EXE" >&2; exit 2; }
+HELPER_BYTES="$(stat -c%s "$HELPER_EXE" 2>/dev/null || stat -f%z "$HELPER_EXE")"
+if [ "$HELPER_BYTES" -lt 1000000 ]; then
+  echo "error: 3ds2apple-cc.exe is unexpectedly small ($HELPER_BYTES bytes); single-file publish likely failed" >&2
+  exit 2
+fi
+HELPER_MAGIC="$(head -c2 "$HELPER_EXE" | od -An -tx1 | tr -d ' \n')"
+if [ "$HELPER_MAGIC" != "4d5a" ]; then
+  echo "error: 3ds2apple-cc.exe is not a Windows PE (magic $HELPER_MAGIC)" >&2
+  exit 2
+fi
+# .NET metadata/user strings are UTF-16LE; scan both encodings.
+HELPER_STRINGS="$( { strings -a "$HELPER_EXE"; strings -a -el "$HELPER_EXE"; } || true)"
+[[ "$HELPER_STRINGS" == *"3ds2apple-cc"* ]] \
+  || { echo "error: 3ds2apple-cc.exe does not carry the 3ds2apple-cc identity/version banner" >&2; exit 2; }
+[[ "$HELPER_STRINGS" == *"cc-cache-v1"* ]] \
+  || { echo "error: 3ds2apple-cc.exe does not embed the object-cache schema (stale/empty helper)" >&2; exit 2; }
+[[ "$HELPER_STRINGS" == *"self-test"* ]] \
+  || { echo "error: 3ds2apple-cc.exe does not expose the self-test capability gate" >&2; exit 2; }
+cp "$HELPER_EXE" "$WINDOWS_ROOT/Bin/3ds2apple-cc.exe"
+echo "[single] 3ds2apple-cc staged under Bin ($HELPER_BYTES bytes, self-test OK, PE+capacity gate passed)"
+
 # 3c. Optional official LLVM 23.1.6 toolchain (real local GamePack compile).
 LLVM_SOURCE="${THREEDS2APPLE_LLVM_DIR:-$REPO_ROOT/build/win-toolchain/llvm}"
 if [ -d "$LLVM_SOURCE/lib/clang" ] && [ -f "$LLVM_SOURCE/bin/clang.exe" ]; then

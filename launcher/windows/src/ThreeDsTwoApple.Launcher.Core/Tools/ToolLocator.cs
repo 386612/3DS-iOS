@@ -42,6 +42,7 @@ public sealed class ToolLocator
     public const string PlumeSignTool = "plumesign";
     public const string RecompTool = "recomp";
     public const string LlvmTool = "llvm";
+    public const string CompilerCacheHelperTool = "cc-helper";
 
     /// <summary>3ds2apple-pack (ROM detection / package queue / GameInfo writer).</summary>
     public string? FindPackCli() => Find(PackCliTool, "THREEDS2APPLE_PACK", Platform.LauncherPlatform.PackCliFileName, "Bin");
@@ -51,6 +52,12 @@ public sealed class ToolLocator
 
     /// <summary>3dsrecomp.exe (ROM -> generated C) for the experimental local build.</summary>
     public string? FindRecompiler() => Find(RecompTool, "THREEDS2APPLE_RECOMP", Platform.LauncherPlatform.RecompilerFileName, "Bin");
+
+    /// <summary>
+    /// 3ds2apple-cc (Windows generated-C object-cache compiler driver). Optional:
+    /// when absent the local build keeps the direct clang / advanced-wrapper paths.
+    /// </summary>
+    public string? FindCompilerCacheHelper() => Find(CompilerCacheHelperTool, "THREEDS2APPLE_CC_HELPER", "3ds2apple-cc", "Bin");
 
     /// <summary>
     /// Official LLVM bin directory (clang.exe, llvm-ar.exe, ld64.lld.exe) for the

@@ -55,10 +55,21 @@ functional/parity reference and is not compiled here.
   real compile. Measured on a quiet host with the release payload: a warm rebuild of
   the same ROM takes **6–10 s** instead of **190–300 s**, while a cold build costs
   **under 2%** more; the GamePack dylib is byte-identical. The folder is safe to
-  delete at any time (it refills on the next build), `THREEDS2APPLE_CC_CACHE=0`
-  disables reuse and `THREEDS2APPLE_CC_SERIAL=1` serialises compilers for the
-  single-thread fallback. The launcher log reports `Local build cc-cache: hits=…
-  misses=…` after 3dsrecomp.
+  delete at any time (it refills on the next build). `THREEDS2APPLE_CC_CACHE=0`
+  disables reuse, `THREEDS2APPLE_CC_SERIAL=1` serialises compilers for the
+  single-thread fallback, and `THREEDS2APPLE_CC_CACHE_DIR` overrides the cache
+  location. The launcher log reports `Local build cc-cache: hits=… misses=…`
+  after 3dsrecomp.
+- **Cache size limit / GC (0.3.5)**: the cache is bounded by
+  `THREEDS2APPLE_CC_CACHE_MAX_MB` (default **2048 MB**; **0 disables the cap** and
+  keeps the old unbounded behaviour for power users). After a successful build the
+  launcher prunes finished cache objects in least-recently-used order (hits refresh
+  the timestamp) until the directory fits, and logs
+  `Local build cc-cache: pruned N object(s), X MB reclaimed (limit …, now …)`.
+  In-progress temp files (hidden names) and every non-cache file are never touched;
+  a missing/unreadable cache directory, a failed delete or an invalid value falls
+  back to the default limit or is only logged — cache maintenance never fails the
+  build.
 
 ## Build
 

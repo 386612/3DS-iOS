@@ -85,6 +85,9 @@ public static class DistributionLayout
         "ThirdParty/Impactor/PINS.json",
         "Bin/3ds2apple-pack.exe",
         "Bin/devpush.exe",
+        // 0.3.5: generated-C object cache driver (optional in developer builds;
+        // required in a published single-file package, see prepare-dist-singlefile.sh).
+        "Bin/3ds2apple-cc.exe",
         // v2 local build: 3dsrecomp + the hand-written Darwin stubs/shim/header are
         // always bundled so the packaged launcher can compile on the user's PC.
         "Bin/3dsrecomp.exe",

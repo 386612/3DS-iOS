@@ -22,7 +22,8 @@ public sealed record LocalToolchain(
     string? DarwinStubsDirectory,
     string? ShimSourcePath,
     string? GamePackIncludeDirectory,
-    string? PackCliPath)
+    string? PackCliPath,
+    string? CompilerCacheHelperPath = null)
 {
     /// <summary>File name of an LLVM tool on this OS (the launcher ships Windows binaries).</summary>
     public static string ToolFileName(string name) =>
@@ -95,7 +96,8 @@ public static class LocalToolchainResolver
             GamePackIncludeDirectory: FindFirstDirectory(
                 Path.Combine(locator.DistributionRoot, "tools", "winbuild", "include"),
                 repository is null ? null : Path.Combine(repository, "ios", "zakuro-ios", "include")),
-            PackCliPath: locator.FindPackCli());
+            PackCliPath: locator.FindPackCli(),
+            CompilerCacheHelperPath: locator.FindCompilerCacheHelper());
     }
 
     /// <summary>Walk up from the distribution folder until the repo's winbuild stubs are found.</summary>
@@ -168,6 +170,17 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
 {
     public const string MissingToolsCode = "local_tools_missing";
     public const string RecompFailedCode = "local_recomp_failed";
+
+    /// <summary>Generated-C object cache switches shared by the Linux wrapper and the Windows helper.</summary>
+    public const string CompilerCacheEnabledEnvironmentVariable = "THREEDS2APPLE_CC_CACHE";
+    public const string CompilerCacheDirectoryEnvironmentVariable = "THREEDS2APPLE_CC_CACHE_DIR";
+    public const string CompilerCacheMaxMegabytesEnvironmentVariable = "THREEDS2APPLE_CC_CACHE_MAX_MB";
+    public const string CompilerCacheClangEnvironmentVariable = "THREEDS2APPLE_CC_CLANG";
+    public const string CompilerCacheClangShaEnvironmentVariable = "THREEDS2APPLE_CC_CLANG_SHA";
+    public const string CompilerCacheDependencyShaEnvironmentVariable = "THREEDS2APPLE_CC_DEPS_SHA";
+    public const string CompilerCacheFlagsBlockEnvironmentVariable = "THREEDS2APPLE_CC_FLAGS_BLOCK";
+    public const string CompilerCacheExtraFlagsEnvironmentVariable = "THREEDS2APPLE_CC_EXTRA_FLAGS";
+    public const int DefaultCompilerCacheMaxMegabytes = 2048;
     public const string LinkFailedCode = "local_link_failed";
     public const string InvalidPackCode = "local_invalid_pack";
     public const string RecordFailedCode = "record_failed";
@@ -277,6 +290,23 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
                 }
             }
         }
+        else if (LauncherPlatform.IsWindows && !string.IsNullOrWhiteSpace(_tools.CompilerCacheHelperPath))
+        {
+            // Windows has no POSIX shell wrapper: use the bundled 3ds2apple-cc
+            // compiler driver for BOTH default and advanced builds. It keeps the
+            // same generated-C object cache; a missing/broken helper never gets
+            // here (the path is null), so the direct-clang path remains the fallback.
+            try
+            {
+                ConfigureWindowsCompilerCache(env, _tools, advanced, root);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return PackBuildOutcome.Failure(RecompFailedCode,
+                    "Could not prepare the Windows local-build compiler cache helper: " + error.Message);
+            }
+            LogAdvancedOptions(advanced, log);
+        }
         else if (!advanced.IsDefault)
         {
             try
@@ -288,11 +318,7 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
                 return PackBuildOutcome.Failure(RecompFailedCode,
                     "Could not prepare the advanced build compiler wrapper: " + error.Message);
             }
-            log?.Invoke("Advanced build settings: " + advanced.Describe());
-            if (advanced.FastMath)
-            {
-                log?.Invoke("warning: fast-math changes guest float results; measurement builds only");
-            }
+            LogAdvancedOptions(advanced, log);
         }
 
         // Build-cache / retry support: the generated-C archive is the expensive
@@ -351,7 +377,7 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
         {
             log?.Invoke($"Local build: {request.RomPath} -> {buildName} (3dsrecomp, then LLVM/LLD)");
             progress?.Report(new BuildProgress("recomp", 0, "Running 3dsrecomp (ROM -> C -> arm64 objects)…"));
-            var ccCacheStats = Path.Combine(root, "cc-cache", "stats.log");
+            var ccCacheStats = Path.Combine(CompilerCacheDirectory(root), "stats.log");
             try
             {
                 if (File.Exists(ccCacheStats))
@@ -477,6 +503,7 @@ public sealed class LocalWinbuildPackProvider : IPackBuildProvider
             + "ms record=" + recordMs
             + "ms cached=" + (cachedArchive is not null));
         log?.Invoke($"Local build done: {dylibPath} ({packRecord.Bytes} bytes, sha256 {packRecord.Sha256}, compat {(compatibility?.ShortVersion ?? "?")}, rom sha256 {BuildCachePolicy.ShortHash(romSha256)})");
+        PruneCompilerCacheAfterBuild(root, log);
         return new PackBuildOutcome(true, true, dylibPath, packRecord, null, null, buildName, compatibility, romSha256, romBytes);
     }
 
@@ -582,7 +609,10 @@ if [ -n "$inc" ]; then
 fi
 key=$( { printf '%s\n' "cc-cache-v1" "$CLANG_SHA" "$DEPS_SHA" "$FLAGS_BLOCK" "$headers" "$flags"; sha256sum "$src"; } | sha256sum | cut -d' ' -f1 )
 if [ -f "$CACHE_DIR/$key.o" ]; then
-  cp "$CACHE_DIR/$key.o" "$obj" && printf 'hit\n' >> "$CACHE_DIR/stats.log" && exit 0
+  if cp "$CACHE_DIR/$key.o" "$obj"; then
+    touch "$CACHE_DIR/$key.o" 2>/dev/null || true
+    printf 'hit\n' >> "$CACHE_DIR/stats.log" && exit 0
+  fi
 fi
 run_clang "$@"
 status=$?
@@ -603,6 +633,167 @@ exit $status
             .Replace("__SUFFIX__", suffix, StringComparison.Ordinal)
             .Replace("__DEFAULT_CACHE__", cacheDirectory, StringComparison.Ordinal);
     }
+
+    /// <summary>Result of one bounded-LRU cache prune.</summary>
+    internal sealed record CompilerCachePruneResult(
+        int EntriesRemoved,
+        long BytesReclaimed,
+        int EntriesRemaining,
+        long BytesRemaining,
+        bool Skipped,
+        string? Error);
+
+    /// <summary>
+    /// Resolve THREEDS2APPLE_CC_CACHE_MAX_MB. Absent/invalid/negative uses the
+    /// 2048 MB default; 0 disables the cap (keeps the 0.3.4 unbounded behaviour);
+    /// any positive value is a hard byte cap enforced after a successful build.
+    /// </summary>
+    internal static long ResolveCompilerCacheMaxBytes(string? configured = null)
+    {
+        configured ??= Environment.GetEnvironmentVariable(CompilerCacheMaxMegabytesEnvironmentVariable);
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return DefaultCompilerCacheMaxMegabytes * 1024L * 1024L;
+        }
+        if (!long.TryParse(configured.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var megabytes)
+            || megabytes < 0)
+        {
+            return DefaultCompilerCacheMaxMegabytes * 1024L * 1024L;
+        }
+        if (megabytes == 0)
+        {
+            return 0;
+        }
+        return megabytes > long.MaxValue / (1024L * 1024L) ? long.MaxValue : megabytes * 1024L * 1024L;
+    }
+
+    /// <summary>
+    /// Bounded LRU prune: only finished cache objects (64 lowercase hex + .o) are
+    /// candidates; hidden temp objects and every other file are never touched.
+    /// Oldest LastWriteTimeUtc is evicted first (hits touch the object). IO errors
+    /// are reported but never fail the build.
+    /// </summary>
+    internal static CompilerCachePruneResult PruneCompilerCache(string cacheDirectory, long maxBytes)
+    {
+        if (maxBytes <= 0)
+        {
+            return new CompilerCachePruneResult(0, 0, 0, 0, true, null);
+        }
+        if (string.IsNullOrWhiteSpace(cacheDirectory) || !Directory.Exists(cacheDirectory))
+        {
+            return new CompilerCachePruneResult(0, 0, 0, 0, false, null);
+        }
+        var entries = new List<(string Path, long Bytes, DateTime LastWriteUtc)>();
+        foreach (var path in Directory.EnumerateFiles(cacheDirectory, "*", SearchOption.TopDirectoryOnly))
+        {
+            if (!IsGeneratedCObjectFileName(Path.GetFileName(path)) || !File.Exists(path))
+            {
+                // Not a finished object (temp/hidden/unrelated) or a dangling
+                // symlink: never a prune candidate.
+                continue;
+            }
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.LinkTarget is not null)
+                {
+                    // Never prune a symlink; only regular finished objects are ours.
+                    continue;
+                }
+                entries.Add((path, info.Length, info.LastWriteTimeUtc));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                // Broken symlink/unreadable entry: leave it alone.
+            }
+        }
+        entries.Sort((left, right) => left.LastWriteUtc.CompareTo(right.LastWriteUtc));
+        var totalBytes = entries.Sum(entry => entry.Bytes);
+        var removed = 0;
+        long reclaimed = 0;
+        string? failure = null;
+        foreach (var entry in entries)
+        {
+            if (totalBytes <= maxBytes)
+            {
+                break;
+            }
+            try
+            {
+                File.Delete(entry.Path);
+                totalBytes -= entry.Bytes;
+                reclaimed += entry.Bytes;
+                removed++;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                failure ??= error.Message;
+            }
+        }
+        return new CompilerCachePruneResult(removed, reclaimed, entries.Count - removed, totalBytes, false, failure);
+    }
+
+    private static bool IsGeneratedCObjectFileName(string fileName)
+    {
+        if (fileName.Length != 64 + CompilerCacheObjectExtensionLength
+            || !fileName.EndsWith(CompilerCacheObjectExtension, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        for (var index = 0; index < 64; index++)
+        {
+            var c = fileName[index];
+            if (c is not (>= '0' and <= '9') and not (>= 'a' and <= 'f'))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private const string CompilerCacheObjectExtension = ".o";
+    private const int CompilerCacheObjectExtensionLength = 2;
+
+    /// <summary>
+    /// Post-build cache maintenance. Disabled cache or a 0 (unbounded) cap is a
+    /// no-op; every failure is only a log line, never a build failure.
+    /// </summary>
+    internal static void PruneCompilerCacheAfterBuild(string root, Action<string>? log)
+    {
+        if (string.Equals(
+                Environment.GetEnvironmentVariable(CompilerCacheEnabledEnvironmentVariable),
+                "0",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+        var maxBytes = ResolveCompilerCacheMaxBytes();
+        if (maxBytes <= 0)
+        {
+            return;
+        }
+        try
+        {
+            var result = PruneCompilerCache(CompilerCacheDirectory(root), maxBytes);
+            if (result.EntriesRemoved > 0)
+            {
+                log?.Invoke("Local build cc-cache: pruned " + result.EntriesRemoved + " object(s), "
+                    + FormatMegabytes(result.BytesReclaimed) + " reclaimed (limit "
+                    + FormatMegabytes(maxBytes) + "; now " + FormatMegabytes(result.BytesRemaining) + ").");
+            }
+            if (result.Error is not null)
+            {
+                log?.Invoke("warning: local build cc-cache prune was incomplete: " + result.Error);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            log?.Invoke("warning: local build cc-cache prune failed: " + error.Message);
+        }
+    }
+
+    private static string FormatMegabytes(long bytes) =>
+        (bytes / (1024.0 * 1024.0)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
 
     /// <summary>Log the generated-C object cache hit/miss counts written by the wrapper.</summary>
     private static void LogCompilerCacheStats(string statsPath, Action<string>? log)
@@ -699,6 +890,64 @@ exit $status
             // best effort: the product provider runs on Windows
         }
         return shellWrapper;
+    }
+
+    private static void LogAdvancedOptions(AdvancedBuildOptions advanced, Action<string>? log)
+    {
+        log?.Invoke("Advanced build settings: " + advanced.Describe());
+        if (advanced.FastMath)
+        {
+            log?.Invoke("warning: fast-math changes guest float results; measurement builds only");
+        }
+    }
+
+    /// <summary>Path of the generated-C object cache for this build (env override wins).</summary>
+    internal static string CompilerCacheDirectory(string root)
+    {
+        var configured = Environment.GetEnvironmentVariable(CompilerCacheDirectoryEnvironmentVariable);
+        return string.IsNullOrWhiteSpace(configured) ? Path.Combine(root, "cc-cache") : configured;
+    }
+
+    /// <summary>
+    /// Wire the bundled 3ds2apple-cc helper as Windows' CC for default and advanced
+    /// builds. The helper is invoked by file name (no spaces in "3ds2apple-cc.exe")
+    /// with its directory first on PATH, so a distribution path containing spaces
+    /// does not break 3dsrecomp's whitespace-based CC parsing. Toolchain identity is
+    /// computed once here (the helper must not re-hash the 245 MB clang per file).
+    /// </summary>
+    internal static void ConfigureWindowsCompilerCache(
+        IDictionary<string, string> environment,
+        LocalToolchain tools,
+        AdvancedBuildOptions options,
+        string root)
+    {
+        var helper = tools.CompilerCacheHelperPath;
+        if (string.IsNullOrWhiteSpace(helper) || !File.Exists(helper))
+        {
+            throw new InvalidOperationException("the bundled 3ds2apple-cc helper is missing");
+        }
+        var clang = tools.ClangPath;
+        if (string.IsNullOrWhiteSpace(clang) || !File.Exists(clang))
+        {
+            throw new InvalidOperationException("the LLVM clang.exe used by the local build is missing");
+        }
+        var helperDirectory = Path.GetDirectoryName(Path.GetFullPath(helper)) ?? string.Empty;
+        environment["CC"] = Path.GetFileName(helper) + " --target=arm64-apple-ios16.0";
+        var existingPath = environment.TryGetValue("PATH", out var configuredPath)
+            ? configuredPath
+            : Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        environment["PATH"] = helperDirectory + Path.PathSeparator + existingPath;
+        var suffix = options.IsDefault ? string.Empty : options.CompilerArgumentSuffix();
+        environment[CompilerCacheClangEnvironmentVariable] = clang;
+        environment[CompilerCacheClangShaEnvironmentVariable] = Sha256FileHex(clang);
+        environment[CompilerCacheDependencyShaEnvironmentVariable] =
+            HashTreeContent(tools.DarwinStubsDirectory ?? string.Empty) + ":"
+            + HashTreeContent(tools.ResourceIncludeDirectory ?? string.Empty);
+        environment[CompilerCacheDirectoryEnvironmentVariable] = CompilerCacheDirectory(root);
+        environment[CompilerCacheFlagsBlockEnvironmentVariable] =
+            "target=arm64-apple-ios16.0;stubs=" + tools.DarwinStubsDirectory
+            + ";resource=" + tools.ResourceIncludeDirectory + ";suffix=" + suffix;
+        environment[CompilerCacheExtraFlagsEnvironmentVariable] = suffix;
     }
 
     private void OnRecompLine(string line, IProgress<BuildProgress>? progress, Action<string>? log)
