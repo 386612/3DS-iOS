@@ -755,6 +755,21 @@ int32_t zk_present_custom_touch_map(uint32_t width, uint32_t height,
 int32_t zk_set_render_scale(uint32_t scale);
 
 /**
+ * Points the next zk_create()/zk_create_presented() at a decrypted update CIA
+ * pushed beside the base game (Documents/Games/<TITLEID>/update.cia). The loader
+ * attaches the update's code and exheader to the base title; the AOT GamePack
+ * must have been built from that update's content 0 or the AOT check refuses it.
+ *
+ * Pass NULL or an empty string to play the base game alone. The setting is
+ * process-wide and read while a system loads; a loaded system keeps the update
+ * it started with.
+ *
+ * @return 0 on success; -1 for a path that is not valid UTF-8 (the setting is
+ *         left unchanged and zk_last_error() has the reason).
+ */
+int32_t zk_set_update_path(const char *path);
+
+/**
  * What a loaded system ended up drawing the 3D on: the host GPU through Vulkan
  * (MoltenVK over Metal on iOS) with the resolution scale, whether the screens
  * go straight to the CAMetalLayer or are read back, a request that fell back to

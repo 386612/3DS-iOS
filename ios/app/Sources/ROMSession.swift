@@ -63,6 +63,8 @@ struct GameLaunch {
     /// Documents/data/<save namespace> (the title ID by default): the
     /// runtime's battery-save directory.
     let dataDirectory: URL
+    /// Optional decrypted update CIA beside the ROM (nil for the base game).
+    let updateURL: URL?
     /// Where the AOT code came from (diagnostics + status label). Both sources
     /// still end in zk_create() and the AOT-only post-create check.
     let aotStatus: AOTStatus
@@ -689,6 +691,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             entry: game,
             cartridgeURL: cartridgeURL,
             dataDirectory: dataDirectory,
+            updateURL: game.pushedData?.updateURL,
             aotStatus: aotStatus
         )
         runtimeQueue.async { [weak self] in
@@ -2065,6 +2068,18 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                               drawableSize: CGSize) {
         let romURL = launch.cartridgeURL
         let dataDirectory = launch.dataDirectory
+        // Tell the runtime about the optional decrypted update CIA before the
+        // load; nil clears the previous game's update.
+        if let updateURL = launch.updateURL {
+            updateURL.path.withCString { path in
+                if zk_set_update_path(path) != 0 {
+                    AppLog.log("[3ds2apple] zk_set_update_path failed for %@", updateURL.path)
+                }
+            }
+            AppLog.log("[3ds2apple] update CIA: %@", updateURL.lastPathComponent)
+        } else {
+            _ = zk_set_update_path(nil)
+        }
         do {
             try fileManager.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
         } catch {

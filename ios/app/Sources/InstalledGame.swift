@@ -144,6 +144,8 @@ struct InstalledGame: Hashable {
     /// The pushed game data, nil when missing or unsafe.
     let romURL: URL?
     let romBytes: UInt64
+    /// Optional decrypted update CIA pushed beside the ROM (`update.cia`).
+    let updateURL: URL?
     let coverURL: URL?
     /// Size and hash the manifest recorded; nil when not recorded.
     let declaredROMSize: UInt64?
@@ -312,6 +314,19 @@ enum DocumentsGames {
                            in: directory)
         issues.append(contentsOf: rom.issues)
 
+        // --- optional update CIA (a decrypted base-game patch) ---------------
+        var updateURL: URL?
+        let updateName = "update.cia"
+        let updateBase = directory.resolvingSymlinksInPath().standardizedFileURL
+        let updateCandidate = updateBase.appendingPathComponent(updateName, isDirectory: false)
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+        if updateCandidate.path.hasPrefix(updateBase.path + "/"),
+           fileManager.fileExists(atPath: updateCandidate.path),
+           (try? updateCandidate.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+            updateURL = updateCandidate
+        }
+
         // --- cover (optional, display only) --------------------------------
         var coverURL: URL?
         if let coverName = trimmed(manifest?.cover), AOTPackageLoader.isValidRelativePath(coverName) {
@@ -346,6 +361,7 @@ enum DocumentsGames {
             saveNamespace: rawNamespace,
             romURL: rom.url,
             romBytes: rom.bytes,
+            updateURL: updateURL,
             coverURL: coverURL,
             declaredROMSize: declaredROMSize,
             declaredROMSHA256: declaredROMSHA256,

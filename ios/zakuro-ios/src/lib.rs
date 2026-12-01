@@ -430,6 +430,18 @@ fn render_scale() -> u32 {
         .clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE)
 }
 
+/// The optional decrypted update CIA an app may load beside the base game.
+///
+/// zk_set_update_path stores it for the next zk_create/zk_create_presented;
+/// the loader attaches the update's code and exheader to the base title, and
+/// the AOT GamePack must have been built from that update's content 0.
+static UPDATE_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// The update path the next load should pass to Zakuro, if any.
+fn update_path() -> Option<PathBuf> {
+    UPDATE_PATH.lock().ok().and_then(|path| path.clone())
+}
+
 /// Texture packs are on by default, like upstream's Config.texture_packs.
 ///
 /// zk_set_texture_packs flips this for the systems the next zk_create or
@@ -988,6 +1000,14 @@ pub(crate) fn create_system(
 
     let mut config = Config::default();
     config.data_dir = data_dir;
+    config.update = update_path();
+    if let Some(update) = config.update.as_ref() {
+        if update.is_file() {
+            eprintln!("zk_create: update CIA {}", update.display());
+        } else {
+            eprintln!("zk_create: update path {} does not exist; loading the base game", update.display());
+        }
+    }
     // A presented load draws on the presenter's device and always asks for the
     // GPU renderer (the app shows the screens through its Metal layer). A plain
     // load follows the build/runtime switch above: the loader makes the Vulkan
@@ -1389,6 +1409,40 @@ pub extern "C" fn zk_set_render_scale(scale: u32) -> i32 {
         400 * scale,
         240 * scale
     );
+    0
+}
+
+/// Points the next zk_create/zk_create_presented at a decrypted update CIA.
+///
+/// NULL or an empty string clears the update, so the base game loads alone.
+/// The update is only read if its low title ID matches the base game's; the
+/// loader logs and plays without it otherwise. The AOT GamePack has to be built
+/// from the update's content 0, because the update replaces the executable code.
+#[no_mangle]
+pub extern "C" fn zk_set_update_path(path: *const c_char) -> i32 {
+    let next = match cpath(path) {
+        Ok(path) if path.as_os_str().is_empty() => None,
+        Ok(path) => Some(path),
+        Err(CPathError::Null) => None,
+        Err(CPathError::NotUtf8) => {
+            set_last_error("zk_set_update_path: path is not valid UTF-8");
+            return 1;
+        }
+    };
+    match next {
+        Some(path) => {
+            eprintln!("zk_set_update_path: the next load will attach update {}", path.display());
+            if let Ok(mut slot) = UPDATE_PATH.lock() {
+                *slot = Some(path);
+            }
+        }
+        None => {
+            eprintln!("zk_set_update_path: the next load plays the base game alone");
+            if let Ok(mut slot) = UPDATE_PATH.lock() {
+                *slot = None;
+            }
+        }
+    }
     0
 }
 
