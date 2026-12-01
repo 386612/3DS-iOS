@@ -6,8 +6,8 @@
 ## 0.3.6 — in progress（依赖已升级；功能开发中）
 
 ### 0.3.6 feature candidates（2026-12-01 可行性评估；详见 `.internal/0.3.6-feasibility.md`）
-- [ ] **Texture replacement MVP（P0，优先）**：runtime/FFI merged main `2cff607`（texture_packs 默认 true、zk_set_texture_packs、文档/测试）；三平台 launcher 导入/存储/push/UI merged `3126fa2`（Core 353/353、macOS selfcheck 224/224）；剩设备真机验证（pack 触发/回退/性能）。
-- [ ] **Decrypted CIA 基础游戏（P0/P1）**：iOS shell 接受 `GameRom.cia`（`e1c31e8`→merge `fc9daa0`）；builder/pack + 三平台 launcher CIA 导入/推送 merged `0cfb664`（cargo 110 tests、dotnet 353/353、macOS 224/224）；已用 3DSFormat 转换的 Mario CIA 验证 CLI inspect/.32a，`3dsrecomp analyze`/AOT build（377.9s）成功；剩设备完整 launcher→AOT→启动验证；加密 CIA 不支持。
+- [ ] **Texture replacement MVP（P0，优先）**：runtime/FFI merged `2cff607`；三平台 launcher 导入/存储/push/UI merged `3126fa2`；**data-dir push fix** `48343d9`（runtime data_dir=`Documents/data/<TID>`，不是 Games）；设备 0.3.6 已确认 synthetic pack 被 runtime 读取（`texture pack ... 1 pictures`）；剩真实匹配 pack 的视觉替换/回退/性能 QA。
+- [x] **Decrypted CIA 基础游戏（P0/P1）已完成**：iOS shell `GameRom.cia`；builder/pack + 三平台 launcher merged `0cfb664`；用 3DSFormat（Wine+.NET 4.8）把 CCI 转出 decrypted CIA；launcher CLI 本地 AOT 438s、`.32a` 导出/导入；设备 0.3.6 安装后启动 `GameRom.cia`，AOT 110732 entry points/0 fallbacks/0 interpreted，GPU 60fps；加密 CIA 仍拒绝。
 - [ ] **DLC MVP（P1，数据型）**：运行时 `Config.dlc` 已支持 decrypted DLC CIA；需 launcher 关联/推送、iOS FFI/config、GameInfo schema；约 8–12 人日（2 周）；需 per-title 验证与 low32 匹配修正。
 - [ ] **Game updates（P2）**：运行时支持 update CIA，但 update ExeFS 是完整更新后代码，必须重编 GamePack 并放宽 build-game-pack 的 00040000 title ID；约 15–25 人日（3–5 周），与一 ROM 一 GamePack 冲突，建议 0.4.x 单独 minor。
 
@@ -40,9 +40,9 @@
       diagnostics Copy path/summary clipboard rows.
 - [x] issue #1 closed: a Bilibili user verified macOS launcher build/sign/install/data push/game
       launch on a real Mac + iPhone; macOS launcher remains documented as a developer preview.
-- [ ] Release prep for 0.3.6: version bump, shell build, three-platform builds, Windows native
-      self-test, macOS selfcheck, Linux payload, assemble/verify, device acceptance, docs/press.
-      Any tag/Release/asset upload needs explicit user approval.
+- [ ] Release prep for 0.3.6: version bump/shell 0.3.6 done; Windows/macOS/Linux local assets assembled at
+      `/mnt/data/3ds2apple/release-0.3.6`（verify-release 33/0/0）；Windows native gate 35 PASS pending rerun；
+      device CIA acceptance done; texture visual QA/doc/press pending. Any tag/Release/asset upload needs explicit user approval.
 
 ## Remaining, requires emulator-core work (not UI-only)
 
