@@ -1,11 +1,11 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index 3fbc77c..955ab30 100644
+index 617c3c5..2afa708 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -717,8 +717,13 @@ fn save_pipeline_cache(device: &ash::Device, cache: vk::PipelineCache, path: &st
      }
  }
-
+ 
 -/// how long the compiler thread waits between keeping what it compiled, a run that ends badly loses no more than that
 -const SAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
 +/// how long the compiler thread waits between keeping what it compiled, a
@@ -15,6 +15,6 @@ index 3fbc77c..955ab30 100644
 +/// (the runtime keeps the cache again when it is dropped, which a clean
 +/// Unload or a move to the background does).
 +const SAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
-
+ 
  /// how much a surface holds the latest of some of its rows of memory, among those over the same rows,
  /// what the GPU drew there and guest memory lacks first,

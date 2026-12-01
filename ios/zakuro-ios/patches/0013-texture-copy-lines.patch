@@ -1,43 +1,45 @@
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
-index 8484009..bf65678 100644
+index 1386c9f..9b1d2f7 100644
 --- a/crates/zakuro-gpu/src/lib.rs
 +++ b/crates/zakuro-gpu/src/lib.rs
-@@ -572,24 +572,45 @@ impl Gpu {
+@@ -597,24 +597,53 @@ impl Gpu {
  
          let (mut src, mut dst) = (input, output);
  
 -        // a zero width means one contiguous run
--        if input_width == 0 || output_width == 0 {
--            let mut buffer = vec![0u8; size as usize];
--            memory.read(src, &mut buffer);
--            memory.write(dst, &buffer);
--            self.transfers += 1;
--            return;
--        }
--
 +        // the input and output lines are walked independently, each advancing a line
 +        // at a time with its own gap, because the two widths need not match: a title
 +        // captures a frame by naming the whole contiguous block as one input line and
 +        // the destination's tile rows as the output lines, so the input has to be read
 +        // straight through while the output skips its gap after every line
 +        // (a zero width is one run)
++        // a zero width on either side is one run of the whole size, neither gap applies
+         if input_width == 0 || output_width == 0 {
+             let mut buffer = vec![0u8; size as usize];
+             memory.read(src, &mut buffer);
+-            memory.write(dst, &buffer);
++            memory.write(dst, &mut buffer);
+             self.transfers += 1;
+             return;
+         }
+-
          let mut remaining = size;
 -        let chunk = input_width.min(output_width);
 -        let mut buffer = vec![0u8; chunk as usize];
 -        while remaining >= chunk && chunk > 0 {
-+        let mut input_line = if input_width == 0 { remaining } else { input_width.min(remaining) };
-+        let mut output_line = if output_width == 0 { remaining } else { output_width.min(remaining) };
++        let mut input_line = input_width.min(remaining);
++        let mut output_line = output_width.min(remaining);
 +        let mut buffer = Vec::new();
 +        while remaining > 0 {
 +            let count = remaining.min(input_line).min(output_line);
 +            if count == 0 {
 +                if input_line == 0 {
 +                    src += input_skip;
-+                    input_line = if input_width == 0 { remaining } else { input_width.min(remaining) };
++                    input_line = input_width.min(remaining);
 +                }
 +                if output_line == 0 {
 +                    dst += output_skip;
-+                    output_line = if output_width == 0 { remaining } else { output_width.min(remaining) };
++                    output_line = output_width.min(remaining);
 +                }
 +                continue;
 +            }
@@ -54,16 +56,16 @@ index 8484009..bf65678 100644
 +            output_line -= count;
 +            if input_line == 0 && remaining > 0 {
 +                src += input_skip;
-+                input_line = if input_width == 0 { remaining } else { input_width.min(remaining) };
++                input_line = input_width.min(remaining);
 +            }
 +            if output_line == 0 && remaining > 0 {
 +                dst += output_skip;
-+                output_line = if output_width == 0 { remaining } else { output_width.min(remaining) };
++                output_line = output_width.min(remaining);
 +            }
          }
          self.transfers += 1;
      }
-@@ -1430,6 +1451,58 @@ mod tests {
+@@ -1483,6 +1512,58 @@ mod tests {
          }
      }
  

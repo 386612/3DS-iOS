@@ -9,11 +9,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ZAKURO_DIR="${ZAKURO_DIR:-$ROOT/third_party/zakuro}"
-# Pinned upstream revision (2026-11-19): main's comment-cleanup commit after
-# 3fe7b15. The local patches in ios/zakuro-ios/patches are rebased onto exactly
-# this revision, so the library build is reproducible while upstream main moves.
+# Pinned upstream revision (2026-11-24, v0.2.33): upstream head 14e5786.
+# The local patches in ios/zakuro-ios/patches are rebased onto exactly this
+# revision, so the library build is reproducible while upstream main moves.
+# Since fdf67b29 upstream added GPU texture copies (fb8388f), a tiled texture
+# scaling fix (e04def4), a frame interpolation fix (b931a2f) and desktop CLI
+# launch options (204a628); none change the FFI schema.
 # ZAKURO_REF is for local experiments only, never for a release build.
-ZAKURO_PIN="fdf67b29b6398a7ad0dc2309b09ea4c03c45e9d8"
+ZAKURO_PIN="14e5786904727f8438600741e6b74b65be5e9f42"
 ZAKURO_REF="${ZAKURO_REF:-$ZAKURO_PIN}"
 # The host's recomp-abi crate (pinned by Zakuro's Cargo.lock) and the 3dsrecomp
 # CLI scripts/build-recomp-ios.sh runs must be the same revision: recomp-abi is

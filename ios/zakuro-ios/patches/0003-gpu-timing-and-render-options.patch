@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
-index 8484009..53e5706 100644
+index 2b4a1e9..455fa7e 100644
 --- a/crates/zakuro-gpu/src/lib.rs
 +++ b/crates/zakuro-gpu/src/lib.rs
 @@ -28,6 +28,8 @@ pub use backend::{layout, place, GpuScreen, Overlay, OverlayMesh, OverlayTexture
@@ -8,13 +8,13 @@ index 8484009..53e5706 100644
  pub use device::SharedDevice;
 +#[cfg(feature = "vulkan")]
 +pub use raster::{GpuTimes, GPU_WORK};
-
+ 
  /// how the GPU reaches guest memory
  pub trait GpuMemory {
-@@ -762,6 +764,15 @@ impl Gpu {
+@@ -782,6 +784,15 @@ impl Gpu {
          None
      }
-
+ 
 +    /// the GPU's own timings, when they are being measured
 +    /// (`ZAKURO_GPU_TIMES=1`), see [`GpuTimes`]; `None` in software, before
 +    /// the renderer started and when the timings are off. Cumulative since
@@ -28,13 +28,13 @@ index 8484009..53e5706 100644
      pub fn scale(&self) -> u32 {
          #[cfg(feature = "vulkan")]
 diff --git a/crates/zakuro-gpu/src/raster.rs b/crates/zakuro-gpu/src/raster.rs
-index 96ceff6..11ce64a 100644
+index 97e2f48..fb4c7ac 100644
 --- a/crates/zakuro-gpu/src/raster.rs
 +++ b/crates/zakuro-gpu/src/raster.rs
 @@ -8,6 +8,53 @@ use rayon::prelude::*;
  use crate::registers::*;
  use crate::lighting::{Lighting, Tables};
-
+ 
 +/// the kinds of work the GPU's timestamps tell apart, in the order
 +/// [`GpuTimes::milliseconds`] has them.
 +#[cfg(feature = "vulkan")]
@@ -86,7 +86,7 @@ index 96ceff6..11ce64a 100644
  pub(crate) mod hardware;
  use crate::texture::TextureFormat;
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index 955ab30..57b7da4 100644
+index 2afa708..a15a4b2 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -827,16 +827,43 @@ struct Timing {
@@ -131,9 +131,9 @@ index 955ab30..57b7da4 100644
 +    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 +    *ON.get_or_init(|| std::env::var_os("ZAKURO_FAST_BARRIERS").is_some_and(|value| value != "0"))
  }
-
+ 
  /// what the host waited for the GPU for
-@@ -1853,13 +1880,18 @@ impl Hardware {
+@@ -1863,13 +1890,18 @@ impl Hardware {
                          pools: HashMap::new(),
                          current: Work::Other,
                          totals: [0.0; WORK_NAMES.len()],
@@ -152,10 +152,10 @@ index 955ab30..57b7da4 100644
                      }),
                  barriers: 0,
                  unfenced: true,
-@@ -1902,6 +1934,29 @@ impl Hardware {
+@@ -1912,6 +1944,29 @@ impl Hardware {
          &self.name
      }
-
+ 
 +    /// the GPU's own timings, when they are being measured
 +    /// (`ZAKURO_GPU_TIMES=1` on a queue that counts time): time per kind of
 +    /// work, draws, render passes, barriers, the host's waits for the GPU and
@@ -182,7 +182,7 @@ index 955ab30..57b7da4 100644
      /// does it run vertex shaders
      pub(crate) fn shades(&self) -> bool {
          self.shades
-@@ -2194,17 +2249,31 @@ impl Hardware {
+@@ -2204,17 +2259,31 @@ impl Hardware {
          timing.renderings += renderings;
          timing.draws += draws;
          timing.batches += 1;
@@ -217,7 +217,7 @@ index 955ab30..57b7da4 100644
                      format!(
                          ", shaded {:.2}M vertices, {:.2}M primitives, {:.2}M fragments, {:.2}M compute",
                          millions[0], millions[1], millions[2], millions[3]
-@@ -2212,23 +2281,27 @@ impl Hardware {
+@@ -2222,23 +2291,27 @@ impl Hardware {
                  }
                  None => String::new(),
              };
@@ -256,10 +256,10 @@ index 955ab30..57b7da4 100644
          }
          Ok(())
      }
-@@ -2254,6 +2327,42 @@ impl Hardware {
+@@ -2264,6 +2337,42 @@ impl Hardware {
          }
      }
-
+ 
 +    /// the barrier a render pass about to begin on other buffers waits for,
 +    /// narrower than a full one: what the pass before wrote is made visible to
 +    /// the attachment reads and writes of this one and to the draws that
@@ -299,8 +299,8 @@ index 955ab30..57b7da4 100644
      /// ends the rendering and draws what waits to go into twins, b4 anything else reads or writes them
      fn end_rendering(&mut self) {
          if self.rendering.take().is_some() {
-@@ -2366,6 +2475,11 @@ impl Hardware {
-
+@@ -2376,6 +2485,11 @@ impl Hardware {
+ 
      /// records clearing rows of a surface's image or its twin's
      fn clear_rows_of(&mut self, index: usize, view: vk::ImageView, rows: (u32, u32), pixel: &[u8]) {
 +        // an image clear writes the rows and nothing else: no render pass, no
@@ -311,10 +311,10 @@ index 955ab30..57b7da4 100644
          let surface = &self.surfaces[index];
          let (width, height, kind) = (surface.width, surface.height, surface.kind);
          let scale = self.scale;
-@@ -2415,6 +2529,53 @@ impl Hardware {
+@@ -2425,6 +2539,53 @@ impl Hardware {
          }
      }
-
+ 
 +    /// clears whole rows of a surface with an image clear, which writes them
 +    /// and nothing else: no render pass and no attachment load or store, the
 +    /// way a render pass clear of the same rows would read and write the whole
@@ -365,7 +365,7 @@ index 955ab30..57b7da4 100644
      /// the height of the tallest surface of a kind at an addr and width, at least height, the one a draw of that height goes into
      fn taller(&self, addr: u32, kind: Kind, width: u32, height: u32) -> u32 {
          self.surfaces
-@@ -3950,7 +4111,11 @@ impl Hardware {
+@@ -3960,7 +4121,11 @@ impl Hardware {
          if real {
              if self.rendering != Some((color, depth)) {
                  self.end_rendering();

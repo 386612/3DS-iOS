@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
-index 8c3c2a5..420ad19 100644
+index 05a1d04..c3aaea2 100644
 --- a/crates/zakuro-gpu/src/lib.rs
 +++ b/crates/zakuro-gpu/src/lib.rs
 @@ -29,7 +29,7 @@ pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
@@ -8,13 +8,13 @@ index 8c3c2a5..420ad19 100644
  #[cfg(feature = "vulkan")]
 -pub use raster::{GpuTimes, PassTimes, GPU_WORK};
 +pub use raster::{GpuTimes, PassTimes, SortCounts, BREAK_KINDS, GPU_WORK, SORT_REASONS};
-
+ 
  /// how the GPU reaches guest memory
  pub trait GpuMemory {
-@@ -782,6 +782,16 @@ impl Gpu {
+@@ -802,6 +802,16 @@ impl Gpu {
          self.resources.hardware.as_ref().map_or_else(Vec::new, |hardware| hardware.gpu_passes())
      }
-
+ 
 +    /// the last window's per-pass report (`ZAKURO_GPU_TIMES=1`): the render
 +    /// target that cost most, its passes in recording order with each one's
 +    /// GPU milliseconds, draws, depth and twin, what ended the pass before it,
@@ -29,7 +29,7 @@ index 8c3c2a5..420ad19 100644
      pub fn scale(&self) -> u32 {
          #[cfg(feature = "vulkan")]
 diff --git a/crates/zakuro-gpu/src/raster.rs b/crates/zakuro-gpu/src/raster.rs
-index 1de3ed6..4dc066b 100644
+index a31d4f8..0f8ce4e 100644
 --- a/crates/zakuro-gpu/src/raster.rs
 +++ b/crates/zakuro-gpu/src/raster.rs
 @@ -11,7 +11,49 @@ use crate::lighting::{Lighting, Tables};
@@ -80,7 +80,7 @@ index 1de3ed6..4dc066b 100644
 +        }
 +    }
 +}
-
+ 
  /// the GPU's own time, from the timestamps it writes as the work changes
  /// kind, `ZAKURO_GPU_TIMES=1` turns it on. Cumulative since the renderer
 @@ -22,7 +64,7 @@ pub struct GpuTimes {
@@ -114,7 +114,7 @@ index 1de3ed6..4dc066b 100644
 +    /// see `ZAKURO_DEDUPE_CAPTURE`.
 +    pub captures_skipped: u64,
  }
-
+ 
  #[cfg(feature = "vulkan")]
  impl GpuTimes {
      /// the milliseconds per kind of work between an earlier reading and this
@@ -123,9 +123,9 @@ index 1de3ed6..4dc066b 100644
 +    pub fn since(&self, earlier: &GpuTimes) -> [f64; GPU_WORK.len()] {
          std::array::from_fn(|i| (self.milliseconds[i] - earlier.milliseconds[i]).max(0.0))
      }
-
+ 
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index a4c2b5a..6c30177 100644
+index 81c971f..6d0d54e 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -784,6 +784,9 @@ struct Capture {
@@ -149,15 +149,15 @@ index a4c2b5a..6c30177 100644
 +    /// write-back of guest memory needs.
 +    Readback,
  }
-
+ 
 -const WORK_NAMES: [&str; 9] = ["other", "draw", "upload", "clear", "transfer", "capture", "copy", "download", "barrier"];
 +const WORK_NAMES: [&str; 11] = super::GPU_WORK;
-
+ 
  /// what the pipeline statistics count, in the order the results come
  const STATISTICS: vk::QueryPipelineStatisticFlags = vk::QueryPipelineStatisticFlags::from_raw(
 @@ -819,13 +828,28 @@ const TIMESTAMPS: u32 = 4096;
  const TIMED_BATCHES: u32 = 600;
-
+ 
  /// a timestamp's place: the kind of work the time after it goes to, and the
 -/// render target whose pass recorded it, u32::MAX outside a render pass.
 +/// render pass whose work it is, an index into [`Timing::pass_detail`],
@@ -167,7 +167,7 @@ index a4c2b5a..6c30177 100644
      work: Work,
      pass: u32,
  }
-
+ 
 +/// one render pass as it was recorded, for the per-pass report: the target it
 +/// drew into, its size and depth, whether it drew into the target's twin,
 +/// what needed the pass before it, and the milliseconds and draws it took.
@@ -215,7 +215,7 @@ index a4c2b5a..6c30177 100644
 @@ -902,6 +941,71 @@ fn sort_opaque() -> bool {
      *ON.get_or_init(|| std::env::var_os("ZAKURO_SORT_OPAQUE").is_some_and(|value| value != "0"))
  }
-
+ 
 +/// whether a draw that would begin a render pass of its own because the
 +/// guest bound no depth buffer keeps the pass already open on the same color
 +/// buffer instead, drawing with the depth the pass has and no depth test or
@@ -284,7 +284,7 @@ index a4c2b5a..6c30177 100644
  /// what the host waited for the GPU for
  #[derive(Clone, Copy)]
  enum Wait {
-@@ -1669,10 +1773,22 @@ pub struct Hardware {
+@@ -1679,10 +1783,22 @@ pub struct Hardware {
      /// opaque draws held back to record front to back, the nearest first,
      /// with the depth that orders them, see hold_back.
      held_back: Vec<(Recorded, f32)>,
@@ -311,7 +311,7 @@ index a4c2b5a..6c30177 100644
      /// textures copied from twins, as copies has those from surfaces
      twin_copies: QuickMap<DrawnTexture, Copied>,
      /// the batch the draw a draw in between follows staged its vertices and indices in, and where, the one in between reads them too
-@@ -1910,8 +2026,12 @@ impl Hardware {
+@@ -1920,8 +2036,12 @@ impl Hardware {
                  twins: false,
                  twin_draws: Vec::new(),
                  held_back: Vec::new(),
@@ -326,7 +326,7 @@ index a4c2b5a..6c30177 100644
                  twin_copies: QuickMap::default(),
                  twinned_inputs: None,
                  batch: 0,
-@@ -1926,6 +2046,12 @@ impl Hardware {
+@@ -1936,6 +2056,12 @@ impl Hardware {
                          pools: HashMap::new(),
                          current: Work::Other,
                          current_pass: u32::MAX,
@@ -339,7 +339,7 @@ index a4c2b5a..6c30177 100644
                          totals: [0.0; WORK_NAMES.len()],
                          logged: [0.0; WORK_NAMES.len()],
                          batches: 0,
-@@ -2002,8 +2128,11 @@ impl Hardware {
+@@ -2012,8 +2138,11 @@ impl Hardware {
              waited_done_count: u64::from(dones),
              shaded: timing.counts,
              pipeline_statistics: timing.statistics.is_some(),
@@ -352,11 +352,11 @@ index a4c2b5a..6c30177 100644
 +            captures_skipped: self.captures_skipped,
          })
      }
-
-@@ -2028,6 +2157,14 @@ impl Hardware {
+ 
+@@ -2038,6 +2167,14 @@ impl Hardware {
          passes
      }
-
+ 
 +    /// the last window's per-pass report (`ZAKURO_GPU_TIMES=1`): the render
 +    /// target that cost most, its passes in recording order with each one's
 +    /// GPU milliseconds, draws, depth and twin, what ended the pass before
@@ -368,7 +368,7 @@ index a4c2b5a..6c30177 100644
      /// does it run vertex shaders
      pub(crate) fn shades(&self) -> bool {
          self.shades
-@@ -2275,6 +2412,11 @@ impl Hardware {
+@@ -2285,6 +2422,11 @@ impl Hardware {
          if !self.recording || (timing.current == work && !ended) {
              return;
          }
@@ -380,9 +380,9 @@ index a4c2b5a..6c30177 100644
          if let Some((pool, marks)) = timing.pools.get_mut(&commands) {
              if (marks.len() as u32) + 1 < TIMESTAMPS {
                  // safe bc we're recording, the query was reset when the batch began
-@@ -2286,8 +2428,8 @@ impl Hardware {
+@@ -2296,8 +2438,8 @@ impl Hardware {
      }
-
+ 
      /// stamps the end of the work before a render pass begins, or of the pass
 -    /// just ended, so each pass's time goes to the target it drew into, and
 -    /// sets the pass the work after it goes to, u32::MAX outside one.
@@ -391,7 +391,7 @@ index a4c2b5a..6c30177 100644
      fn mark_pass(&mut self, pass: u32) {
          let commands = self.commands;
          let Some(timing) = &mut self.timing else { return };
-@@ -2322,8 +2464,13 @@ impl Hardware {
+@@ -2332,8 +2474,13 @@ impl Hardware {
              for (i, mark) in marks.iter().enumerate() {
                  let milliseconds = stamps[i + 1].wrapping_sub(stamps[i]) as f64 * timing.period / 1e6;
                  timing.totals[mark.work as usize] += milliseconds;
@@ -406,7 +406,7 @@ index a4c2b5a..6c30177 100644
                  }
              }
              marks.clear();
-@@ -2431,6 +2578,79 @@ impl Hardware {
+@@ -2441,6 +2588,79 @@ impl Hardware {
                      reported.join(", "),
                  );
              }
@@ -486,8 +486,8 @@ index a4c2b5a..6c30177 100644
              timing.batches = 0;
          }
          Ok(())
-@@ -2495,10 +2715,16 @@ impl Hardware {
-
+@@ -2505,10 +2725,16 @@ impl Hardware {
+ 
      /// ends the rendering and draws what waits to go into twins, b4 anything else reads or writes them
      fn end_rendering(&mut self) {
 +        let why = self.pending_break;
@@ -503,7 +503,7 @@ index a4c2b5a..6c30177 100644
              // safe bc rendering was begun in this command buffer
              unsafe { self.device.cmd_end_rendering(self.commands) };
          }
-@@ -2594,6 +2820,7 @@ impl Hardware {
+@@ -2604,6 +2830,7 @@ impl Hardware {
      /// clears rows of memory of a surface to one pixel, on the GPU
      fn clear_rows(&mut self, index: usize, rows: (u32, u32), pixel: &[u8]) -> Result<(), String> {
          self.begin()?;
@@ -511,7 +511,7 @@ index a4c2b5a..6c30177 100644
          self.mark(Work::Clear, false);
          self.end_rendering();
          self.barrier();
-@@ -4045,7 +4272,7 @@ impl Hardware {
+@@ -4055,7 +4282,7 @@ impl Hardware {
          };
          let raise = (height - draw.height) as i32;
          // a flush looking one of them up drops what the other had checked
@@ -520,10 +520,10 @@ index a4c2b5a..6c30177 100644
              let size = (draw.width, height);
              let color = self.surface_rows(memory, draw.target, size, Kind::Color(draw.format), true, Some(rows))?;
              let depth = match draw.depth {
-@@ -4085,6 +4312,21 @@ impl Hardware {
+@@ -4095,6 +4322,21 @@ impl Hardware {
          let real = pass != Pass::Twin;
          let twin = twinned && pass != Pass::Twinned;
-
+ 
 +        // a draw the guest gives no depth buffer, into the color buffer a
 +        // pass with depth is already drawing into, keeps that pass and draws
 +        // with the depth attachment it has and no depth test or write: the
@@ -542,7 +542,7 @@ index a4c2b5a..6c30177 100644
          // a texture taken from a buffer this pass drew into has to see those
          // draws: record what was held back first, or its copy would read what
          // the buffer held before them
-@@ -4200,6 +4442,14 @@ impl Hardware {
+@@ -4210,6 +4452,14 @@ impl Hardware {
          let depth_write = writable && mask & (1 << 12) != 0;
          // the stencil's ops apply w/ its test's bit clear too, the test then always passing, see Stencil::read
          let stencil_test = draw.depth.is_some_and(|(_, bytes)| bytes == 4) && super::Stencil::read(r, writable).is_some();
@@ -557,8 +557,8 @@ index a4c2b5a..6c30177 100644
          let stencil_compare = match r[REG_STENCIL_TEST] & 1 {
              0 => r[REG_STENCIL_TEST] & !0x70 | 0x10,
              _ => r[REG_STENCIL_TEST],
-@@ -4243,12 +4493,14 @@ impl Hardware {
-
+@@ -4253,12 +4503,14 @@ impl Hardware {
+ 
          self.mark(Work::Draw, false);
          if self.uploads {
 +            self.pending_break = Break::Uploads;
@@ -572,7 +572,7 @@ index a4c2b5a..6c30177 100644
                  self.end_rendering();
                  if fast_barriers() {
                      self.barrier_rendering();
-@@ -4343,11 +4595,14 @@ impl Hardware {
+@@ -4353,11 +4605,14 @@ impl Hardware {
              count: vertex_count as u32,
              topology,
          };
@@ -588,7 +588,7 @@ index a4c2b5a..6c30177 100644
                  self.flush_held_back();
                  self.record(&recorded);
              }
-@@ -4362,44 +4617,43 @@ impl Hardware {
+@@ -4372,44 +4627,43 @@ impl Hardware {
      /// opaque draws front to back, the nearest first, so the GPU's early depth
      /// test drops the fragments hidden behind them; false records it now, and
      /// records what was held back first, in its place. `ZAKURO_SORT_OPAQUE=1`
@@ -664,9 +664,9 @@ index a4c2b5a..6c30177 100644
 +            }
 +        }
      }
-
+ 
      /// records the draws held back, front to back: the nearest first, so the
-@@ -4418,13 +4672,64 @@ impl Hardware {
+@@ -4428,13 +4682,64 @@ impl Hardware {
              // stable, so draws at the same depth keep the title's order
              held.sort_by(|a, b| b.1.total_cmp(&a.1));
          }
@@ -677,7 +677,7 @@ index a4c2b5a..6c30177 100644
              self.record(recorded);
          }
      }
-
+ 
 +    /// a draw's front-to-back key when its state lets the pass record it in a
 +    /// different order, and why not otherwise, see [`SortState`].
 +    fn sort_key(state: SortState, placed: Option<&[super::Screen]>) -> Result<f32, SortReason> {
@@ -733,7 +733,7 @@ index a4c2b5a..6c30177 100644
      /// records a draw inside the rendering into its buffers or their twins
      fn record(&mut self, recorded: &Recorded) {
          let r = recorded;
-@@ -4557,10 +4862,13 @@ impl Hardware {
+@@ -4567,10 +4872,13 @@ impl Hardware {
              }
              self.draws += 1;
              if let Some(timing) = &mut self.timing {
@@ -749,8 +749,8 @@ index a4c2b5a..6c30177 100644
              }
              match vertex_infos {
                  Some(infos) => match r.shaded.and_then(|staged| staged.index_type) {
-@@ -4587,14 +4895,29 @@ impl Hardware {
-
+@@ -4597,14 +4905,29 @@ impl Hardware {
+ 
      /// begins rendering into views the size of a color surface, its own image and its depth surface's or their twins
      fn begin_rendering_into(&mut self, color: usize, color_view: vk::ImageView, depth_view: Option<vk::ImageView>) {
 -        let (addr, width, height) = {
@@ -784,15 +784,15 @@ index a4c2b5a..6c30177 100644
              let total = timing.passes.entry(addr).or_insert(PassTotal {
                  width,
                  height,
-@@ -4796,6 +5119,7 @@ impl Hardware {
-
+@@ -4928,6 +5251,7 @@ impl Hardware {
+ 
      /// records the transfer shader going over size pixels, from one image to another, like the constants say
-     fn dispatch_transfer(&mut self, (source, target): (vk::ImageView, vk::ImageView), constants: [i32; 11], size: (u32, u32)) -> Result<(), String> {
+     fn dispatch_transfer(&mut self, (source, target): (vk::ImageView, vk::ImageView), constants: [i32; 12], size: (u32, u32)) -> Result<(), String> {
 +        self.pending_break = Break::Transfer;
          self.mark(Work::Transfer, false);
          let (layout, pipeline) = self.transfer_pipeline()?;
          self.end_rendering();
-@@ -4909,6 +5233,7 @@ impl Hardware {
+@@ -5041,6 +5365,7 @@ impl Hardware {
      /// a texture reaching past the surface's last row has the rows past it as memory holds them,
      /// a twin one gets copied from the surface's twin when it has one
      fn copy_texture(&mut self, texture: &DrawnTexture, bound: &BoundTexture, twin: bool) -> Result<vk::ImageView, String> {
@@ -800,8 +800,8 @@ index a4c2b5a..6c30177 100644
          self.mark(Work::Copy, false);
          let (source, row) = self.texture_source(texture).ok_or("the buffer a texture was drawn into is gone")?;
          let twin = twin && self.surfaces[source].twinned;
-@@ -5076,12 +5401,22 @@ impl Hardware {
-
+@@ -5208,12 +5533,22 @@ impl Hardware {
+ 
      /// records a copy of a surface for the host to read later
      fn capture(&mut self, index: usize) -> Result<(), String> {
 -        self.mark(Work::Capture, false);
@@ -825,7 +825,7 @@ index a4c2b5a..6c30177 100644
          }
          self.end_rendering();
          self.barrier();
-@@ -5090,6 +5425,7 @@ impl Hardware {
+@@ -5222,6 +5557,7 @@ impl Hardware {
              self.barrier();
          }
          let batch = self.batch;
@@ -833,7 +833,7 @@ index a4c2b5a..6c30177 100644
          let surface = &mut self.surfaces[index];
          let source = surface.native.as_ref().unwrap_or(&surface.image).image;
          let Some(capture) = surface.capture.as_mut() else { unreachable!("made above") };
-@@ -5108,6 +5444,7 @@ impl Hardware {
+@@ -5240,6 +5576,7 @@ impl Hardware {
              self.device.cmd_pipeline_barrier2(self.commands, &vk::DependencyInfo::default().memory_barriers(&to_host));
          }
          capture.batch = batch;
@@ -841,7 +841,7 @@ index a4c2b5a..6c30177 100644
          capture.current = true;
          Ok(())
      }
-@@ -5117,13 +5454,14 @@ impl Hardware {
+@@ -5249,13 +5586,14 @@ impl Hardware {
          if self.direct {
              return self.upright_image(index, false);
          }
@@ -858,7 +858,7 @@ index a4c2b5a..6c30177 100644
          }
          let (layout, pipeline) = self.upright_pipeline()?;
          self.end_rendering();
-@@ -5168,7 +5506,8 @@ impl Hardware {
+@@ -5300,7 +5638,8 @@ impl Hardware {
      /// records a surface turned upright into the image a presenter sharing the device draws it from, or its twin into the twin's
      /// the batch's first barrier waits for the presents submitted b4, which may still read the image
      fn upright_image(&mut self, index: usize, twin: bool) -> Result<(), String> {
@@ -868,7 +868,7 @@ index a4c2b5a..6c30177 100644
          // a row of the surface is a column of the screen
          let (width, height) = (self.surfaces[index].height * self.scale, self.surfaces[index].width * self.scale);
          let made = match twin {
-@@ -5716,6 +6055,7 @@ impl Hardware {
+@@ -5848,6 +6187,7 @@ impl Hardware {
      /// writes the given surfaces back to guest memory, from their captures when those still hold them,
      /// otherwise running the batch and reading them back
      fn write_back<M: GpuMemory>(&mut self, memory: &mut M, dirty: Vec<usize>) -> Result<(), String> {
@@ -876,7 +876,7 @@ index a4c2b5a..6c30177 100644
          self.mark(Work::Download, false);
          let (captured, others): (Vec<usize>, Vec<usize>) =
              dirty.into_iter().partition(|&i| self.surfaces[i].captured().is_some());
-@@ -6568,4 +6908,65 @@ mod tests {
+@@ -6700,4 +7040,65 @@ mod tests {
          draws.sort_by(|a, b| b.0.total_cmp(&a.0));
          assert_eq!(draws.map(|(_, at)| at), [1, 2, 0]);
      }

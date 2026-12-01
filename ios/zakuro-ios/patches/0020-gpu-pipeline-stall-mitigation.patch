@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index 242401c..dfac030 100644
+index 9b5c9ca..ba49ef4 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -702,6 +702,23 @@ fn pipeline_stats() -> bool {
@@ -90,7 +90,7 @@ index 242401c..dfac030 100644
      );
  }
  
-@@ -1970,6 +2015,34 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
+@@ -1980,6 +2025,34 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
      keys
  }
  
@@ -125,7 +125,7 @@ index 242401c..dfac030 100644
  /// what the PICA's blend function register asks for
  fn blend_equation(config: u32) -> vk::ColorBlendEquationEXT {
      let factor = |raw: u32| {
-@@ -2543,6 +2616,10 @@ pub struct Hardware {
+@@ -2553,6 +2626,10 @@ pub struct Hardware {
      pipelines: QuickMap<PipelineKey, vk::Pipeline>,
      /// the last pipeline a draw found made for its own key, the next draw mostly shares it, a pipeline stays in the map for good
      last_pipeline: Option<(PipelineKey, vk::Pipeline)>,
@@ -136,7 +136,7 @@ index 242401c..dfac030 100644
      /// made the first time a display transfer runs here
      transfer: Option<Compute>,
      /// made the first time a texture gets read out of a depth buffer, w/ where the samples go on the way
-@@ -2847,6 +2924,8 @@ impl Hardware {
+@@ -2857,6 +2934,8 @@ impl Hardware {
                  shading: Block::default(),
                  pipelines: QuickMap::default(),
                  last_pipeline: None,
@@ -145,7 +145,7 @@ index 242401c..dfac030 100644
                  transfer: None,
                  depth: None,
                  upright: None,
-@@ -2974,8 +3053,47 @@ impl Hardware {
+@@ -2984,8 +3063,47 @@ impl Hardware {
                  vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
                  vk::ImageAspectFlags::COLOR,
              )?;
@@ -195,7 +195,7 @@ index 242401c..dfac030 100644
                  for key in generic_keys(hardware.shades) {
                      let module = hardware.vertex_module(key.vertex);
                      hardware.compiler.send_generic(Job::Compile(key, module, None));
-@@ -4515,6 +4633,20 @@ impl Hardware {
+@@ -4525,6 +4643,20 @@ impl Hardware {
          if let Some(&pipeline) = self.pipelines.get(&key) {
              return Ok(pipeline);
          }
@@ -216,7 +216,7 @@ index 242401c..dfac030 100644
          let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
          let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
          let started = std::time::Instant::now();
-@@ -4569,6 +4701,12 @@ impl Hardware {
+@@ -4579,6 +4711,12 @@ impl Hardware {
          Some(pipeline)
      }
  
@@ -229,7 +229,7 @@ index 242401c..dfac030 100644
      /// the pipeline a draw goes thru
      /// till the one made for its key is ready the compiler makes it,
      /// and the draw goes thru one that draws the same,
-@@ -4916,7 +5054,10 @@ impl Hardware {
+@@ -4926,7 +5064,10 @@ impl Hardware {
  
      /// has the compiler do a job, or does it here when waiting for it or when there's no compiler
      fn hand(&mut self, job: Job) {
@@ -241,7 +241,7 @@ index 242401c..dfac030 100644
              true => job,
              false => match self.compiler.send(job) {
                  Some(job) => job,
-@@ -8292,4 +8433,31 @@ mod tests {
+@@ -8424,4 +8565,31 @@ mod tests {
          assert_eq!(codes[3], glsl::attribute_code(1, 4));
          assert_eq!(codes[4], 0, "a register w/ only the defaults takes no attribute");
      }

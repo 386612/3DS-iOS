@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/raster.rs b/crates/zakuro-gpu/src/raster.rs
-index 4c6f1b7..2a8f657 100644
+index b3ba73f..5075cb1 100644
 --- a/crates/zakuro-gpu/src/raster.rs
 +++ b/crates/zakuro-gpu/src/raster.rs
 @@ -3065,7 +3065,7 @@ pub fn draw<M: GpuMemory>(

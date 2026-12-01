@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index 5df32dd..af36a7a 100644
+index 39582e2..3f202a5 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -399,6 +399,15 @@ impl Block {
@@ -18,7 +18,7 @@ index 5df32dd..af36a7a 100644
  fn vk_error(what: &'static str) -> impl Fn(vk::Result) -> String {
      move |error| format!("could not {what}, {error}")
  }
-@@ -5598,7 +5607,11 @@ impl Hardware {
+@@ -5615,7 +5624,11 @@ impl Hardware {
          self.surfaces[target].changed();
          self.surfaces[target].guard_writes(memory);
          self.overdrawn(target, (0, self.surfaces[target].height), None);

@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index ea84886..a672f97 100644
+index ae70d05..02395b9 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -419,6 +419,15 @@ fn hw_vertex_fetch() -> bool {
@@ -18,7 +18,7 @@ index ea84886..a672f97 100644
  /// C3: ZAKURO_PIPELINE_STATS=1 logs what translation and pipeline compilation cost,
  /// on the draw path and on the compiler threads, and how many draws fall back while
  /// a pipeline is not ready. Diagnostic only, no behaviour change.
-@@ -1779,7 +1788,7 @@ enum VertexStage {
+@@ -1789,7 +1798,7 @@ enum VertexStage {
  }
  
  /// a program translated, by its fingerprint, its entry point and where its outputs go, what the translation's made from
@@ -27,7 +27,7 @@ index ea84886..a672f97 100644
  
  /// how far a program's translation got
  #[derive(Debug, Clone, Copy, PartialEq)]
-@@ -1979,10 +1988,15 @@ fn work(
+@@ -1989,10 +1998,15 @@ fn work(
      match job {
          Job::Translate(key, program) => {
              // a panic is a bug in the translation, the interpreter can cover for it
@@ -44,7 +44,7 @@ index ea84886..a672f97 100644
                  Ok(_) => log::debug!(
                      target: "zakuro_gpu::programs",
                      "translated program {:016X} from {} in {:.1} ms",
-@@ -2645,6 +2659,9 @@ impl Hardware {
+@@ -2655,6 +2669,9 @@ impl Hardware {
                      hardware.compiler.send_generic(Job::Compile(key, module));
                  }
              }
@@ -54,7 +54,7 @@ index ea84886..a672f97 100644
              Ok(hardware)
          }
      }
-@@ -4517,7 +4534,7 @@ impl Hardware {
+@@ -4527,7 +4544,7 @@ impl Hardware {
              return (VertexStage::Interpreted, false);
          }
          let unit = shading.unit;
