@@ -410,11 +410,12 @@ not touch a system that is already running. A pack needs the host-GPU renderer
 renderer the loader warns and leaves a pack out.
 
 The pack goes in the title's mods folder under the data directory the app passes
-to `zk_create`. That directory is the title's own game folder in the app
-(`Documents/Games/<TID>`), so the pack path is:
+to `zk_create`. That directory is the app's runtime data directory for the
+title (`Documents/data/<TID>`; the game data itself stays in
+`Documents/Games/<TID>`), so the pack path is:
 
 ```text
-Documents/Games/<TID>/mods/<TID>/textures/
+Documents/data/<TID>/mods/<TID>/textures/
     pack.json                              optional, Citra/Azahar's
     <any folders>/tex1_<W>x<H>_<hash>_<fmt>.png
 ```

@@ -227,8 +227,8 @@ opens a pack when the folder exists, so on an app with no pack nothing changes.
 `zk_create` logs whether the pack folder is there; `zk_set_texture_packs`
 logs the state the next load uses.
 
-The pack folder is the app's data directory for the title
-(`Documents/Games/<TID>`) plus `mods/<TID>/textures`, the title id 16
+The pack folder is the app's runtime data directory for the title
+(`Documents/data/<TID>`) plus `mods/<TID>/textures`, the title id 16
 hex digits upper or lower case, with the layout a Citra/Azahar pack has under
 `load/textures/<TID>/`: PNGs in any folders and an optional
 `pack.json`. Only PNG is read (DDS/KTX are skipped with a warning), only
