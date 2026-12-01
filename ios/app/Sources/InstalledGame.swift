@@ -9,7 +9,7 @@
 //  after installing the build is the game data:
 //
 //    Documents/Games/<TITLEID>/GameInfo.json   launcher manifest
-//    Documents/Games/<TITLEID>/GameRom.cci     the user's decrypted game data
+//    Documents/Games/<TITLEID>/GameRom.<cci|3ds|cia>  the user's decrypted game data
 //    Documents/Games/<TITLEID>/cover.png       optional
 //
 //  This file scans that folder and validates what the launcher pushed:
