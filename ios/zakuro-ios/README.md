@@ -305,6 +305,24 @@ it. Polling, reading and answering all belong on the runtime's serial queue. The
 three functions are additive: an app that never calls them keeps the old
 behaviour (the title simply keeps waiting), and no existing signature changed.
 
+## Guest linear memory (0.4.0)
+
+The 3DS kernel splits FCRAM into `APPLICATION`, `SYSTEM` and `BASE` regions and
+a title's ExHeader picks the region its code is mapped from. Linear memory is the
+DMA-visible FCRAM whose guest virtual address is the console's linear base
+(`0x14000000` for older kernels, `0x30000000` for kernel 2.44 and newer) plus its
+physical offset from FCRAM.
+
+Before patch 0027, Zakuro allocated linear memory from the same region as the
+title's code. Some retail titles mark their code as system memory but still ask
+for a linear block larger than the system region (an observed request is
+`0x3063000`, about 50.7 MiB); the guest then failed with
+`out of linear memory` and branched to `0x0` on boot. Patch 0027 allocates
+linear memory from the APPLICATION region, where the console's linear heap
+lives, while code, stack and BSS still honor the ExHeader's memory type. The
+boot log now prints the chosen memory region and linear heap base next to the
+app-memory line, so a failure is visible without guessing.
+
 ## Saved states
 
 The library can write the whole console — CPU, kernel objects, services, GPU
