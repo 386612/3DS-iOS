@@ -124,7 +124,7 @@ So linking `zakuro-core` already links the Vulkan backend;
 | `device: Option<Arc<SharedDevice>>` | `None` | Vulkan device shared with a presenter; `None` lets the renderer make its own, so no presenter is needed |
 | `resolution: u32` | `1` | internal render scale of the host-GPU renderer (`1` = 400×240; software always 1x); `zk_set_render_scale` sets it to 1–4 for the next load |
 | `interpolate: bool` | `false` | frame interpolation; needs a presenter with a shared device (not used in v1) |
-| `texture_packs: bool` | `true` | texture packs; need the hardware renderer (the iOS FFI keeps this off) |
+| `texture_packs: bool` | `true` | texture packs; need the hardware renderer. The iOS FFI keeps upstream's on default and `zk_set_texture_packs` flips it for the next load (2.6) |
 
 `crates/zakuro-core/src/loader.rs:202` (the loader wires it automatically):
 
@@ -209,6 +209,36 @@ obsolete in MoltenVK; do not use it.
 | 2 | No MoltenVK binary in the app | — | the app embeds/links MoltenVK (4.3); **the binary is never committed** |
 | 3 | `config.hardware_renderer` was hard-coded `false` | `zk_create` | this change makes it switchable at build time (`ZAKURO_IOS_HARDWARE`) and at run time (`zk_set_hardware_renderer`) |
 | 4 | No iOS presenter / `UIView` entry point (A1 only) | presenter only accepts winit raw handles | implemented in `ios/zakuro-ios/src/presenter.rs` (3.2): `RawWindowHandle::UiKit` + `VulkanPresenter`; the app adds a `MetalScreenView` (`UIView` + `CAMetalLayer`) |
+
+### 2.6 Texture packs (enabled by the iOS FFI)
+
+Upstream Zakuro already swaps a title's textures for a Citra/Azahar pack:
+`crates/zakuro-core/src/loader.rs` opens
+`data_dir/mods/<title id>/textures` through `zakuro_gpu::pack::Pack`
+when `Config.texture_packs` is on, and `crates/zakuro-gpu/src/pack.rs`
+reads the PNGs. The loader puts the pack on the renderer's GPU only; a software
+renderer is warned about and the pack is left out.
+
+The iOS wrapper used to hard-code `config.texture_packs = false`; it now
+defaults to on, like upstream, and `zk_set_texture_packs(enabled)`
+(src/lib.rs) sets it process-wide for the next `zk_create` /
+`zk_create_presented` (a loaded system keeps its value). The loader only
+opens a pack when the folder exists, so on an app with no pack nothing changes.
+`zk_create` logs whether the pack folder is there; `zk_set_texture_packs`
+logs the state the next load uses.
+
+The pack folder is the app's data directory for the title
+(`Documents/Games/<TID>`) plus `mods/<TID>/textures`, the title id 16
+hex digits upper or lower case, with the layout a Citra/Azahar pack has under
+`load/textures/<TID>/`: PNGs in any folders and an optional
+`pack.json`. Only PNG is read (DDS/KTX are skipped with a warning), only
+textures read from guest memory (never ones the GPU drew), and the pictures
+decode in the background. README.md's Texture packs section has the file
+naming (including the decimal texture format number in `tex1_..._<hash>_<n>`),
+`pack.json` options and the hash diagnostics in full: the loader logs the
+pack and its hash mode, the wrapper logs the folder and switch state, and
+Citra/Azahar texture dumps carry the same `tex1_...` hashes that a pack
+needs.
 
 The Vulkan device/instance requirements behind gap 1 are listed in 4.6.
 
@@ -600,7 +630,7 @@ build; fps not lower than A0; soak passes.
   load (no run-time renderer rebuild).
 - GPU vertex shading (`zk_set_hardware_option("gpu_shaders", "1")`) versus CPU.
 - Pipeline cache warm-up/sizing (`MOST_PIPELINE_BYTES = 64 MiB`).
-- Texture packs / 3D stereo / interpolation (presenter features behind app UI).
+- Texture packs (runtime enabled through the C ABI, 2.6; a settings UI is still to come), 3D stereo and interpolation (presenter features behind app UI).
 
 ## 6. Plan B: direct Metal PICA compatibility layer (not in v1)
 
@@ -717,11 +747,12 @@ Run from the repository root, on the macOS build machine:
 #    idempotently and prints one line per patch.
 scripts/build-zakuro-ios.sh
 
-# The patches were generated against upstream f54cbdb (2026-11-12); pin that
-# revision if the checkout moved on since.
-git -C third_party/zakuro rev-parse --short HEAD    # expect f54cbdb
-# git -C third_party/zakuro fetch --depth 1 origin f54cbdb302195193688eff8dc52844b3316c4487
-# git -C third_party/zakuro checkout f54cbdb302195193688eff8dc52844b3316c4487
+# The patches were rebased onto upstream v0.2.33, head
+# 14e5786904727f8438600741e6b74b65be5e9f42 (2026-11-24); the pin in
+# scripts/build-zakuro-ios.sh is that revision.
+git -C third_party/zakuro rev-parse --short HEAD    # expect 14e57869
+# git -C third_party/zakuro fetch --depth 1 origin 14e5786904727f8438600741e6b74b65be5e9f42
+# git -C third_party/zakuro checkout 14e5786904727f8438600741e6b74b65be5e9f42
 ```
 
 For an existing checkout, apply the patches by hand (the automatic step reports

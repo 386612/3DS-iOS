@@ -120,7 +120,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::PathBuf;
 use std::ptr;
-use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -430,6 +430,19 @@ fn render_scale() -> u32 {
         .clamp(MIN_RENDER_SCALE, MAX_RENDER_SCALE)
 }
 
+/// Texture packs are on by default, like upstream's Config.texture_packs.
+///
+/// zk_set_texture_packs flips this for the systems the next zk_create or
+/// zk_create_presented loads. The loader reads a pack only when
+/// data_dir/mods/<title id>/textures exists, so leaving this on w/ no pack in
+/// place changes nothing.
+static TEXTURE_PACKS: AtomicBool = AtomicBool::new(true);
+
+/// Whether the next load should swap the title's textures for its texture pack.
+fn texture_packs_enabled() -> bool {
+    TEXTURE_PACKS.load(Ordering::Relaxed)
+}
+
 /// Stores a new render scale, or leaves the old one and returns `false` for a
 /// value outside `1..=4`.
 fn store_render_scale(scale: u32) -> bool {
@@ -460,6 +473,35 @@ fn hardware_probe_result() -> Option<String> {
 /// [`zk_create`] prints this once per load, next to the linked-code lines, so
 /// `idevicesyslog` answers "did the spike take the GPU path?" without an app
 /// change. `METAL.md` explains the build and device steps.
+/// Logs where a loaded title's texture pack would be, so a device log says
+/// whether one is in place. The loader's own texture pack line lists what it
+/// read, and zk_set_texture_packs says whether packs are on at all.
+fn log_texture_pack_outcome(system: &System) {
+    if !texture_packs_enabled() {
+        return;
+    }
+    let Some(data_dir) = system.config.data_dir.as_deref() else {
+        eprintln!("zk_create: texture packs on, but no data directory was given; none can be read");
+        return;
+    };
+    let Some(title) = system.title.as_ref() else {
+        eprintln!("zk_create: texture packs on, but the title did not load");
+        return;
+    };
+    let dir = zakuro_core::mods::textures(data_dir, title.program_id());
+    if dir.is_dir() {
+        eprintln!(
+            "zk_create: texture pack folder {} exists; the loader's texture pack line lists what it read",
+            dir.display()
+        );
+    } else {
+        eprintln!(
+            "zk_create: texture packs on, no pack folder at {} (the game's own textures are used)",
+            dir.display()
+        );
+    }
+}
+
 fn log_hardware_outcome(system: &System) {
     let requested = system.config.hardware_renderer;
     if system.gpu.draws_on_gpu() {
@@ -954,7 +996,12 @@ pub(crate) fn create_system(
     // looks: METAL.md has the small upstream patch for it.
     config.hardware_renderer = presented || hardware_requested();
     config.device = device;
-    config.texture_packs = false;
+    // Texture packs are on by default (upstream's default too): the loader looks
+    // in data_dir/mods/<title id>/textures, laid out like Citra/Azahar, and
+    // reads nothing when the folder has no pack. They need the host-GPU
+    // renderer; with the software renderer the loader warns and leaves a pack
+    // out. zk_set_texture_packs flips this for the next load.
+    config.texture_packs = texture_packs_enabled();
     // iOS forbids executable memory: no JIT, no recompiled-code discovery here.
     config.find_recompiled = false;
     // The internal render resolution of the host-GPU renderer (1x = the
@@ -1062,6 +1109,7 @@ pub(crate) fn create_system(
             log_linked_outcome(&system);
             log_hardware_outcome(&system);
             log_presentation_outcome(&system, presented);
+            log_texture_pack_outcome(&system);
             Box::into_raw(Box::new(system)) as *mut c_void
         }
         Err(error) => {
@@ -1340,6 +1388,32 @@ pub extern "C" fn zk_set_render_scale(scale: u32) -> i32 {
          loaded system keeps its scale",
         400 * scale,
         240 * scale
+    );
+    0
+}
+
+/// Turns texture packs on (the default) or off for the systems zk_create and
+/// presenter::zk_create_presented load from now on.
+///
+/// A pack goes in the title's mods folder under the data directory passed to
+/// zk_create: data_dir/mods/<title id>/textures, the title id 16 hex digits
+/// upper or lower case. Its contents are a Citra/Azahar texture pack
+/// (load/textures/<title id>/): PNGs in any folders under it and an optional
+/// pack.json. Only PNG is read; DDS and KTX files are left out w/ a warning.
+/// Packs need the host-GPU renderer (zk_set_hardware_renderer) and only replace
+/// textures the game reads from memory, never ones the GPU drew. The loader
+/// reads a pack only when the folder exists, so leaving this on w/ no pack
+/// changes nothing. The setting is process-wide, like the renderer switches,
+/// and applies to the next load; a loaded system keeps what it started w/.
+/// zk_create logs whether the pack folder is there.
+///
+/// Returns 0.
+#[no_mangle]
+pub extern "C" fn zk_set_texture_packs(enabled: i32) -> i32 {
+    TEXTURE_PACKS.store(enabled != 0, Ordering::Relaxed);
+    eprintln!(
+        "zk_set_texture_packs: texture packs {} for the next load",
+        if enabled != 0 { "on" } else { "off" }
     );
     0
 }
@@ -1714,7 +1788,8 @@ mod tests {
         zk_last_frame_gpu_busy_micros, zk_last_frame_micros,
         zk_last_screen_read_micros, zk_linked_code, zk_linked_program_id, zk_profiler_hot_spots,
         zk_profiler_start, zk_recompiled, zk_recompiled_status, zk_set_hardware_option,
-        zk_set_hardware_renderer, zk_set_render_scale, zk_set_vulkan_library, DEFAULT_RENDER_SCALE,
+        zk_set_hardware_renderer, zk_set_render_scale, zk_set_texture_packs,
+        zk_set_vulkan_library, texture_packs_enabled, DEFAULT_RENDER_SCALE,
         KEYBOARD_JSON_MAX_BYTES, MAX_RENDER_SCALE, MIN_RENDER_SCALE, RENDER_SCALE,
     };
     #[cfg(feature = "linked")]
@@ -2272,5 +2347,16 @@ mod tests {
         assert_eq!(zk_keyboard_pending(ptr::null_mut()), 0);
         assert!(zk_keyboard_request_json(ptr::null_mut()).is_null());
         assert_eq!(zk_answer_keyboard(ptr::null_mut(), c"x".as_ptr(), 0), -1);
+    }
+
+    /// Texture packs start on, like upstream, and the FFI switch applies to the
+    /// next load; no pack in place means the loader reads nothing either way.
+    #[test]
+    fn texture_packs_default_on_and_switch_for_the_next_load() {
+        assert!(texture_packs_enabled(), "texture packs default to on");
+        assert_eq!(zk_set_texture_packs(0), 0);
+        assert!(!texture_packs_enabled());
+        assert_eq!(zk_set_texture_packs(1), 0);
+        assert!(texture_packs_enabled());
     }
 }
