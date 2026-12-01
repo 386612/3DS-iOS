@@ -6,10 +6,10 @@
 ## 0.3.6 — candidates（未开始）
 
 ### 0.3.6 feature candidates（2026-12-01 可行性评估；详见 `.internal/0.3.6-feasibility.md`）
-- [ ] **Texture replacement MVP（P0，优先）**：pinned Zakuro 已完整支持 Citra/Azahar PNG 纹理包；只需打开 iOS FFI 的 texture_packs、launcher 导入/推送 `Documents/Games/<TITLEID>/mods/<TITLEID>/textures`、per-game 开关与 UI；约 3–7 人日，风险低。
-- [ ] **Decrypted CIA 基础游戏（P1）**：运行时 `Title::load` 与 3dsrecomp 已支持 decrypted CIA；需补 pack CLI CIA 解析、launcher/app 扩展名与 GameInfo/schema/UI、docs/tests；约 1–2 周；加密 CIA 不支持（不引入 keys）。
-- [ ] **DLC MVP（P1，数据型）**：运行时 `Config.dlc` 已支持 decrypted DLC CIA；需 launcher 关联/推送、iOS FFI/config、GameInfo schema；约 2–4 周；需 per-title 验证。
-- [ ] **Game updates（P2）**：运行时支持 update CIA，但 update 代码需要 AOT 重编译才能保持 AOT-only；需 3dsrecomp update-CIA/Mods 构建链路 + FFI/UI；约 3–6 周，风险高，可能排 0.3.7。
+- [ ] **Texture replacement MVP（P0，优先）**：pinned Zakuro 已完整支持 Citra/Azahar PNG 纹理包（CityHash64、pack.json、hash 诊断、PNG-only）；只需打开 iOS FFI 的 texture_packs、launcher 导入/推送 `Documents/Games/<TITLEID>/mods/<TITLEID>/textures`、per-game 开关与 UI；约 8–12 人日（2 周），风险低。
+- [ ] **Decrypted CIA 基础游戏（P0/P1）**：运行时 `Title::load` 与 3dsrecomp 已支持 decrypted CIA；需补 pack CLI CIA 解析、launcher/app 扩展名与 GameInfo/schema/UI、docs/tests；约 5–10 人日（1–2 周）；加密 CIA 不支持（不引入 keys）。
+- [ ] **DLC MVP（P1，数据型）**：运行时 `Config.dlc` 已支持 decrypted DLC CIA；需 launcher 关联/推送、iOS FFI/config、GameInfo schema；约 8–12 人日（2 周）；需 per-title 验证与 low32 匹配修正。
+- [ ] **Game updates（P2）**：运行时支持 update CIA，但 update ExeFS 是完整更新后代码，必须重编 GamePack 并放宽 build-game-pack 的 00040000 title ID；约 15–25 人日（3–5 周），与一 ROM 一 GamePack 冲突，建议 0.4.x 单独 minor。
 
 ### Runtime / GPU draw path
 - [ ] C6 restructure: attribute fetch only where the scene is vertex-bound; limit/dedupe
