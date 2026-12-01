@@ -271,6 +271,51 @@ enum SelfCheckCore {
             } catch {
                 expect("push plan: texture pack integration", false, error.launcherFailure().plainText)
             }
+
+            do {
+                let updateFile = FileManager.default.temporaryDirectory.appendingPathComponent("selfcheck-update-" + UUID().uuidString + ".cia")
+                try Data([1, 2, 3, 4, 5]).write(to: updateFile)
+                defer { try? FileManager.default.removeItem(at: updateFile) }
+                let update = UpdatePackageInfo(
+                    baseTitleID: game.titleID,
+                    updateTitleID: "0004000E00055E00",
+                    version: 4224,
+                    ciaPath: updateFile.path,
+                    contentZeroPath: updateFile.path,
+                    bytes: 5,
+                    sha256: String(repeating: "c", count: 64),
+                    contentZeroBytes: 5)
+                var updatedGame = game
+                updatedGame.update = update
+                let updatePlan = try planner.plan(
+                    game: updatedGame,
+                    manifest: fixtureManifest,
+                    device: MockFixtures.devices.first,
+                    stagingDirectory: MockFixtures.stagingRoot
+                )
+                expect("push plan: update.cia is included before the manifest",
+                       updatePlan.files.count >= 2
+                       && updatePlan.files[updatePlan.files.count - 2].name == "update.cia"
+                       && updatePlan.files.last?.name == "GameInfo.json",
+                       updatePlan.files.map { $0.name }.joined(separator: ","))
+                expect("push plan: update remote path is Documents/Games/<BASE_TITLEID>/update.cia",
+                       updatePlan.files[updatePlan.files.count - 2].remotePath == "Documents/Games/0004000000055E00/update.cia")
+                if let infoPath = updatePlan.files.last?.localPath,
+                   let data = FileManager.default.contents(atPath: infoPath),
+                   let object = PackJSON.object(data),
+                   let metadata = object["update"] as? [String: Any] {
+                    expect("shell GameInfo: optional update metadata",
+                           metadata["file"] as? String == "update.cia"
+                           && metadata["titleID"] as? String == "0004000E00055E00"
+                           && (metadata["version"] as? NSNumber)?.uint32Value == 4224
+                           && (metadata["bytes"] as? NSNumber)?.int64Value == 5
+                           && metadata["sha256"] as? String == String(repeating: "c", count: 64))
+                } else {
+                    expect("shell GameInfo: optional update metadata", false, "GameInfo.json not readable")
+                }
+            } catch {
+                expect("push plan: update integration", false, error.launcherFailure().plainText)
+            }
         }
 
         // 8. Library IPA inspection rules (never install a bare shell / a ROM-full IPA)

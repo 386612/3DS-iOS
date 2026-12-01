@@ -112,6 +112,18 @@ public sealed class LauncherWorkspace
     /// <summary>Imported Citra/Azahar texture packs, one subdirectory per title ID.</summary>
     public string TexturePacksRoot => BuildPipeline.TexturePackService.PacksRoot(Root);
 
+    /// <summary>Imported decrypted update archives, one subdirectory per base title ID.</summary>
+    public string UpdatesRoot => Path.Combine(Root, "updates");
+
+    public string UpdateDirectory(string baseTitleId) =>
+        Path.Combine(UpdatesRoot, ThreeDsTwoApple.Launcher.Core.Deploy.GameInfoWriter.NormalizeTitleId(baseTitleId));
+
+    public string UpdateCiaPath(string baseTitleId) =>
+        Path.Combine(UpdateDirectory(baseTitleId), "update.cia");
+
+    public string UpdateContentZeroPath(string baseTitleId) =>
+        Path.Combine(UpdateDirectory(baseTitleId), "content0.cxi");
+
     public string WorkDirectory => Path.Combine(Root, "work");
 
     public string DownloadsDirectory => Path.Combine(Root, "downloads");

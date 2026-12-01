@@ -85,6 +85,24 @@ public sealed record BuildPackageImportResult(
     public bool Ok => Package is not null && Error is null && Process.Ok;
 }
 
+/// <summary>One content chunk reported by <c>pack update inspect --json</c>.</summary>
+public sealed record UpdateContentInfo(int Index, long Bytes, bool Encrypted);
+
+/// <summary>Result of <c>pack update inspect --json</c>.</summary>
+public sealed record UpdateInspectResult(
+    string Path,
+    string Container,
+    string UpdateTitleID,
+    string BaseTitleID,
+    int Version,
+    bool Encrypted,
+    IReadOnlyList<UpdateContentInfo> Contents,
+    long ContentZeroBytes,
+    ProcessResult Process)
+{
+    public bool Ok => Process.Ok && !Encrypted && !string.IsNullOrWhiteSpace(BaseTitleID);
+}
+
 /// <summary>Probe result for the desktop pack CLI.</summary>
 public sealed record PackCliProbe(bool Ready, string? Path, string? Version, string? Error);
 
@@ -195,6 +213,41 @@ public sealed class PackCli
     }
 
     /// <summary>List queued/built packages.</summary>
+    /// <summary>Inspect a decrypted update CIA/CXI. An encrypted update exits nonzero.</summary>
+    public async Task<UpdateInspectResult> InspectUpdateAsync(string updatePath, CancellationToken cancellationToken = default)
+    {
+        var process = await RunPackAsync(new[] { "update", "inspect", updatePath }, cancellationToken).ConfigureAwait(false);
+        using var document = Json.TryParse(process.StdOut);
+        var root = document?.RootElement;
+        var contents = new List<UpdateContentInfo>();
+        if (root is { ValueKind: JsonValueKind.Object })
+        {
+            foreach (var element in Json.Array(root.Value, "contents"))
+            {
+                contents.Add(new UpdateContentInfo(
+                    (int)(Json.Long(element, "index") ?? 0),
+                    Json.Long(element, "bytes") ?? 0,
+                    Json.Bool(element, "encrypted") ?? false));
+            }
+        }
+        return new UpdateInspectResult(
+            Json.String(root ?? default, "path") ?? updatePath,
+            Json.String(root ?? default, "container") ?? string.Empty,
+            Json.String(root ?? default, "updateTitleID") ?? string.Empty,
+            Json.String(root ?? default, "baseTitleID") ?? string.Empty,
+            (int)(Json.Long(root ?? default, "version") ?? 0),
+            Json.Bool(root ?? default, "encrypted") ?? false,
+            contents,
+            Json.Long(root ?? default, "contentZeroBytes") ?? 0,
+            process);
+    }
+
+    /// <summary>Extract executable content 0 from a decrypted update into <paramref name="output"/>.</summary>
+    public async Task<ProcessResult> ExtractUpdateContentAsync(string updatePath, string output, CancellationToken cancellationToken = default)
+    {
+        return await RunPackAsync(new[] { "update", "extract", updatePath, "--out", output }, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<PackageListResult> ListAsync(CancellationToken cancellationToken = default)
     {
         var process = await RunPackAsync(new[] { "packages", "list" }, cancellationToken).ConfigureAwait(false);

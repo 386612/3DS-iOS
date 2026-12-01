@@ -164,7 +164,13 @@ public sealed class LauncherGameDataPusher : IGameDataPusher
                 ? null
                 : ThreeDsTwoApple.Launcher.Core.BuildPipeline.TexturePackService.DirectoryFor(_workspace.Root, entry.TitleID),
             replaceRemoteTextures: entry.TexturePack is not null
-                || entry.PushedFiles.Any(file => file.StartsWith("mods/", StringComparison.Ordinal)));
+                || entry.PushedFiles.Any(file => file.StartsWith("mods/", StringComparison.Ordinal)),
+            update: entry.Update,
+            updateCiaPath: entry.Update is null
+                ? null
+                : _workspace.UpdateCiaPath(entry.TitleID),
+            replaceRemoteUpdate: entry.Update is not null
+                || entry.PushedFiles.Contains("update.cia", StringComparer.Ordinal));
     }
 
     public Task<PushOutcome> PushAsync(

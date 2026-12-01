@@ -121,8 +121,9 @@ travels as an internal devpush/plumesign command argument.
      keeping it would make the card show "game data missing" and block launch.
    - sign and install the whole IPA with the bundled official Impactor v2.7.3 + plumesign
      (unmodified, SHA-256 pinned, MIT + MPL-2.0 licences preserved).
-   - push each selected GameRom.cci/GameRom.cia + optional cover.png + GameInfo.json (last) into
-     Documents/Games/<TITLEID>/ via the device bridge (devpush contract v1) using the
+   - push each selected GameRom.cci/GameRom.cia + optional cover.png + optional
+     update.cia + GameInfo.json (last) into Documents/Games/<TITLEID>/ via the
+     device bridge (devpush contract v1) using the
      **actual installed bundle id**, with size/SHA verification and read-back.
    - mark done ("可以在手机上玩了") only after every selected game verified.
      While the chain runs a **Stop** button stops it: the cancellation token reaches
@@ -449,6 +450,18 @@ and normal maps are ignored); packs are user-supplied local data and are never
 bundled into the signed IPA or committed to git. The Library card exposes
 import / remove / re-push textures; the deploy flow replaces the remote texture
 directory so a removed pack does not linger on the phone.
+
+Library cards also accept a **decrypted** game-update CIA for an existing base
+game. The launcher inspects it (update title, base title, version, contents; an
+encrypted update is rejected with `encrypted update; decrypt it first`), stores
+the CIA per base title (Windows/Linux workspace `updates/<BASE_TITLEID>`), extracts content 0 for the local AOT build
+and builds that GamePack with the **base title ID** for the shim/install name.
+The original update CIA is pushed to `Documents/Games/<BASE_TITLEID>/update.cia`;
+`GameInfo.json` gains an optional `update` metadata block
+(`file`/`titleID`/`version`/`bytes`/`sha256`) without changing schema 1. The
+base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
+or pushed as a separate game. The update archive is user-supplied local data and
+is never bundled into the IPA or committed to git.
 
 ## Requirements
 

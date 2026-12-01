@@ -69,6 +69,10 @@ protocol PackBackend: AnyObject {
     func build(titleIDs: [String], mode: BuildMode, advancedOptions: AdvancedBuildOptions, onLine: @escaping (LogLevel, String) -> Void) async throws -> [DetectedPackage]
     func verify() async throws -> [String]
     func readManifest(titleID: String) async throws -> PackageManifest
+    /// Inspect a decrypted update CIA/CXI (update title, base title, version, contents).
+    func inspectUpdate(_ path: String) async throws -> UpdateInspection
+    /// Extract content 0 of a decrypted update for the local AOT build.
+    func extractUpdateContentZero(_ path: String, output: String) async throws -> UpdateInspection
     /// Export one game's portable .32a build package into workspace/builds. The
     /// Rust CLI owns the manifest format and bundles the ROM it can find (the
     /// package copy, the queued ROM path or workspace/launcher-roms).
@@ -507,6 +511,60 @@ final class PackCLI: PackBackend {
         return package
     }
 
+    func inspectUpdate(_ path: String) async throws -> UpdateInspection {
+        let result = try await run(["update", "inspect", path, "--json"])
+        guard result.succeeded, let inspection = parseUpdateInspection(result.stdout) else {
+            throw LauncherFailure(
+                code: "update_inspect_failed",
+                message: "Could not read the update archive. It must be a decrypted update CIA or extracted CXI.",
+                hint: tailHint(result),
+                detail: result.combined,
+                exitCode: result.exitCode
+            )
+        }
+        return inspection
+    }
+
+    func extractUpdateContentZero(_ path: String, output: String) async throws -> UpdateInspection {
+        let result = try await run(["update", "extract", path, "--out", output, "--json"])
+        guard result.succeeded, let inspection = parseUpdateInspection(result.stdout) else {
+            throw LauncherFailure(
+                code: "update_extract_failed",
+                message: "Could not extract update content 0.",
+                hint: tailHint(result),
+                detail: result.combined,
+                exitCode: result.exitCode
+            )
+        }
+        return inspection
+    }
+
+    private func parseUpdateInspection(_ text: String) -> UpdateInspection? {
+        guard let data = text.data(using: .utf8),
+              let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        // update inspect returns the update object; update extract wraps it as
+        // {"update": {...}, "output": "..."}.
+        let root = (parsed["update"] as? [String: Any]) ?? parsed
+        guard let base = root["baseTitleID"] as? String,
+              let update = root["updateTitleID"] as? String else { return nil }
+        let version = (root["version"] as? NSNumber)?.uint32Value ?? 0
+        let contentZero = (root["contentZeroBytes"] as? NSNumber)?.int64Value ?? 0
+        let encrypted = root["encrypted"] as? Bool ?? false
+        let contents = (root["contents"] as? [[String: Any]] ?? []).compactMap { item -> UpdateContentInfo? in
+            guard let index = (item["index"] as? NSNumber)?.uint16Value,
+                  let bytes = (item["bytes"] as? NSNumber)?.int64Value else { return nil }
+            return UpdateContentInfo(index: index, bytes: bytes, encrypted: item["encrypted"] as? Bool ?? false)
+        }
+        return UpdateInspection(
+            baseTitleID: base,
+            updateTitleID: update,
+            version: version,
+            contents: contents,
+            contentZeroBytes: contentZero,
+            encrypted: encrypted
+        )
+    }
+
     func readManifest(titleID: String) async throws -> PackageManifest {
         let url = outRoot.appendingPathComponent("packages/\(titleID)/GameInfo.json")
         guard let data = try? Data(contentsOf: url) else {
@@ -550,5 +608,15 @@ final class PackCLI: PackBackend {
             .map(String.init)
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         return lines.suffix(2).joined(separator: " ")
+    }
+}
+
+extension PackBackend {
+    func inspectUpdate(_ path: String) async throws -> UpdateInspection {
+        throw LauncherFailure(code: "update_unavailable", message: "Update inspection is unavailable in this backend.", hint: "Use the live launcher with the desktop pack CLI.", detail: path, exitCode: nil)
+    }
+
+    func extractUpdateContentZero(_ path: String, output: String) async throws -> UpdateInspection {
+        throw LauncherFailure(code: "update_unavailable", message: "Update extraction is unavailable in this backend.", hint: "Use the live launcher with the desktop pack CLI.", detail: path, exitCode: nil)
     }
 }

@@ -40,6 +40,8 @@ public sealed class LocalizedText
     public string TextureRemoveLabel => Loc.T("library.texture.remove");
     public string TextureRepushLabel => Loc.T("library.texture.repush");
 
+    public string UpdateImportTitle => Loc.T("library.update.importTitle");
+
     // Library "Build now" / build-cache labels (task-21).
     public string LibraryBuildNow => Loc.T("library.buildNow");
     public string LibraryBuildAll => Loc.T("library.buildAll");

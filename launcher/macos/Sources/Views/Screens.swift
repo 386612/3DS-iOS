@@ -302,6 +302,12 @@ private struct GameCard: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(model.isBusy)
                 .help(game.texturePack.map { $0.name } ?? strings.texturePackNone)
+                Button(strings.updateMenu) {
+                    updateMenu()
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(model.isBusy)
+                .help(game.update.map { $0.updateTitleID } ?? strings.updateNone)
                 Spacer(minLength: 0)
                 Button(role: .destructive) {
                     showingRemove = true
@@ -361,6 +367,40 @@ private struct GameCard: View {
         let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
         if index >= 0 && index < actions.count {
             actions[index]()
+        }
+    }
+
+    /// Compact update actions: import a decrypted update .cia or remove the association.
+    private func updateMenu() {
+        let alert = NSAlert()
+        alert.messageText = strings.updateMenu
+        alert.informativeText = game.update.map {
+            String(format: strings.updateStatusFormat, $0.updateTitleID, $0.version, FileProbe.formatBytes($0.bytes))
+        } ?? strings.updateNone
+        var actions: [() -> Void] = []
+        alert.addButton(withTitle: strings.updateImport)
+        actions.append { chooseUpdate() }
+        if game.update != nil {
+            alert.addButton(withTitle: strings.updateRemove)
+            actions.append { model.removeUpdate(titleID: game.titleID) }
+        }
+        alert.addButton(withTitle: strings.cancel)
+        let response = alert.runModal()
+        let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        if index >= 0 && index < actions.count {
+            actions[index]()
+        }
+    }
+
+    private func chooseUpdate() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = strings.updateImport
+        panel.allowedContentTypes = [UTType(filenameExtension: "cia") ?? .data]
+        if panel.runModal() == .OK, let url = panel.urls.first {
+            Task { await model.importUpdate(titleID: game.titleID, sourcePath: url.path) }
         }
     }
 

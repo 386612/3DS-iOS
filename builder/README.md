@@ -54,6 +54,28 @@ the same marker the launchers record in their build-cache key.
 Supported ROM containers are decrypted `.3ds`/`.cci` (NCSD), raw
 `.ncch`/`.cxi`/`.app` (NCCH), and decrypted base-game `.cia` archives. Encrypted
 CIA content and update/DLC CIA titles are rejected with a specific error.
+
+### Game updates (decrypted, launcher user data)
+
+The same CLI can inspect and extract a decrypted game-update CIA (TMD title high
+word `0004000E`) or a raw extracted update CXI:
+
+    target/debug/3ds2apple-pack update inspect "/path/Example Update.cia" --json
+    target/debug/3ds2apple-pack update extract "/path/Example Update.cia" --out /tmp/update-content0.cxi --json
+
+`update inspect` reports `updateTitleID`, the derived `baseTitleID` (base title
+high word `00040000` plus the same low 32 bits), the raw TMD/NCCH title version,
+the content table and `contentZeroBytes`. Encrypted update content is rejected
+with `encrypted update; decrypt it first before importing an update`; only
+user-decrypted updates are accepted. A base-game CIA is rejected by this command.
+
+`update extract` writes content 0 (the executable NCCH/CXI) for the launcher's
+local AOT build. The launcher builds it under the **base title ID** for the shim's
+`ZK_GAMEPACK_TITLE_ID` and the GamePack install name; the original update CIA is
+pushed as `Documents/Games/<BASE_TITLEID>/update.cia` next to the base game's
+ROM/GameInfo/cover. GameInfo.json gains an optional `update` block
+(`file`/`titleID`/`version`/`bytes`/`sha256`) without changing schema 1. Update
+data is never imported as a separate base game and is never bundled in the IPA.
 Self-contained packages copy the user's ROM into the package as
 `GameRom.<ext>`, hashed and recorded as `romFile`/`romSha256`/`romBytes`, so the
 phone never imports game data. Pass `--include-rom` to `packages add`,

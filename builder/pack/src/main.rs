@@ -59,6 +59,11 @@ enum Command {
         #[command(subcommand)]
         command: RomCommand,
     },
+    /// Inspect or extract a decrypted game-update CIA/CXI (update code, not a base game).
+    Update {
+        #[command(subcommand)]
+        command: UpdateCommand,
+    },
     /// Manage the per-game package queue and directories.
     Packages {
         #[command(subcommand)]
@@ -84,6 +89,25 @@ enum RomCommand {
         /// ROM files (.3ds/.cci/.ncch/.cxi/.app/.cia, decrypted; base games only).
         #[arg(value_name = "ROM", required = true)]
         roms: Vec<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum UpdateCommand {
+    /// Report update title/base title/version/contents and reject encrypted updates.
+    Inspect {
+        /// Decrypted update CIA or extracted update CXI.
+        #[arg(value_name = "UPDATE")]
+        update: PathBuf,
+    },
+    /// Extract executable content 0 (a CXI/NCCH) for the local AOT build.
+    Extract {
+        /// Decrypted update CIA or extracted update CXI.
+        #[arg(value_name = "UPDATE")]
+        update: PathBuf,
+        /// Output path for content 0.
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
     },
 }
 
@@ -322,6 +346,10 @@ fn run(cli: Cli) -> Result<i32> {
         Command::Rom { command } => match command {
             RomCommand::Inspect { roms } => cmd_rom_inspect(&roms, json),
         },
+        Command::Update { command } => match command {
+            UpdateCommand::Inspect { update } => cmd_update_inspect(&update, json),
+            UpdateCommand::Extract { update, out } => cmd_update_extract(&update, &out, json),
+        },
         Command::Packages { command } => match command {
             PackagesCommand::Add(args) => cmd_packages_add(out, args, json),
             PackagesCommand::List => cmd_packages_list(out, json),
@@ -338,6 +366,59 @@ fn run(cli: Cli) -> Result<i32> {
             BuildsCommand::List => cmd_builds_list(out, json),
         },
     }
+}
+
+// --- update inspect/extract ------------------------------------------------
+
+fn cmd_update_inspect(update_path: &Path, json: bool) -> Result<i32> {
+    let info = builder_pack::update::inspect(update_path)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&info)?);
+    } else {
+        println!(
+            "{}  updateTitleID={}  baseTitleID={}  version={}  contents={}  content0={}",
+            info.path.display(),
+            info.update_title_id,
+            info.base_title_id,
+            info.version,
+            info.contents
+                .iter()
+                .map(|content| format!(
+                    "{}:{}{}",
+                    content.index,
+                    content.bytes,
+                    if content.encrypted { "(enc)" } else { "" }
+                ))
+                .collect::<Vec<_>>()
+                .join(","),
+            info.content_zero_bytes
+        );
+    }
+    Ok(0)
+}
+
+fn cmd_update_extract(update_path: &Path, output: &Path, json: bool) -> Result<i32> {
+    let info = builder_pack::update::extract_content_zero(update_path, output)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "update": info,
+                "output": output.display().to_string(),
+            }))?
+        );
+    } else {
+        println!(
+            "extracted {} -> {}",
+            update_path.display(),
+            output.display()
+        );
+        println!(
+            "  updateTitleID={} baseTitleID={} version={} content0={} bytes",
+            info.update_title_id, info.base_title_id, info.version, info.content_zero_bytes
+        );
+    }
+    Ok(0)
 }
 
 // --- rom inspect -----------------------------------------------------------

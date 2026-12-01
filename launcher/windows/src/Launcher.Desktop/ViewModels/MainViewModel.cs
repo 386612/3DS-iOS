@@ -36,6 +36,9 @@ public sealed class GameRow : ObservableObject
         ExportCommand = new RelayCommand(() => _owner.OpenExportDialog(this), () => !_owner.IsBusy && HasRealPack);
         ImportTextureFolderCommand = new RelayCommand(() => _owner.RequestTexturePackImport(this, zip: false), () => !_owner.IsBusy);
         ImportTextureZipCommand = new RelayCommand(() => _owner.RequestTexturePackImport(this, zip: true), () => !_owner.IsBusy);
+        ImportUpdateCommand = new RelayCommand(() => _owner.RequestUpdateImport(this), () => !_owner.IsBusy);
+        RemoveUpdateCommand = new AsyncRelayCommand(() => _owner.RemoveUpdateAsync(this), () => !_owner.IsBusy && HasUpdate);
+        BuildUpdateCommand = new AsyncRelayCommand(() => _owner.BuildUpdateAsync(this), () => !_owner.IsBusy && HasUpdate);
         RemoveTexturePackCommand = new AsyncRelayCommand(() => _owner.RemoveTexturePackAsync(this), () => !_owner.IsBusy && HasTexturePack);
         RepushTexturePackCommand = new AsyncRelayCommand(() => _owner.RepushTexturePackAsync(this), () => !_owner.IsBusy && CanRepushTextures);
         Refresh();
@@ -115,9 +118,22 @@ public sealed class GameRow : ObservableObject
     public string TextureRemoveLabel => Loc.T("library.texture.remove");
     public string TextureRepushLabel => Loc.T("library.texture.repush");
 
+    public bool HasUpdate => Entry.Update is not null;
+
+    public string UpdateLine => Entry.Update is null
+        ? Loc.T("library.update.none")
+        : Loc.T("library.update.status", Entry.Update.UpdateTitleID, Entry.Update.Version.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.Update.CiaBytes));
+
+    public string UpdateImportLabel => Loc.T("library.update.import");
+    public string UpdateRemoveLabel => Loc.T("library.update.remove");
+    public string UpdateBuildLabel => Loc.T("library.update.build");
+
     public AsyncRelayCommand RemoveCommand { get; }
 
     public RelayCommand ImportTextureFolderCommand { get; }
+    public RelayCommand ImportUpdateCommand { get; }
+    public AsyncRelayCommand RemoveUpdateCommand { get; }
+    public AsyncRelayCommand BuildUpdateCommand { get; }
     public RelayCommand ImportTextureZipCommand { get; }
     public AsyncRelayCommand RemoveTexturePackCommand { get; }
     public AsyncRelayCommand RepushTexturePackCommand { get; }
@@ -170,6 +186,11 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(BuildNowLabel));
         OnPropertyChanged(nameof(ExportLabel));
         OnPropertyChanged(nameof(HasTexturePack));
+        OnPropertyChanged(nameof(HasUpdate));
+        OnPropertyChanged(nameof(UpdateLine));
+        OnPropertyChanged(nameof(UpdateImportLabel));
+        OnPropertyChanged(nameof(UpdateRemoveLabel));
+        OnPropertyChanged(nameof(UpdateBuildLabel));
         OnPropertyChanged(nameof(CanRepushTextures));
         OnPropertyChanged(nameof(TexturePackLine));
         OnPropertyChanged(nameof(TextureImportFolderLabel));
@@ -187,6 +208,8 @@ public sealed class GameRow : ObservableObject
         ImportTextureZipCommand.RaiseCanExecuteChanged();
         RemoveTexturePackCommand.RaiseCanExecuteChanged();
         RepushTexturePackCommand.RaiseCanExecuteChanged();
+        RemoveUpdateCommand.RaiseCanExecuteChanged();
+        BuildUpdateCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>Recompute the cache label; cheap (size/mtime only, never reads the ROM).</summary>
@@ -564,6 +587,9 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Raised by a Library texture-pack import button; the view opens the matching picker.</summary>
     public event Action<GameRow, bool>? TexturePackImportRequested;
+
+    /// <summary>Raised by a Library update-CIA import button; the view opens the file picker.</summary>
+    public event Action<GameRow>? UpdateImportRequested;
 
     public RelayCommand ShowLibraryCommand { get; }
     public RelayCommand ShowDeployCommand { get; }
@@ -1259,7 +1285,8 @@ public sealed class MainViewModel : ObservableObject
                 row.Entry.TexturePack,
                 TexturePackService.DirectoryFor(_services.Workspace.Root, row.TitleID),
                 Log,
-                romFileName: resolvedRomName).ConfigureAwait(true);
+                romFileName: resolvedRomName,
+                update: row.Entry.Update).ConfigureAwait(true);
             var outcome = await push.PushTexturePackAsync(
                 plan,
                 bundleId,
@@ -1297,6 +1324,120 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Ask the view to open the .cia picker for a game update.</summary>
+    public void RequestUpdateImport(GameRow row) => UpdateImportRequested?.Invoke(row);
+
+    /// <summary>Inspect/copy a decrypted update CIA and associate its content 0 with this base game.</summary>
+    public async Task ImportUpdateAsync(GameRow row, string sourcePath)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        var service = _services.CreateUpdatePackageService();
+        if (service is null)
+        {
+            StatusText = Loc.T("status.updateFailed", Loc.T("library.update.noPackCli"));
+            return;
+        }
+        SetBusy(true, Loc.T("status.updateImporting"));
+        try
+        {
+            var info = await service.ImportAsync(row.Entry, sourcePath).ConfigureAwait(true);
+            row.Refresh();
+            StatusText = Loc.T("status.updateImported", info.UpdateTitleID, info.Version);
+            Log("update imported for base " + row.TitleID + ": update " + info.UpdateTitleID + " v" + info.Version + " (" + info.CiaBytes.ToString(CultureInfo.InvariantCulture) + " bytes)");
+        }
+        catch (LauncherToolException exception)
+        {
+            StatusText = Loc.T("status.updateFailed", exception.Message);
+            Log("update import failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.updateFailed", exception.Message);
+            Log("update import failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    public async Task RemoveUpdateAsync(GameRow row)
+    {
+        if (IsBusy || row.Entry.Update is null)
+        {
+            return;
+        }
+        var service = _services.CreateUpdatePackageService();
+        if (service is null)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.updateRemoving"));
+        try
+        {
+            var updateTitle = row.Entry.Update.UpdateTitleID;
+            service.Remove(row.Entry);
+            row.Refresh();
+            StatusText = Loc.T("status.updateRemoved", updateTitle);
+            Log("update removed locally for base " + row.TitleID + " (" + updateTitle + "); re-deploy to remove update.cia from the phone");
+            await Task.CompletedTask;
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    /// <summary>Build the update content-0 executable into the base GamePack with the base title identity.</summary>
+    public async Task BuildUpdateAsync(GameRow row)
+    {
+        if (IsBusy || row.Entry.Update is null)
+        {
+            return;
+        }
+        var service = _services.CreateUpdatePackageService();
+        var provider = _services.CreateDeployBuildProvider();
+        if (service is null || provider is null)
+        {
+            StatusText = Loc.T("status.updateFailed", Loc.T("library.update.noBuildTools"));
+            return;
+        }
+        SetBusy(true, Loc.T("status.updateBuilding"));
+        try
+        {
+            var outcome = await service.BuildAotAsync(provider, row.Entry, progress: null, line => Log("[update-aot] " + line)).ConfigureAwait(true);
+            if (!outcome.Success)
+            {
+                StatusText = Loc.T("status.updateFailed", outcome.ErrorMessage ?? outcome.ErrorCode ?? "unknown error");
+                Log("update AOT build failed: " + (outcome.ErrorCode ?? "?") + " " + (outcome.ErrorMessage ?? string.Empty));
+                return;
+            }
+            await RefreshLibraryAsync().ConfigureAwait(true);
+            StatusText = Loc.T("status.updateBuilt", row.Entry.Update.UpdateTitleID);
+            Log("update AOT GamePack recorded under base title " + row.TitleID + "; the update CIA will be pushed by Deploy.");
+        }
+        catch (LauncherToolException exception)
+        {
+            StatusText = Loc.T("status.updateFailed", exception.Message);
+            Log("update AOT build failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.updateFailed", exception.Message);
+            Log("update AOT build failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
     public async Task RemoveGameAsync(GameRow row)
     {
         var title = row.TitleID;
@@ -1309,6 +1450,12 @@ public sealed class MainViewModel : ObservableObject
             }
         }
         TexturePackService.Remove(_services.Workspace.Root, title);
+        var updateDirectory = _services.Workspace.UpdateDirectory(title);
+        if (Directory.Exists(updateDirectory))
+        {
+            try { Directory.Delete(updateDirectory, recursive: true); } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         _services.Workspace.Remove(title);
         _services.Workspace.SaveState();
         await RefreshLibraryAsync().ConfigureAwait(true);

@@ -124,6 +124,15 @@ struct LauncherStrings {
     var texturePackRemoveDone: String
     var texturePackRepushDone: String
     var texturePackRepushFailed: String
+    var updateMenu: String
+    var updateImport: String
+    var updateRemove: String
+    var updateNone: String
+    var updateStatusFormat: String
+    var updateImportDone: String
+    var updateImportFailed: String
+    var updateRemoveDone: String
+    var updateBaseMismatch: String
     // Portable .32a build packages (Library export/import; user data, never uploaded)
     var importPickerTitle: String
     var importUnsupportedFormat: String
@@ -372,6 +381,15 @@ struct LauncherStrings {
         texturePackRemoveDone = t("Texture pack removed", "纹理包已移除")
         texturePackRepushDone = t("Texture pack re-pushed", "纹理包已重推")
         texturePackRepushFailed = t("Texture pack re-push failed", "纹理包重推失败")
+        updateMenu = t("Game update", "游戏更新")
+        updateImport = t("Import decrypted update .cia", "导入解密的更新 .cia")
+        updateRemove = t("Remove update", "移除更新")
+        updateNone = t("No update imported", "未导入更新")
+        updateStatusFormat = t("Update: %@ v%u · %@", "更新：%@ v%u · %@")
+        updateImportDone = t("Update imported", "更新已导入")
+        updateImportFailed = t("Update import failed", "更新导入失败")
+        updateRemoveDone = t("Update removed", "更新已移除")
+        updateBaseMismatch = t("This update belongs to a different base game.", "这个更新属于另一个基础游戏。")
         importPickerTitle = t("Import ROM or build package", "导入 ROM 或构建包")
         importUnsupportedFormat = t(
             "Nothing was imported: choose a decrypted .3ds/.cci/.ncch/.cxi/.cia ROM or a .32a build package.",

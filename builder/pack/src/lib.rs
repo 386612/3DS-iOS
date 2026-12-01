@@ -35,6 +35,7 @@ pub mod plan;
 pub mod queue;
 pub mod rom;
 pub mod smdh;
+pub mod update;
 
 pub use error::{PackError, Result};
 

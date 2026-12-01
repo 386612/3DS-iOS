@@ -865,6 +865,7 @@ final class AppModel: ObservableObject {
             try? FileManager.default.removeItem(atPath: staged)
         }
         TexturePackService.remove(outRoot: pack.outRoot, titleID: titleID)
+        try? FileManager.default.removeItem(at: pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(titleID.uppercased()))
         appendLog(.info, "library", "removed " + game.displayName + " (" + titleID + ") from the library")
         banner = Banner(kind: .info, title: strings.remove, message: game.displayName)
     }
@@ -881,6 +882,7 @@ final class AppModel: ObservableObject {
             }
         }
         refreshTexturePacks()
+        refreshUpdates()
     }
 
     /// Re-read the optional texture pack for every library game from the portable workspace.
@@ -888,6 +890,99 @@ final class AppModel: ObservableObject {
         for index in games.indices {
             games[index].texturePack = TexturePackService.scan(outRoot: pack.outRoot, titleID: games[index].titleID)?.info
         }
+    }
+
+    /// Re-read the optional decrypted update metadata associated with each base game.
+    private func refreshUpdates() {
+        let updatesRoot = pack.outRoot.appendingPathComponent("launcher-updates")
+        for index in games.indices {
+            let directory = updatesRoot.appendingPathComponent(games[index].titleID.uppercased())
+            let metadataPath = directory.appendingPathComponent("update.json")
+            if let data = try? Data(contentsOf: metadataPath),
+               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+               let base = object["baseTitleID"] as? String,
+               let update = object["updateTitleID"] as? String,
+               let version = object["version"] as? NSNumber,
+               let bytes = object["bytes"] as? NSNumber,
+               let sha = object["sha256"] as? String,
+               let contentBytes = object["contentZeroBytes"] as? NSNumber,
+               base.caseInsensitiveCompare(games[index].titleID) == .orderedSame {
+                games[index].update = UpdatePackageInfo(
+                    baseTitleID: base,
+                    updateTitleID: update,
+                    version: version.uint32Value,
+                    ciaPath: directory.appendingPathComponent("update.cia").path,
+                    contentZeroPath: directory.appendingPathComponent("content0.cxi").path,
+                    bytes: bytes.int64Value,
+                    sha256: sha,
+                    contentZeroBytes: contentBytes.int64Value)
+            } else {
+                games[index].update = nil
+            }
+        }
+    }
+
+    /// Import a decrypted update CIA for an existing base game. Encrypted updates
+    /// fail through the pack CLI before anything is stored.
+    func importUpdate(titleID: String, sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        do {
+            let inspection = try await pack.inspectUpdate(sourcePath)
+            guard inspection.baseTitleID.caseInsensitiveCompare(titleID) == .orderedSame else {
+                banner = Banner(kind: .error, title: strings.updateImportFailed, message: strings.updateBaseMismatch)
+                return
+            }
+            let directory = pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(titleID.uppercased())
+            try? FileManager.default.removeItem(at: directory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let cia = directory.appendingPathComponent("update.cia")
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: sourcePath), to: cia)
+            let content = directory.appendingPathComponent("content0.cxi")
+            _ = try await pack.extractUpdateContentZero(cia.path, output: content.path)
+            guard let sha = FileProbe.sha256(ofFile: cia.path),
+                  let bytes = FileProbe.size(cia.path),
+                  let contentBytes = FileProbe.size(content.path) else {
+                throw LauncherFailure(code: "update_hash_failed", message: strings.updateImportFailed, hint: "Check that the workspace is writable and retry.", detail: cia.path, exitCode: nil)
+            }
+            let metadata: [String: Any] = [
+                "baseTitleID": inspection.baseTitleID,
+                "updateTitleID": inspection.updateTitleID,
+                "version": inspection.version,
+                "bytes": bytes,
+                "sha256": sha,
+                "contentZeroBytes": contentBytes,
+            ]
+            try JSONSerialization.data(withJSONObject: metadata, options: [.sortedKeys]).write(to: directory.appendingPathComponent("update.json"))
+            updateGame(titleID) { entry in
+                entry.update = UpdatePackageInfo(
+                    baseTitleID: inspection.baseTitleID,
+                    updateTitleID: inspection.updateTitleID,
+                    version: inspection.version,
+                    ciaPath: cia.path,
+                    contentZeroPath: content.path,
+                    bytes: bytes,
+                    sha256: sha,
+                    contentZeroBytes: contentBytes)
+            }
+            banner = Banner(kind: .success, title: strings.updateImportDone, message: inspection.updateTitleID)
+            appendLog(.info, "update", "Imported decrypted update " + inspection.updateTitleID + " for base " + game.titleID)
+        } catch let failure as LauncherFailure {
+            banner = Banner(kind: .error, title: strings.updateImportFailed, message: failure.message)
+            appendLog(.error, "update", failure.message)
+        } catch {
+            banner = Banner(kind: .error, title: strings.updateImportFailed, message: error.localizedDescription)
+            appendLog(.error, "update", error.localizedDescription)
+        }
+    }
+
+    func removeUpdate(titleID: String) {
+        guard let game = game(id: titleID), let update = game.update else { return }
+        let directory = pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(titleID.uppercased())
+        try? FileManager.default.removeItem(at: directory)
+        updateGame(titleID) { entry in entry.update = nil }
+        banner = Banner(kind: .info, title: strings.updateRemoveDone, message: update.updateTitleID)
     }
 
     /// Import a Citra/Azahar folder or .zip as this game's optional texture pack.
@@ -1608,6 +1703,9 @@ final class AppModel: ObservableObject {
         let remoteTextures = PushPlanner.textureDirectory(for: titleID)
         appendLog(.command, "devpush", "rm " + remoteTextures + " (replacing the texture pack)")
         try await bridge.remove(bundleID: bundleID, path: remoteTextures, udid: device.udid)
+        let remoteUpdate = plan.remoteDirectory + "/" + PushPlanner.updateFileName
+        appendLog(.command, "devpush", "rm " + remoteUpdate + " (refreshing the optional update)")
+        try await bridge.remove(bundleID: bundleID, path: remoteUpdate, udid: device.udid)
         let remoteDirectories = Set(plan.files.map { ($0.remotePath as NSString).deletingLastPathComponent })
             .filter { !$0.isEmpty }
             .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
