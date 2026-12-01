@@ -84,5 +84,5 @@
 
 ## 0.4.0 — 大版本（规划中；不急于发布）
 
-- [x] **ROM mmap / 流式加载（Plan A 已完成；最终多窗口进行中）**：Plan A（256 MiB 前缀窗口 mmap + read_at/pread）merged d1fff4a；iPhone10,3 上 MHXX 2.2 GB ROM 已成功 zk_create，AOT 413793 entry points/109 modules、0 instruction fallback，游戏进入渲染循环；三游戏 QA task-46 进行中。最终多窗口 mmap 缓存 task-47（GPU）待 QA 后实施。评估见 .internal/0.3.7-rom-mmap-evaluation.md。验收：MHXX/Mario/Zelda 启动与文件读取回归、最终窗口缓存性能对比/回退。
+- [x] **ROM mmap / 流式加载（Plan A 已完成；最终多窗口进行中）**：Plan A（256 MiB 前缀窗口 mmap + read_at/pread）merged d1fff4a；iPhone10,3 上 MHXX 2.2 GB ROM 成功 zk_create，AOT 413793 entry points/109 modules、0 instruction fallback，60fps 实际画面；Mario/Zelda 也 PASS（QA task-46，证据 verification-0.4.0/streaming）。MHXX 约 11s 后 app 终止（疑似 jetsam）和下屏花屏另立诊断。最终多窗口 mmap 缓存 task-47（GPU）进行中；评估见 .internal/0.3.7-rom-mmap-evaluation.md。验收：三游戏最终回归、窗口缓存性能对比/回退。
 - [ ] **启动器版本检查与更新（P1）**：三平台 launcher 启动/设置页查询 GitHub Releases 最新版本（HTTPS），做 semver 比较，显示当前/最新版本并可打开 Release 页面；更新包下载需校验 release asset SHA256、平台/架构、可选签名/哈希，禁止运行中直接替换自身；支持稳定/预发布通道、跳过版本、离线/无 token/API 限流降级；Windows/Linux/macOS 分别实现更新落盘、重启与回滚。iOS app 已有 UpdateChecker 可复用语义，不直接复用代码。验收：最新/落后/离线/限流/预发布五状态、下载校验失败提示、三平台构建。
