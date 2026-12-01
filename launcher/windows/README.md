@@ -443,7 +443,7 @@ launcher validates `pack.json` / the `tex1_<w>x<h>_<hash>_<format>.png` naming,
 stores the pack per game in the portable data root (Windows/Linux
 `textures/<TITLEID>`, macOS `out/launcher-textures/<TITLEID>`) and
 pushes it with the game data to
-`Documents/Games/<TITLEID>/mods/<TITLEID>/textures`; `GameInfo.json` gains an
+`Documents/data/<TITLEID>/mods/<TITLEID>/textures`; `GameInfo.json` gains an
 optional `texturePack` metadata block. Only colour PNGs are supported (DDS/KTX
 and normal maps are ignored); packs are user-supplied local data and are never
 bundled into the signed IPA or committed to git. The Library card exposes

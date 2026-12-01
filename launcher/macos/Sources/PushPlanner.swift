@@ -120,12 +120,13 @@ struct PushPlanner {
             ))
         }
         if let textureManifest {
+            let textureRoot = PushPlanner.textureDirectory(for: game.titleID)
             for file in textureManifest.files {
                 let relative = "mods/" + game.titleID.uppercased() + "/textures/" + file.relativePath
                 files.append(PushFile(
                     name: relative,
                     localPath: file.localPath,
-                    remotePath: remoteDirectory + "/" + relative,
+                    remotePath: textureRoot + "/" + file.relativePath,
                     bytes: file.bytes,
                     sha256: file.sha256,
                     state: .pending,
@@ -158,6 +159,12 @@ struct PushPlanner {
 
     static func remoteDirectory(for titleID: String) -> String {
         "Documents/Games/" + titleID.uppercased()
+    }
+
+    /// Runtime data directory: texture packs are read from
+    /// Documents/data/<TITLEID>/mods/<TITLEID>/textures (not under Games).
+    static func textureDirectory(for titleID: String) -> String {
+        "Documents/data/" + titleID.uppercased() + "/mods/" + titleID.uppercased() + "/textures"
     }
 
     static func isManifest(_ file: PushFile) -> Bool {
