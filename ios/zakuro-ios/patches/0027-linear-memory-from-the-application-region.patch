@@ -1,0 +1,72 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+index 48e2b9e..ba4ea11 100644
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -8,7 +8,7 @@ use zakuro_cpu::Bus;
+ use super::object::{KObject, ObjectId, CURRENT_PROCESS, CURRENT_THREAD};
+ use super::sync::{self, ArbitrationType, ResetType};
+ use super::thread::{nanos_to_ticks, ThreadStatus, WaitResult, WaitSyscall, THREAD_EXIT_MAGIC};
+-use crate::memory::{MemoryState, Permission};
++use crate::memory::{MemoryRegion, MemoryState, Permission};
+ use crate::System;
+ 
+ // MemOp, as libctru defines it
+@@ -138,9 +138,19 @@ fn control_memory(system: &mut System) {
+ 
+     match op {
+         MEMOP_ALLOC if linear => {
+-            let region = system.kernel.memory_region;
++            // linear memory is the DMA-visible FCRAM whose virtual address is
++            // the console's linear base plus its physical offset. It comes out
++            // of the application region even when a title's ExHeader marks its
++            // code as system memory: such a title can still ask for a linear
++            // block bigger than the system region (0x3063000 is one observed
++            // request).
++            let region = MemoryRegion::Application;
+             let Some(block) = system.memory.phys.allocate(region, size) else {
+-                log::error!("out of linear memory allocating 0x{size:X}");
++                log::error!(
++                    "out of linear memory allocating 0x{size:X} in the application region (0x{:X} bytes free of 0x{:X})",
++                    system.memory.phys.region_free(region),
++                    system.memory.phys.region_size(region)
++                );
+                 system.cpu.regs[0] = errors::OUT_OF_MEMORY.0;
+                 return;
+             };
+@@ -1188,4 +1198,19 @@ mod tests {
+         assert_eq!(control(&mut system, MEMOP_ALLOC, HEAP_VADDR + 0x2000, 0x2000).0, 0);
+         assert_eq!(system.memory.mapping_at(HEAP_VADDR + 0x2000).unwrap().paddr, heap + 0x2000);
+     }
++
++    /// a title whose code is in the system region can still ask for linear DMA
++    /// memory bigger than that region (0x3063000 is one observed request); it
++    /// comes from the application region, where the console's linear heap is
++    #[test]
++    fn a_system_memory_title_takes_its_linear_heap_from_the_application_region() {
++        let mut system = System::new(crate::Config::default());
++        system.kernel.memory_region = MemoryRegion::System;
++        let (code, vaddr) = control(&mut system, MEMOP_ALLOC | MEMOP_LINEAR_FLAG, 0, 0x3063000);
++        assert_eq!(code, 0);
++        assert_eq!(vaddr, system.kernel.linear_base);
++        assert_eq!(system.memory.phys.region_used(MemoryRegion::Application), 0x3063000);
++        assert_eq!(system.memory.phys.region_used(MemoryRegion::System), 0);
++        assert!(system.memory.mapping_at(vaddr).is_some());
++    }
+ }
+diff --git a/crates/zakuro-core/src/loader.rs b/crates/zakuro-core/src/loader.rs
+index b06a27c..734d58e 100644
+--- a/crates/zakuro-core/src/loader.rs
++++ b/crates/zakuro-core/src/loader.rs
+@@ -132,8 +132,10 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
+     system.kernel.reschedule_pending = true;
+ 
+     log::info!(
+-        "entry 0x{entry:08X}, stack top 0x{STACK_TOP:08X}, priority {priority}, {} MiB app memory",
+-        app_bytes / (1024 * 1024)
++        "entry 0x{entry:08X}, stack top 0x{STACK_TOP:08X}, priority {priority}, {} MiB app memory, {:?} memory region, linear heap 0x{:08X}",
++        app_bytes / (1024 * 1024),
++        exheader.memory_type,
++        system.kernel.linear_base
+     );
+ 
+     if let Some(linked) = &system.config.linked {
