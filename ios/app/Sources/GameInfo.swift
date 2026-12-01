@@ -10,7 +10,7 @@
 //
 //    Documents/Games/0004000000055E00/
 //      GameInfo.json     this manifest (required; written last)
-//      GameRom.cci       user's decrypted game data (required; "rom.file")
+//      GameRom.cci       user's decrypted game data (required; "rom.file"; .3ds/.cia also accepted)
 //      cover.png         optional cover image ("cover")
 //
 //  GameInfo.json is authoritative for the game's display title, save namespace
@@ -42,7 +42,7 @@
 //  }
 //
 //  - Every field except the game data file is optional. The shell defaults the
-//    game data to "GameRom.cci" (or "GameRom.3ds"), so a launcher that only
+//    game data to "GameRom.cci" (or "GameRom.3ds"/"GameRom.cia"), so a launcher that only
 //    copies the ROM plus a bare manifest still produces a usable push.
 //  - "rom.size" and "rom.sha256" are optional. When the launcher records them
 //    the shell verifies them: a size mismatch is caught while scanning, a
@@ -84,8 +84,9 @@ struct GameInfo: Codable, Hashable {
     static let manifestFileName = "GameInfo.json"
     static let defaultPackFileName = "GamePack.dylib"
     /// Defaults when the manifest has no "rom.file": the launcher's canonical
-    /// name first, then the .3ds spelling some dumps use.
-    static let defaultROMFileNames = ["GameRom.cci", "GameRom.3ds"]
+    /// name first, then the .3ds spelling some dumps use, then the .cia spelling
+    /// for a decrypted base-game CIA push.
+    static let defaultROMFileNames = ["GameRom.cci", "GameRom.3ds", "GameRom.cia"]
 
     let schemaVersion: Int?
     /// 16 upper-case hex digits; must match the folder name.

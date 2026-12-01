@@ -345,8 +345,9 @@ if [[ -n "$ROM_ARG" ]]; then
   [[ "$ROM_BYTES" -gt 0 ]] || die "ROM is empty: $ROM_ABS"
   case "$ROM_ABS" in
     *.cia)
-      warn "input ends in .cia: 3dsrecomp rejects update CIAs and iOS FFI does not
-       load update/DLC yet (scripts/README.md §6). Use the base-game .3ds/.cci ROM."
+      warn "input ends in .cia: only a decrypted BASE-GAME CIA is supported;
+       update/DLC CIAs are rejected by the recompiler and the iOS FFI does not
+       load them yet. Use the base-game .cia/.3ds/.cci ROM."
       ;;
   esac
   if [[ -z "$NAME_ARG" ]]; then
