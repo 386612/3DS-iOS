@@ -497,9 +497,24 @@ format number the dump used, for example `13` or `0`. A file whose name
 has no usable hash can still be mapped through `pack.json`'s `textures`
 map. Only colour PNGs are read: DDS and KTX files are skipped with one warning,
 and Citra normal maps (a `.norm.` part before `.png`) are left alone
-because its OpenGL renderer is the only one that draws with them. Only textures the game reads from memory are replaced, never
-ones the GPU drew. Pictures load in the background, so a texture can show the
-game's own image for the first frame(s) it appears.
+because its OpenGL renderer is the only one that draws with them. Only textures
+the game reads from memory are replaced, never ones the GPU drew. Pictures load
+lazily: only pictures for textures the game actually draws are decoded, and a
+32 MiB decoded-picture budget (with a 16 MiB cap for one
+picture) stops a large pack from decoding all of itself at once — a 430-picture,
+325 MiB UI pack is what made a 2+ GiB ROM + AOT pack process abort in the Rust
+allocator on iOS. A decoded picture is given back as soon as the GPU has it;
+a picture that cannot be read, decodes past its budget, or does not fit the GPU
+is logged and the game's own texture stays. PNG decoding uses bounded
+allocations and the remaining failures fall back the same way instead of
+aborting the app.
+
+The picture's place in the pack is checked too: its name says the width, height
+and format of the texture it replaces, and a hash match whose name disagrees is
+ignored, so a wrong hash cannot put, for example, a font sheet over an unrelated
+UI texture. Hash matching tries the `use_new_hash` mode pack.json asks for, the
+other Citra mode, and, for packs whose new hash covers the mip levels, a hash of
+all the texture bytes.
 
 Diagnostics (all on stderr, so `idevicesyslog` shows them):
 
@@ -510,14 +525,23 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
   bytes` / `as Citra uploaded them` once a pack opens; a pack with no
   readable PNG is treated as absent.
 - Warnings name files/packs it could not read, DDS/KTX pictures it skips, or a
-  pack it left out because the renderer stayed in software.
+  pack it left out because the renderer stayed in software. Per-picture failures
+  (decode, budget or GPU limits) are warnings too; the original texture stays.
+- During play the loader logs `texture pack: matched N of M textures so far`
+  every 256 lookups, so a pack whose hashes or names do not match can be told
+  apart from one whose pictures do not fit the GPU.
 - To find the hash of a texture to replace: Citra/Azahar texture dumps are named
   with the same `tex1_...` hash, and a pack's `pack.json` maps known
   file names to hashes. If a picture does not appear, check the title id folder
   (upper/lower case), the `use_new_hash` mode the pack was made with, the
   hash and format in the name, that the file is a PNG (not DDS/KTX or a normal
   map), and that the host-GPU renderer is on; the log lines above say which pack
-  was loaded and which files were skipped.
+  was loaded and which files were skipped. A picture whose name does not
+  agree with the texture's size/format also stays original.
+- Decoded pictures are bounded by `DECODED_BUDGET` (32 MiB) and
+  `MAX_PICTURE_BYTES` (16 MiB) in `crates/zakuro-gpu/src/pack.rs`; there
+  is no larger decoded LRU cache, and a picture that is not yet uploaded keeps
+  the game's texture meanwhile.
 
 ## GPU execution timing and renderer A/B switches (0.1.3)
 
