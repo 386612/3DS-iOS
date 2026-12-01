@@ -388,7 +388,7 @@ enum SelfCheckCore {
         // layer + system Metal HUD) and keep the HUD/file-sharing Info.plist
         // keys. The framework is hash-pinned; sources are the launcher-embedded
         // resource, checkout build/third_party, or the pinned
-        // out/shell/3ds2apple-shell.ipa template.
+        // out/shell-040/3ds2apple-shell.ipa template.
         let runtimeScratch = NSTemporaryDirectory() + "zl-shell-runtime-" + UUID().uuidString
         try? FileManager.default.createDirectory(atPath: runtimeScratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: runtimeScratch) }
