@@ -91,51 +91,62 @@ settings use these live while a game runs.
 The app still has to embed MoltenVK; [METAL.md](METAL.md) §8.3 has the download
 and packaging steps.
 
-## Large ROMs: prefix mapping and streaming (0.4.0)
+## Large ROMs: window cache and streaming (0.4.0)
 
 A 2+ GiB decrypted ROM used to fail `zk_create` on iOS with ENOMEM because
-`zakuro-fs` memory-mapped the whole file. `RomImage` now maps only the
-first 256 MiB (or the whole file when it is that small), keeps the `File`
-open and serves the rest through bounds-checked `read_at(offset, len)`: the
-mapped prefix when the range fits, a seek+read from the file otherwise. The file
-is behind a `Mutex` so `RomImage` stays `Send + Sync`.
+`zakuro-fs` memory-mapped the whole file. `RomImage` now maps a pinned
+first window of 64 MiB (or the whole file when it is small) and keeps up to
+4 more 64 MiB windows in an LRU cache, all file-backed; `read_at(offset,
+len)` serves ranges from the window that holds them, maps and evicts a new
+window on a miss, and preads the `File` for a range that spans windows or is
+bigger than one. A small ROM (up to 256 MiB) still maps whole, exactly as
+before the streaming work.
 
 What this covers:
 
-- NCSD/CIA headers, NCCH/ExHeader and ExeFS, and the RomFS metadata are read
-  from the prefix; a ROM whose metadata lies past 256 MiB is outside this
-  version (rare; the loader errors instead of mapping more).
+- The pinned first window holds the NCSD/CIA headers, the NCCH/ExHeader, the
+  ExeFS and the RomFS metadata; a ROM whose metadata lies past 64 MiB is
+  outside this version (the loader returns an error instead of mapping more).
 - Game FS reads (`FileBacking::RomImage` in
   `crates/zakuro-core/src/services/fs.rs`) call `read_at`, so file data at
   any offset works without a full map.
+- At most 5 windows (320 MiB of address space) are mapped; their pages are
+  file-backed and only become resident where touched. The window files, the
+  cache and the eviction order are behind `Mutex`es, so `RomImage` stays
+  `Send + Sync` and concurrent reads are safe.
 - The ABI is unchanged; small ROMs keep the old whole-file map and behave the
   same.
-- Opening a ROM larger than the window logs one line (ROM ... is N MiB; mapping
-  its first 256 MiB and streaming reads past it), so a device log shows which
-  path a load took.
+- Opening a ROM bigger than the whole-map limit logs one structured line (ROM
+  ... is N MiB; mapping a pinned 64 MiB metadata window and up to 4 more 64 MiB
+  windows for reads), so a device log shows which path a load took.
 
-Known limitations (recorded for the 0.4.0 Plan A phase):
+Known limitations (recorded for the 0.4.0 window-cache phase):
 
 - Layered mods need the whole image; for a streamed ROM `Title::lay_mods`
   logs a warning and leaves them out (the per-file Layered backing also returns
   0 for such an image).
 - DLP and the desktop recompile/library paths still use `image.data()`; they
-  are not adapted to streaming in this phase (DLP on a >256 MiB ROM, desktop
+  are not adapted to streaming in this phase (DLP on a >64 MiB ROM, desktop
   recompile with layered mods).
-- Tail reads are one pread per FS read; there is no LRU/window cache yet (that
-  is the later multi-window plan). The mapped prefix is 256 MiB of address
-  space; only pages actually touched become resident.
+- The first window must hold the title's metadata (64 MiB); a game that puts
+  more there is outside this phase and gets an error, not a larger map.
+- A read spanning two windows or longer than one window is one pread; the LRU
+  holds 4 movable windows (constant `WINDOW_CACHE` in
+  `crates/zakuro-fs/src/lib.rs`), no run-time tuning yet.
 - A saved state stores the image reference, not its bytes, so streaming does
   not change save states.
 
 Host verification:
 
     cargo test -p zakuro-fs --lib streaming
+    cargo test -p zakuro-fs --lib streaming_tests::a_big_file_uses_the_window_cache -- --ignored
+    cargo test -p zakuro-fs --lib streaming_tests::concurrent_reads_through_the_window_cache -- --ignored
     ZAKURO_ROM_STREAM_TEST=/path/to/a/2GiB-decrypted.cia
       cargo test -p zakuro-fs --lib streaming_tests::a_real_big_rom_opens_and_parses -- --ignored
 
-The ignored tests cover a synthetic 300 MiB file across the window boundary and
-a real 2+ GiB ROM opening with only the prefix mapped and its metadata parsing.
+The ignored tests cover a synthetic 384 MiB sparse file (window cache, eviction,
+cross-window fallback), concurrent reads through the cache, and a real 2+ GiB
+ROM opening with only its first window mapped and metadata/ExeFS parsing.
 Device acceptance (a 2.2 GB ROM creates a system, AOT 0 fallback, three-game
 regression) is done by Lead/QA with the next shell.
 
