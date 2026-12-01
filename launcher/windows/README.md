@@ -59,6 +59,14 @@ user data and is never committed), `rom.size`/`rom.sha256` (the real pushed data
 re-checked by the shell), `launcherVersion` and `pushedAt`. `schemaVersion` stays
 1, every added field is optional, and older manifests keep parsing.
 
+For **streaming-sized ROMs at or above 1 GiB** the pushed manifest records
+`rom.size` but deliberately omits the optional `rom.sha256`: the shell would
+otherwise SHA-256 the whole multi-GB file at startup (observed as iOS jetsam
+before streaming began). Schema 1 already treats `rom.size` and `rom.sha256`
+as optional, so old shells remain compatible; ordinary small ROMs still include
+the hash, and the launcher's own build identity/deploy marker keeps the full
+source-ROM hash independently.
+
 Shell-template identity is validated before signing: version >= 0.1.0, build >= 1
 (manifest and Info.plist), bundle catalogue schema 2 + empty for the template, no
 Roms/. The shipped template is **0.1.5 / build 1** (6,259,066 B, SHA-256

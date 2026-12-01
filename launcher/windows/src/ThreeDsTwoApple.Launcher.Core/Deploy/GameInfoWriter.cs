@@ -14,7 +14,9 @@ public sealed record GameInfoPack(
 public sealed record GameInfoRom(
     [property: JsonPropertyName("file")] string File,
     [property: JsonPropertyName("size")] long Size,
-    [property: JsonPropertyName("sha256")] string Sha256);
+    [property: JsonPropertyName("sha256")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Sha256);
 
 /// <summary>Optional decrypted update CIA associated with the base game.</summary>
 public sealed record GameInfoUpdate(
@@ -97,6 +99,18 @@ public static class GameInfoWriter
     public const string GameRomCiaFileName = "GameRom.cia";
     public const string GameInfoFileName = "GameInfo.json";
 
+    /// <summary>
+    /// Large ROMs are streamed/read on the phone; recording rom.sha256 makes the
+    /// shell hash the whole file at startup, which caused iOS jetsam for multi-GB
+    /// games (rpages 1.7-1.9 GB) before streaming could begin. Keep the size for
+    /// the cheap scan check, but omit the optional SHA-256 at/above this threshold.
+    /// The shell treats a missing hash as "do not background-verify" (schema 1
+    /// already documents both rom.size and rom.sha256 as optional).
+    /// </summary>
+    public const long StreamingRomSha256ThresholdBytes = 1L << 30;
+
+    public static bool RecordRomSha256(long romBytes) => romBytes < StreamingRomSha256ThresholdBytes;
+
     /// <summary>ROM containers the launcher can push as <c>GameRom.&lt;ext&gt;</c>.</summary>
     public static readonly IReadOnlyList<string> RomFileExtensions = new[] { "cci", "3ds", "ncch", "cxi", "cia" };
 
@@ -137,7 +151,7 @@ public static class GameInfoWriter
         int aotVersion,
         string? packSha256,
         long? packBytes,
-        string romSha256,
+        string? romSha256,
         long romBytes,
         DateTimeOffset pushedAt,
         string? notes = null,
@@ -147,10 +161,14 @@ public static class GameInfoWriter
         string? cover = null,
         TexturePackInfo? texturePack = null,
         string? romFileName = null,
-        UpdatePackageInfo? update = null)
+        UpdatePackageInfo? update = null,
+        bool includeRomSha256 = true)
     {
         var normalizedTitle = NormalizeTitleId(titleId);
-        ValidateSha256(romSha256, nameof(romSha256));
+        if (includeRomSha256)
+        {
+            ValidateSha256(romSha256 ?? string.Empty, nameof(romSha256));
+        }
         if (romBytes <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(romBytes), "GameRom size must be positive.");
@@ -187,7 +205,7 @@ public static class GameInfoWriter
             normalizedTitle,
             pack,
             pack is null ? null : true,
-            new GameInfoRom(NormalizeGameRomFileName(romFileName), romBytes, romSha256),
+            new GameInfoRom(NormalizeGameRomFileName(romFileName), romBytes, includeRomSha256 ? romSha256 : null),
             LauncherInfo.GameInfoLauncherVersion,
             pushedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
             TrimOptional(notes, nameof(notes), 500),
