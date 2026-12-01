@@ -538,7 +538,7 @@ public sealed class MainViewModel : ObservableObject
         }
         Log($"distribution: {DistributionRoot} ({DistributionLayout.Prepare().Reason ?? "resolved"})");
         Log("hardware: " + _hardware.Describe());
-        Log("3ds2apple launcher v2 started. Add your own decrypted .3ds/.cci in Library, then deploy it in one click.");
+        Log("3ds2apple launcher v2 started. Add your own decrypted .3ds/.cci/.cia in Library, then deploy it in one click.");
     }
 
     public ObservableCollection<GameRow> Games { get; } = new();
@@ -1049,7 +1049,7 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Library "Import": one picker for decrypted ROMs (.3ds/.cci/.ncch/.cxi, multi-select)
+    /// Library "Import": one picker for decrypted ROMs (.3ds/.cci/.ncch/.cxi/.cia, multi-select)
     /// and portable .32a build packages. Dispatch by extension: ROMs go through the ROM
     /// import (headers only), .32a files through the existing build-package import with
     /// its replace-conflict flow.
@@ -1239,6 +1239,13 @@ public sealed class MainViewModel : ObservableObject
         SetBusy(true, Loc.T("status.textureRepushing"));
         try
         {
+            var resolvedRom = GameRomResolver.Resolve(
+                row.Entry,
+                Path.Combine(_services.Workspace.WorkDirectory, "texture-repush-rom-cache"),
+                out _);
+            var resolvedRomName = resolvedRom is { Extension: "cia" }
+                ? GameInfoWriter.GameRomCiaFileName
+                : GameInfoWriter.GameRomFileName;
             var plan = await GamePushPlan.CreateTextureRepushAsync(
                 _services.Workspace.StagingDirectory,
                 row.TitleID,
@@ -1251,7 +1258,8 @@ public sealed class MainViewModel : ObservableObject
                 row.Entry.Pack?.Bytes,
                 row.Entry.TexturePack,
                 TexturePackService.DirectoryFor(_services.Workspace.Root, row.TitleID),
-                Log).ConfigureAwait(true);
+                Log,
+                romFileName: resolvedRomName).ConfigureAwait(true);
             var outcome = await push.PushTexturePackAsync(
                 plan,
                 bundleId,

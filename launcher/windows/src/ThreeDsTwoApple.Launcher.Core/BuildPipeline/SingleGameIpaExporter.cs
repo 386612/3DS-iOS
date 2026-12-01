@@ -47,7 +47,7 @@ public sealed class SingleGameIpaExporter
     public const string RomsDirectoryName = "Roms";
 
     /// <summary>ROM extensions the runtime boots and the builder catalogue accepts.</summary>
-    public static readonly IReadOnlyList<string> RomExtensions = new[] { "cci", "3ds", "ncch", "cxi" };
+    public static readonly IReadOnlyList<string> RomExtensions = new[] { "cci", "3ds", "ncch", "cxi", "cia" };
 
     /// <summary>
     /// Compression used for the embedded ROM entry when no explicit level is passed.
@@ -485,7 +485,7 @@ public sealed class SingleGameIpaExporter
                 return (false, "GameCatalog.json names packFile " + packFile + ", expected " + expectedPackRelative);
             }
 
-            // Exactly one game-data entry: Roms/<TITLEID>.<cci|3ds|ncch|cxi>, non-empty,
+            // Exactly one game-data entry: Roms/<TITLEID>.<cci|3ds|ncch|cxi|cia>, non-empty,
             // named by the catalogue; any other Roms/ entry is refused.
             var romFile = Json.String(game, "romFile") ?? string.Empty;
             var romRelative = romFile.StartsWith(RomsDirectoryName + "/", StringComparison.OrdinalIgnoreCase)

@@ -81,7 +81,7 @@ enum Command {
 enum RomCommand {
     /// Detect title ID, product code and sizes from one or more ROMs.
     Inspect {
-        /// ROM files (.3ds/.cci/.ncch/.cxi/.app, decrypted).
+        /// ROM files (.3ds/.cci/.ncch/.cxi/.app/.cia, decrypted; base games only).
         #[arg(value_name = "ROM", required = true)]
         roms: Vec<PathBuf>,
     },

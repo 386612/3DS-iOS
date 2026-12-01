@@ -305,7 +305,7 @@ public sealed class SingleGameIpaExportTests
         using var temp = new TempDir();
         var template = BuildTemplate(temp);
         var packPath = temp.Bytes("GamePack.dylib", MachOMagic);
-        var rom = temp.Bytes("game.cia", FakeRom);
+        var rom = temp.Bytes("game.dds", FakeRom);
         var exporter = new SingleGameIpaExporter(new PackCli(CatalogRunner(CatalogJson()), "pack", Path.Combine(temp.Path, "out")));
 
         var result = await exporter.ExportAsync(
@@ -342,6 +342,30 @@ public sealed class SingleGameIpaExportTests
         Assert.Equal("Roms/" + TitleId + ".3ds", result.RomRelativePath);
         using var archive = ZipFile.OpenRead(result.IpaPath!);
         Assert.NotNull(archive.GetEntry("Payload/demo.app/Roms/" + TitleId + ".3ds"));
+        Assert.True(SingleGameIpaExporter.VerifyStructure(result.IpaPath!, TitleId).Ok);
+    }
+
+    [Fact]
+    public async Task CiaRomIsEmbeddedAsGameRomCia()
+    {
+        using var temp = new TempDir();
+        var template = BuildTemplate(temp);
+        var packPath = temp.Bytes("GamePack.dylib", MachOMagic);
+        var rom = temp.Bytes("MHXX (Japan)-dec.cia", FakeRom);
+        var exporter = new SingleGameIpaExporter(new PackCli(CatalogRunner(CatalogJson()), "pack", Path.Combine(temp.Path, "out")));
+
+        var result = await exporter.ExportAsync(
+            template,
+            new ComposedPack(TitleId, "MHXX", null, 1, packPath),
+            null,
+            rom,
+            "0.2.2",
+            Path.Combine(temp.Path, "exports"));
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal("Roms/" + TitleId + ".cia", result.RomRelativePath);
+        using var archive = ZipFile.OpenRead(result.IpaPath!);
+        Assert.NotNull(archive.GetEntry("Payload/demo.app/Roms/" + TitleId + ".cia"));
         Assert.True(SingleGameIpaExporter.VerifyStructure(result.IpaPath!, TitleId).Ok);
     }
 

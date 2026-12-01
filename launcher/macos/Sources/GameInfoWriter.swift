@@ -8,7 +8,7 @@
 //  Documents only receives the player's ROM data and this ROM-oriented manifest:
 //
 //      Documents/Games/<TITLEID>/GameInfo.json   (pushed last)
-//      Documents/Games/<TITLEID>/GameRom.cci
+//      Documents/Games/<TITLEID>/GameRom.cci (or GameRom.cia for a CIA source)
 //
 //  GameInfo.json keeps titleID/displayName/productCode/saveNamespace and
 //  rom{file,size,sha256}; the pack object is informational only (the shell loads

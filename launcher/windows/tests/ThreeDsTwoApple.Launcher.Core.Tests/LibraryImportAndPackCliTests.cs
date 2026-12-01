@@ -17,19 +17,20 @@ public sealed class LibraryImportPlannerTests
         using var temp = new TempDir();
         var rom1 = temp.Bytes("Example Game.cci", new byte[] { 1 });
         var rom2 = temp.Bytes("Second Example.3DS", new byte[] { 2 });
-        var package = temp.Bytes("example-game-00055e00.32a", new byte[] { 3 });
+        var rom3 = temp.Bytes("CIA Example.cia", new byte[] { 3 });
+        var package = temp.Bytes("example-game-00055e00.32a", new byte[] { 4 });
         var text = temp.Bytes("notes.txt", new byte[] { 4 });
         var missing = Path.Combine(temp.Path, "gone.cci");
 
-        var selection = LibraryImportPlanner.Classify(new[] { rom1, package, rom2, text, missing, rom1 });
+        var selection = LibraryImportPlanner.Classify(new[] { rom1, package, rom2, rom3, text, missing, rom1 });
 
-        Assert.Equal(new[] { rom1, rom2 }, selection.RomPaths);
+        Assert.Equal(new[] { rom1, rom2, rom3 }, selection.RomPaths);
         Assert.Equal(new[] { package }, selection.BuildPackagePaths);
         Assert.Equal(2, selection.Errors.Count);
         Assert.Contains(selection.Errors, error => error.Contains("Unsupported file", StringComparison.Ordinal));
         Assert.Contains(selection.Errors, error => error.Contains("File not found", StringComparison.Ordinal));
         Assert.True(selection.HasWork);
-        Assert.Contains("2 ROM(s), 1 build package(s), 2 rejected", LibraryImportPlanner.Describe(selection));
+        Assert.Contains("3 ROM(s), 1 build package(s), 2 rejected", LibraryImportPlanner.Describe(selection));
     }
 
     [Fact]

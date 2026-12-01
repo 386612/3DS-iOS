@@ -92,6 +92,7 @@ public sealed class GamePushPlan
             throw new LauncherToolException("rom_missing", "The imported ROM is no longer at " + romPath + ".",
                 "Re-import the ROM, or restore the file at its original path.");
         }
+        var romFileName = GameInfoWriter.GameRomFileNameForPath(romPath);
 
         string? packSha256 = null;
         long? packBytes = null;
@@ -172,7 +173,8 @@ public sealed class GamePushPlan
             publisher: publisher,
             region: region,
             cover: coverName,
-            texturePack: texturePack);
+            texturePack: texturePack,
+            romFileName: romFileName);
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
@@ -182,7 +184,7 @@ public sealed class GamePushPlan
         var gameInfoHash = await HashFileAsync(gameInfoPath, cancellationToken).ConfigureAwait(false);
         var files = new List<PushFile>
         {
-            new(GameInfoWriter.GameRomFileName, romPath, romHash.Sha256, romHash.Bytes),
+            new(romFileName, romPath, romHash.Sha256, romHash.Bytes),
         };
         if (coverName is not null && coverSha256 is not null)
         {
@@ -211,7 +213,8 @@ public sealed class GamePushPlan
         TexturePackInfo? texturePack,
         string? texturePackDirectory,
         Action<string>? log = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? romFileName = null)
     {
         var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
         if (string.IsNullOrWhiteSpace(romSha256) || romBytes <= 0)
@@ -257,7 +260,8 @@ public sealed class GamePushPlan
             romSha256,
             romBytes,
             DateTimeOffset.UtcNow,
-            texturePack: texturePack);
+            texturePack: texturePack,
+            romFileName: romFileName);
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);

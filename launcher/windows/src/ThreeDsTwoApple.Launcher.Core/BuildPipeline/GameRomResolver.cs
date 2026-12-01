@@ -21,7 +21,7 @@ public static class GameRomResolver
     public const string GameRomPrefix = "GameRom";
 
     /// <summary>ROM extensions the runtime boots (same list as the builder catalogue).</summary>
-    public static readonly IReadOnlyList<string> RomExtensions = new[] { "cci", "3ds", "ncch", "cxi" };
+    public static readonly IReadOnlyList<string> RomExtensions = new[] { "cci", "3ds", "ncch", "cxi", "cia" };
 
     public static bool IsBuildPackage(string? path) =>
         !string.IsNullOrWhiteSpace(path)
@@ -111,7 +111,7 @@ public static class GameRomResolver
             if (entry is null)
             {
                 error = "The .32a " + Path.GetFileName(packagePath)
-                    + " does not contain game data (no GameRom.<cci|3ds|ncch|cxi> entry), so the single-game IPA/deploy cannot read the ROM. "
+                    + " does not contain game data (no GameRom.<cci|3ds|ncch|cxi|cia> entry), so the single-game IPA/deploy cannot read the ROM. "
                     + "Import the ROM again (or re-import a .32a that contains game data) and retry.";
                 return null;
             }

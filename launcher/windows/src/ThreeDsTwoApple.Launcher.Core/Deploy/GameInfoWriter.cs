@@ -35,7 +35,7 @@ public sealed record GameInfoTexturePack(
 /// Split agreed with the shell task after the architecture correction:
 ///  - the shell loads GamePack.dylib from the app bundle through the bundle
 ///    GameCatalog.json (signed as part of the app IPA);
-///  - Documents only carries the user's GameRom.cci, an optional cover.png and
+///  - Documents only carries the user's GameRom.cci/GameRom.cia, an optional cover.png and
 ///    this manifest;
 ///  - the optional pack{} block is informational metadata (bundle-relative path,
 ///    size, hash) and must not be resolved as a Documents file;
@@ -85,7 +85,37 @@ public static class GameInfoWriter
 {
     public const string GamePackFileName = "GamePack.dylib";
     public const string GameRomFileName = "GameRom.cci";
+    public const string GameRomCiaFileName = "GameRom.cia";
     public const string GameInfoFileName = "GameInfo.json";
+
+    /// <summary>ROM containers the launcher can push as <c>GameRom.&lt;ext&gt;</c>.</summary>
+    public static readonly IReadOnlyList<string> RomFileExtensions = new[] { "cci", "3ds", "ncch", "cxi", "cia" };
+
+    /// <summary>
+    /// Remote ROM name for a source ROM. Existing NCSD/NCCH games keep the
+    /// historical <c>GameRom.cci</c> name (iOS shells expect it); a decrypted
+    /// CIA is pushed as <c>GameRom.cia</c>, which the 0.3.6 shell accepts.
+    /// </summary>
+    public static string GameRomFileNameForPath(string romPath)
+    {
+        var extension = Path.GetExtension(romPath ?? string.Empty).TrimStart('.').ToLowerInvariant();
+        return extension == "cia" ? GameRomCiaFileName : GameRomFileName;
+    }
+
+    /// <summary>Validate a caller-supplied canonical remote ROM name.</summary>
+    public static string NormalizeGameRomFileName(string? romFileName)
+    {
+        if (string.IsNullOrWhiteSpace(romFileName))
+        {
+            return GameRomFileName;
+        }
+        var trimmed = romFileName.Trim();
+        if (trimmed != GameRomFileName && trimmed != GameRomCiaFileName)
+        {
+            throw new ArgumentException("romFileName must be '" + GameRomFileName + "' or '" + GameRomCiaFileName + "'.", nameof(romFileName));
+        }
+        return trimmed;
+    }
     public const string FrameworksDirectory = "Frameworks";
 
     /// <summary>Cover image pushed next to the ROM (the SMDH icon or a user cover).</summary>
@@ -106,7 +136,8 @@ public static class GameInfoWriter
         string? publisher = null,
         string? region = null,
         string? cover = null,
-        TexturePackInfo? texturePack = null)
+        TexturePackInfo? texturePack = null,
+        string? romFileName = null)
     {
         var normalizedTitle = NormalizeTitleId(titleId);
         ValidateSha256(romSha256, nameof(romSha256));
@@ -145,7 +176,7 @@ public static class GameInfoWriter
             normalizedTitle,
             pack,
             pack is null ? null : true,
-            new GameInfoRom(GameRomFileName, romBytes, romSha256),
+            new GameInfoRom(NormalizeGameRomFileName(romFileName), romBytes, romSha256),
             LauncherInfo.GameInfoLauncherVersion,
             pushedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
             TrimOptional(notes, nameof(notes), 500),

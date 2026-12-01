@@ -207,6 +207,33 @@ enum SelfCheckCore {
                 expect("push plan: rejects a game without staged ROM data", error.launcherFailure().code == "rom_data_missing")
             }
             do {
+                let ciaScratch = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("zl-cia-plan-" + UUID().uuidString)
+                try? FileManager.default.createDirectory(at: ciaScratch, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: ciaScratch) }
+                let ciaPath = ciaScratch.appendingPathComponent("Example Game.cia")
+                try Data([0x20, 0x20, 0, 0, 1, 2, 3]).write(to: ciaPath)
+                var ciaGame = game
+                ciaGame.romDataPath = ciaPath.path
+                ciaGame.romSha256 = FileProbe.sha256(ofFile: ciaPath.path)
+                let ciaPlan = try planner.plan(
+                    game: ciaGame,
+                    manifest: fixtureManifest,
+                    device: MockFixtures.devices.first,
+                    stagingDirectory: MockFixtures.stagingRoot
+                )
+                expect("push plan: CIA source is pushed as GameRom.cia", ciaPlan.files.first?.name == "GameRom.cia", ciaPlan.files.first?.name ?? "nil")
+                if let info = ciaPlan.files.last, let data = FileManager.default.contents(atPath: info.localPath),
+                   let object = PackJSON.object(data), let rom = object["rom"] as? [String: Any] {
+                    expect("shell GameInfo: CIA source records rom.file GameRom.cia", rom["file"] as? String == "GameRom.cia")
+                } else {
+                    expect("shell GameInfo: CIA source records rom.file GameRom.cia", false, "manifest not readable")
+                }
+            } catch {
+                expect("push plan: CIA integration", false, error.launcherFailure().plainText)
+            }
+            expect("import: .cia is a supported decrypted ROM", LibraryImportPlanner.isROM("Example Game.cia") && GameRomResolver.isROM("Example Game.cia"))
+            do {
                 let sourceRoot = FileManager.default.temporaryDirectory
                     .appendingPathComponent("zl-texture-plan-" + UUID().uuidString, isDirectory: true)
                 defer { try? FileManager.default.removeItem(at: sourceRoot) }
