@@ -509,6 +509,15 @@ is logged and the game's own texture stays. PNG decoding uses bounded
 allocations and the remaining failures fall back the same way instead of
 aborting the app.
 
+An HD pack can upscale a texture 2x, 4x or 8x, so its PNG is much bigger than the
+texture's own size (a 1024x1024 texture can arrive as a 4096x4096 PNG). Such a
+picture is decoded a row at a time and reduced, nearest row/column, to the size
+in its name as it streams, instead of allocating the whole HD PNG and then the
+whole picture. The base picture still has to fit `MAX_PICTURE_BYTES` and the
+global budget; the HD detail above the texture's own size is not kept (that is
+the price of bounded memory; 0.4.0 targets the original resolution). Interlaced
+PNGs are rejected with a warning, as before for other unreadable pictures.
+
 The picture's place in the pack is checked too: its name says the width, height
 and format of the texture it replaces, and a hash match whose name disagrees is
 ignored, so a wrong hash cannot put, for example, a font sheet over an unrelated
@@ -527,9 +536,22 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
 - Warnings name files/packs it could not read, DDS/KTX pictures it skips, or a
   pack it left out because the renderer stayed in software. Per-picture failures
   (decode, budget or GPU limits) are warnings too; the original texture stays.
-- During play the loader logs `texture pack: matched N of M textures so far`
-  every 256 lookups, so a pack whose hashes or names do not match can be told
-  apart from one whose pictures do not fit the GPU.
+- During play the loader logs, every 256 lookups:
+  `texture pack: matched H of M lookups so far, U of R requested pictures used,
+  P pictures in the pack`. H/M is the lookup hit rate; U/R is the pack's own
+  coverage (R is how many distinct pack pictures the runtime has actually asked
+  for), which is what a texture pack's replacement coverage means. A 430-picture
+  UI pack only covers UI textures: on a title whose session requests thousands
+  of textures, M can be much larger than R and the H/M percentage says nothing
+  about the pack's mapping.
+- A host coverage check reads a `ZAKURO_TEXTURE_HASHES` dump and the original
+  pack (no renaming needed) and prints both fractions, plus an optional
+  `pack.json` `textures` mapping for the pictures that were requested:
+
+      python3 launcher/windows/tools/texture_pack_coverage.py <pack dir> <hashes.txt> [--write-pack-json out.json]
+
+  It reports 100% mapping coverage when every pack picture the runtime asked
+  for matched; pictures it did not ask for are listed as absent, not mismatched.
 - To find the hash of a texture to replace: Citra/Azahar texture dumps are named
   with the same `tex1_...` hash, and a pack's `pack.json` maps known
   file names to hashes. If a picture does not appear, check the title id folder
@@ -541,7 +563,14 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
 - Decoded pictures are bounded by `DECODED_BUDGET` (32 MiB) and
   `MAX_PICTURE_BYTES` (16 MiB) in `crates/zakuro-gpu/src/pack.rs`; there
   is no larger decoded LRU cache, and a picture that is not yet uploaded keeps
-  the game's texture meanwhile.
+  the game's texture meanwhile. HD source detail above the texture's named size
+  is dropped while streaming, and an interlaced pack PNG stays original.
+- Pack hashes belong to the version the pack was dumped from. Some packs are
+  made for a title's update (the tested UI pack's hashes match the MHXX update
+  v4.8.0 content, not the base cartridge); load the title's update and the pack
+  matches the textures the runtime asks for. A pack picture whose hash is never
+  requested is not a mapping failure, it belongs to a screen this session did
+  not reach.
 
 ## GPU execution timing and renderer A/B switches (0.1.3)
 
