@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index a672f97..f7c677c 100644
+index 02395b9..6f5df1b 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -202,6 +202,22 @@ struct ShadingStaged {
@@ -232,7 +232,7 @@ index a672f97..f7c677c 100644
  /// C6 stage 1: ZAKURO_HW_VERTEX_FETCH=1 only reports whether a draw's raw vertex
  /// arrays could be fetched by Vulkan vertex attributes (the stage 2 patch, 0017)
  /// instead of the shader's storage-buffer byte decode. Nothing changes path: the
-@@ -1605,6 +1821,8 @@ struct PipelineKey {
+@@ -1615,6 +1831,8 @@ struct PipelineKey {
      mask: u32,
      depth: bool,
      vertex: VertexStage,
@@ -241,7 +241,7 @@ index a672f97..f7c677c 100644
      /// the fragment shader's specialization constants, what decides its shape, the combiners, the units, lighting, the alpha test, depth
      fragment: [u32; FRAGMENT_CONSTANTS],
      /// which build of raster.frag it runs, and, specialized, its constants.
-@@ -1694,7 +1912,7 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
+@@ -1704,7 +1922,7 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
                          fragment[25] = procedural;
                          fragment[26] = lighting;
                          fragment[28] = writes;
@@ -250,7 +250,7 @@ index a672f97..f7c677c 100644
                      }
                  }
              }
-@@ -1788,7 +2006,7 @@ enum VertexStage {
+@@ -1798,7 +2016,7 @@ enum VertexStage {
  }
  
  /// a program translated, by its fingerprint, its entry point and where its outputs go, what the translation's made from
@@ -259,7 +259,7 @@ index a672f97..f7c677c 100644
  
  /// how far a program's translation got
  #[derive(Debug, Clone, Copy, PartialEq)]
-@@ -1804,8 +2022,8 @@ enum Translation {
+@@ -1814,8 +2032,8 @@ enum Translation {
  enum Job {
      /// a program to translate
      Translate(ProgramKey, Arc<Program>),
@@ -270,7 +270,7 @@ index a672f97..f7c677c 100644
  }
  
  /// what the compiler thread made of a job
-@@ -2015,9 +2233,9 @@ fn work(
+@@ -2025,9 +2243,9 @@ fn work(
              pipeline_job(true, started.elapsed().as_secs_f64() * 1000.0);
              Made::Translated(key, made)
          }
@@ -282,7 +282,7 @@ index a672f97..f7c677c 100644
              log::debug!(
                  target: "zakuro_gpu::pipelines",
                  "compiled a pipeline while drawing went on, in {:.1} ms",
-@@ -2025,6 +2243,14 @@ fn work(
+@@ -2035,6 +2253,14 @@ fn work(
              );
              #[cfg(feature = "vulkan")]
              pipeline_job(false, started.elapsed().as_secs_f64() * 1000.0);
@@ -297,7 +297,7 @@ index a672f97..f7c677c 100644
              Made::Compiled(key, made)
          }
      }
-@@ -2038,6 +2264,7 @@ fn compile_pipeline(
+@@ -2048,6 +2274,7 @@ fn compile_pipeline(
      layout: vk::PipelineLayout,
      [vertex, fragment]: [vk::ShaderModule; 2],
      key: &PipelineKey,
@@ -305,7 +305,7 @@ index a672f97..f7c677c 100644
      flags: vk::PipelineCreateFlags,
      dynamic: Dynamic,
      depth_format: vk::Format,
-@@ -2079,11 +2306,41 @@ fn compile_pipeline(
+@@ -2089,11 +2316,41 @@ fn compile_pipeline(
                  .offset(location * 16)
          })
          .collect();
@@ -350,7 +350,7 @@ index a672f97..f7c677c 100644
          _ => vk::PipelineVertexInputStateCreateInfo::default(),
      };
      let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
-@@ -2198,6 +2455,10 @@ pub struct Hardware {
+@@ -2208,6 +2465,10 @@ pub struct Hardware {
      translates: bool,
      /// what a surface's memory was read into last, the next read's buffer
      scratch: Vec<u8>,
@@ -361,7 +361,7 @@ index a672f97..f7c677c 100644
      /// the programs seen and how far their translation got
      translated: QuickMap<ProgramKey, Translation>,
      /// the last draw's program and how far its translation got, the next draw mostly shares it till the compiler brings anything in
-@@ -2633,6 +2894,8 @@ impl Hardware {
+@@ -2643,6 +2904,8 @@ impl Hardware {
                  draws: 0,
                  pipeline_cache,
                  kept_pipelines,
@@ -370,7 +370,7 @@ index a672f97..f7c677c 100644
              };
              let ring_usage = vk::BufferUsageFlags::VERTEX_BUFFER
                  | vk::BufferUsageFlags::INDEX_BUFFER
-@@ -2643,7 +2906,7 @@ impl Hardware {
+@@ -2653,7 +2916,7 @@ impl Hardware {
              for i in 0..hardware.free.len() {
                  hardware.free[i].ring = hardware.buffer(RING_SIZE, ring_usage, false)?;
              }
@@ -379,7 +379,7 @@ index a672f97..f7c677c 100644
              hardware.begin()?;
              hardware.blank = hardware.image(
                  1,
-@@ -2656,12 +2919,15 @@ impl Hardware {
+@@ -2666,12 +2929,15 @@ impl Hardware {
              if dynamic.blend && !hardware.waits {
                  for key in generic_keys(hardware.shades) {
                      let module = hardware.vertex_module(key.vertex);
@@ -396,7 +396,7 @@ index a672f97..f7c677c 100644
              Ok(hardware)
          }
      }
-@@ -4191,17 +4457,47 @@ impl Hardware {
+@@ -4201,17 +4467,47 @@ impl Hardware {
              return Ok(pipeline);
          }
          let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
@@ -446,7 +446,7 @@ index a672f97..f7c677c 100644
          #[cfg(feature = "vulkan")]
          pipeline_inline(started.elapsed().as_secs_f64() * 1000.0);
          log::debug!(
-@@ -4219,7 +4515,8 @@ impl Hardware {
+@@ -4229,7 +4525,8 @@ impl Hardware {
          let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
          let started = std::time::Instant::now();
          let flags = vk::PipelineCreateFlags::FAIL_ON_PIPELINE_COMPILE_REQUIRED;
@@ -456,7 +456,7 @@ index a672f97..f7c677c 100644
          log::debug!(
              target: "zakuro_gpu::pipelines",
              "took pipeline {} from the cache in {:.1} ms",
-@@ -4241,7 +4538,7 @@ impl Hardware {
+@@ -4251,7 +4548,7 @@ impl Hardware {
              VertexStage::Placed => VertexStage::Placed,
              _ => VertexStage::Interpreted,
          };
@@ -465,7 +465,7 @@ index a672f97..f7c677c 100644
          if self.generic {
              return self.pipeline(generic);
          }
-@@ -4259,14 +4556,15 @@ impl Hardware {
+@@ -4269,14 +4566,15 @@ impl Hardware {
                  return Ok(pipeline);
              }
              // made right here when waiting for it
@@ -483,7 +483,7 @@ index a672f97..f7c677c 100644
              if self.waits || self.pipelines.contains_key(&interpreted) {
                  return self.pipeline(interpreted);
              }
-@@ -4527,14 +4825,14 @@ impl Hardware {
+@@ -4537,14 +4835,14 @@ impl Hardware {
  
      /// the stage a draw's program runs in, and if it's still being translated
      /// the first time it's seen the compiler starts translating it, and it's interpreted till that's done, and for good if it can't be
@@ -500,7 +500,7 @@ index a672f97..f7c677c 100644
          let translation = match self.last_translation {
              Some((last, translation)) if last == key => translation,
              _ => self.translation(unit, key),
-@@ -4733,6 +5031,28 @@ impl Hardware {
+@@ -4743,6 +5041,28 @@ impl Hardware {
              Inputs::Raw(raw) => probe_vertex_fetch(raw, registers, raw.arrays.len(), shading.primitives.count(), shading.primitives.triangles()),
              Inputs::Decoded(_) => probe_decoded_inputs(registers.len()),
          }
@@ -529,7 +529,7 @@ index a672f97..f7c677c 100644
          // the arrays go in as slices, a flattened iterator has no length to reserve by and pushes a word at a time
          let mut block = std::mem::take(&mut self.shading);
          let words = &mut block.words;
-@@ -4773,7 +5093,8 @@ impl Hardware {
+@@ -4783,7 +5103,8 @@ impl Hardware {
          if let Some((batch, inputs, indices, were_kept)) = self.twinned_inputs.filter(|_| self.pass == Pass::Twin) {
              if batch == self.batch && inputs.1 == input_bytes && indices.1 == index_bytes && were_kept == kept {
                  let ranges = [(program, PROGRAM_BYTES), (uniforms, SHADING_SIZE), inputs, indices];
@@ -539,7 +539,7 @@ index a672f97..f7c677c 100644
              }
          }
  
-@@ -4833,7 +5154,8 @@ impl Hardware {
+@@ -4843,7 +5164,8 @@ impl Hardware {
              self.twinned_inputs = Some((self.batch, (inputs, input_bytes), (indices, index_bytes), kept));
          }
          let ranges = [(program, PROGRAM_BYTES), (uniforms, SHADING_SIZE), (inputs, input_bytes), (indices, index_bytes)];
@@ -549,7 +549,7 @@ index a672f97..f7c677c 100644
      }
  
      /// where the heap has each of a draw's arrays,
-@@ -5031,16 +5353,23 @@ impl Hardware {
+@@ -5041,16 +5363,23 @@ impl Hardware {
          let (width, height) = (draw.width as f32, draw.height as f32);
          let depth_map = draw.depth_map;
          self.collect();
@@ -576,7 +576,7 @@ index a672f97..f7c677c 100644
          let topology = match draw.geometry {
              Geometry::Shaded(shading) => shading.primitives.topology(),
              Geometry::Placed { .. } => vk::PrimitiveTopology::TRIANGLE_LIST,
-@@ -5220,6 +5549,7 @@ impl Hardware {
+@@ -5230,6 +5559,7 @@ impl Hardware {
              mask: if dynamic.blend { 0xF } else { color_mask },
              depth: depth.is_some(),
              vertex,
@@ -584,7 +584,7 @@ index a672f97..f7c677c 100644
              fragment,
              mode,
          };
-@@ -5229,6 +5559,13 @@ impl Hardware {
+@@ -5239,6 +5569,13 @@ impl Hardware {
              Self::draw_class_of(r, &draw.geometry, draw.width, draw.height, self.scale, color_mask, depth_write)
          });
          let pipeline = self.pipeline_for(key, translating)?;
@@ -598,7 +598,7 @@ index a672f97..f7c677c 100644
  
          self.mark(Work::Draw, false);
          if let Some((class, pixels)) = class {
-@@ -5626,6 +5963,23 @@ impl Hardware {
+@@ -5636,6 +5973,23 @@ impl Hardware {
          // safe bc we're recording inside rendering, w/ everything the draw reads staged in the ring and every image in the general layout
          unsafe {
              let device = &self.device;
@@ -622,7 +622,7 @@ index a672f97..f7c677c 100644
              if last.pipeline != set.pipeline {
                  device.cmd_bind_pipeline(commands, vk::PipelineBindPoint::GRAPHICS, r.pipeline);
              }
-@@ -6744,6 +7098,8 @@ impl Hardware {
+@@ -6876,6 +7230,8 @@ impl Hardware {
          self.batch += 1;
          #[cfg(feature = "vulkan")]
          pipeline_stats_batch(self.batch);
@@ -631,7 +631,7 @@ index a672f97..f7c677c 100644
  
          // textures nobody drew w/ for a while go, long after the GPU last used them
          let batch = self.batch;
-@@ -7628,7 +7984,7 @@ mod tests {
+@@ -7760,7 +8116,7 @@ mod tests {
              // is the draw lit
              fragment[26] &= 1;
              for vertex in [VertexStage::Placed, VertexStage::Interpreted] {
@@ -640,7 +640,7 @@ index a672f97..f7c677c 100644
                  // like pipeline_for asks for it
                  assert!(made.contains(&PipelineKey { fragment: generic(&key.fragment), ..key }));
              }
-@@ -7815,4 +8171,63 @@ mod tests {
+@@ -7947,4 +8303,63 @@ mod tests {
          assert_ne!(FragmentMode::Specialized(spec), FragmentMode::SpecFast(spec));
          assert_eq!(crate::FRAG_BUILDS, ["fastmath", "texonly", "specialized", "specfast"]);
      }

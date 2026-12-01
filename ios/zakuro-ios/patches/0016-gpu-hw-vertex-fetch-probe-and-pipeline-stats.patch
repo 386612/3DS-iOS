@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index af36a7a..ea84886 100644
+index 3f202a5..ae70d05 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -408,6 +408,295 @@ fn skip_host_capture() -> bool {
@@ -298,7 +298,7 @@ index af36a7a..ea84886 100644
  fn vk_error(what: &'static str) -> impl Fn(vk::Result) -> String {
      move |error| format!("could not {what}, {error}")
  }
-@@ -1708,6 +1997,8 @@ fn work(
+@@ -1718,6 +2007,8 @@ fn work(
                      key.1
                  ),
              }
@@ -307,7 +307,7 @@ index af36a7a..ea84886 100644
              Made::Translated(key, made)
          }
          Job::Compile(key, module) => {
-@@ -1718,6 +2009,8 @@ fn work(
+@@ -1728,6 +2019,8 @@ fn work(
                  "compiled a pipeline while drawing went on, in {:.1} ms",
                  started.elapsed().as_secs_f64() * 1000.0
              );
@@ -316,7 +316,7 @@ index af36a7a..ea84886 100644
              Made::Compiled(key, made)
          }
      }
-@@ -3892,6 +4185,8 @@ impl Hardware {
+@@ -3902,6 +4195,8 @@ impl Hardware {
              self.dynamic,
              self.depth_format,
          )?;
@@ -325,7 +325,7 @@ index af36a7a..ea84886 100644
          log::debug!(
              target: "zakuro_gpu::pipelines",
              "compiled pipeline {} on the draw in {:.1} ms",
-@@ -4217,6 +4512,8 @@ impl Hardware {
+@@ -4227,6 +4522,8 @@ impl Hardware {
      /// the first time it's seen the compiler starts translating it, and it's interpreted till that's done, and for good if it can't be
      fn vertex_stage(&mut self, shading: &Shading) -> (VertexStage, bool) {
          if !self.translates {
@@ -334,7 +334,7 @@ index af36a7a..ea84886 100644
              return (VertexStage::Interpreted, false);
          }
          let unit = shading.unit;
-@@ -4226,6 +4523,8 @@ impl Hardware {
+@@ -4236,6 +4533,8 @@ impl Hardware {
              _ => self.translation(unit, key),
          };
          self.last_translation = Some((key, translation));
@@ -343,7 +343,7 @@ index af36a7a..ea84886 100644
          match translation {
              Translation::Pending => (VertexStage::Interpreted, true),
              Translation::Failed => (VertexStage::Interpreted, false),
-@@ -4411,6 +4710,12 @@ impl Hardware {
+@@ -4421,6 +4720,12 @@ impl Hardware {
                  bytes
              }
          };
@@ -356,7 +356,7 @@ index af36a7a..ea84886 100644
          // the arrays go in as slices, a flattened iterator has no length to reserve by and pushes a word at a time
          let mut block = std::mem::take(&mut self.shading);
          let words = &mut block.words;
-@@ -6420,6 +6725,8 @@ impl Hardware {
+@@ -6552,6 +6857,8 @@ impl Hardware {
          self.uniforms.at = None;
          self.shading.at = None;
          self.batch += 1;

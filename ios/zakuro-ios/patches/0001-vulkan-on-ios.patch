@@ -6,12 +6,12 @@ index 057d0e7..e8d7fc8 100644
 -//! the system's Vulkan library and an instance of it, on any host incl macOS,
 +//! the system's Vulkan library and an instance of it, on any host incl macOS and iOS,
  //! where Vulkan is MoltenVK over Metal and only shows up to an instance that asks for portable drivers
-
+ 
  use ash::vk;
 @@ -15,6 +15,15 @@ const MACOS_LIBRARIES: [&str; 4] = [
      "/usr/local/lib/libMoltenVK.dylib",
  ];
-
+ 
 +/// where an iOS app keeps MoltenVK: as a framework it embeds, whose install
 +/// name is `@rpath/MoltenVK.framework/MoltenVK`, or as a dylib of its own.
 +/// `ZAKURO_VULKAN_LIBRARY` names another path first.
@@ -52,4 +52,4 @@ index 057d0e7..e8d7fc8 100644
 +    }
      Err(error)
  }
-
+ 

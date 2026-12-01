@@ -1,5 +1,5 @@
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index f7c677c..242401c 100644
+index 6f5df1b..9b5c9ca 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -439,6 +439,9 @@ struct VertexFetchAttr {
@@ -112,7 +112,7 @@ index f7c677c..242401c 100644
      );
  }
  
-@@ -2020,8 +2069,8 @@ enum Translation {
+@@ -2030,8 +2079,8 @@ enum Translation {
  
  /// work for the compiler thread
  enum Job {
@@ -123,7 +123,7 @@ index f7c677c..242401c 100644
      /// a pipeline to compile, w/ its vertex shader's module and the vertex input layout it binds
      Compile(PipelineKey, vk::ShaderModule, Option<Arc<VertexFetchLayout>>),
  }
-@@ -2204,9 +2253,9 @@ fn work(
+@@ -2214,9 +2263,9 @@ fn work(
  ) -> Made {
      let started = std::time::Instant::now();
      match job {
@@ -135,7 +135,7 @@ index f7c677c..242401c 100644
                  .unwrap_or_else(|_| Err("the translation panicked".to_owned()));
              let made = source.and_then(|source| Ok((glsl::compile(&source)?, source)));
              match &made {
-@@ -2215,6 +2264,10 @@ fn work(
+@@ -2225,6 +2274,10 @@ fn work(
                      "measure no vertex: program {:016X} translated with constant positions (measurement only)",
                      key.0
                  ),
@@ -146,7 +146,7 @@ index f7c677c..242401c 100644
                  Ok(_) => log::debug!(
                      target: "zakuro_gpu::programs",
                      "translated program {:016X} from {} in {:.1} ms",
-@@ -2222,12 +2275,18 @@ fn work(
+@@ -2232,12 +2285,18 @@ fn work(
                      key.1,
                      started.elapsed().as_secs_f64() * 1000.0
                  ),
@@ -171,7 +171,7 @@ index f7c677c..242401c 100644
              }
              #[cfg(feature = "vulkan")]
              pipeline_job(true, started.elapsed().as_secs_f64() * 1000.0);
-@@ -4459,7 +4518,7 @@ impl Hardware {
+@@ -4469,7 +4528,7 @@ impl Hardware {
          let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
          let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
          let started = std::time::Instant::now();
@@ -180,7 +180,7 @@ index f7c677c..242401c 100644
              &self.device,
              self.pipeline_cache,
              self.layout,
-@@ -4470,33 +4529,16 @@ impl Hardware {
+@@ -4480,33 +4539,16 @@ impl Hardware {
              self.dynamic,
              self.depth_format,
          );
@@ -217,7 +217,7 @@ index f7c677c..242401c 100644
          }
          #[cfg(feature = "vulkan")]
          pipeline_inline(started.elapsed().as_secs_f64() * 1000.0);
-@@ -4825,17 +4867,19 @@ impl Hardware {
+@@ -4835,17 +4877,19 @@ impl Hardware {
  
      /// the stage a draw's program runs in, and if it's still being translated
      /// the first time it's seen the compiler starts translating it, and it's interpreted till that's done, and for good if it can't be
@@ -239,7 +239,7 @@ index f7c677c..242401c 100644
          };
          self.last_translation = Some((key, translation));
          #[cfg(feature = "vulkan")]
-@@ -4848,14 +4892,14 @@ impl Hardware {
+@@ -4858,14 +4902,14 @@ impl Hardware {
      }
  
      /// how far a program's translation got, the compiler starting on it the first time the program is seen
@@ -256,7 +256,7 @@ index f7c677c..242401c 100644
              }
              None => {
                  self.translated.insert(key, Translation::Failed);
-@@ -5360,9 +5404,8 @@ impl Hardware {
+@@ -5370,9 +5414,8 @@ impl Hardware {
              }
              Geometry::Shaded(shading) => {
                  let staged = self.stage_shading(memory, shading, depth_map)?;
@@ -267,7 +267,7 @@ index f7c677c..242401c 100644
              }
          };
          // the vertex input state only goes w/ a translated shader; the interpreter fallback decodes the arrays itself
-@@ -8230,4 +8273,23 @@ mod tests {
+@@ -8362,4 +8405,23 @@ mod tests {
          raw.fields[0] = None;
          assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "no attribute to fetch");
      }

@@ -174,7 +174,7 @@ index 2fac461..d006312 100644
          self.orientation = orientation;
      }
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
-index 04d34b2..fb2bbdc 100644
+index bafb72a..1386c9f 100644
 --- a/crates/zakuro-gpu/src/lib.rs
 +++ b/crates/zakuro-gpu/src/lib.rs
 @@ -24,7 +24,7 @@ pub mod texture;
