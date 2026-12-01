@@ -20,8 +20,8 @@ window-close cleanup (a running deploy is stopped and its 3dsrecomp/clang/lld/
 devpush/plumesign processes are terminated before the launcher exits), and merges the
 two duplicate "not built yet" Library strings into one status line. This checkout compiles cleanly (0 errors, warnings as
 errors) and its **292 unit/integration tests pass**. The packaged single-file exe runs its clean-folder
-`--self-test` on Linux/WSL with the embedded payload (33 PASS / 0 FAIL / 0 WARN), and on a
-Windows host natively through `scripts/release/win-selftest.sh` (33 PASS / 0 FAIL / 0 WARN).
+`--self-test` on Linux/WSL with the embedded payload (35 PASS / 0 FAIL / 0 WARN), and on a
+Windows host natively through `scripts/release/win-selftest.sh` (35 PASS / 0 FAIL / 0 WARN).
 The UI has exactly two sections (Library, Deploy) plus a Settings page; it is
 localized (English / 简体中文) and uses the iOS app icon. The Library has one **Export** action per built game that opens a format/destination
 dialog (a portable `.32a` build package or an unsigned single-game IPA), one header

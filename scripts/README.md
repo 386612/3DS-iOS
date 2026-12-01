@@ -296,7 +296,7 @@ Large generated files can exhaust memory on an 8 GB build VM:
 |---|---|
 | `release/assemble-release.sh` | Collect the three platform packages (Windows zip, macOS zip and the Linux `tar.gz` built by `launcher/linux/build-linux.sh --payload --local-aot --tar`), rename them to canonical `3ds2apple-<ver>-{windows-x64.zip,macos-universal.zip,linux-x86_64.tar.gz}` names and run the three-platform verifier |
 | `release/verify-release.sh` | Three-platform release gate: exact ZIP entries + licence texts with repository digests; no ROM/pack/IPA/game data; optional Windows exe version and `--win-selftest-log` checks; for the Linux tar, one top-level launcher directory, required payload + local-AOT files, repository-identical licence texts, shell-manifest cross-check against the bundled shell template IPA, `PINS-local-aot.json` recompiler/LLVM-pin checks and the launcher binary's embedded `3ds2apple-launcher/<ver>` deps.json version against the release version (stale `--skip-publish` builds fail) |
-| `release/win-selftest.sh` | Runs a release Windows zip's exe `--self-test` natively on a Windows host through WSL interop and validates the exit code, `SELF-TEST OK`, 33 PASS / 0 FAIL / 0 WARN and the launcher version line (`--keep` keeps the log) |
+| `release/win-selftest.sh` | Runs a release Windows zip's exe `--self-test` natively on a Windows host through WSL interop and validates the exit code, `SELF-TEST OK`, 35 PASS / 0 FAIL / 0 WARN and the launcher version line (`--keep` keeps the log) |
 
 The full release policy (Windows/macOS/Linux packages, bilingual release notes,
 immutable tags) is in [CONTRIBUTING.md](../CONTRIBUTING.md#release-policy).
