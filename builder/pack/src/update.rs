@@ -253,7 +253,11 @@ fn read_cia_layout(
     }
     let mut ncch_header = [0_u8; HEADER_LEN];
     read_at(file, content_zero_offset, &mut ncch_header, path)?;
-    validate_update_ncch(path, &ncch_header, content_zero_offset, update_title, false)?;
+    // The TMD content flags are not enough: this update's content 0 uses extra
+    // NCCH crypto while flags is 0. Check the NCCH crypto bytes too, so an
+    // encrypted update says so at inspect time instead of being accepted and
+    // only failing later during the AOT build.
+    validate_update_ncch(path, &ncch_header, content_zero_offset, update_title, true)?;
     Ok(Layout {
         container: "cia",
         update_title,
