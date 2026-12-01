@@ -175,6 +175,7 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_vulkan_library(path)` | Name the MoltenVK framework/dylib to load (`@executable_path/…`, `@rpath/…` or absolute); `0`, or `-1` for NULL/non-UTF-8. Call before `zk_create` |
 | `zk_set_hardware_option(name, value)` | Renderer switches (`gpu_shaders`, `cpu_shaders`, `static_blend`, `float_depth`, …); NULL/empty unsets. `0`, or `-1` for an unknown name/NULL/non-UTF-8. Call before `zk_create` |
 | `zk_set_render_scale(scale)` | Internal 3D render scale of the host-GPU renderer: `1`–`4` (`1` = 400×240, `4` = 1600×960) for the next `zk_create`/`zk_create_presented`; a loaded system keeps its scale (no run-time renderer rebuild), and the software renderer always draws at `1`×. `0`, or `-1` when the scale is outside `1..4` (setting unchanged, reason in `zk_last_error`). Call before the load |
+| `zk_set_texture_packs(enabled)` | Texture packs for the next `zk_create`/`zk_create_presented` (default on; `0` turns them off). Process-wide; a loaded system keeps what it started with. The pack lives in `data_dir/mods/<title id>/textures` (Citra/Azahar layout); the loader reads nothing when the folder is absent. Returns `0` |
 | `zk_hardware_status(system)` | One-line renderer + present status: host GPU with scale and whether the screens go straight to the Metal layer or are read back; requested-but-fell-back, or software. A NULL handle reports the last probe. Pointer is library-owned like `zk_recompiled_status` |
 
 Additional diagnostics used by the app's HUD/logs include
@@ -195,11 +196,11 @@ The hardware functions keep the same error contract as `zk_create`:
 `zk_set_hardware_option` (invalid arguments), and the presenter calls
 (`zk_presenter_create` on a bad view/size, `zk_create_presented` on a load or
 device failure, `zk_present` on a presentation failure) write `zk_last_error` on
-the calling thread; `zk_set_hardware_renderer` cannot fail. `zk_hardware_status`,
-`zk_set_render_scale` and the presentation functions are declared in
-`ios/ZakuroBridge.h` (the Swift bridging header); the probe and renderer-option
-switches are declared in `src/lib.rs` only and are documented here, so the app
-does not call them today. The build-time `ZAKURO_IOS_HARDWARE` switch needs no
+the calling thread; `zk_set_hardware_renderer` and `zk_set_texture_packs` cannot fail.
+`zk_hardware_status`, `zk_set_render_scale` and the presentation functions
+are declared in `ios/ZakuroBridge.h` (the Swift bridging header); the probe,
+renderer-option and texture-pack switches are declared in `src/lib.rs` only
+and are documented here, so the app does not call them today. The build-time `ZAKURO_IOS_HARDWARE` switch needs no
 header change.
 
 ## Software keyboard (3DS text input)
@@ -398,6 +399,66 @@ and hardware builds on the same scene. The system Metal Performance HUD
 (`MetalHudEnabled` in the test IPA's Info.plist) shows FPS/GPU/memory alongside
 the in-app HUD.
 
+## Texture packs
+
+Zakuro swaps a title's own textures for the PNGs of a texture pack made for
+Citra or Azahar. The iOS FFI leaves this on by default (upstream's
+`Config.texture_packs` default); `zk_set_texture_packs(0)` turns it off
+for the next load, and like the renderer switches it is process-wide and does
+not touch a system that is already running. A pack needs the host-GPU renderer
+(`zk_set_hardware_renderer` / `zk_create_presented`): with the software
+renderer the loader warns and leaves a pack out.
+
+The pack goes in the title's mods folder under the data directory the app passes
+to `zk_create`. That directory is the title's own game folder in the app
+(`Documents/Games/<TID>`), so the pack path is:
+
+```text
+Documents/Games/<TID>/mods/<TID>/textures/
+    pack.json                              optional, Citra/Azahar's
+    <any folders>/tex1_<W>x<H>_<hash>_<fmt>.png
+```
+
+The title id in both folders is the 16-digit hexadecimal title id, upper or
+lower case. The layout is exactly what a Citra/Azahar pack puts in its
+`load/textures/<TID>/`: PNGs in any folders under the top folder, plus an
+optional `pack.json`. Its contents are read with Citra/Azahar's rules:
+`options.use_new_hash` (hash the texture's bytes as memory holds them, or
+the rows as Citra uploaded them), `options.flip_png_files` (PNG row order),
+and the `textures` map that gives file names hashes. Without a
+`pack.json` the pack is taken as Citra's older row-hashed one. A nested
+`pack.json` is used when the top folder has none, so a pack copied with the
+`load/textures/<TID>` folders around it still works.
+
+Each PNG is named `tex1_<width>x<height>_<hash>_<format>` (with `.png`
+and anything after it, like Azahar's optional `_mip0`): the hash is
+CityHash64 of the texture, hexadecimal, and the format is the decimal texture
+format number the dump used, for example `13` or `0`. A file whose name
+has no usable hash can still be mapped through `pack.json`'s `textures`
+map. Only colour PNGs are read: DDS and KTX files are skipped with one warning,
+and Citra normal maps (a `.norm.` part before `.png`) are left alone
+because its OpenGL renderer is the only one that draws with them. Only textures the game reads from memory are replaced, never
+ones the GPU drew. Pictures load in the background, so a texture can show the
+game's own image for the first frame(s) it appears.
+
+Diagnostics (all on stderr, so `idevicesyslog` shows them):
+
+- `zk_create` logs whether the pack folder exists and its path, or that no
+  pack folder is there. `zk_set_texture_packs` logs which state the next
+  load uses.
+- The loader logs `texture pack in <dir>, N pictures, textures hashed by their
+  bytes` / `as Citra uploaded them` once a pack opens; a pack with no
+  readable PNG is treated as absent.
+- Warnings name files/packs it could not read, DDS/KTX pictures it skips, or a
+  pack it left out because the renderer stayed in software.
+- To find the hash of a texture to replace: Citra/Azahar texture dumps are named
+  with the same `tex1_...` hash, and a pack's `pack.json` maps known
+  file names to hashes. If a picture does not appear, check the title id folder
+  (upper/lower case), the `use_new_hash` mode the pack was made with, the
+  hash and format in the name, that the file is a PNG (not DDS/KTX or a normal
+  map), and that the host-GPU renderer is on; the log lines above say which pack
+  was loaded and which files were skipped.
+
 ## GPU execution timing and renderer A/B switches (0.1.3)
 
 `zk_perf`'s `gpu` column times the host's command-list walk, which is what the
@@ -573,13 +634,16 @@ patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
 
 ## Limitations
 
-- Only the base ROM is passed to the runtime; update, DLC and mods are not yet
-  exposed through the C ABI.
+- Only the base ROM is passed to the runtime; update and DLC are not exposed
+  through the C ABI. Texture packs work from the mods folder described above,
+  but the app has no settings UI for them yet; other mods' code/data files are
+  not exposed.
 - The GPU is software-rendered by default. The MoltenVK hardware path and its
   CAMetalLayer presentation are experimental and still being evaluated on device.
 - A presented session reuses one presenter (and one Metal view) for its lifetime;
-  the swapchain is rebuilt on rotation/layout changes. 3D stereo, frame
-  interpolation and texture packs are not exposed by the app yet.
+  the swapchain is rebuilt on rotation/layout changes. 3D stereo and frame
+  interpolation are not exposed by the app; texture packs run, but only through
+  the C ABI switch above (no settings UI yet).
 - Generated game code is game-derived and must never be committed.
 - Cheat codes that patch a game's own code are not a supported case on the AOT
   path: the functions they change fall back to the interpreter. Data patches
