@@ -84,5 +84,5 @@
 
 ## 0.4.0 — 大版本（规划中；不急于发布）
 
-- [x] **ROM mmap / 流式加载（多窗口最终 shell 三游戏 PASS；纹理/launcher 收尾）**：Plan A patch 0021 merged d1fff4a；多窗口 patch 0022 merged 73c3026（64 MiB 窗口、pinned+4 LRU）；最终 shell 7,389,570 B sha256 00757dac…。QA task-50：MHXX 无包 10min 存活/60fps、AOT 413793/0 fallback，Mario/Zelda 60fps/0 fallback，多窗口日志命中、ENOMEM 0。纹理 patch 0023 merged 7bcb300，0023 shell 候选 53025a88… 待 task-55 带包复测；launcher 大 ROM hash 写回由 task-56 修复。评估见 .internal/0.3.7-rom-mmap-evaluation.md。
+- [x] **ROM mmap / 流式加载（0.4.0 最终 payload 三游戏 PASS）**：Plan A patch 0021 + 多窗口 patch 0022 merged；最终 shell 7,399,535 B sha256 53025a88…，launcher tar c0254448…。QA task-58：安装/大 ROM hash 修复/jetsam/MHXX 带包 >10min/多窗口/AOT 0 fallback/60fps 全 PASS；Mario/Zelda 冒烟 PASS。纹理命中率仍 0.65%，task-59 修复映射；评估见 .internal/0.3.7-rom-mmap-evaluation.md。
 - [ ] **启动器版本检查与更新（P1）**：三平台 launcher 启动/设置页查询 GitHub Releases 最新版本（HTTPS），做 semver 比较，显示当前/最新版本并可打开 Release 页面；更新包下载需校验 release asset SHA256、平台/架构、可选签名/哈希，禁止运行中直接替换自身；支持稳定/预发布通道、跳过版本、离线/无 token/API 限流降级；Windows/Linux/macOS 分别实现更新落盘、重启与回滚。iOS app 已有 UpdateChecker 可复用语义，不直接复用代码。验收：最新/落后/离线/限流/预发布五状态、下载校验失败提示、三平台构建。
