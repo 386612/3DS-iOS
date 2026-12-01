@@ -227,7 +227,8 @@ public sealed class GamePushPlan
             cover: coverName,
             texturePack: texturePack,
             romFileName: romFileName,
-            update: update);
+            update: update,
+            includeRomSha256: GameInfoWriter.RecordRomSha256(romHash.Bytes));
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
@@ -319,7 +320,8 @@ public sealed class GamePushPlan
             DateTimeOffset.UtcNow,
             texturePack: texturePack,
             romFileName: romFileName,
-            update: update);
+            update: update,
+            includeRomSha256: GameInfoWriter.RecordRomSha256(romBytes));
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);

@@ -122,6 +122,20 @@ enum SelfCheckCore {
                 uiLanguageTag: "en",
                 date: fixedDate
             ).data == output.data)
+
+            let largeOutput = GameInfoWriter.makeManifest(
+                package: manifest,
+                romFile: "GameRom.cci",
+                romBytes: GameInfoWriter.streamingRomSha256ThresholdBytes,
+                romSha256: "bb",
+                date: fixedDate
+            )
+            let largeObject = PackJSON.object(largeOutput.data) ?? [:]
+            let largeRom = largeObject["rom"] as? [String: Any] ?? [:]
+            expect("shell GameInfo: streaming large ROM omits rom.sha256 but keeps size",
+                   largeRom["sha256"] == nil
+                   && (largeRom["size"] as? Int64 == GameInfoWriter.streamingRomSha256ThresholdBytes
+                       || largeRom["size"] as? Int == Int(GameInfoWriter.streamingRomSha256ThresholdBytes)))
         } else {
             expect("shell GameInfo: fixture manifest parsed", false)
         }

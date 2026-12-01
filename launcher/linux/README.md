@@ -97,6 +97,14 @@ base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
 or pushed as a separate game. The update archive is user-supplied local data and
 is never bundled into the IPA or committed to git.
 
+For **streaming-sized ROMs at or above 1 GiB** the pushed manifest records
+`rom.size` but deliberately omits the optional `rom.sha256`: the shell would
+otherwise SHA-256 the whole multi-GB file at startup (observed as iOS jetsam
+before streaming began). Schema 1 already treats `rom.size` and `rom.sha256`
+as optional, so old shells remain compatible; ordinary small ROMs still include
+the hash, and the launcher's own build identity/deploy marker keeps the full
+source-ROM hash independently.
+
 ## Build
 
 Requirements: .NET 10 SDK (or set `DOTNET`) for building on a Linux x86-64 host.

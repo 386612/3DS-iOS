@@ -238,6 +238,68 @@ public sealed class GameInfoWriterTests
     }
 
     [Fact]
+    public void OmitsRomShaForStreamingLargeRomsButKeepsSize()
+    {
+        var large = GameInfoWriter.StreamingRomSha256ThresholdBytes;
+        var document = GameInfoWriter.Build(
+            "0004000000055E00", "Large Game", null, 1, null, null, Sha, large,
+            DateTimeOffset.UtcNow, includeRomSha256: GameInfoWriter.RecordRomSha256(large));
+        var json = JsonSerializer.Serialize(document, ThreeDsTwoApple.Launcher.Core.Util.Json.WriteOptions);
+        using var parsed = JsonDocument.Parse(json);
+        var rom = parsed.RootElement.GetProperty("rom");
+        Assert.Equal(large, rom.GetProperty("size").GetInt64());
+        Assert.False(rom.TryGetProperty("sha256", out _));
+        Assert.False(GameInfoWriter.RecordRomSha256(large));
+        Assert.True(GameInfoWriter.RecordRomSha256(large - 1));
+    }
+
+    [Fact]
+    public void KeepsRomShaForOrdinaryRoms()
+    {
+        const long small = 4L * 1024 * 1024;
+        var document = GameInfoWriter.Build(
+            "0004000000055E00", "Small Game", null, 1, null, null, Sha, small,
+            DateTimeOffset.UtcNow, includeRomSha256: GameInfoWriter.RecordRomSha256(small));
+        var json = JsonSerializer.Serialize(document, ThreeDsTwoApple.Launcher.Core.Util.Json.WriteOptions);
+        using var parsed = JsonDocument.Parse(json);
+        Assert.Equal(Sha, parsed.RootElement.GetProperty("rom").GetProperty("sha256").GetString());
+    }
+
+    [Fact]
+    public async Task ReadsAManifestWithoutARomSha()
+    {
+        using var temp = new TempDir();
+        var path = Path.Combine(temp.Path, "GameInfo.json");
+        var document = GameInfoWriter.Build(
+            "0004000000055E00", "Large Game", null, 1, null, null, Sha,
+            GameInfoWriter.StreamingRomSha256ThresholdBytes, DateTimeOffset.UtcNow, includeRomSha256: false);
+        await GameInfoWriter.WriteAsync(path, document);
+        var read = await GameInfoWriter.ReadAsync(path);
+        Assert.NotNull(read);
+        Assert.Null(read!.Rom.Sha256);
+        Assert.Equal(GameInfoWriter.StreamingRomSha256ThresholdBytes, read.Rom.Size);
+    }
+
+    [Fact]
+    public async Task PushPlanOmitsShaForAStreamingLargeRom()
+    {
+        using var temp = new TempDir();
+        var rom = Path.Combine(temp.Path, "large.cci");
+        await using (var stream = new FileStream(rom, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.SetLength(GameInfoWriter.StreamingRomSha256ThresholdBytes);
+        }
+        var plan = await ThreeDsTwoApple.Launcher.Core.Deploy.GamePushPlan.CreateAsync(
+            temp.Path, "0004000000055E00", "Large Game", null, 1, null, rom);
+        var manifest = await GameInfoWriter.ReadAsync(plan.GameInfoPath);
+        Assert.NotNull(manifest);
+        Assert.Equal(GameInfoWriter.StreamingRomSha256ThresholdBytes, manifest!.Rom.Size);
+        Assert.Null(manifest.Rom.Sha256);
+        Assert.Equal("GameInfo.json", plan.Files[^1].RemoteName);
+        Assert.Equal("GameRom.cci", plan.Files[0].RemoteName);
+    }
+
+    [Fact]
     public void WritesWithoutPackWhenNotRecorded()
     {
         var document = GameInfoWriter.Build("0004000000055E00", "Pokémon Y", null, 1, null, null, Sha, 5678, DateTimeOffset.UtcNow);

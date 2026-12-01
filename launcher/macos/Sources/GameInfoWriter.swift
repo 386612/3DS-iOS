@@ -35,6 +35,11 @@ enum GameInfoWriter {
         var data: Data
     }
 
+    /// At/above this size the shell would hash the whole ROM at startup, which
+    /// caused iOS jetsam on multi-GB streaming ROMs. Keep rom.size (scan check)
+    /// and omit the optional rom.sha256; the shell's schema 1 treats it as optional.
+    static let streamingRomSha256ThresholdBytes: Int64 = 1 << 30
+
     static func makeManifest(
         package: PackageManifest,
         romFile: String,
@@ -88,7 +93,9 @@ enum GameInfoWriter {
         if !romFile.isEmpty {
             var rom: [String: Any] = ["file": romFile]
             if romBytes > 0 { rom["size"] = romBytes }
-            if !romSha256.isEmpty { rom["sha256"] = romSha256 }
+            if !romSha256.isEmpty && romBytes < streamingRomSha256ThresholdBytes {
+                rom["sha256"] = romSha256
+            }
             json["rom"] = rom
         }
         if let packFile = package.packFile, !packFile.isEmpty {

@@ -36,6 +36,14 @@ pushed SMDH icon; local user data, never committed), `rom.size`/`rom.sha256` of
 the real pushed data, `launcherVersion` and `pushedAt`. `schemaVersion` stays 1
 and every added field is optional, so older manifests keep parsing.
 
+For **streaming-sized ROMs at or above 1 GiB** the pushed manifest records
+`rom.size` but deliberately omits the optional `rom.sha256`: the shell would
+otherwise SHA-256 the whole multi-GB file at startup (observed as iOS jetsam
+before streaming began). Schema 1 already treats `rom.size` and `rom.sha256`
+as optional, so old shells remain compatible; ordinary small ROMs still include
+the hash, and the launcher's own build identity/deploy marker keeps the full
+source-ROM hash independently.
+
 Nothing in the launcher implements signing or USB/AFC itself: it orchestrates
 Xcode/devicectl and the device bridge, and it never stores an Apple ID, password,
 certificate or device UDID.
