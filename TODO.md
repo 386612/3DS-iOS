@@ -21,11 +21,13 @@
       header digest reuse or document it as an accepted tradeoff (THREEDS2APPLE_CC_CACHE=0 exists).
 - [ ] Measure the Windows `3ds2apple-cc` helper warm/cold on the Windows VM (0.3.5 shipped it
       based on unit/selftest evidence; a native AOT warm-build number would strengthen release notes).
-- [ ] Dependency deferrals (audit 2026-11-30): Avalonia 12.2.0 (minor, needs 3-platform UI
-      regression), SkiaSharp 4.x (major), sha2 0.11 (major, not needed), Zakuro upstream rebase
-      (requires rebasing 0001–0020 patches and a full runtime A/B). Actions/Cargo/NuGet already updated.
-- [ ] Dependabot PRs opened after the 0.3.5 push (actions/cargo/nuget) are green; review/merge
-      normally in 0.3.6, not as release blockers.
+- [ ] Dependency re-audit 2026-12-01: all direct deps are current; only the deferred majors below remain.
+      Avalonia 12.1.6→12.2.0 (Dependabot #6/#7, needs 3-platform UI regression); SkiaSharp
+      3.119.4→4.158.0 (major, #8/#9); sha2 0.10.9→0.11.3 (major, #10/#11 propose 0.11.1;
+      API change, not needed); Zakuro pin `fdf67b29` is behind upstream v0.2.33 (rebase
+      0001–0020 + full runtime A/B). Report: `.internal/DEPENDENCY-AUDIT-2026-12-01.md`.
+- [ ] Dependabot #6–#11 are exactly the deferred items above: keep open, evaluate/close in 0.3.6,
+      do not merge into the 0.3.5 patch line. No vulnerable .NET packages; RustSec/cargo-audit not run.
 - [ ] Keep macOS/Windows VM disks/ISO/seed/OVMF and the task21 toolchain; clean only VM temp dirs.
 
 ### Quality / release
