@@ -91,6 +91,54 @@ settings use these live while a game runs.
 The app still has to embed MoltenVK; [METAL.md](METAL.md) §8.3 has the download
 and packaging steps.
 
+## Large ROMs: prefix mapping and streaming (0.4.0)
+
+A 2+ GiB decrypted ROM used to fail `zk_create` on iOS with ENOMEM because
+`zakuro-fs` memory-mapped the whole file. `RomImage` now maps only the
+first 256 MiB (or the whole file when it is that small), keeps the `File`
+open and serves the rest through bounds-checked `read_at(offset, len)`: the
+mapped prefix when the range fits, a seek+read from the file otherwise. The file
+is behind a `Mutex` so `RomImage` stays `Send + Sync`.
+
+What this covers:
+
+- NCSD/CIA headers, NCCH/ExHeader and ExeFS, and the RomFS metadata are read
+  from the prefix; a ROM whose metadata lies past 256 MiB is outside this
+  version (rare; the loader errors instead of mapping more).
+- Game FS reads (`FileBacking::RomImage` in
+  `crates/zakuro-core/src/services/fs.rs`) call `read_at`, so file data at
+  any offset works without a full map.
+- The ABI is unchanged; small ROMs keep the old whole-file map and behave the
+  same.
+- Opening a ROM larger than the window logs one line (ROM ... is N MiB; mapping
+  its first 256 MiB and streaming reads past it), so a device log shows which
+  path a load took.
+
+Known limitations (recorded for the 0.4.0 Plan A phase):
+
+- Layered mods need the whole image; for a streamed ROM `Title::lay_mods`
+  logs a warning and leaves them out (the per-file Layered backing also returns
+  0 for such an image).
+- DLP and the desktop recompile/library paths still use `image.data()`; they
+  are not adapted to streaming in this phase (DLP on a >256 MiB ROM, desktop
+  recompile with layered mods).
+- Tail reads are one pread per FS read; there is no LRU/window cache yet (that
+  is the later multi-window plan). The mapped prefix is 256 MiB of address
+  space; only pages actually touched become resident.
+- A saved state stores the image reference, not its bytes, so streaming does
+  not change save states.
+
+Host verification:
+
+    cargo test -p zakuro-fs --lib streaming
+    ZAKURO_ROM_STREAM_TEST=/path/to/a/2GiB-decrypted.cia
+      cargo test -p zakuro-fs --lib streaming_tests::a_real_big_rom_opens_and_parses -- --ignored
+
+The ignored tests cover a synthetic 300 MiB file across the window boundary and
+a real 2+ GiB ROM opening with only the prefix mapped and its metadata parsing.
+Device acceptance (a 2.2 GB ROM creates a system, AOT 0 fallback, three-game
+regression) is done by Lead/QA with the next shell.
+
 ## Pipeline cache and first-run warm-up (app warm-up removed in 0.1.1)
 
 The Vulkan renderer compiles a draw pipeline the first time a draw needs it.
