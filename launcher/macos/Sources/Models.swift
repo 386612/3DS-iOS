@@ -171,6 +171,8 @@ struct GameEntry: Identifiable, Equatable {
     /// ROM-free so the signed library IPA never contains game data.
     var romDataPath: String?
     var romSha256: String?
+    /// Optional Citra/Azahar texture pack imported for this game (out/launcher-textures/<TITLEID>).
+    var texturePack: TexturePackInfo? = nil
 
     var packIsReal: Bool { (packFormat ?? "") == "macho" }
     var isAOTReady: Bool { packIsReal && phase != .failed }

@@ -42,6 +42,7 @@ enum GameInfoWriter {
         romSha256: String,
         coverFile: String? = nil,
         uiLanguageTag: String? = nil,
+        texturePack: TexturePackInfo? = nil,
         fileSharingRequired: Bool = true,
         date: Date = Date()
     ) -> Output {
@@ -96,6 +97,15 @@ enum GameInfoWriter {
             pack["inBundle"] = true
             pack["sourceFile"] = packFile
             json["pack"] = pack
+        }
+        if let texturePack {
+            json["texturePack"] = [
+                "name": texturePack.name,
+                "files": texturePack.pngFiles,
+                "bytes": texturePack.bytes,
+                "sha256": texturePack.sha256,
+                "path": "mods/" + package.titleID.uppercased() + "/textures",
+            ]
         }
         if fileSharingRequired {
             json["requiresFileSharing"] = true

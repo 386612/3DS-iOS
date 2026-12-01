@@ -111,6 +111,19 @@ struct LauncherStrings {
     var librarySubtitle: String
     var libraryCountFormat: String
     var libraryIPALabel: String
+    // Optional Citra/Azahar texture packs (Library user data, never in the IPA)
+    var texturePackStatusFormat: String
+    var texturePackNone: String
+    var texturePackMenu: String
+    var texturePackImportFolder: String
+    var texturePackImportZip: String
+    var texturePackRemove: String
+    var texturePackRepush: String
+    var texturePackImportDone: String
+    var texturePackImportFailed: String
+    var texturePackRemoveDone: String
+    var texturePackRepushDone: String
+    var texturePackRepushFailed: String
     // Portable .32a build packages (Library export/import; user data, never uploaded)
     var importPickerTitle: String
     var importUnsupportedFormat: String
@@ -347,6 +360,18 @@ struct LauncherStrings {
         librarySubtitle = t("Your own games, one shell", "你自己的游戏，一个外壳")
         libraryCountFormat = t("%d game(s) in the library", "游戏库中有 %d 个游戏")
         libraryIPALabel = t("Library IPA", "游戏库 IPA")
+        texturePackStatusFormat = t("Texture pack: %@ · %d PNG · %@", "纹理包：%@ · %d 张 PNG · %@")
+        texturePackNone = t("No texture pack imported", "未导入纹理包")
+        texturePackMenu = t("Texture pack", "纹理包")
+        texturePackImportFolder = t("Import texture folder", "导入纹理文件夹")
+        texturePackImportZip = t("Import texture .zip", "导入纹理 .zip")
+        texturePackRemove = t("Remove texture pack", "移除纹理包")
+        texturePackRepush = t("Re-push textures", "重推纹理")
+        texturePackImportDone = t("Texture pack imported", "纹理包已导入")
+        texturePackImportFailed = t("Texture pack import failed", "纹理包导入失败")
+        texturePackRemoveDone = t("Texture pack removed", "纹理包已移除")
+        texturePackRepushDone = t("Texture pack re-pushed", "纹理包已重推")
+        texturePackRepushFailed = t("Texture pack re-push failed", "纹理包重推失败")
         importPickerTitle = t("Import ROM or build package", "导入 ROM 或构建包")
         importUnsupportedFormat = t(
             "Nothing was imported: choose a decrypted .3ds/.cci/.ncch/.cxi ROM or a .32a build package.",

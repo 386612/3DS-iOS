@@ -132,8 +132,13 @@ public interface IGameDataPusher
 public sealed class LauncherGameDataPusher : IGameDataPusher
 {
     private readonly PushService _pushService;
+    private readonly LauncherState.LauncherWorkspace _workspace;
 
-    public LauncherGameDataPusher(PushService pushService) => _pushService = pushService;
+    public LauncherGameDataPusher(PushService pushService, LauncherState.LauncherWorkspace workspace)
+    {
+        _pushService = pushService;
+        _workspace = workspace;
+    }
 
     public Task<GamePushPlan> CreatePlanAsync(LibraryEntry entry, string stagingDirectory, Action<string>? log, CancellationToken cancellationToken)
     {
@@ -153,7 +158,13 @@ public sealed class LauncherGameDataPusher : IGameDataPusher
             entry.Region,
             entry.CoverPath,
             log,
-            cancellationToken);
+            cancellationToken,
+            texturePack: entry.TexturePack,
+            texturePackDirectory: entry.TexturePack is null
+                ? null
+                : ThreeDsTwoApple.Launcher.Core.BuildPipeline.TexturePackService.DirectoryFor(_workspace.Root, entry.TitleID),
+            replaceRemoteTextures: entry.TexturePack is not null
+                || entry.PushedFiles.Any(file => file.StartsWith("mods/", StringComparison.Ordinal)));
     }
 
     public Task<PushOutcome> PushAsync(

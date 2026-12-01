@@ -99,6 +99,7 @@
                     </Grid>
                     <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="4">
                       <TextBlock Text="{Binding PackLine}" FontSize="12" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding TexturePackLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
                       <!-- Build status: cache label when current (accent) or the exact rebuild reason (warning). -->
                       <TextBlock Text="{Binding BuildStatusText}" FontSize="11" TextWrapping="Wrap"
                                  Foreground="{DynamicResource AppAccentBrush}" IsVisible="{Binding IsBuildCurrent}" />
@@ -112,6 +113,10 @@
                     <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,14,0,0">
                       <Button Content="{Binding BuildNowLabel}" Command="{Binding BuildCommand}" Classes="primary" ToolTip.Tip="{Binding BuildStatusText}" Margin="0,0,8,6" />
                       <Button Content="{Binding ExportLabel}" Command="{Binding ExportCommand}" Classes="ghost" ToolTip.Tip="{Binding BuildStatusText}" Margin="0,0,8,6" />
+                      <Button Content="{Binding TextureImportFolderLabel}" Command="{Binding ImportTextureFolderCommand}" Classes="ghost" Margin="0,0,8,6" />
+                      <Button Content="{Binding TextureImportZipLabel}" Command="{Binding ImportTextureZipCommand}" Classes="ghost" Margin="0,0,8,6" />
+                      <Button Content="{Binding TextureRemoveLabel}" Command="{Binding RemoveTexturePackCommand}" Classes="ghost" IsVisible="{Binding HasTexturePack}" Margin="0,0,8,6" />
+                      <Button Content="{Binding TextureRepushLabel}" Command="{Binding RepushTexturePackCommand}" Classes="ghost" IsVisible="{Binding CanRepushTextures}" Margin="0,0,8,6" />
                       <Button Content="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" Classes="danger" Margin="0,0,0,6" />
                     </WrapPanel>
                   </Grid>

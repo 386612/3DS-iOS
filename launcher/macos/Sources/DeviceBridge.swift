@@ -31,6 +31,7 @@ enum BridgeCommand: String {
     case devices
     case appAttr = "app-attr"
     case mkdir
+    case remove = "rm"
     case put
     case get
     case stat
@@ -46,6 +47,7 @@ protocol DeviceBridge: AnyObject {
     func devices() async throws -> [DeviceInfo]
     func appAttr(bundleID: String, udid: String?) async throws -> AppAttr
     func mkdir(bundleID: String, path: String, udid: String?) async throws
+    func remove(bundleID: String, path: String, udid: String?) async throws
     func put(
         bundleID: String,
         local: String,
@@ -260,6 +262,13 @@ final class DevpushCLI: DeviceBridge {
         throw parseFailure("mkdir", result)
     }
 
+    func remove(bundleID: String, path: String, udid: String?) async throws {
+        let result = try await run(["rm", "--bundle-id", bundleID, "--path", path] + udidArguments(udid))
+        if result.succeeded { return }
+        if let error = DevpushNDJSON.firstError(result.stdout), error.code == "path_not_found" { return }
+        throw failure(from: result, command: "rm", attempt: 0) ?? parseFailure("rm", result)
+    }
+
     func put(
         bundleID: String,
         local: String,
@@ -415,6 +424,7 @@ final class UnavailableDeviceBridge: DeviceBridge {
     func devices() async throws -> [DeviceInfo] { throw unavailable() }
     func appAttr(bundleID: String, udid: String?) async throws -> AppAttr { throw unavailable() }
     func mkdir(bundleID: String, path: String, udid: String?) async throws { throw unavailable() }
+    func remove(bundleID: String, path: String, udid: String?) async throws { throw unavailable() }
     func put(bundleID: String, local: String, remote: String, udid: String?, onProgress: @escaping (Int64, Int64) -> Void) async throws -> PutResult { throw unavailable() }
     func stat(bundleID: String, path: String, udid: String?) async throws -> RemoteEntry? { throw unavailable() }
     func ls(bundleID: String, path: String, udid: String?) async throws -> [RemoteEntry] { throw unavailable() }

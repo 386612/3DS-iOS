@@ -47,7 +47,8 @@ public sealed record DeviceGameBuildRecord(
     [property: JsonPropertyName("packSha256")] string PackSha256,
     [property: JsonPropertyName("romSha256")] string RomSha256,
     [property: JsonPropertyName("romBytes")] long RomBytes,
-    [property: JsonPropertyName("dataOnly")] bool DataOnly = false);
+    [property: JsonPropertyName("dataOnly")] bool DataOnly = false,
+    [property: JsonPropertyName("texturePackSha256")] string? TexturePackSha256 = null);
 
 /// <summary>
 /// <c>Documents/.3ds2apple-deploy.json</c>: what the launcher last installed/pushed on
@@ -182,7 +183,8 @@ public sealed record DeviceDeployMarker(
                 : artifact.BuildCompatShort,
             packSha,
             artifact.RomSha256,
-            artifact.RomBytes > 0 ? artifact.RomBytes : 0);
+            artifact.RomBytes > 0 ? artifact.RomBytes : 0,
+            TexturePackSha256: entry.TexturePack?.Sha256);
     }
 }
 
@@ -344,6 +346,12 @@ public static class DeviceDeployPlanner
         }
         var romSha = entry.Build?.RomSha256;
         if (string.IsNullOrWhiteSpace(romSha) || !string.Equals(record.RomSha256, romSha, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        var localTextureSha = entry.TexturePack?.Sha256 ?? string.Empty;
+        var recordedTextureSha = record.TexturePackSha256 ?? string.Empty;
+        if (!string.Equals(localTextureSha, recordedTextureSha, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

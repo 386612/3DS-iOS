@@ -34,6 +34,12 @@ public sealed class LocalizedText
     public string LibraryRefresh => Loc.T("library.refresh");
     public string LibraryMore => Loc.T("library.more");
 
+    // Library optional texture packs (Citra/Azahar PNG packs).
+    public string TextureImportFolderLabel => Loc.T("library.texture.import.folder");
+    public string TextureImportZipLabel => Loc.T("library.texture.import.zip");
+    public string TextureRemoveLabel => Loc.T("library.texture.remove");
+    public string TextureRepushLabel => Loc.T("library.texture.repush");
+
     // Library "Build now" / build-cache labels (task-21).
     public string LibraryBuildNow => Loc.T("library.buildNow");
     public string LibraryBuildAll => Loc.T("library.buildAll");

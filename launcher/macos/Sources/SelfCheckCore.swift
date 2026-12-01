@@ -126,6 +126,53 @@ enum SelfCheckCore {
             expect("shell GameInfo: fixture manifest parsed", false)
         }
 
+        // 6b. Optional Citra/Azahar texture pack: validation, storage hash and GameInfo metadata.
+        do {
+            let textureRoot = FileManager.default.temporaryDirectory
+                .appendingPathComponent("zl-texture-selfcheck-" + UUID().uuidString, isDirectory: true)
+            try? FileManager.default.createDirectory(at: textureRoot, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: textureRoot) }
+            let packDirectory = textureRoot.appendingPathComponent("pack", isDirectory: true)
+            try FileManager.default.createDirectory(at: packDirectory, withIntermediateDirectories: true)
+            var png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+            png.append(contentsOf: [0, 0, 0, 8, 0, 0, 0, 8, 8, 6, 0, 0, 0, 0, 0, 0, 0])
+            try png.write(to: packDirectory.appendingPathComponent("tex1_8x8_AAAAAAAAAAAAAAAA_0.png"))
+            try Data("{\"name\":\"Self Check Pack\",\"options\":{\"use_new_hash\":true}}".utf8)
+                .write(to: packDirectory.appendingPathComponent("pack.json"))
+            let textureManifest = try TexturePackService.validate(directory: packDirectory, fallbackName: "SelfCheck")
+            expect("texture pack: valid PNG + pack.json", textureManifest.info.pngFiles == 1 && textureManifest.info.name == "Self Check Pack", String(describing: textureManifest.info))
+            expect("texture pack: deterministic content hash", textureManifest.info.sha256.count == 64)
+            expect("texture pack: rejects an invalid PNG name", !TexturePackService.isSupportedPngName("bad.png", mappedNames: nil))
+            let zipPath = textureRoot.appendingPathComponent("selfcheck-pack.zip")
+            let zipProcess = Process()
+            zipProcess.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            zipProcess.arguments = ["-c", "-k", "--keepParent", packDirectory.path, zipPath.path]
+            try zipProcess.run()
+            zipProcess.waitUntilExit()
+            let zipImported = try TexturePackService.importPack(
+                outRoot: MockFixtures.outRoot,
+                titleID: "00040000FEEDFACE",
+                sourcePath: zipPath.path
+            )
+            expect("texture pack: .zip import validates and stores the pack", zipImported.info.pngFiles == 1, String(describing: zipImported.info))
+            TexturePackService.remove(outRoot: MockFixtures.outRoot, titleID: "00040000FEEDFACE")
+            let textureOutput = GameInfoWriter.makeManifest(
+                package: manifest!,
+                romFile: "GameRom.cci",
+                romBytes: 2000,
+                romSha256: "bb",
+                texturePack: textureManifest.info
+            )
+            let textureObject = PackJSON.object(textureOutput.data) ?? [:]
+            let textureJSON = textureObject["texturePack"] as? [String: Any] ?? [:]
+            expect("shell GameInfo: optional texturePack metadata",
+                   textureJSON["name"] as? String == "Self Check Pack"
+                   && textureJSON["path"] as? String == "mods/0004000000055E00/textures"
+                   && (textureJSON["files"] as? Int) == 1)
+        } catch {
+            expect("texture pack: validation fixture", false, String(describing: error))
+        }
+
         // 7. Push plan ordering, paths and the ACTUAL installed bundle id
         MockFixtures.ensurePackageTree()
         let fixtures = MockFixtures.games()
@@ -158,6 +205,44 @@ enum SelfCheckCore {
                 expect("push plan: rejects a game without staged ROM data", false)
             } catch {
                 expect("push plan: rejects a game without staged ROM data", error.launcherFailure().code == "rom_data_missing")
+            }
+            do {
+                let sourceRoot = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("zl-texture-plan-" + UUID().uuidString, isDirectory: true)
+                defer { try? FileManager.default.removeItem(at: sourceRoot) }
+                try FileManager.default.createDirectory(at: sourceRoot, withIntermediateDirectories: true)
+                var texturePng = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+                texturePng.append(contentsOf: [0, 0, 0, 8, 0, 0, 0, 8, 8, 6, 0, 0, 0, 0, 0, 0, 0])
+                try texturePng.write(to: sourceRoot.appendingPathComponent("tex1_8x8_BBBBBBBBBBBBBBBB_1.png"))
+                try Data("{\"name\":\"Plan Pack\"}".utf8).write(to: sourceRoot.appendingPathComponent("pack.json"))
+                let imported = try TexturePackService.importPack(outRoot: MockFixtures.outRoot, titleID: game.titleID, sourcePath: sourceRoot.path)
+                defer { TexturePackService.remove(outRoot: MockFixtures.outRoot, titleID: game.titleID) }
+                var texturedGame = game
+                texturedGame.texturePack = imported.info
+                let texturedPlan = try planner.plan(
+                    game: texturedGame,
+                    manifest: fixtureManifest,
+                    device: MockFixtures.devices.first,
+                    stagingDirectory: MockFixtures.stagingRoot
+                )
+                let textureFiles = texturedPlan.files.filter { $0.name.hasPrefix("mods/") }
+                expect("push plan: texture pack files are included before the manifest",
+                       textureFiles.count == 2 && texturedPlan.files.last?.name == "GameInfo.json",
+                       texturedPlan.files.map { $0.name }.joined(separator: ","))
+                expect("push plan: texture remote path uses mods/<TITLEID>/textures",
+                       textureFiles.allSatisfy { $0.remotePath.hasPrefix("Documents/Games/0004000000055E00/mods/0004000000055E00/textures/") })
+                if let infoPath = texturedPlan.files.last?.localPath,
+                   let data = FileManager.default.contents(atPath: infoPath),
+                   let object = PackJSON.object(data),
+                   let metadata = object["texturePack"] as? [String: Any] {
+                    expect("shell GameInfo: texturePack metadata from the imported pack",
+                           metadata["name"] as? String == "Plan Pack"
+                           && metadata["path"] as? String == "mods/0004000000055E00/textures")
+                } else {
+                    expect("shell GameInfo: texturePack metadata from the imported pack", false, "GameInfo.json not readable")
+                }
+            } catch {
+                expect("push plan: texture pack integration", false, error.launcherFailure().plainText)
             }
         }
 

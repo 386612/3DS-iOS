@@ -34,6 +34,10 @@ public sealed class GameRow : ObservableObject
         RemoveCommand = new AsyncRelayCommand(() => _owner.RemoveGameAsync(this), () => !_owner.IsBusy);
         BuildCommand = new AsyncRelayCommand(() => _owner.BuildGameAsync(this), () => !_owner.IsBusy);
         ExportCommand = new RelayCommand(() => _owner.OpenExportDialog(this), () => !_owner.IsBusy && HasRealPack);
+        ImportTextureFolderCommand = new RelayCommand(() => _owner.RequestTexturePackImport(this, zip: false), () => !_owner.IsBusy);
+        ImportTextureZipCommand = new RelayCommand(() => _owner.RequestTexturePackImport(this, zip: true), () => !_owner.IsBusy);
+        RemoveTexturePackCommand = new AsyncRelayCommand(() => _owner.RemoveTexturePackAsync(this), () => !_owner.IsBusy && HasTexturePack);
+        RepushTexturePackCommand = new AsyncRelayCommand(() => _owner.RepushTexturePackAsync(this), () => !_owner.IsBusy && CanRepushTextures);
         Refresh();
     }
 
@@ -96,7 +100,27 @@ public sealed class GameRow : ObservableObject
 
     public string RemoveLabel => Loc.T("library.card.remove");
 
+    /// <summary>Optional Citra/Azahar texture pack; local user data pushed next to the ROM.</summary>
+    public bool HasTexturePack => Entry.TexturePack is not null;
+
+    /// <summary>Re-push is also the way to clear phone data after a local remove (IsPushed).</summary>
+    public bool CanRepushTextures => HasTexturePack || IsPushed;
+
+    public string TexturePackLine => Entry.TexturePack is null
+        ? Loc.T("library.texture.none")
+        : Loc.T("library.texture.status", Entry.TexturePack.Name, Entry.TexturePack.PngFiles.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.TexturePack.Bytes));
+
+    public string TextureImportFolderLabel => Loc.T("library.texture.import.folder");
+    public string TextureImportZipLabel => Loc.T("library.texture.import.zip");
+    public string TextureRemoveLabel => Loc.T("library.texture.remove");
+    public string TextureRepushLabel => Loc.T("library.texture.repush");
+
     public AsyncRelayCommand RemoveCommand { get; }
+
+    public RelayCommand ImportTextureFolderCommand { get; }
+    public RelayCommand ImportTextureZipCommand { get; }
+    public AsyncRelayCommand RemoveTexturePackCommand { get; }
+    public AsyncRelayCommand RepushTexturePackCommand { get; }
 
     /// <summary>"Build now": compile this game's GamePack ahead of a deploy (or reuse the cache).</summary>
     public AsyncRelayCommand BuildCommand { get; }
@@ -145,6 +169,13 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(RemoveLabel));
         OnPropertyChanged(nameof(BuildNowLabel));
         OnPropertyChanged(nameof(ExportLabel));
+        OnPropertyChanged(nameof(HasTexturePack));
+        OnPropertyChanged(nameof(CanRepushTextures));
+        OnPropertyChanged(nameof(TexturePackLine));
+        OnPropertyChanged(nameof(TextureImportFolderLabel));
+        OnPropertyChanged(nameof(TextureImportZipLabel));
+        OnPropertyChanged(nameof(TextureRemoveLabel));
+        OnPropertyChanged(nameof(TextureRepushLabel));
     }
 
     public void RaiseCommandStates()
@@ -152,6 +183,10 @@ public sealed class GameRow : ObservableObject
         RemoveCommand.RaiseCanExecuteChanged();
         BuildCommand.RaiseCanExecuteChanged();
         ExportCommand.RaiseCanExecuteChanged();
+        ImportTextureFolderCommand.RaiseCanExecuteChanged();
+        ImportTextureZipCommand.RaiseCanExecuteChanged();
+        RemoveTexturePackCommand.RaiseCanExecuteChanged();
+        RepushTexturePackCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>Recompute the cache label; cheap (size/mtime only, never reads the ROM).</summary>
@@ -526,6 +561,9 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Raised by the export dialog "Choose" button; true = IPA save file, false = .32a folder.</summary>
     public event Action<bool>? BrowseExportDestinationRequested;
+
+    /// <summary>Raised by a Library texture-pack import button; the view opens the matching picker.</summary>
+    public event Action<GameRow, bool>? TexturePackImportRequested;
 
     public RelayCommand ShowLibraryCommand { get; }
     public RelayCommand ShowDeployCommand { get; }
@@ -1102,6 +1140,155 @@ public sealed class MainViewModel : ObservableObject
         RaiseCommandStates();
     }
 
+    /// <summary>Ask the view to open the texture-pack folder/zip picker for one game.</summary>
+    public void RequestTexturePackImport(GameRow row, bool zip) => TexturePackImportRequested?.Invoke(row, zip);
+
+    /// <summary>Validate/copy one texture pack into the per-game workspace storage.</summary>
+    public async Task ImportTexturePackAsync(GameRow row, string sourcePath)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.textureImporting"));
+        try
+        {
+            var result = await TexturePackService.ImportAsync(_services.Workspace.Root, row.TitleID, sourcePath).ConfigureAwait(true);
+            row.Entry.TexturePack = result.Info;
+            _services.Workspace.SaveState();
+            row.Refresh();
+            foreach (var warning in result.Manifest.Warnings)
+            {
+                Log("texture pack warning: " + warning);
+            }
+            Log("texture pack imported for " + row.TitleID + ": " + result.Info.Name + " (" + result.Info.PngFiles.ToString(CultureInfo.InvariantCulture) + " PNG, " + result.Info.Bytes.ToString(CultureInfo.InvariantCulture) + " bytes, sha256 " + result.Info.Sha256[..12] + "…)");
+            StatusText = Loc.T("status.textureImported", result.Info.Name, result.Info.PngFiles);
+        }
+        catch (TexturePackException exception)
+        {
+            StatusText = Loc.T("status.textureImportFailed", exception.Message);
+            Log("texture pack import failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.textureImportFailed", exception.Message);
+            Log("texture pack import failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    /// <summary>Remove the imported texture pack from the local workspace (files on the phone are untouched).</summary>
+    public async Task RemoveTexturePackAsync(GameRow row)
+    {
+        if (IsBusy || row.Entry.TexturePack is null)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.textureRemoving"));
+        try
+        {
+            TexturePackService.Remove(_services.Workspace.Root, row.TitleID);
+            var name = row.Entry.TexturePack.Name;
+            row.Entry.TexturePack = null;
+            _services.Workspace.SaveState();
+            row.Refresh();
+            Log("texture pack removed for " + row.TitleID + ": " + name + " (the ROM and the phone are untouched; re-push textures to remove them from the device)");
+            StatusText = Loc.T("status.textureRemoved", name);
+            await Task.CompletedTask;
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    /// <summary>Push only the texture pack + GameInfo manifest to the installed app.</summary>
+    public async Task RepushTexturePackAsync(GameRow row)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        var artifact = row.Entry.Build;
+        if (artifact is null || string.IsNullOrWhiteSpace(artifact.RomSha256) || artifact.RomBytes <= 0)
+        {
+            StatusText = Loc.T("status.textureRepushFailed", Loc.T("library.texture.repushNoBuild"));
+            Log("texture re-push skipped: no recorded ROM/build identity for " + row.TitleID);
+            return;
+        }
+        var bundleId = _services.Workspace.State.InstalledBundleId;
+        if (string.IsNullOrWhiteSpace(bundleId))
+        {
+            bundleId = _shell?.BundleId;
+        }
+        if (string.IsNullOrWhiteSpace(bundleId))
+        {
+            StatusText = Loc.T("status.textureRepushFailed", Loc.T("library.texture.repushNoBundle"));
+            return;
+        }
+        if (_services.CreatePushService() is not { } push)
+        {
+            StatusText = Loc.T("status.textureRepushFailed", Loc.T("library.texture.repushNoBridge"));
+            return;
+        }
+        SetBusy(true, Loc.T("status.textureRepushing"));
+        try
+        {
+            var plan = await GamePushPlan.CreateTextureRepushAsync(
+                _services.Workspace.StagingDirectory,
+                row.TitleID,
+                row.DisplayName,
+                row.ProductCode,
+                LauncherInfo.GamePackAbiVersion,
+                artifact.RomSha256,
+                artifact.RomBytes,
+                artifact.PackSha256,
+                row.Entry.Pack?.Bytes,
+                row.Entry.TexturePack,
+                TexturePackService.DirectoryFor(_services.Workspace.Root, row.TitleID),
+                Log).ConfigureAwait(true);
+            var outcome = await push.PushTexturePackAsync(
+                plan,
+                bundleId,
+                _device?.Udid,
+                progress: null,
+                line => Log("[texture-push] " + line)).ConfigureAwait(true);
+            if (!outcome.Success)
+            {
+                StatusText = Loc.T("status.textureRepushFailed", outcome.ErrorMessage ?? "unknown error");
+                Log("texture re-push failed: " + (outcome.ErrorCode ?? "unknown") + " " + (outcome.ErrorMessage ?? string.Empty));
+                return;
+            }
+            row.Entry.PushedAt = DateTimeOffset.UtcNow;
+            row.Entry.PushedFiles = plan.Files.Select(file => file.RemoteName).ToList();
+            row.Entry.LastError = null;
+            _services.Workspace.SaveState();
+            row.Refresh();
+            StatusText = Loc.T("status.textureRepushed", row.DisplayName);
+            Log("texture pack re-pushed for " + row.TitleID + " to " + plan.RemoteTextureDirectory);
+        }
+        catch (LauncherToolException exception)
+        {
+            StatusText = Loc.T("status.textureRepushFailed", exception.Message);
+            Log("texture re-push failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.textureRepushFailed", exception.Message);
+            Log("texture re-push failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
     public async Task RemoveGameAsync(GameRow row)
     {
         var title = row.TitleID;
@@ -1113,6 +1300,7 @@ public sealed class MainViewModel : ObservableObject
                 Log("packages remove failed: " + PackCli.FirstMeaningfulLine(process));
             }
         }
+        TexturePackService.Remove(_services.Workspace.Root, title);
         _services.Workspace.Remove(title);
         _services.Workspace.SaveState();
         await RefreshLibraryAsync().ConfigureAwait(true);

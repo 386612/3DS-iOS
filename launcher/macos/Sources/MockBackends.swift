@@ -671,6 +671,13 @@ final class MockDeviceBridge: DeviceBridge {
         directories.insert(key(bundleID, path))
     }
 
+    func remove(bundleID: String, path: String, udid: String?) async throws {
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        let prefix = key(bundleID, path)
+        files = files.filter { !$0.key.hasPrefix(prefix + "/") && $0.key != prefix }
+        directories = directories.filter { !$0.hasPrefix(prefix + "/") && $0 != prefix }
+    }
+
     func put(
         bundleID: String,
         local: String,

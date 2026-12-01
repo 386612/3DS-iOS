@@ -436,6 +436,20 @@ build/ would hide Build/, workspace/ would hide Workspace/, third_party/ would h
 third_party/ - so the source dirs are BuildPipeline/ and LauncherState/ and the pinned
 Impactor metadata lives under vendor/impactor/ (verified with git check-ignore).
 
+## Optional texture packs (0.3.6)
+
+Library cards accept a Citra/Azahar PNG texture pack as a folder or .zip. The
+launcher validates `pack.json` / the `tex1_<w>x<h>_<hash>_<format>.png` naming,
+stores the pack per game in the portable data root (Windows/Linux
+`textures/<TITLEID>`, macOS `out/launcher-textures/<TITLEID>`) and
+pushes it with the game data to
+`Documents/Games/<TITLEID>/mods/<TITLEID>/textures`; `GameInfo.json` gains an
+optional `texturePack` metadata block. Only colour PNGs are supported (DDS/KTX
+and normal maps are ignored); packs are user-supplied local data and are never
+bundled into the signed IPA or committed to git. The Library card exposes
+import / remove / re-push textures; the deploy flow replaces the remote texture
+directory so a removed pack does not linger on the phone.
+
 ## Requirements
 
 End user (Windows): Windows 10 22H2/11 x86_64; Apple Devices (or iTunes) for the

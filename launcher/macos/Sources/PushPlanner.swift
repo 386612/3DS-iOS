@@ -71,13 +71,28 @@ struct PushPlanner {
         ) ?? game.coverPath.flatMap { FileProbe.exists($0) ? $0 : nil }
         let coverName = coverPath == nil ? nil : PushPlanner.coverFileName
 
+        var textureManifest: TexturePackManifest?
+        if game.texturePack != nil {
+            guard let scanned = TexturePackService.scan(outRoot: outRoot, titleID: game.titleID) else {
+                throw LauncherFailure(
+                    code: "texture_pack_missing",
+                    message: "The imported texture pack for " + game.displayName + " is missing from the workspace.",
+                    hint: "Re-import the texture pack from the Library, then retry the deploy.",
+                    detail: TexturePackService.directory(outRoot: outRoot, titleID: game.titleID).path,
+                    exitCode: nil
+                )
+            }
+            textureManifest = scanned
+        }
+
         let manifestOutput = GameInfoWriter.makeManifest(
             package: manifest,
             romFile: romFile,
             romBytes: romBytes,
             romSha256: romSha,
             coverFile: coverName,
-            uiLanguageTag: uiLanguageTag
+            uiLanguageTag: uiLanguageTag,
+            texturePack: textureManifest?.info
         )
         let staging = stagingDirectory.appendingPathComponent(game.titleID)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -103,6 +118,20 @@ struct PushPlanner {
                 state: .pending,
                 progress: 0
             ))
+        }
+        if let textureManifest {
+            for file in textureManifest.files {
+                let relative = "mods/" + game.titleID.uppercased() + "/textures/" + file.relativePath
+                files.append(PushFile(
+                    name: relative,
+                    localPath: file.localPath,
+                    remotePath: remoteDirectory + "/" + relative,
+                    bytes: file.bytes,
+                    sha256: file.sha256,
+                    state: .pending,
+                    progress: 0
+                ))
+            }
         }
         files.append(PushFile(
             name: PushPlanner.gameInfoFileName,

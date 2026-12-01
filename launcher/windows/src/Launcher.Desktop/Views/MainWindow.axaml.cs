@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         {
             viewModel.ExportLogRequested += OnExportLogRequested;
             viewModel.BrowseExportDestinationRequested += OnBrowseExportDestinationRequested;
+            viewModel.TexturePackImportRequested += OnTexturePackImportRequested;
             ((INotifyCollectionChanged)viewModel.LogLines).CollectionChanged += (_, _) => ScrollLogToEnd();
         }
         ScrollLogToEnd();
@@ -131,6 +132,51 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Export dialog "Choose…": a folder for .32a, a save file for the unsigned IPA.</summary>
+    /// <summary>Library texture pack: a folder or a .zip file, chosen by the button that was pressed.</summary>
+    private async void OnTexturePackImportRequested(GameRow row, bool zip)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel)
+            {
+                return;
+            }
+            if (zip)
+            {
+                var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+                {
+                    Title = viewModel.L.TextureImportZipLabel,
+                    AllowMultiple = false,
+                    FileTypeFilter = new[]
+                    {
+                        new FilePickerFileType("Texture pack (.zip)") { Patterns = new[] { "*.zip" } },
+                        FilePickerFileTypes.All,
+                    },
+                });
+                if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+                {
+                    await viewModel.ImportTexturePackAsync(row, path);
+                }
+            }
+            else
+            {
+                var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                {
+                    Title = viewModel.L.TextureImportFolderLabel,
+                    AllowMultiple = false,
+                });
+                if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
+                {
+                    await viewModel.ImportTexturePackAsync(row, path);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            ViewModel?.Log("texture pack picker failed: " + exception.Message);
+        }
+    }
+
     private async void OnBrowseExportDestinationRequested(bool isIpa)
     {
         try

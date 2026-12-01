@@ -181,7 +181,7 @@ public sealed class LauncherServices
         CreateDeployBuildProvider(),
         CreateComposer(),
         CreateShellInstallService(),
-        CreatePushService() is { } push ? new LauncherGameDataPusher(push) : null,
+        CreatePushService() is { } push ? new LauncherGameDataPusher(push, _workspace) : null,
         BuildCompatibility,
         CreateDeviceDeployInspector(),
         ResolveExpectedAppPackageVersion(shell));

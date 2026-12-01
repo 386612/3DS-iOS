@@ -5,10 +5,20 @@ using ThreeDsTwoApple.Launcher.Core.Util;
 
 namespace ThreeDsTwoApple.Launcher.Core.Deploy;
 
-/// <summary>One file of Documents/Games/&lt;TITLEID&gt; to push.</summary>
+/// <summary>One file of Documents/Games/&lt;TITLEID&gt; to push; RemoteName is relative to that directory.</summary>
 public sealed record PushFile(string RemoteName, string LocalPath, string Sha256, long Bytes)
 {
     public string RemotePath(string remoteDirectory) => remoteDirectory + "/" + RemoteName;
+
+    /// <summary>Directory part of <see cref="RemoteName"/> (empty for the game root).</summary>
+    public string RemoteDirectoryPart
+    {
+        get
+        {
+            var index = RemoteName.LastIndexOf('/');
+            return index < 0 ? string.Empty : RemoteName[..index];
+        }
+    }
 }
 
 /// <summary>
@@ -20,7 +30,7 @@ public sealed record PushFile(string RemoteName, string LocalPath, string Sha256
 /// </summary>
 public sealed class GamePushPlan
 {
-    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath)
+    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath, TexturePackInfo? texturePack, bool replaceRemoteTextures)
     {
         TitleId = titleId;
         DisplayName = displayName;
@@ -28,6 +38,8 @@ public sealed class GamePushPlan
         AotVersion = aotVersion;
         Files = files;
         GameInfoPath = gameInfoPath;
+        TexturePack = texturePack;
+        ReplaceRemoteTextures = replaceRemoteTextures;
     }
 
     public string TitleId { get; }
@@ -37,7 +49,17 @@ public sealed class GamePushPlan
     public IReadOnlyList<PushFile> Files { get; }
     public string GameInfoPath { get; }
 
+    /// <summary>Pushed optional texture pack metadata (also written into GameInfo.json).</summary>
+    public TexturePackInfo? TexturePack { get; }
+
     public string RemoteDirectory => LauncherInfo.DocumentsGamesRelativePath + "/" + TitleId;
+
+    public string RemoteTextureDirectory => RemoteDirectory + "/mods/" + TitleId + "/textures";
+
+    public bool HasTexturePack => TexturePack is not null;
+
+    /// <summary>Clear the remote mods/&lt;TITLEID&gt;/textures directory before this push (pack replaced/removed).</summary>
+    public bool ReplaceRemoteTextures { get; }
 
     public long TotalBytes => Files.Sum(file => file.Bytes);
 
@@ -59,7 +81,10 @@ public sealed class GamePushPlan
         string? region = null,
         string? coverPath = null,
         Action<string>? log = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TexturePackInfo? texturePack = null,
+        string? texturePackDirectory = null,
+        bool replaceRemoteTextures = false)
     {
         var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
         if (!File.Exists(romPath))
@@ -100,6 +125,38 @@ public sealed class GamePushPlan
             }
         }
 
+        var textureFiles = new List<PushFile>();
+        if (texturePack is not null)
+        {
+            if (string.IsNullOrWhiteSpace(texturePackDirectory) || !Directory.Exists(texturePackDirectory))
+            {
+                throw new LauncherToolException("texture_pack_missing",
+                    "The imported texture pack for " + normalizedTitle + " is missing from the workspace.",
+                    "Re-import the texture pack from Library, then retry the deploy.");
+            }
+            log?.Invoke("Reading texture pack metadata (" + texturePack.Name + ")...");
+            var package = await ThreeDsTwoApple.Launcher.Core.BuildPipeline.TexturePackService.ValidateDirectoryAsync(texturePackDirectory, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (package.PngFiles != texturePack.PngFiles || package.Bytes != texturePack.Bytes
+                || !string.Equals(package.Sha256, texturePack.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new LauncherToolException("texture_pack_changed",
+                    "The texture pack files for " + normalizedTitle + " changed since they were imported.",
+                    "Re-import the texture pack from Library, then retry the deploy.");
+            }
+            foreach (var file in package.Files)
+            {
+                var remote = "mods/" + normalizedTitle + "/textures/" + file.RelativePath;
+                textureFiles.Add(new PushFile(remote, Path.Combine(texturePackDirectory, file.RelativePath.Replace('/', Path.DirectorySeparatorChar)), file.Sha256, file.Bytes));
+            }
+            log?.Invoke("Queued " + textureFiles.Count.ToString() + " texture-pack file(s) for the push.");
+        }
+        else if (!string.IsNullOrWhiteSpace(texturePackDirectory) && Directory.Exists(texturePackDirectory))
+        {
+            throw new LauncherToolException("texture_pack_metadata_missing",
+                "The workspace still has texture-pack files for " + normalizedTitle + " but no imported pack metadata.",
+                "Re-import the texture pack, or remove the leftover workspace textures directory.");
+        }
+
         var document = GameInfoWriter.Build(
             normalizedTitle,
             displayName,
@@ -114,7 +171,8 @@ public sealed class GamePushPlan
             displayNames: displayNames,
             publisher: publisher,
             region: region,
-            cover: coverName);
+            cover: coverName,
+            texturePack: texturePack);
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
@@ -130,8 +188,86 @@ public sealed class GamePushPlan
         {
             files.Add(new PushFile(coverName, coverPath!, coverSha256, coverBytes));
         }
+        files.AddRange(textureFiles);
         files.Add(new PushFile(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes));
-        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath);
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures);
+    }
+
+    /// <summary>
+    /// Build a lightweight re-push plan for the texture pack only (plus the GameInfo
+    /// manifest). The ROM is not read; its recorded SHA-256/size come from the last
+    /// build. Used by the Library "Re-push textures" action after an import/remove.
+    /// </summary>
+    public static async Task<GamePushPlan> CreateTextureRepushAsync(
+        string stagingDirectory,
+        string titleId,
+        string displayName,
+        string? productCode,
+        int aotVersion,
+        string romSha256,
+        long romBytes,
+        string? packSha256,
+        long? packBytes,
+        TexturePackInfo? texturePack,
+        string? texturePackDirectory,
+        Action<string>? log = null,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
+        if (string.IsNullOrWhiteSpace(romSha256) || romBytes <= 0)
+        {
+            throw new LauncherToolException("texture_repush_rom_metadata_missing",
+                "The recorded ROM identity for " + normalizedTitle + " is missing.",
+                "Build the GamePack once, then re-push the texture pack.");
+        }
+        var textureFiles = new List<PushFile>();
+        if (texturePack is not null)
+        {
+            if (string.IsNullOrWhiteSpace(texturePackDirectory) || !Directory.Exists(texturePackDirectory))
+            {
+                throw new LauncherToolException("texture_pack_missing",
+                    "The imported texture pack for " + normalizedTitle + " is missing from the workspace.",
+                    "Re-import the texture pack from Library, then retry.");
+            }
+            log?.Invoke("Reading texture pack metadata (" + texturePack.Name + ")...");
+            var package = await ThreeDsTwoApple.Launcher.Core.BuildPipeline.TexturePackService.ValidateDirectoryAsync(texturePackDirectory, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (package.PngFiles != texturePack.PngFiles || package.Bytes != texturePack.Bytes
+                || !string.Equals(package.Sha256, texturePack.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new LauncherToolException("texture_pack_changed",
+                    "The texture pack files for " + normalizedTitle + " changed since they were imported.",
+                    "Re-import the texture pack from Library, then retry.");
+            }
+            foreach (var file in package.Files)
+            {
+                textureFiles.Add(new PushFile(
+                    "mods/" + normalizedTitle + "/textures/" + file.RelativePath,
+                    Path.Combine(texturePackDirectory, file.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
+                    file.Sha256,
+                    file.Bytes));
+            }
+        }
+        var document = GameInfoWriter.Build(
+            normalizedTitle,
+            displayName,
+            productCode,
+            aotVersion,
+            packSha256,
+            packBytes,
+            romSha256,
+            romBytes,
+            DateTimeOffset.UtcNow,
+            texturePack: texturePack);
+        var stage = Path.Combine(stagingDirectory, normalizedTitle);
+        Directory.CreateDirectory(stage);
+        var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
+        await GameInfoWriter.WriteAsync(gameInfoPath, document, cancellationToken).ConfigureAwait(false);
+        var gameInfoHash = await HashFileAsync(gameInfoPath, cancellationToken).ConfigureAwait(false);
+        var files = new List<PushFile>(textureFiles)
+        {
+            new(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes),
+        };
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures: true);
     }
 
     public static async Task<(string Sha256, long Bytes)> HashFileAsync(string path, CancellationToken cancellationToken = default)
@@ -200,6 +336,19 @@ public sealed class PushService
         {
             log?.Invoke("note: creating " + plan.RemoteDirectory + " reported " + error.Code + "; continuing (" + error.Message + ")");
         }
+        if (plan.ReplaceRemoteTextures)
+        {
+            await RemoveTextureDirectoryAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _client.MakeDirectoryAsync(bundleId, plan.RemoteDirectory, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (LauncherToolException error) when (error.Code is "afc_error" or "path_not_found" or "io_error")
+            {
+                log?.Invoke("note: recreating " + plan.RemoteDirectory + " reported " + error.Code + "; continuing (" + error.Message + ")");
+            }
+        }
+        await CreateRemoteDirectoriesAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
 
         for (var index = 0; index < plan.Files.Count; index++)
         {
@@ -250,6 +399,119 @@ public sealed class PushService
         }
         log?.Invoke("verified " + plan.Files.Count.ToString() + " file(s) in " + plan.RemoteDirectory + " (size on phone matches the local file; sha256 was checked on every written file)");
         return new PushOutcome(true, plan.RemoteDirectory, pushed, skipped, null, null);
+    }
+
+    /// <summary>
+    /// Re-push only one game's optional texture pack + its GameInfo manifest. The
+    /// remote textures directory is cleared first so removed files do not linger;
+    /// the ROM is not re-uploaded. Used by the Library "Re-push textures" action.
+    /// </summary>
+    public async Task<PushOutcome> PushTexturePackAsync(
+        GamePushPlan plan,
+        string bundleId,
+        string? udid,
+        IProgress<PushProgress>? progress,
+        Action<string>? log,
+        CancellationToken cancellationToken = default)
+    {
+        var pushed = new List<string>();
+        log?.Invoke("Re-pushing the texture pack for " + plan.DisplayName + " (" + plan.TitleId + ")");
+        await RemoveTextureDirectoryAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
+        if (plan.HasTexturePack)
+        {
+            await _client.MakeDirectoryAsync(bundleId, plan.RemoteDirectory, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await CreateRemoteDirectoriesAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
+            var textureFiles = plan.Files.Where(file => file.RemoteName.StartsWith("mods/", StringComparison.Ordinal)).ToList();
+            for (var index = 0; index < textureFiles.Count; index++)
+            {
+                var file = textureFiles[index];
+                var remote = file.RemotePath(plan.RemoteDirectory);
+                var adapter = new TransferProgressAdapter(progress, index, textureFiles.Count + 1, file.RemoteName);
+                var result = await _client.PutAsync(bundleId, file.LocalPath, remote, udid: udid, progress: adapter, cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (result.Bytes > 0 && result.Bytes != file.Bytes)
+                {
+                    return new PushOutcome(false, plan.RemoteTextureDirectory, pushed, Array.Empty<string>(), "push_size_mismatch",
+                        "devpush reported " + result.Bytes.ToString() + " bytes for " + file.RemoteName + ", expected " + file.Bytes.ToString() + ".");
+                }
+                if (!string.IsNullOrWhiteSpace(result.Sha256) && !string.Equals(result.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new PushOutcome(false, plan.RemoteTextureDirectory, pushed, Array.Empty<string>(), "push_sha_mismatch",
+                        "devpush reported sha256 " + result.Sha256 + " for " + file.RemoteName + ", expected " + file.Sha256 + ".");
+                }
+                pushed.Add(file.RemoteName);
+            }
+            foreach (var file in textureFiles)
+            {
+                var entry = await _client.StatAsync(bundleId, file.RemotePath(plan.RemoteDirectory), udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (entry is null || entry.IsDir || entry.Size != file.Bytes)
+                {
+                    return new PushOutcome(false, plan.RemoteTextureDirectory, pushed, Array.Empty<string>(), "push_verify_failed",
+                        "After the re-push, " + file.RemoteName + " is missing or has the wrong size on the phone.");
+                }
+            }
+        }
+        var infoFile = plan.Files.FirstOrDefault(file => file.RemoteName == GameInfoWriter.GameInfoFileName);
+        if (infoFile is not null)
+        {
+            var result = await _client.PutAsync(bundleId, infoFile.LocalPath, infoFile.RemotePath(plan.RemoteDirectory), udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (result.Bytes > 0 && result.Bytes != infoFile.Bytes)
+            {
+                return new PushOutcome(false, plan.RemoteDirectory, pushed, Array.Empty<string>(), "push_size_mismatch",
+                    "devpush reported " + result.Bytes.ToString() + " bytes for GameInfo.json, expected " + infoFile.Bytes.ToString() + ".");
+            }
+            pushed.Add(infoFile.RemoteName);
+        }
+        log?.Invoke(plan.HasTexturePack
+            ? "Texture pack re-pushed and verified (" + pushed.Count.ToString() + " file(s))."
+            : "Texture pack removed; the GameInfo manifest no longer advertises one.");
+        return new PushOutcome(true, plan.RemoteDirectory, pushed, Array.Empty<string>(), null, null);
+    }
+
+    /// <summary>Remove the remote textures directory for one game (no-op when absent).</summary>
+    public async Task RemoveTextureDirectoryAsync(
+        GamePushPlan plan,
+        string bundleId,
+        string? udid,
+        Action<string>? log,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _client.RemoveAsync(bundleId, plan.RemoteTextureDirectory, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+            log?.Invoke("Removed " + plan.RemoteTextureDirectory + " on the device.");
+        }
+        catch (LauncherToolException error) when (error.Code is "path_not_found" or "afc_error" or "io_error")
+        {
+            log?.Invoke("note: removing " + plan.RemoteTextureDirectory + " reported " + error.Code + " (" + error.Message + ")");
+        }
+    }
+
+    private async Task CreateRemoteDirectoriesAsync(
+        GamePushPlan plan,
+        string bundleId,
+        string? udid,
+        Action<string>? log,
+        CancellationToken cancellationToken)
+    {
+        var directories = plan.Files
+            .Select(file => file.RemoteDirectoryPart)
+            .Where(directory => !string.IsNullOrEmpty(directory))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(directory => directory.Count(character => character == '/'))
+            .ThenBy(directory => directory, StringComparer.Ordinal)
+            .ToList();
+        foreach (var directory in directories)
+        {
+            var remote = plan.RemoteDirectory + "/" + directory;
+            try
+            {
+                await _client.MakeDirectoryAsync(bundleId, remote, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (LauncherToolException error) when (error.Code is "afc_error" or "path_not_found" or "io_error")
+            {
+                log?.Invoke("note: creating " + remote + " reported " + error.Code + "; continuing (" + error.Message + ")");
+            }
+        }
     }
 
     /// <summary>Read-back only: sizes of the expected files (no writes).</summary>
