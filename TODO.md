@@ -82,3 +82,8 @@
   and Linux local AOT.
 - **TODO-before.md review (2026-11-30)**: 0.2.0-era file merged here and deleted; implemented items
   above, remaining items are the emulator-core list.
+
+## 0.3.7 — candidates
+
+- [ ] **ROM mmap / 流式加载（P0 for >1GB games；MHXX 阻塞项）**：当前 RomImage 整文件 mmap，2.2 GB MHXX 在 iPhone10,3 上 app VA 上限 OOM；49 KB stub GamePack 仍 OOM。推荐窗口化 read_at/pread + RomFs 元数据小缓存，改 FileBacking::RomImage、Title::read_romfs、layered 路径；核心约 5–10 人日，测试/设备 A/B 约 2–4 人日。评估见 .internal/0.3.7-rom-mmap-evaluation.md。验收：2.2 GB ROM zk_create 成功、AOT 0 fallback、MHXX 可启动、Mario/Zelda/mods 回归。
+- [ ] **启动器版本检查与更新（P1）**：三平台 launcher 启动/设置页查询 GitHub Releases 最新版本（HTTPS），做 semver 比较，显示当前/最新版本并可打开 Release 页面；更新包下载需校验 release asset SHA256、平台/架构、可选签名/哈希，禁止运行中直接替换自身；支持稳定/预发布通道、跳过版本、离线/无 token/API 限流降级；Windows/Linux/macOS 分别实现更新落盘、重启与回滚。iOS app 已有 UpdateChecker 可复用语义，不直接复用代码。验收：最新/落后/离线/限流/预发布五状态、下载校验失败提示、三平台构建。
