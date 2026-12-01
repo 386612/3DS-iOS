@@ -198,7 +198,7 @@ public static class SelfTest
                 var textureOk = imported.Info.PngFiles == 1
                                 && imported.Info.Sha256.Length == 64
                                 && textureDocument.TexturePack is { } metadata
-                                && metadata.Path == "mods/0004000000055E00/textures"
+                                && metadata.Path == "Documents/data/0004000000055E00/mods/0004000000055E00/textures"
                                 && metadata.Name == "Self Test Pack"
                                 && TexturePackService.IsSupportedPngName("tex1_8x8_1F_0.png");
                 TexturePackService.Remove(textureWorkspace, "0004000000055E00");

@@ -104,7 +104,7 @@ enum GameInfoWriter {
                 "files": texturePack.pngFiles,
                 "bytes": texturePack.bytes,
                 "sha256": texturePack.sha256,
-                "path": "mods/" + package.titleID.uppercased() + "/textures",
+                "path": "Documents/data/" + package.titleID.uppercased() + "/mods/" + package.titleID.uppercased() + "/textures",
             ]
         }
         if fileSharingRequired {

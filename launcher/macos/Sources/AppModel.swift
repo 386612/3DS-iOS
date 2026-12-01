@@ -946,16 +946,17 @@ final class AppModel: ObservableObject {
             )
             let textureFiles = plan.files.filter { $0.name.hasPrefix("mods/") }
             let infoFile = plan.files.first { $0.name == PushPlanner.gameInfoFileName }
-            let remoteTextures = plan.remoteDirectory + "/mods/" + titleID.uppercased() + "/textures"
+            let remoteTextures = PushPlanner.textureDirectory(for: titleID)
             appendLog(.command, "devpush", "rm " + remoteTextures + " (replacing the texture pack)")
             try await bridge.remove(bundleID: settings.installedBundleID, path: remoteTextures, udid: device.udid)
-            try await bridge.mkdir(bundleID: settings.installedBundleID, path: plan.remoteDirectory, udid: device.udid)
-            let directories = Set(textureFiles.map { ($0.remotePath as NSString).deletingLastPathComponent })
+            let filesToPush = textureFiles + (infoFile.map { [$0] } ?? [])
+            let directories = Set(filesToPush.map { ($0.remotePath as NSString).deletingLastPathComponent })
+                .filter { !$0.isEmpty }
                 .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
             for directory in directories {
-                try await bridge.mkdir(bundleID: settings.installedBundleID, path: directory, udid: device.udid)
+                try await ensureRemoteDirectory(bundleID: settings.installedBundleID, path: directory, udid: device.udid)
             }
-            for file in textureFiles + (infoFile.map { [$0] } ?? []) {
+            for file in filesToPush {
                 appendLog(.command, "devpush", "put " + file.name + " (" + FileProbe.formatBytes(file.bytes) + ")")
                 _ = try await bridge.put(
                     bundleID: settings.installedBundleID,
@@ -1604,16 +1605,14 @@ final class AppModel: ObservableObject {
         // The texture pack is launcher-owned: replace the whole remote textures
         // directory so removed/replaced files do not linger, then recreate the
         // nested directories the plan needs.
-        let remoteTextures = plan.remoteDirectory + "/mods/" + titleID.uppercased() + "/textures"
+        let remoteTextures = PushPlanner.textureDirectory(for: titleID)
         appendLog(.command, "devpush", "rm " + remoteTextures + " (replacing the texture pack)")
         try await bridge.remove(bundleID: bundleID, path: remoteTextures, udid: device.udid)
-        appendLog(.command, "devpush", "mkdir " + plan.remoteDirectory + " (bundle " + bundleID + ")")
-        try await bridge.mkdir(bundleID: bundleID, path: plan.remoteDirectory, udid: device.udid)
         let remoteDirectories = Set(plan.files.map { ($0.remotePath as NSString).deletingLastPathComponent })
-            .filter { !$0.isEmpty && $0 != plan.remoteDirectory }
+            .filter { !$0.isEmpty }
             .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
         for directory in remoteDirectories {
-            try await bridge.mkdir(bundleID: bundleID, path: directory, udid: device.udid)
+            try await ensureRemoteDirectory(bundleID: bundleID, path: directory, udid: device.udid)
         }
         for index in plan.files.indices {
             plan.files[index].state = .running
@@ -1671,6 +1670,16 @@ final class AppModel: ObservableObject {
             entry.lastError = nil
         }
         appendLog(.success, "push", plan.displayName + " pushed to " + plan.remoteDirectory + " (verified size/sha + listing)")
+    }
+
+    /// Create a container path and each parent (devpush mkdir treats existing
+    /// directories as success; this is needed for Documents/data/<TID>/mods/...).
+    private func ensureRemoteDirectory(bundleID: String, path: String, udid: String?) async throws {
+        var current = ""
+        for part in path.split(separator: "/") {
+            current = current.isEmpty ? String(part) : current + "/" + part
+            try await bridge.mkdir(bundleID: bundleID, path: current, udid: udid)
+        }
     }
 
     private func markLibraryInstalled(titles: [String], ipaPath: String) {

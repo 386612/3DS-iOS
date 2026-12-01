@@ -18,7 +18,7 @@ public sealed record GameInfoRom(
 
 /// <summary>
 /// Optional metadata for the user's texture pack pushed under
-/// <c>Documents/Games/&lt;TITLEID&gt;/mods/&lt;TITLEID&gt;/textures</c>.
+/// <c>Documents/data/&lt;TITLEID&gt;/mods/&lt;TITLEID&gt;/textures</c> (the runtime data directory).
 /// The shell ignores this block; it lets the launcher/UI show what was pushed.
 /// </summary>
 public sealed record GameInfoTexturePack(
@@ -302,7 +302,7 @@ public static class GameInfoWriter
             texturePack.PngFiles,
             texturePack.Bytes,
             texturePack.Sha256.ToLowerInvariant(),
-            "mods/" + normalizedTitle + "/textures");
+            LauncherInfo.DocumentsDataRelativePath + "/" + normalizedTitle + "/mods/" + normalizedTitle + "/textures");
     }
 
     /// <summary>The cover is a fixed file name pushed next to the ROM, never a path.</summary>

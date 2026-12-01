@@ -239,7 +239,7 @@ launcher validates `pack.json` / the `tex1_<w>x<h>_<hash>_<format>.png` naming,
 stores the pack per game in the portable data root (Windows/Linux
 `textures/<TITLEID>`, macOS `out/launcher-textures/<TITLEID>`) and
 pushes it with the game data to
-`Documents/Games/<TITLEID>/mods/<TITLEID>/textures`; `GameInfo.json` gains an
+`Documents/data/<TITLEID>/mods/<TITLEID>/textures`; `GameInfo.json` gains an
 optional `texturePack` metadata block. Only colour PNGs are supported (DDS/KTX
 and normal maps are ignored); packs are user-supplied local data and are never
 bundled into the signed IPA or committed to git. The Library card exposes
@@ -259,7 +259,7 @@ directory so a removed pack does not linger on the phone.
       Toolchain.swift          auto-detected tools + readiness probe + Team ID detection
       PackBackend.swift        typed 3ds2apple-pack CLI wrapper + JSON parsing (incl. SMDH displayNames/publisher/coverPath)
       GameInfoWriter.swift     launcher -> shell GameInfo.json (push layout)
-      PushPlanner.swift        Documents/Games/TITLEID plan: ROM, cover.png, GameInfo.json last
+      PushPlanner.swift        Documents/Games/TITLEID (ROM/cover/GameInfo) + Documents/data/TITLEID (textures)
       InstallBackend.swift     signed shell build, IPA inspection, codesign + devicectl, in-place refresh signing, Apple error mapper
       ShellRuntime.swift       pinned MoltenVK.framework source + embedding / Metal-HUD readiness verification
       DeviceBridge.swift       devpush contract v1 client (NDJSON) + mock bridge

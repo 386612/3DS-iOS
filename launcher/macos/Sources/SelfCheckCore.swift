@@ -167,7 +167,7 @@ enum SelfCheckCore {
             let textureJSON = textureObject["texturePack"] as? [String: Any] ?? [:]
             expect("shell GameInfo: optional texturePack metadata",
                    textureJSON["name"] as? String == "Self Check Pack"
-                   && textureJSON["path"] as? String == "mods/0004000000055E00/textures"
+                   && textureJSON["path"] as? String == "Documents/data/0004000000055E00/mods/0004000000055E00/textures"
                    && (textureJSON["files"] as? Int) == 1)
         } catch {
             expect("texture pack: validation fixture", false, String(describing: error))
@@ -256,15 +256,15 @@ enum SelfCheckCore {
                 expect("push plan: texture pack files are included before the manifest",
                        textureFiles.count == 2 && texturedPlan.files.last?.name == "GameInfo.json",
                        texturedPlan.files.map { $0.name }.joined(separator: ","))
-                expect("push plan: texture remote path uses mods/<TITLEID>/textures",
-                       textureFiles.allSatisfy { $0.remotePath.hasPrefix("Documents/Games/0004000000055E00/mods/0004000000055E00/textures/") })
+                expect("push plan: texture remote path uses Documents/data/<TITLEID>/mods/<TITLEID>/textures",
+                       textureFiles.allSatisfy { $0.remotePath.hasPrefix("Documents/data/0004000000055E00/mods/0004000000055E00/textures/") })
                 if let infoPath = texturedPlan.files.last?.localPath,
                    let data = FileManager.default.contents(atPath: infoPath),
                    let object = PackJSON.object(data),
                    let metadata = object["texturePack"] as? [String: Any] {
                     expect("shell GameInfo: texturePack metadata from the imported pack",
                            metadata["name"] as? String == "Plan Pack"
-                           && metadata["path"] as? String == "mods/0004000000055E00/textures")
+                           && metadata["path"] as? String == "Documents/data/0004000000055E00/mods/0004000000055E00/textures")
                 } else {
                     expect("shell GameInfo: texturePack metadata from the imported pack", false, "GameInfo.json not readable")
                 }

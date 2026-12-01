@@ -6,7 +6,7 @@
 //  validator in ThreeDsTwoApple.Launcher.Core: a folder of PNGs named
 //  tex1_<w>x<h>_<hash>_<format>, optionally a pack.json with options/textures,
 //  stored per game under the portable workspace and pushed to
-//  Documents/Games/<TITLEID>/mods/<TITLEID>/textures by PushPlanner.
+//  Documents/data/<TITLEID>/mods/<TITLEID>/textures by PushPlanner.
 //
 //  Only PNG + pack.json are stored. DDS/KTX and normal maps are ignored with a
 //  warning; the pinned iOS runtime reads colour PNGs only. Nothing is bundled

@@ -154,7 +154,7 @@ public sealed class TexturePackTests
         Assert.Equal("My Pack", texture.GetProperty("name").GetString());
         Assert.Equal(2, texture.GetProperty("files").GetInt32());
         Assert.Equal(4096, texture.GetProperty("bytes").GetInt64());
-        Assert.Equal("mods/" + Title + "/textures", texture.GetProperty("path").GetString());
+        Assert.Equal("Documents/data/" + Title + "/mods/" + Title + "/textures", texture.GetProperty("path").GetString());
 
         var noPack = GameInfoWriter.Build(Title, "Example Game", null, 1, null, null, sha, 100, DateTimeOffset.UnixEpoch);
         Assert.DoesNotContain("texturePack", JsonSerializer.Serialize(noPack, ThreeDsTwoApple.Launcher.Core.Util.Json.WriteOptions), StringComparison.Ordinal);
@@ -179,16 +179,22 @@ public sealed class TexturePackTests
 
         Assert.True(plan.HasTexturePack);
         Assert.True(plan.ReplaceRemoteTextures);
-        Assert.Equal("Documents/Games/" + Title + "/mods/" + Title + "/textures", plan.RemoteTextureDirectory);
+        Assert.Equal("Documents/data/" + Title + "/mods/" + Title + "/textures", plan.RemoteTextureDirectory);
         Assert.Equal("GameInfo.json", plan.Files[^1].RemoteName);
         Assert.Contains(plan.Files, file => file.RemoteName == "mods/" + Title + "/textures/pack.json");
         Assert.Contains(plan.Files, file => file.RemoteName == "mods/" + Title + "/textures/UI/tex1_8x8_AAAAAAAAAAAAAAAA_0.png");
-        Assert.All(plan.Files.Where(file => file.RemoteName.StartsWith("mods/", StringComparison.Ordinal)), file => Assert.True(file.Bytes > 0));
+        Assert.All(plan.Files.Where(file => file.RemoteName.StartsWith("mods/", StringComparison.Ordinal)), file =>
+        {
+            Assert.True(file.Bytes > 0);
+            Assert.StartsWith("Documents/data/" + Title + "/mods/" + Title + "/textures/", file.RemotePath(plan.RemoteDirectory), StringComparison.Ordinal);
+        });
+        Assert.StartsWith("Documents/Games/" + Title + "/", plan.Files[0].RemotePath(plan.RemoteDirectory), StringComparison.Ordinal);
+        Assert.Equal("Documents/Games/" + Title + "/GameInfo.json", plan.Files[^1].RemotePath(plan.RemoteDirectory));
 
         var manifest = await GameInfoWriter.ReadAsync(plan.GameInfoPath);
         Assert.NotNull(manifest);
         Assert.Equal("Pack", manifest!.TexturePack!.Name);
-        Assert.Equal(plan.RemoteTextureDirectory, "Documents/Games/" + Title + "/" + manifest.TexturePack.Path);
+        Assert.Equal(plan.RemoteTextureDirectory, manifest.TexturePack.Path);
     }
 
     [Fact]

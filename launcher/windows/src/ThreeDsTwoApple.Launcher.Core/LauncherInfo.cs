@@ -36,4 +36,7 @@ public static class LauncherInfo
 
     /// <summary>Directory name the shell scans inside the app's Documents container.</summary>
     public const string DocumentsGamesRelativePath = "Documents/Games";
+
+    /// <summary>Runtime data directory inside the app container (the iOS app's data_dir root).</summary>
+    public const string DocumentsDataRelativePath = "Documents/data";
 }

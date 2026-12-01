@@ -5,19 +5,22 @@ using ThreeDsTwoApple.Launcher.Core.Util;
 
 namespace ThreeDsTwoApple.Launcher.Core.Deploy;
 
-/// <summary>One file of Documents/Games/&lt;TITLEID&gt; to push; RemoteName is relative to that directory.</summary>
-public sealed record PushFile(string RemoteName, string LocalPath, string Sha256, long Bytes)
+/// <summary>
+/// One pushed file. <see cref="RemoteName"/> is relative to the game's
+/// Documents/Games/&lt;TITLEID&gt; root; texture-pack files override the remote
+/// root because the runtime data directory is Documents/data/&lt;TITLEID&gt;.
+/// </summary>
+public sealed record PushFile(string RemoteName, string LocalPath, string Sha256, long Bytes, string? RemotePathOverride = null)
 {
-    public string RemotePath(string remoteDirectory) => remoteDirectory + "/" + RemoteName;
+    /// <summary>Absolute container-relative path (e.g. Documents/data/TID/mods/TID/textures/a.png) or Games/TID/RemoteName.</summary>
+    public string RemotePath(string remoteDirectory) => RemotePathOverride ?? remoteDirectory + "/" + RemoteName;
 
-    /// <summary>Directory part of <see cref="RemoteName"/> (empty for the game root).</summary>
-    public string RemoteDirectoryPart
+    /// <summary>Directory part of the remote path, or empty for the game root.</summary>
+    public string RemoteDirectoryPart(string remoteDirectory)
     {
-        get
-        {
-            var index = RemoteName.LastIndexOf('/');
-            return index < 0 ? string.Empty : RemoteName[..index];
-        }
+        var path = RemotePath(remoteDirectory);
+        var index = path.LastIndexOf('/');
+        return index < 0 ? string.Empty : path[..index];
     }
 }
 
@@ -54,7 +57,11 @@ public sealed class GamePushPlan
 
     public string RemoteDirectory => LauncherInfo.DocumentsGamesRelativePath + "/" + TitleId;
 
-    public string RemoteTextureDirectory => RemoteDirectory + "/mods/" + TitleId + "/textures";
+    /// <summary>Runtime data directory (the app's data_dir); texture packs live here, not under Games.</summary>
+    public string RemoteDataDirectory => LauncherInfo.DocumentsDataRelativePath + "/" + TitleId;
+
+    /// <summary>Absolute container path the runtime reads texture packs from.</summary>
+    public string RemoteTextureDirectory => RemoteDataDirectory + "/mods/" + TitleId + "/textures";
 
     public bool HasTexturePack => TexturePack is not null;
 
@@ -144,10 +151,12 @@ public sealed class GamePushPlan
                     "The texture pack files for " + normalizedTitle + " changed since they were imported.",
                     "Re-import the texture pack from Library, then retry the deploy.");
             }
+            var textureRoot = "Documents/data/" + normalizedTitle + "/mods/" + normalizedTitle + "/textures";
             foreach (var file in package.Files)
             {
                 var remote = "mods/" + normalizedTitle + "/textures/" + file.RelativePath;
-                textureFiles.Add(new PushFile(remote, Path.Combine(texturePackDirectory, file.RelativePath.Replace('/', Path.DirectorySeparatorChar)), file.Sha256, file.Bytes));
+                textureFiles.Add(new PushFile(remote, Path.Combine(texturePackDirectory, file.RelativePath.Replace('/', Path.DirectorySeparatorChar)), file.Sha256, file.Bytes,
+                    RemotePathOverride: textureRoot + "/" + file.RelativePath));
             }
             log?.Invoke("Queued " + textureFiles.Count.ToString() + " texture-pack file(s) for the push.");
         }
@@ -241,13 +250,15 @@ public sealed class GamePushPlan
                     "The texture pack files for " + normalizedTitle + " changed since they were imported.",
                     "Re-import the texture pack from Library, then retry.");
             }
+            var textureRoot = "Documents/data/" + normalizedTitle + "/mods/" + normalizedTitle + "/textures";
             foreach (var file in package.Files)
             {
                 textureFiles.Add(new PushFile(
                     "mods/" + normalizedTitle + "/textures/" + file.RelativePath,
                     Path.Combine(texturePackDirectory, file.RelativePath.Replace('/', Path.DirectorySeparatorChar)),
                     file.Sha256,
-                    file.Bytes));
+                    file.Bytes,
+                    RemotePathOverride: textureRoot + "/" + file.RelativePath));
             }
         }
         var document = GameInfoWriter.Build(
@@ -332,25 +343,9 @@ public sealed class PushService
         var skipped = new List<string>();
         log?.Invoke("Pushing ROM data for " + plan.DisplayName + " (" + plan.TitleId + ") to " + bundleId + " -> " + plan.RemoteDirectory);
 
-        try
-        {
-            await _client.MakeDirectoryAsync(bundleId, plan.RemoteDirectory, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
-        }
-        catch (LauncherToolException error) when (error.Code is "afc_error" or "path_not_found" or "io_error")
-        {
-            log?.Invoke("note: creating " + plan.RemoteDirectory + " reported " + error.Code + "; continuing (" + error.Message + ")");
-        }
         if (plan.ReplaceRemoteTextures)
         {
             await RemoveTextureDirectoryAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                await _client.MakeDirectoryAsync(bundleId, plan.RemoteDirectory, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
-            }
-            catch (LauncherToolException error) when (error.Code is "afc_error" or "path_not_found" or "io_error")
-            {
-                log?.Invoke("note: recreating " + plan.RemoteDirectory + " reported " + error.Code + "; continuing (" + error.Message + ")");
-            }
         }
         await CreateRemoteDirectoriesAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
 
@@ -423,7 +418,6 @@ public sealed class PushService
         await RemoveTextureDirectoryAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
         if (plan.HasTexturePack)
         {
-            await _client.MakeDirectoryAsync(bundleId, plan.RemoteDirectory, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
             await CreateRemoteDirectoriesAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
             var textureFiles = plan.Files.Where(file => file.RemoteName.StartsWith("mods/", StringComparison.Ordinal)).ToList();
             for (var index = 0; index < textureFiles.Count; index++)
@@ -498,7 +492,7 @@ public sealed class PushService
         CancellationToken cancellationToken)
     {
         var directories = plan.Files
-            .Select(file => file.RemoteDirectoryPart)
+            .Select(file => file.RemoteDirectoryPart(plan.RemoteDirectory))
             .Where(directory => !string.IsNullOrEmpty(directory))
             .Distinct(StringComparer.Ordinal)
             .OrderBy(directory => directory.Count(character => character == '/'))
@@ -506,14 +500,34 @@ public sealed class PushService
             .ToList();
         foreach (var directory in directories)
         {
-            var remote = plan.RemoteDirectory + "/" + directory;
+            await EnsureRemoteDirectoryAsync(bundleId, directory, udid, log, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Create one absolute container-relative directory and each of its parents.
+    /// The Games and data roots are created lazily; an existing directory
+    /// (already_exists/path_exists/afc_error on mkdir) is not a failure.
+    /// </summary>
+    private async Task EnsureRemoteDirectoryAsync(
+        string bundleId,
+        string remote,
+        string? udid,
+        Action<string>? log,
+        CancellationToken cancellationToken)
+    {
+        var parts = remote.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var current = string.Empty;
+        foreach (var part in parts)
+        {
+            current = current.Length == 0 ? part : current + "/" + part;
             try
             {
-                await _client.MakeDirectoryAsync(bundleId, remote, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await _client.MakeDirectoryAsync(bundleId, current, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
-            catch (LauncherToolException error) when (error.Code is "afc_error" or "path_not_found" or "io_error")
+            catch (LauncherToolException error) when (error.Code is "afc_error" or "path_not_found" or "io_error" or "already_exists" or "path_exists")
             {
-                log?.Invoke("note: creating " + remote + " reported " + error.Code + "; continuing (" + error.Message + ")");
+                log?.Invoke("note: creating " + current + " reported " + error.Code + "; continuing (" + error.Message + ")");
             }
         }
     }
