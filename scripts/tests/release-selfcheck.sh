@@ -14,7 +14,7 @@
 #         synthetic exe carries the single-file deps.json key
 #         "3ds2apple-launcher/<ver>")
 #   FAIL  a Windows zip whose exe embeds a different version
-#   PASS  a clean win-selftest.sh log: exit code 0, SELF-TEST OK, 33 PASS,
+#   PASS  a clean win-selftest.sh log: exit code 0, SELF-TEST OK, 35 PASS,
 #         0 FAIL, 0 WARN and the expected version line (--win-selftest-log)
 #   FAIL  a win-selftest.sh log with a failure, or a missing log file
 #   PASS  a complete Linux tar.gz: single top-level launcher directory, every
@@ -386,7 +386,7 @@ PY
 # and the appended "win-selftest: exit code N" evidence line.
 make_win_selftest_log() {
   local log="$1" version="$2"
-  local pass_count="${3:-33}" fail_count="${4:-0}" warn_count="${5:-0}" exit_code="${6:-0}" i
+  local pass_count="${3:-35}" fail_count="${4:-0}" warn_count="${5:-0}" exit_code="${6:-0}" i
   {
     printf '3ds2apple launcher self-test \xc2\xb7 3ds2apple-launcher-windows/%s\n' "$version"
     for ((i = 0; i < pass_count; i++)); do printf '[PASS] synthetic check %d\n' "$i"; done
@@ -432,7 +432,7 @@ run_verify_case "windows exe version mismatch -> FAIL" fail "does not embed laun
 
 GOOD_LOG="$CASE_DIR/win-selftest-ok.log"
 make_win_selftest_log "$GOOD_LOG" 0.1.0
-run_verify_case "clean win-selftest log -> PASS" pass "33 PASS / 0 FAIL / 0 WARN" \
+run_verify_case "clean win-selftest log -> PASS" pass "35 PASS / 0 FAIL / 0 WARN" \
   --windows-zip "$W_COMPLETE" --expect-package-version 0.1.0 --win-selftest-log "$GOOD_LOG"
 
 BAD_LOG="$CASE_DIR/win-selftest-fail.log"
