@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ThreeDsTwoApple.Launcher.Core.Models;
 using ThreeDsTwoApple.Launcher.Core.Util;
 
 namespace ThreeDsTwoApple.Launcher.Core.Deploy;
@@ -14,6 +15,18 @@ public sealed record GameInfoRom(
     [property: JsonPropertyName("file")] string File,
     [property: JsonPropertyName("size")] long Size,
     [property: JsonPropertyName("sha256")] string Sha256);
+
+/// <summary>
+/// Optional metadata for the user's texture pack pushed under
+/// <c>Documents/Games/&lt;TITLEID&gt;/mods/&lt;TITLEID&gt;/textures</c>.
+/// The shell ignores this block; it lets the launcher/UI show what was pushed.
+/// </summary>
+public sealed record GameInfoTexturePack(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("files")] int Files,
+    [property: JsonPropertyName("bytes")] long Bytes,
+    [property: JsonPropertyName("sha256")] string Sha256,
+    [property: JsonPropertyName("path")] string Path);
 
 /// <summary>
 /// <c>Documents/Games/&lt;TITLEID&gt;/GameInfo.json</c>, schemaVersion 1.
@@ -64,7 +77,8 @@ public sealed record GameInfoDocument(
     [property: JsonPropertyName("displayNames")] IReadOnlyDictionary<string, string>? DisplayNames = null,
     [property: JsonPropertyName("publisher")] string? Publisher = null,
     [property: JsonPropertyName("region")] string? Region = null,
-    [property: JsonPropertyName("cover")] string? Cover = null);
+    [property: JsonPropertyName("cover")] string? Cover = null,
+    [property: JsonPropertyName("texturePack")] GameInfoTexturePack? TexturePack = null);
 
 /// <summary>Builds and writes the pushed GameInfo.json (single writer for the launcher).</summary>
 public static class GameInfoWriter
@@ -91,7 +105,8 @@ public static class GameInfoWriter
         IReadOnlyDictionary<string, string>? displayNames = null,
         string? publisher = null,
         string? region = null,
-        string? cover = null)
+        string? cover = null,
+        TexturePackInfo? texturePack = null)
     {
         var normalizedTitle = NormalizeTitleId(titleId);
         ValidateSha256(romSha256, nameof(romSha256));
@@ -117,6 +132,7 @@ public static class GameInfoWriter
             }
             pack = new GameInfoPack(FrameworksDirectory + "/GamePack-" + normalizedTitle + ".dylib", packBytes.Value, packSha256);
         }
+        var textureMetadata = NormalizeTexturePack(texturePack, normalizedTitle);
         return new GameInfoDocument(
             LauncherInfo.GameInfoSchemaVersion,
             normalizedTitle,
@@ -136,7 +152,8 @@ public static class GameInfoWriter
             NormalizeDisplayNames(displayNames),
             TrimOptional(publisher, nameof(publisher), 120),
             TrimOptional(region, nameof(region), 40),
-            NormalizeCover(cover));
+            NormalizeCover(cover),
+            textureMetadata);
     }
 
     public static async Task WriteAsync(string path, GameInfoDocument document, CancellationToken cancellationToken = default)
@@ -230,6 +247,31 @@ public static class GameInfoWriter
             throw new ArgumentException("displayNames must hold at most 32 languages.", nameof(displayNames));
         }
         return normalized.Count == 0 ? null : normalized;
+    }
+
+    /// <summary>Validate the optional texture-pack metadata pushed under the fixed mods path.</summary>
+    private static GameInfoTexturePack? NormalizeTexturePack(TexturePackInfo? texturePack, string normalizedTitle)
+    {
+        if (texturePack is null)
+        {
+            return null;
+        }
+        if (texturePack.PngFiles <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(texturePack), "Texture pack file count must be positive.");
+        }
+        if (texturePack.Bytes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(texturePack), "Texture pack size must be positive.");
+        }
+        ValidateSha256(texturePack.Sha256, nameof(texturePack));
+        var name = TrimOptional(texturePack.Name, nameof(texturePack), 120) ?? "Texture pack";
+        return new GameInfoTexturePack(
+            name,
+            texturePack.PngFiles,
+            texturePack.Bytes,
+            texturePack.Sha256.ToLowerInvariant(),
+            "mods/" + normalizedTitle + "/textures");
     }
 
     /// <summary>The cover is a fixed file name pushed next to the ROM, never a path.</summary>

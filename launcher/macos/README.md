@@ -232,6 +232,20 @@ Settings persist in `UserDefaults`; the launcher writes only inside the portable
 data root (and regenerable build products in the checkout when a developer runs
 it from a source tree).
 
+## Optional texture packs (0.3.6)
+
+Library cards accept a Citra/Azahar PNG texture pack as a folder or .zip. The
+launcher validates `pack.json` / the `tex1_<w>x<h>_<hash>_<format>.png` naming,
+stores the pack per game in the portable data root (Windows/Linux
+`textures/<TITLEID>`, macOS `out/launcher-textures/<TITLEID>`) and
+pushes it with the game data to
+`Documents/Games/<TITLEID>/mods/<TITLEID>/textures`; `GameInfo.json` gains an
+optional `texturePack` metadata block. Only colour PNGs are supported (DDS/KTX
+and normal maps are ignored); packs are user-supplied local data and are never
+bundled into the signed IPA or committed to git. The Library card exposes
+import / remove / re-push textures; the deploy flow replaces the remote texture
+directory so a removed pack does not linger on the phone.
+
 ## Layout
 
     Sources/

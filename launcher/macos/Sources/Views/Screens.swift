@@ -250,6 +250,12 @@ private struct GameCard: View {
                 metric(strings.packSizeLabel, humanBytes(game.packBytes))
                 metric(strings.statusLabel, game.romDataPath == nil ? strings.noDataStaged : strings.dataStaged)
             }
+            Text(game.texturePack.map {
+                String(format: strings.texturePackStatusFormat, $0.name, $0.pngFiles, FileProbe.formatBytes($0.bytes))
+            } ?? strings.texturePackNone)
+                .font(.system(size: 10.5))
+                .foregroundStyle(LauncherTheme.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
             if let error = game.lastError {
                 Text(strings.lastErrorLabel + ": " + error)
                     .font(.system(size: 10.5))
@@ -290,6 +296,12 @@ private struct GameCard: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(model.isBusy || !game.packIsReal)
                 .help(game.packIsReal ? strings.exportButton : strings.buildPackageNeedsPack)
+                Button(strings.texturePackMenu) {
+                    texturePackMenu()
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(model.isBusy)
+                .help(game.texturePack.map { $0.name } ?? strings.texturePackNone)
                 Spacer(minLength: 0)
                 Button(role: .destructive) {
                     showingRemove = true
@@ -320,6 +332,50 @@ private struct GameCard: View {
                 .foregroundStyle(LauncherTheme.mutedText)
             Text(value)
                 .font(LauncherTheme.mono(10.5, weight: .medium))
+        }
+    }
+
+    /// Compact texture actions in one NSAlert (import folder/zip, remove, re-push).
+    private func texturePackMenu() {
+        let alert = NSAlert()
+        alert.messageText = strings.texturePackMenu
+        alert.informativeText = game.texturePack.map {
+            String(format: strings.texturePackStatusFormat, $0.name, $0.pngFiles, FileProbe.formatBytes($0.bytes))
+        } ?? strings.texturePackNone
+        alert.addButton(withTitle: strings.texturePackImportFolder)
+        alert.addButton(withTitle: strings.texturePackImportZip)
+        var actions: [() -> Void] = [
+            { chooseTexturePack(zip: false) },
+            { chooseTexturePack(zip: true) },
+        ]
+        if game.texturePack != nil {
+            alert.addButton(withTitle: strings.texturePackRemove)
+            actions.append { model.removeTexturePack(titleID: game.titleID) }
+        }
+        if game.texturePack != nil || game.isOnDevice {
+            alert.addButton(withTitle: strings.texturePackRepush)
+            actions.append { Task { await model.repushTexturePack(titleID: game.titleID) } }
+        }
+        alert.addButton(withTitle: strings.cancel)
+        let response = alert.runModal()
+        let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        if index >= 0 && index < actions.count {
+            actions[index]()
+        }
+    }
+
+    /// Pick a texture-pack folder or .zip, then hand it to the model for validation/storage.
+    private func chooseTexturePack(zip: Bool) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = zip
+        panel.canChooseDirectories = !zip
+        panel.allowsMultipleSelection = false
+        panel.message = zip ? strings.texturePackImportZip : strings.texturePackImportFolder
+        if zip {
+            panel.allowedContentTypes = [UTType(filenameExtension: "zip") ?? .data]
+        }
+        if panel.runModal() == .OK, let url = panel.urls.first {
+            Task { await model.importTexturePack(titleID: game.titleID, sourcePath: url.path) }
         }
     }
 }

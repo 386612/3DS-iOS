@@ -864,6 +864,7 @@ final class AppModel: ObservableObject {
         if let staged = game.romDataPath, staged.hasPrefix(pack.outRoot.path + "/launcher-roms/") {
             try? FileManager.default.removeItem(atPath: staged)
         }
+        TexturePackService.remove(outRoot: pack.outRoot, titleID: titleID)
         appendLog(.info, "library", "removed " + game.displayName + " (" + titleID + ") from the library")
         banner = Banner(kind: .info, title: strings.remove, message: game.displayName)
     }
@@ -878,6 +879,114 @@ final class AppModel: ObservableObject {
                     if entry.romSha256 == nil { entry.romSha256 = FileProbe.sha256(ofFile: staged) }
                 }
             }
+        }
+        refreshTexturePacks()
+    }
+
+    /// Re-read the optional texture pack for every library game from the portable workspace.
+    private func refreshTexturePacks() {
+        for index in games.indices {
+            games[index].texturePack = TexturePackService.scan(outRoot: pack.outRoot, titleID: games[index].titleID)?.info
+        }
+    }
+
+    /// Import a Citra/Azahar folder or .zip as this game's optional texture pack.
+    func importTexturePack(titleID: String, sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        do {
+            let manifest = try TexturePackService.importPack(outRoot: pack.outRoot, titleID: titleID, sourcePath: sourcePath)
+            updateGame(titleID) { entry in entry.texturePack = manifest.info }
+            for warning in manifest.warnings {
+                appendLog(.warn, "texture", warning)
+            }
+            appendLog(.success, "texture", "imported texture pack for " + game.displayName + ": " + manifest.info.name
+                + " (" + String(manifest.info.pngFiles) + " PNG, " + FileProbe.formatBytes(manifest.info.bytes) + ")")
+            banner = Banner(kind: .success, title: strings.texturePackImportDone, message: manifest.info.name)
+        } catch {
+            let failure = error.launcherFailure()
+            appendLog(.error, "texture", failure.plainText)
+            banner = Banner(kind: .error, title: strings.texturePackImportFailed, message: failure.message)
+        }
+    }
+
+    /// Remove the local texture pack; the next deploy/re-push clears it from the phone too.
+    func removeTexturePack(titleID: String) {
+        guard let game = game(id: titleID), let packInfo = game.texturePack else { return }
+        TexturePackService.remove(outRoot: pack.outRoot, titleID: titleID)
+        updateGame(titleID) { entry in entry.texturePack = nil }
+        appendLog(.info, "texture", "removed texture pack for " + game.displayName + ": " + packInfo.name)
+        banner = Banner(kind: .info, title: strings.texturePackRemoveDone, message: packInfo.name)
+    }
+
+    /// Push only the texture pack + refreshed GameInfo.json to the installed app.
+    func repushTexturePack(titleID: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        guard !settings.installedBundleID.isEmpty else {
+            banner = Banner(kind: .warning, title: strings.texturePackRepushFailed, message: strings.deployNotInstalledBundle)
+            return
+        }
+        guard let device = selectedDevice else {
+            banner = Banner(kind: .warning, title: strings.texturePackRepushFailed, message: strings.deployDeviceNone)
+            return
+        }
+        do {
+            try ensureStagedGameData(titleID: titleID)
+            let manifest = try await pack.readManifest(titleID: titleID)
+            let planner = PushPlanner(outRoot: pack.outRoot, bundleID: settings.installedBundleID)
+            let plan = try planner.plan(
+                game: game,
+                manifest: manifest,
+                device: device,
+                stagingDirectory: stagingRoot,
+                uiLanguageTag: strings.language.localeIdentifier
+            )
+            let textureFiles = plan.files.filter { $0.name.hasPrefix("mods/") }
+            let infoFile = plan.files.first { $0.name == PushPlanner.gameInfoFileName }
+            let remoteTextures = plan.remoteDirectory + "/mods/" + titleID.uppercased() + "/textures"
+            appendLog(.command, "devpush", "rm " + remoteTextures + " (replacing the texture pack)")
+            try await bridge.remove(bundleID: settings.installedBundleID, path: remoteTextures, udid: device.udid)
+            try await bridge.mkdir(bundleID: settings.installedBundleID, path: plan.remoteDirectory, udid: device.udid)
+            let directories = Set(textureFiles.map { ($0.remotePath as NSString).deletingLastPathComponent })
+                .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
+            for directory in directories {
+                try await bridge.mkdir(bundleID: settings.installedBundleID, path: directory, udid: device.udid)
+            }
+            for file in textureFiles + (infoFile.map { [$0] } ?? []) {
+                appendLog(.command, "devpush", "put " + file.name + " (" + FileProbe.formatBytes(file.bytes) + ")")
+                _ = try await bridge.put(
+                    bundleID: settings.installedBundleID,
+                    local: file.localPath,
+                    remote: file.remotePath,
+                    udid: device.udid,
+                    onProgress: { _, _ in }
+                )
+                guard let remote = try await bridge.stat(bundleID: settings.installedBundleID, path: file.remotePath, udid: device.udid),
+                      remote.size == file.bytes else {
+                    throw LauncherFailure(
+                        code: "push_verify_failed",
+                        message: "The device is missing " + file.name + " after the texture re-push.",
+                        hint: "Keep the phone unlocked and connected, then retry.",
+                        detail: file.remotePath,
+                        exitCode: nil
+                    )
+                }
+            }
+            updateGame(titleID) { entry in
+                entry.pushedAt = Date()
+                entry.phase = .pushed
+                entry.lastError = nil
+            }
+            appendLog(.success, "texture", "re-pushed texture pack for " + game.displayName
+                + " (" + String(textureFiles.count) + " file(s))")
+            banner = Banner(kind: .success, title: strings.texturePackRepushDone, message: game.displayName)
+        } catch {
+            let failure = error.launcherFailure()
+            appendLog(.error, "texture", failure.plainText)
+            banner = Banner(kind: .error, title: strings.texturePackRepushFailed, message: failure.message)
         }
     }
 
@@ -1491,8 +1600,20 @@ final class AppModel: ObservableObject {
                 throw LauncherFailure(code: "push_file_missing", message: "Missing local file: " + file.name, hint: "Re-import the game and retry the deploy.", detail: file.localPath, exitCode: nil)
             }
         }
+        // The texture pack is launcher-owned: replace the whole remote textures
+        // directory so removed/replaced files do not linger, then recreate the
+        // nested directories the plan needs.
+        let remoteTextures = plan.remoteDirectory + "/mods/" + titleID.uppercased() + "/textures"
+        appendLog(.command, "devpush", "rm " + remoteTextures + " (replacing the texture pack)")
+        try await bridge.remove(bundleID: bundleID, path: remoteTextures, udid: device.udid)
         appendLog(.command, "devpush", "mkdir " + plan.remoteDirectory + " (bundle " + bundleID + ")")
         try await bridge.mkdir(bundleID: bundleID, path: plan.remoteDirectory, udid: device.udid)
+        let remoteDirectories = Set(plan.files.map { ($0.remotePath as NSString).deletingLastPathComponent })
+            .filter { !$0.isEmpty && $0 != plan.remoteDirectory }
+            .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
+        for directory in remoteDirectories {
+            try await bridge.mkdir(bundleID: bundleID, path: directory, udid: device.udid)
+        }
         for index in plan.files.indices {
             plan.files[index].state = .running
             pushPlans[titleID] = plan
@@ -1533,11 +1654,12 @@ final class AppModel: ObservableObject {
         guard attribute.installed else {
             throw LauncherFailure(code: "app_missing", message: "The installed app was not found while pushing game data.", hint: "Reconnect the device and retry the deploy.", detail: bundleID, exitCode: nil)
         }
-        let remoteFiles = try await bridge.ls(bundleID: bundleID, path: plan.remoteDirectory, udid: device.udid)
-        let names = Set(remoteFiles.map { $0.name })
-        let missing = plan.files.map { $0.name }.filter { !names.contains($0) }
-        if !missing.isEmpty {
-            throw LauncherFailure(code: "push_verify_missing", message: "The device is missing " + String(missing.count) + " file(s) after the transfer.", hint: "Retry the deploy; the bridge overwrites files and the manifest goes last.", detail: missing.joined(separator: ", "), exitCode: nil)
+        for file in plan.files {
+            guard let remote = try await bridge.stat(bundleID: bundleID, path: file.remotePath, udid: device.udid),
+                  let remoteSize = remote.size,
+                  remoteSize == file.bytes else {
+                throw LauncherFailure(code: "push_verify_missing", message: "The device is missing " + file.name + " after the transfer.", hint: "Retry the deploy; the bridge overwrites files and the manifest goes last.", detail: file.remotePath, exitCode: nil)
+            }
         }
         plan.verified = true
         plan.verifiedAt = Date()

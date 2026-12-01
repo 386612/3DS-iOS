@@ -177,6 +177,39 @@ public static class SelfTest
                 coverPath ?? "cover.png was not resolved");
             Line(GameNames.ResolvePublisher("  Nintendo  ") == "Nintendo" ? "PASS" : "FAIL", "SMDH publisher normalization", "publisher trimmed");
 
+            // 1f. Optional texture pack: validate/store PNG + pack.json and record GameInfo metadata.
+            try
+            {
+                var textureWorkspace = Path.Combine(temporaryRoot, "texture-workspace");
+                var textureSource = Path.Combine(temporaryRoot, "texture-source");
+                Directory.CreateDirectory(textureSource);
+                var png = new byte[33];
+                png[0] = 0x89; png[1] = 0x50; png[2] = 0x4E; png[3] = 0x47;
+                png[4] = 0x0D; png[5] = 0x0A; png[6] = 0x1A; png[7] = 0x0A;
+                png[8] = 0; png[9] = 0; png[10] = 0; png[11] = 13;
+                png[12] = (byte)'I'; png[13] = (byte)'H'; png[14] = (byte)'D'; png[15] = (byte)'R';
+                png[19] = 8; png[23] = 8;
+                File.WriteAllBytes(Path.Combine(textureSource, "tex1_8x8_AAAAAAAAAAAAAAAA_0.png"), png);
+                File.WriteAllText(Path.Combine(textureSource, "pack.json"), @"{""name"":""Self Test Pack""}");
+                var imported = TexturePackService.ImportAsync(textureWorkspace, "0004000000055E00", textureSource).GetAwaiter().GetResult();
+                var textureDocument = GameInfoWriter.Build(
+                    "0004000000055E00", "Synthetic Game", null, 1, null, null,
+                    new string('a', 64), 1, DateTimeOffset.UtcNow, texturePack: imported.Info);
+                var textureOk = imported.Info.PngFiles == 1
+                                && imported.Info.Sha256.Length == 64
+                                && textureDocument.TexturePack is { } metadata
+                                && metadata.Path == "mods/0004000000055E00/textures"
+                                && metadata.Name == "Self Test Pack"
+                                && TexturePackService.IsSupportedPngName("tex1_8x8_1F_0.png");
+                TexturePackService.Remove(textureWorkspace, "0004000000055E00");
+                Line(textureOk ? "PASS" : "FAIL", "texture pack validation + GameInfo metadata",
+                    textureOk ? "PNG/pack.json stored under workspace/textures/<TITLEID>" : "texture import/metadata mismatch");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or TexturePackException or ArgumentException)
+            {
+                Line("FAIL", "texture pack validation + GameInfo metadata", exception.Message);
+            }
+
             // 2. Pinned Impactor digests must be exactly the official v2.7.3 assets.
             var pinsOk =
                 ImpactorPins.Impactor.Sha256 == "ebf939f8c8e74b4cd693d2f9871db4b8304f12396181fdd17404a127427b9923"

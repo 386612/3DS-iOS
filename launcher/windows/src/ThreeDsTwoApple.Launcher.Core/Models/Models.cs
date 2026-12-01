@@ -81,6 +81,13 @@ public sealed class LibraryEntry
     public List<string> PushedFiles { get; set; } = new();
 
     /// <summary>
+    /// Optional Citra/Azahar texture pack imported for this game. Files live
+    /// under the workspace textures directory; the pack is pushed to the phone
+    /// next to the ROM and is never part of the signed IPA.
+    /// </summary>
+    public TexturePackInfo? TexturePack { get; set; }
+
+    /// <summary>
     /// Recorded identity of the last successful local build: the
     /// <c>buildCompatVersion</c> marker and the ROM SHA-256. Deploy/"Build now" reuse
     /// the GamePack only when both still match. This lives in state.json (user data),

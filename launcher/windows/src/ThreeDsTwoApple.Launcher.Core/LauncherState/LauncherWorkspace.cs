@@ -109,6 +109,9 @@ public sealed class LauncherWorkspace
 
     public string StagingDirectory => Path.Combine(Root, "staging");
 
+    /// <summary>Imported Citra/Azahar texture packs, one subdirectory per title ID.</summary>
+    public string TexturePacksRoot => BuildPipeline.TexturePackService.PacksRoot(Root);
+
     public string WorkDirectory => Path.Combine(Root, "work");
 
     public string DownloadsDirectory => Path.Combine(Root, "downloads");
