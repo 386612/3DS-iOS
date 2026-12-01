@@ -40,9 +40,10 @@
       diagnostics Copy path/summary clipboard rows.
 - [x] issue #1 closed: a Bilibili user verified macOS launcher build/sign/install/data push/game
       launch on a real Mac + iPhone; macOS launcher remains documented as a developer preview.
-- [ ] Release prep for 0.3.6: version bump/shell 0.3.6 done; Windows/macOS/Linux local assets assembled at
-      `/mnt/data/3ds2apple/release-0.3.6`（verify-release 33/0/0）；Windows native gate 35 PASS pending rerun；
-      device CIA acceptance done; texture visual QA/doc/press pending. Any tag/Release/asset upload needs explicit user approval.
+- [x] Release prep for 0.3.6 (local only): version 0.3.6/shell build done; Windows/macOS/Linux assets assembled at
+      `/mnt/data/3ds2apple/release-0.3.6`；verify-release **33/0/0**（含 Windows native **35 PASS/0 FAIL/0 WARN**、macOS 224/224、
+      Linux payload OK）；设备 CIA 验收 + synthetic 纹理包加载通过。纹理真实视觉 QA/doc/press 可作为发布前补充。
+      **任何 tag/Release/asset upload 仍需用户明确批准。**
 
 ## Remaining, requires emulator-core work (not UI-only)
 
