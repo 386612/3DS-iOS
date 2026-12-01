@@ -5,11 +5,10 @@
 //! - NCSD (`.3ds`, `.cci`): the 0x200-byte NCSD header at offset 0, then the
 //!   first NCCH partition (the game executable) at the partition-0 offset.
 //! - Raw NCCH (`.ncch`, `.cxi`, `.app`): one NCCH header at offset 0.
-//!
-//! A CIA is **not** parsed by this MVP: the title ID lives in the ticket and
-//! the executable is encrypted; the desktop flow requires the decrypted
-//! `.3ds`/`.cci` the existing AOT build scripts already consume. See
-//! builder/README.md.
+//! - Decrypted CIA (`.cia`): the 0x2020-byte CIA header, certs, ticket and TMD,
+//!   then the selected content chunks in TMD order. Only base-game content 0
+//!   (the executable NCCH) is used; update/DLC titles and encrypted content are
+//!   rejected with an actionable error.
 //!
 //! Only the headers are read (a few KiB), never the whole ROM: a 3DS ROM is
 //! several gigabytes and importing must stay instant and leave no copy behind.
@@ -58,6 +57,18 @@ pub const EXEFS_ICON_ENTRY: &str = "icon";
 pub const MEDIA_UNIT: u64 = 0x200;
 /// Upper 32 bits of a normal application title ID (`0004 0000 ...`).
 pub const APPLICATION_TITLE_PREFIX: u64 = 0x0004_0000;
+/// CIA header size (also the first little-endian u32 of a CIA file).
+pub const CIA_HEADER_SIZE: u32 = 0x2020;
+/// CIA content-index bitmap: 0x20 bytes, enough for the 0x2000 content indices.
+pub const CIA_CONTENT_BITMAP_OFFSET: usize = 0x20;
+/// CIA content-index bitmap length.
+pub const CIA_CONTENT_BITMAP_SIZE: usize = 0x2000;
+/// CIA header/TMD/content chunks are aligned to 64 bytes.
+pub const CIA_ALIGN: u64 = 0x40;
+/// Upper 32 bits of an update title ID (`0004 000E ...`).
+pub const UPDATE_TITLE_PREFIX: u64 = 0x0004_000E;
+/// Upper 32 bits of a DLC title ID (`0004 008C ...`).
+pub const DLC_TITLE_PREFIX: u64 = 0x0004_008C;
 
 /// Which container the detector recognised.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -67,6 +78,8 @@ pub enum RomContainer {
     Ncsd,
     /// A single raw NCCH partition (`.ncch`, `.cxi`, `.app`).
     Ncch,
+    /// A decrypted CIA base-game archive (`.cia`).
+    Cia,
 }
 
 /// Metadata detected from one ROM. Deliberately contains no game content.
@@ -145,7 +158,9 @@ pub fn detect_rom(path: &Path) -> Result<RomInfo> {
     read_at(&mut file, 0, &mut first, path)?;
 
     let display_name = display_name_from_path(path);
-    if &first[0x100..0x104] == NCSD_MAGIC {
+    if read_u32_le(&first, 0) == CIA_HEADER_SIZE {
+        detect_cia(path, len, &first, &mut file, display_name)
+    } else if &first[0x100..0x104] == NCSD_MAGIC {
         detect_ncsd(path, len, &first, &mut file, display_name)
     } else if &first[0x100..0x104] == NCCH_MAGIC {
         let ncch_offset = 0;
@@ -162,11 +177,233 @@ pub fn detect_rom(path: &Path) -> Result<RomInfo> {
     } else {
         Err(PackError::invalid(format!(
             "{}: not a decrypted 3DS ROM this pipeline can read (no NCSD magic at 0x100 and no NCCH magic). \
-             Expected a decrypted .3ds/.cci (NCSD) or a raw NCCH (.ncch/.cxi/.app). \
-             CIA/encrypted containers are not supported by this MVP; see builder/README.md.",
+             Expected a decrypted .3ds/.cci (NCSD), a decrypted .cia (CIA), or a raw NCCH (.ncch/.cxi/.app). \
+             Encrypted containers and update/DLC archives are not supported; see builder/README.md.",
             path.display()
         )))
     }
+}
+
+fn parse_cia_ncch(
+    path: &Path,
+    len: u64,
+    header: &[u8; HEADER_LEN],
+    file: &mut File,
+) -> Result<(u64, NcchHeader)> {
+    if read_u32_le(header, 0) != CIA_HEADER_SIZE {
+        return Err(PackError::invalid(format!(
+            "{}: not a CIA archive (header size is not 0x2020)",
+            path.display()
+        )));
+    }
+    let container_type = read_u16_le(header, 0x04);
+    let type_label = match container_type {
+        0 => "base game",
+        1 => "an update",
+        2 => "downloadable content",
+        3 => "a system title",
+        other => {
+            return Err(PackError::invalid(format!(
+                "{}: unsupported CIA type {other}",
+                path.display()
+            )))
+        }
+    };
+    if container_type != 0 {
+        return Err(PackError::invalid(format!(
+            "{}: this .cia is {type_label}, not a base game; only decrypted base-game CIA archives can be imported",
+            path.display()
+        )));
+    }
+    let cert_size = u64::from(read_u32_le(header, 0x08));
+    let ticket_size = u64::from(read_u32_le(header, 0x0C));
+    let tmd_size = u64::from(read_u32_le(header, 0x10));
+    if tmd_size < 0xC4 {
+        return Err(PackError::invalid(format!(
+            "{}: CIA TMD is too small to be readable",
+            path.display()
+        )));
+    }
+    let tmd_offset = align64(CIA_HEADER_SIZE as u64 + cert_size)
+        .checked_add(ticket_size)
+        .and_then(align64_checked)
+        .ok_or_else(|| PackError::invalid(format!("{}: CIA offsets overflow", path.display())))?;
+    let contents_offset = align64_checked(tmd_offset.saturating_add(tmd_size))
+        .ok_or_else(|| PackError::invalid(format!("{}: CIA TMD offset overflows", path.display())))?;
+    if tmd_offset.saturating_add(tmd_size) > len || contents_offset > len {
+        return Err(PackError::invalid(format!(
+            "{}: CIA header/TMD is beyond the end of the file ({} bytes); truncated or corrupt dump",
+            path.display(),
+            len
+        )));
+    }
+    if tmd_size > 16 * 1024 * 1024 {
+        return Err(PackError::invalid(format!(
+            "{}: CIA TMD is unreasonably large ({} bytes)",
+            path.display(),
+            tmd_size
+        )));
+    }
+    let mut tmd = vec![0_u8; tmd_size as usize];
+    read_at(file, tmd_offset, &mut tmd, path)?;
+    let signature_type = read_u32_be(&tmd, 0) & 0xFFFF;
+    let signature_size = match signature_type {
+        0x0000 | 0x0003 => 0x240_usize,
+        0x0001 | 0x0004 => 0x140_usize,
+        0x0002 | 0x0005 => 0x80_usize,
+        _ => {
+            return Err(PackError::invalid(format!(
+                "{}: CIA TMD has an unknown signature type 0x{signature_type:04X}",
+                path.display()
+            )))
+        }
+    };
+    if tmd.len() < signature_size + 0xA0 {
+        return Err(PackError::invalid(format!(
+            "{}: CIA TMD is truncated",
+            path.display()
+        )));
+    }
+    let title_id = read_u64_be(&tmd, signature_size + 0x4C);
+    let high = title_id >> 32 & 0xFFFF_FFFF;
+    if high == UPDATE_TITLE_PREFIX {
+        return Err(PackError::invalid(format!(
+            "{}: this .cia is an update, not a game; only base-game CIA archives can be imported",
+            path.display()
+        )));
+    }
+    if high == DLC_TITLE_PREFIX {
+        return Err(PackError::invalid(format!(
+            "{}: this .cia is downloadable content, not a game; only base-game CIA archives can be imported",
+            path.display()
+        )));
+    }
+    if !is_application_title(title_id) {
+        return Err(PackError::invalid(format!(
+            "{}: CIA title ID {title_id:016X} is not a game application title",
+            path.display()
+        )));
+    }
+    let content_count = read_u16_be(&tmd, signature_size + 0x9E) as usize;
+    let info_start = signature_size + 0xC4;
+    let index_start = info_start
+        .checked_add(64 * 0x24)
+        .ok_or_else(|| PackError::invalid(format!("{}: CIA TMD offsets overflow", path.display())))?;
+    let records_end = index_start.checked_add(content_count.saturating_mul(0x30));
+    if records_end.map_or(true, |end| end > tmd.len()) || content_count == 0 {
+        return Err(PackError::invalid(format!(
+            "{}: CIA TMD content table is truncated or empty",
+            path.display()
+        )));
+    }
+    let mut bitmap = vec![0_u8; CIA_CONTENT_BITMAP_SIZE];
+    read_at(file, CIA_CONTENT_BITMAP_OFFSET as u64, &mut bitmap, path)?;
+    let mut offset = contents_offset;
+    for index in 0..content_count {
+        let record = index_start + index * 0x30;
+        let content_index = read_u16_be(&tmd, record + 4) as usize;
+        if content_index >= CIA_CONTENT_BITMAP_SIZE * 8 {
+            return Err(PackError::invalid(format!(
+                "{}: CIA content index {content_index} is outside the bitmap",
+                path.display()
+            )));
+        }
+        let selected = bitmap[content_index / 8] & (0x80 >> (content_index % 8)) != 0;
+        if !selected {
+            continue;
+        }
+        let flags = read_u16_be(&tmd, record + 6);
+        let size = read_u64_be(&tmd, record + 8);
+        if content_index == 0 {
+            if flags & 1 != 0 {
+                return Err(PackError::invalid(format!(
+                    "{}: the .cia is encrypted; decrypt it first before importing",
+                    path.display()
+                )));
+            }
+            if size < HEADER_LEN as u64 || offset.saturating_add(size) > len {
+                return Err(PackError::invalid(format!(
+                    "{}: CIA content 0 is truncated or outside the file",
+                    path.display()
+                )));
+            }
+            let mut ncch_header = [0_u8; HEADER_LEN];
+            read_at(file, offset, &mut ncch_header, path)?;
+            let ncch = parse_ncch_header(&ncch_header, path, offset)?;
+            if ncch.title_id != title_id {
+                return Err(PackError::invalid(format!(
+                    "{}: CIA TMD title ID {title_id:016X} does not match its executable's NCCH program ID {:016X}; refusing to import",
+                    path.display(),
+                    ncch.title_id
+                )));
+            }
+            let flags = &ncch_header[0x188..0x190];
+            let no_crypto = flags[7] & 0x04 != 0;
+            if !no_crypto && flags[3] != 0 {
+                return Err(PackError::invalid(format!(
+                    "{}: the .cia is encrypted; decrypt it first before importing",
+                    path.display()
+                )));
+            }
+            return Ok((offset, ncch));
+        }
+        offset = align64_checked(offset.saturating_add(size)).ok_or_else(|| {
+            PackError::invalid(format!("{}: CIA content offsets overflow", path.display()))
+        })?;
+    }
+    Err(PackError::invalid(format!(
+        "{}: the .cia has no executable content 0",
+        path.display()
+    )))
+
+
+}
+
+fn align64(value: u64) -> u64 {
+    value.div_ceil(CIA_ALIGN) * CIA_ALIGN
+}
+
+fn align64_checked(value: u64) -> Option<u64> {
+    value.checked_next_multiple_of(CIA_ALIGN)
+}
+
+fn read_u16_be(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_be_bytes([bytes[offset], bytes[offset + 1]])
+}
+
+fn read_u32_be(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_be_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
+
+fn read_u64_be(bytes: &[u8], offset: usize) -> u64 {
+    let mut value = [0_u8; 8];
+    value.copy_from_slice(&bytes[offset..offset + 8]);
+    u64::from_be_bytes(value)
+}
+
+/// Detect a decrypted CIA base game and parse its executable NCCH.
+fn detect_cia(
+    path: &Path,
+    len: u64,
+    header: &[u8; HEADER_LEN],
+    file: &mut File,
+    display_name: String,
+) -> Result<RomInfo> {
+    let (ncch_offset, ncch) = parse_cia_ncch(path, len, header, file)?;
+    rom_info_from_ncch(
+        path,
+        RomContainer::Cia,
+        len,
+        ncch,
+        ncch_offset,
+        file,
+        display_name,
+    )
 }
 
 fn detect_ncsd(
@@ -394,6 +631,13 @@ pub fn read_smdh_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
     let mut file = File::open(path).map_err(|error| PackError::io(path, error))?;
     let mut first = [0_u8; HEADER_LEN];
     read_at(&mut file, 0, &mut first, path)?;
+    if read_u32_le(&first, 0) == CIA_HEADER_SIZE {
+        let (ncch_offset, ncch) = match parse_cia_ncch(path, len, &first, &mut file) {
+            Ok(parsed) => parsed,
+            Err(_) => return Ok(None),
+        };
+        return read_smdh_at(&mut file, len, ncch_offset, &ncch, path);
+    }
     let (ncch_offset, ncch_header) = if &first[0x100..0x104] == NCSD_MAGIC {
         let units = u64::from(read_u32_le(&first, NCSD_PARTITION_OFFSET_AT));
         if units == 0 {
@@ -609,6 +853,51 @@ pub(crate) mod test_support {
         bytes
     }
 
+    /// Build a synthetic decrypted CIA with one content (the executable NCCH).
+    /// Headers and zero padding only; no real game data.
+    pub fn synthetic_cia(
+        title_id: u64,
+        product_code: &str,
+        smdh: Option<&[u8]>,
+        content_flags: u16,
+        header_type: u16,
+        tmd_title_id: u64,
+    ) -> Vec<u8> {
+        let ncch = match smdh {
+            Some(smdh) => synthetic_ncch_with_smdh(title_id, product_code, smdh),
+            None => synthetic_ncch(title_id, product_code),
+        };
+        let tmd = synthetic_tmd(tmd_title_id, ncch.len() as u64, content_flags);
+        let tmd_offset = align64(CIA_HEADER_SIZE as u64);
+        let contents_offset = align64(tmd_offset + tmd.len() as u64);
+        let mut bytes = vec![0_u8; contents_offset as usize];
+        bytes[0..4].copy_from_slice(&CIA_HEADER_SIZE.to_le_bytes());
+        bytes[0x04..0x06].copy_from_slice(&header_type.to_le_bytes());
+        bytes[0x08..0x0C].copy_from_slice(&0_u32.to_le_bytes());
+        bytes[0x0C..0x10].copy_from_slice(&0_u32.to_le_bytes());
+        bytes[0x10..0x14].copy_from_slice(&(tmd.len() as u32).to_le_bytes());
+        bytes[0x14..0x18].copy_from_slice(&0_u32.to_le_bytes());
+        bytes[0x18..0x20].copy_from_slice(&(ncch.len() as u64).to_le_bytes());
+        bytes[CIA_CONTENT_BITMAP_OFFSET] = 0x80;
+        bytes[tmd_offset as usize..tmd_offset as usize + tmd.len()].copy_from_slice(&tmd);
+        bytes.extend_from_slice(&ncch);
+        bytes
+    }
+
+    fn synthetic_tmd(title_id: u64, content_size: u64, content_flags: u16) -> Vec<u8> {
+        let signature_size = 0x140usize;
+        let mut tmd = vec![0_u8; signature_size + 0xC4 + 64 * 0x24 + 0x30];
+        tmd[..4].copy_from_slice(&1_u32.to_be_bytes());
+        tmd[signature_size + 0x4C..signature_size + 0x54]
+            .copy_from_slice(&title_id.to_be_bytes());
+        tmd[signature_size + 0x9E..signature_size + 0xA0].copy_from_slice(&1_u16.to_be_bytes());
+        let record = signature_size + 0xC4 + 64 * 0x24;
+        tmd[record + 4..record + 6].copy_from_slice(&0_u16.to_be_bytes());
+        tmd[record + 6..record + 8].copy_from_slice(&content_flags.to_be_bytes());
+        tmd[record + 8..record + 16].copy_from_slice(&content_size.to_be_bytes());
+        tmd
+    }
+
     /// Write synthetic ROM bytes to a path.
     pub fn write_rom(path: &Path, bytes: &[u8]) {
         std::fs::write(path, bytes).expect("write synthetic ROM");
@@ -777,6 +1066,53 @@ mod tests {
         let bytes = read_smdh_bytes(&path).unwrap().expect("SMDH bytes");
         assert_eq!(bytes.len(), smdh.len());
         assert!(smdh::large_icon(&bytes).is_some());
+    }
+
+
+    #[test]
+    fn detects_decrypted_cia_and_reads_its_smdh() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("MHXX (Japan)-dec.cia");
+        let smdh = test_smdh();
+        write_rom(
+            &path,
+            &synthetic_cia(POKEMON_Y, "CTR-P-EK2A", Some(&smdh), 0, 0, POKEMON_Y),
+        );
+        let info = detect_rom(&path).unwrap();
+        assert_eq!(info.container, RomContainer::Cia);
+        assert_eq!(info.title_id, "0004000000055E00");
+        assert_eq!(info.product_code.as_deref(), Some("CTR-P-EK2A"));
+        assert_eq!(info.display_name, "Test Game");
+        let bytes = read_smdh_bytes(&path).unwrap().expect("CIA SMDH");
+        assert_eq!(bytes.len(), smdh.len());
+        assert!(smdh::large_icon(&bytes).is_some());
+    }
+
+    #[test]
+    fn rejects_cia_updates_dlc_encrypted_and_truncated_archives() {
+        let dir = tempdir().unwrap();
+        let update = dir.path().join("update.cia");
+        write_rom(&update, &synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 0, 1, POKEMON_Y));
+        let error = detect_rom(&update).unwrap_err().to_string();
+        assert!(error.contains("update"), "{error}");
+        assert!(!error.contains("supported by this MVP"), "{error}");
+
+        let dlc = dir.path().join("dlc.cia");
+        write_rom(&dlc, &synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 0, 2, POKEMON_Y));
+        let error = detect_rom(&dlc).unwrap_err().to_string();
+        assert!(error.contains("downloadable content"), "{error}");
+
+        let encrypted = dir.path().join("encrypted.cia");
+        write_rom(&encrypted, &synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 1, 0, POKEMON_Y));
+        let error = detect_rom(&encrypted).unwrap_err().to_string();
+        assert!(error.contains("encrypted"), "{error}");
+
+        let truncated = dir.path().join("truncated.cia");
+        let mut bytes = synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 0, 0, POKEMON_Y);
+        bytes.truncate(0x2040);
+        write_rom(&truncated, &bytes);
+        let error = detect_rom(&truncated).unwrap_err().to_string();
+        assert!(error.contains("truncated") || error.contains("beyond the end"), "{error}");
     }
 
     #[test]

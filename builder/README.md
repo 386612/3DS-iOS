@@ -9,7 +9,7 @@
 
 | Path | What it is | Verified by |
 |---|---|---|
-| `builder/pack` (`3ds2apple-pack`) | Desktop AOT-first pipeline: ROM header detection (NCSD/NCCH), SMDH title/publisher/icon/region metadata (localized `displayNames`, `publisher`, `region` from the region lockout, 48x48 `cover.png`), import queue, per-game package manifests, self-contained packages with a bundled user ROM (`--include-rom`), deterministic schema-v2 catalogue allocation, macOS script plan, fake/preview packs + preview multi-game IPA | `cargo test -p builder-pack` (unit + CLI integration on Linux); `scripts/tests/desktop-aot-selfcheck.sh` |
+| `builder/pack` (`3ds2apple-pack`) | Desktop AOT-first pipeline: ROM header detection (NCSD/NCCH/decrypted CIA), SMDH title/publisher/icon/region metadata (localized `displayNames`, `publisher`, `region` from the region lockout, 48x48 `cover.png`), import queue, per-game package manifests, self-contained packages with a bundled user ROM (`--include-rom`), deterministic schema-v2 catalogue allocation, macOS script plan, fake/preview packs + preview multi-game IPA | `cargo test -p builder-pack` (unit + CLI integration on Linux); `scripts/tests/desktop-aot-selfcheck.sh` |
 | `builder/core` (`builder-core`) | Tiny shared library: streaming SHA-256 helpers (`sha256_file` / `sha256_hex`) used by the pack pipeline. | `cargo test -p builder-core` |
 
 ## Build and test
@@ -51,6 +51,9 @@ the default `-O2` build command is byte-for-byte unchanged. The macOS plan JSON
 also reports `buildOptions` and `cacheMarker` (`opt=...;lto=...;fastmath=...`),
 the same marker the launchers record in their build-cache key.
 
+Supported ROM containers are decrypted `.3ds`/`.cci` (NCSD), raw
+`.ncch`/`.cxi`/`.app` (NCCH), and decrypted base-game `.cia` archives. Encrypted
+CIA content and update/DLC CIA titles are rejected with a specific error.
 Self-contained packages copy the user's ROM into the package as
 `GameRom.<ext>`, hashed and recorded as `romFile`/`romSha256`/`romBytes`, so the
 phone never imports game data. Pass `--include-rom` to `packages add`,
@@ -175,7 +178,7 @@ The shipped product is launcher-first: the Windows launcher
 `3ds2apple-pack`, compiles the GamePack locally on the PC (3dsrecomp + the
 official LLVM 23.1.6 clang/ld64.lld toolchain plus the hand-written Darwin
 stubs in [tools/winbuild/](../tools/winbuild/)), composes the ROM-free IPA and
-pushes only `GameRom.cci` + optional `cover.png` + `GameInfo.json` to the phone. The macOS launcher
+pushes only `GameRom.cci` or `GameRom.cia` + optional `cover.png` + `GameInfo.json` to the phone. The macOS launcher
 compiles with Apple's toolchain on the Mac. `3ds2apple-pack` stays a pure
 desktop library/CLI: it never signs, installs or contacts a project server.
 

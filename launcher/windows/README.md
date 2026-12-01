@@ -25,7 +25,7 @@ Windows host natively through `scripts/release/win-selftest.sh` (33 PASS / 0 FAI
 The UI has exactly two sections (Library, Deploy) plus a Settings page; it is
 localized (English / 简体中文) and uses the iOS app icon. The Library has one **Export** action per built game that opens a format/destination
 dialog (a portable `.32a` build package or an unsigned single-game IPA), one header
-**Import** whose picker accepts decrypted ROMs (.3ds/.cci/.ncch/.cxi, multi-select)
+**Import** whose picker accepts decrypted ROMs (.3ds/.cci/.ncch/.cxi/.cia, multi-select)
 and `.32a` build packages (dispatched by extension), **Build now** on every card and
 a red destructive **Remove**; the advanced AOT build settings moved from Deploy to
 Settings. The user-facing package is a ZIP
@@ -43,7 +43,7 @@ steps: see the root [README.md](../../README.md) usage section).
 Architecture correction (Lead, 2026-11-14): iOS cannot dlopen a loose unsigned
 dylib from Documents. The **GamePack.dylib lives inside the signed app IPA**
 (Frameworks/GamePack-<TITLEID>.dylib + bundle GameCatalog.json); Documents only
-receives the user's **GameRom.cci + optional cover.png + GameInfo.json** (the
+receives the user's **GameRom.cci/GameRom.cia + optional cover.png + GameInfo.json** (the
 manifest is pushed last). Adding/removing a game
 recomposes and reinstalls the IPA; pushed ROM data is expected to survive an
 overwrite install/update (a clean uninstall clears app data; verify on device).
@@ -77,7 +77,7 @@ travels as an internal devpush/plumesign command argument.
 ## What it does
 
 1. **Library**: the header has one **Import** action. Its picker accepts decrypted ROMs
-   (.3ds/.cci/.ncch/.cxi, multi-select) and `.32a` build packages, and the extension
+   (.3ds/.cci/.ncch/.cxi/.cia, multi-select) and `.32a` build packages, and the extension
    decides the path: ROMs are read header-only (title ID, product code, name) by the
    existing 3ds2apple-pack CLI and added to the library without copying the ROM, while a
    `.32a` goes through the build-package import and its replace-conflict flow. An imported
@@ -121,7 +121,7 @@ travels as an internal devpush/plumesign command argument.
      keeping it would make the card show "game data missing" and block launch.
    - sign and install the whole IPA with the bundled official Impactor v2.7.3 + plumesign
      (unmodified, SHA-256 pinned, MIT + MPL-2.0 licences preserved).
-   - push each selected GameRom.cci + optional cover.png + GameInfo.json (last) into
+   - push each selected GameRom.cci/GameRom.cia + optional cover.png + GameInfo.json (last) into
      Documents/Games/<TITLEID>/ via the device bridge (devpush contract v1) using the
      **actual installed bundle id**, with size/SHA verification and read-back.
    - mark done ("可以在手机上玩了") only after every selected game verified.
@@ -186,7 +186,7 @@ connected it reads the device state before building anything:
 
 - `devpush app-attr --json` for the installed app identity: `CFBundleShortVersionString`,
   `CFBundleVersion` and the shell's own `ThreeDS2ApplePackageVersion`;
-- `devpush ls Documents/Games` plus `stat` for each `GameRom.cci` / `GameInfo.json`;
+- `devpush ls Documents/Games` plus `stat` for each `GameRom.cci` / `GameRom.cia` / `GameInfo.json`;
 - `Documents/.3ds2apple-deploy.json` — a launcher-written marker recording the app
   package version and, per installed game, the `buildCompatVersion`, GamePack SHA-256 and
   ROM SHA-256 of the last successful deploy.
@@ -336,7 +336,7 @@ screen instead of a library:
 
 1. the pack CLI writes a schema-2 `GameCatalog.json` for the one title with
    `--auto-launch`; the launcher adds the root `autoLaunch: true` and the
-   canonical `romFile` (`Roms/<TITLEID>.<cci|3ds|ncch|cxi>`) to the single game
+   canonical `romFile` (`Roms/<TITLEID>.<cci|3ds|ncch|cxi|cia>`) to the single game
    entry, matching `builder/pack` `rom_relative_path`;
 2. `IpaComposer` composes the template + the single
    `Frameworks/GamePack-<TITLEID>.dylib`;
@@ -558,7 +558,7 @@ launcher error catalog (9120 / 9401 / 1100 / anisette / 2FA).
 - **task-16/20 device bridge**: devpush/1 contract v1 is implemented by
   Core/Device/DevPushClient.cs and checked against the real binary + mock backend;
   [tools/devpush/README.md](../../tools/devpush/README.md) is authoritative. The
-  launcher pushes GameRom.cci + cover.png (optional) + GameInfo.json directly via devpush.
+  launcher pushes GameRom.cci/GameRom.cia + cover.png (optional) + GameInfo.json directly via devpush.
 - **task-17 shell**: the shell loads the pack from the bundle GameCatalog and the
   ROM from Documents; the GameInfo.json split was agreed (pack metadata is
   informational/bundle-relative, ROM is verified when present). The ROM-free shell

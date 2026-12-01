@@ -26,7 +26,7 @@ struct PushPlanner {
     static let defaultROMFileName = "GameRom.cci"
     static let gameInfoFileName = "GameInfo.json"
     static let coverFileName = "cover.png"
-    static let romExtensions = ["cci", "3ds", "ncch", "cxi", "app"]
+    static let romExtensions = ["cci", "3ds", "ncch", "cxi", "cia", "app"]
 
     func plan(
         game: GameEntry,

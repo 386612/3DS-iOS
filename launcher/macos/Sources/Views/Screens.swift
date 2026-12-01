@@ -116,7 +116,7 @@ struct LibraryScreen: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        var types: [UTType] = ["3ds", "cci", "ncch", "cxi"].compactMap { UTType(filenameExtension: $0) }
+        var types: [UTType] = ["3ds", "cci", "ncch", "cxi", "cia"].compactMap { UTType(filenameExtension: $0) }
         if let packageType = UTType(filenameExtension: "32a") {
             types.append(packageType)
         } else {

@@ -40,9 +40,10 @@ pub const GAME_PACK_FILE: &str = "GamePack.dylib";
 pub const COVER_FILE: &str = "cover.png";
 /// File name prefix of the user ROM bundled inside a self-contained package.
 pub const GAME_ROM_PREFIX: &str = "GameRom";
-/// ROM file extensions a self-contained package may bundle (Zakuro boots NCSD
-/// images; `.cia` archives are not a runtime format).
-pub const GAME_ROM_EXTENSIONS: &[&str] = &["cci", "3ds", "ncch", "cxi"];
+/// ROM file extensions a self-contained package may bundle. The runtime boots
+/// NCSD images and decrypted base-game CIA archives (0.3.6; the launcher and
+/// iOS shell accept both).
+pub const GAME_ROM_EXTENSIONS: &[&str] = &["cci", "3ds", "ncch", "cxi", "cia"];
 /// Generated catalogue file name (written into `<out>/packages/` and the app).
 pub const CATALOG_FILE: &str = "GameCatalog.json";
 /// Schema version of `GameInfo.json`.
@@ -561,8 +562,9 @@ fn validate_rom_fields(info: &GameInfo) -> Result<()> {
 }
 
 /// Package-relative file name of a bundled ROM: `GameRom.<ext>`, with the
-/// source extension lower-cased. Only the extensions the runtime can boot are
-/// accepted, so a `.cia` archive is rejected at import time rather than at boot.
+/// source extension lower-cased. Only extensions the runtime can boot are
+/// accepted; decrypted base-game `.cia` archives are supported alongside the
+/// NCSD/NCCH containers.
 pub fn game_rom_file_name(source: &Path) -> Result<String> {
     let extension = source
         .extension()
@@ -1362,17 +1364,42 @@ mod tests {
     }
 
     #[test]
+    fn cia_is_a_canonical_package_rom() {
+        let name = game_rom_file_name(Path::new("MHXX (Japan)-dec.cia")).unwrap();
+        assert_eq!(name, "GameRom.cia");
+        assert!(is_game_rom_file_name(&name));
+        assert!(game_rom_file_name(Path::new("x.dds")).is_err());
+    }
+
+    #[test]
     fn install_rom_rejects_unsupported_extensions() {
         let temp = tempdir().unwrap();
         let rom = rom_info(temp.path());
         let info = GameInfo::new(&rom, "Pokémon Y", "CTR-P-EK2A", 1).unwrap();
         let dir = package_dir(temp.path(), &info.title_id);
         info.write(&dir).unwrap();
+        let unsupported = temp.path().join("game.dds");
+        std::fs::write(&unsupported, b"not a bootable image").unwrap();
+        let error = install_rom(&dir, &unsupported).unwrap_err().to_string();
+        assert!(error.contains(".dds"), "{error}");
+        assert!(!dir.join("GameRom.dds").exists());
+    }
+
+    #[test]
+    fn install_rom_accepts_a_decrypted_cia_copy() {
+        let temp = tempdir().unwrap();
+        let rom = rom_info(temp.path());
+        let info = GameInfo::new(&rom, "Pokémon Y", "CTR-P-EK2A", 1).unwrap();
+        let dir = package_dir(temp.path(), &info.title_id);
+        info.write(&dir).unwrap();
         let cia = temp.path().join("game.cia");
-        std::fs::write(&cia, b"not a bootable image").unwrap();
-        let error = install_rom(&dir, &cia).unwrap_err().to_string();
-        assert!(error.contains(".cia"), "{error}");
-        assert!(!dir.join("GameRom.cia").exists());
+        // install_rom only hashes/copies the container; it does not parse it, so
+        // a same-size placeholder exercises the CIA extension path without a ROM.
+        std::fs::write(&cia, vec![0_u8; rom.bytes as usize]).unwrap();
+        let installed = install_rom(&dir, &cia).unwrap();
+        assert_eq!(installed.rom_file.as_deref(), Some("GameRom.cia"));
+        assert!(dir.join("GameRom.cia").is_file());
+        assert!(verify_package(&dir).unwrap().ok);
     }
 
     #[test]
@@ -1387,10 +1414,9 @@ mod tests {
         assert!(info.validate().is_ok());
 
         info.rom_file = Some("GameRom.cia".to_string());
-        assert!(
-            info.validate().is_err(),
-            ".cia is not a bootable package ROM"
-        );
+        assert!(info.validate().is_ok(), "a decrypted CIA is a bootable package ROM");
+        info.rom_file = Some("GameRom.dds".to_string());
+        assert!(info.validate().is_err(), "unknown container must be refused");
         info.rom_file = Some("../GameRom.cci".to_string());
         assert!(info.validate().is_err(), "path traversal must be refused");
         info.rom_file = Some("GameRom.cci".to_string());

@@ -62,6 +62,21 @@ public sealed class GameRomResolverTests
     }
 
     [Fact]
+    public void ResolvesADecryptedCiaPath()
+    {
+        using var temp = new TempDir();
+        var rom = temp.Bytes("MHXX (Japan)-dec.cia", new byte[] { 0x20, 0x20, 0, 0, 1, 2, 3 });
+
+        var resolved = GameRomResolver.Resolve(Entry(rom), Path.Combine(temp.Path, "cache"), out var error);
+
+        Assert.Null(error);
+        Assert.NotNull(resolved);
+        Assert.Equal("cia", resolved!.Extension);
+        Assert.Equal(7, resolved.Bytes);
+        Assert.True(GameRomResolver.IsRom(rom));
+    }
+
+    [Fact]
     public void PrefersTheImportedPackageGameRomCopy()
     {
         using var temp = new TempDir();

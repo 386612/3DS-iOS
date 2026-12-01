@@ -551,6 +551,21 @@ public sealed class PushPlanAndSlugTests
     }
 
     [Fact]
+    public async Task PushPlanUsesGameRomCiaForACiaSource()
+    {
+        using var temp = new TempDir();
+        var rom = temp.Bytes("MHXX (Japan)-dec.cia", FakeRomBytes());
+        var plan = await GamePushPlan.CreateAsync(temp.Path, "0004000000197100", "MHXX", "CTR-P-BXXJ", 1, null, rom);
+        Assert.Equal("GameRom.cia", plan.Files[0].RemoteName);
+        Assert.Equal("GameRom.cia", plan.Files[0].RemotePath(plan.RemoteDirectory).Split('/')[^1]);
+        var manifest = await GameInfoWriter.ReadAsync(plan.GameInfoPath);
+        Assert.NotNull(manifest);
+        Assert.Equal("GameRom.cia", manifest!.Rom.File);
+    }
+
+    private static byte[] FakeRomBytes() => new byte[] { 0x20, 0x20, 0, 0, 1, 2, 3 };
+
+    [Fact]
     public async Task PushPlanIncludesCoverAndSmdhMetadata()
     {
         using var temp = new TempDir();

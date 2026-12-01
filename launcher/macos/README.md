@@ -5,7 +5,7 @@ aligned with the Windows launcher (current product version **0.1.4 build 1**;
 CFBundleShortVersionString stays numeric **0.1.4**;
 0.2.x numbers below are the pre-reset history):
 
-    Library: import your own decrypted .3ds/.cci; cards show the ROM's own SMDH
+    Library: import your own decrypted .3ds/.cci/.cia; cards show the ROM's own SMDH
              cover.png icon, the localized title for the app language and the
              publisher (read-only, no name input), and games can be removed
       -> Deploy: select one or several games, press one button:
@@ -17,7 +17,7 @@ CFBundleShortVersionString stays numeric **0.1.4**;
       -> verify that IPA (real packs + catalogue, no ROM) before anything is installed
       -> sign with your own Apple ID via Xcode automatic signing + devicectl install,
          reading back the bundle ID of the app that was actually installed
-      -> push ONLY Documents/Games/<TITLEID>/GameRom.cci + cover.png (optional)
+      -> push ONLY Documents/Games/<TITLEID>/GameRom.cci (or GameRom.cia) + cover.png (optional)
          + GameInfo.json (last) for each selected game with the actual installed
          bundle ID, verify size/sha + listing
       -> Done ("可以打开手机 App 游玩" / "Ready to play")
@@ -54,7 +54,7 @@ tooltip and the log — there is no manual "check" button).
   title/Title ID, phase badge, ROM/GamePack sizes and one staged-data line. Import
   is the single **导入 / Import** button in the header: one file picker (title
   **导入 ROM 或构建包 / Import ROM or build package**, multi-select) accepts decrypted
-  ROMs (.3ds/.cci/.ncch/.cxi) and `.32a` build packages, and the extension dispatches
+  ROMs (.3ds/.cci/.ncch/.cxi/.cia) and `.32a` build packages, and the extension dispatches
   to the ROM import (headers only, single or multi) or the build-package import with
   its replace-conflict flow. Missing or unsupported files are reported and nothing is
   imported for them. A game whose ROM has no SMDH icon keeps the initials placeholder.
@@ -71,7 +71,7 @@ tooltip and the log — there is no manual "check" button).
     (package copy, queued ROM path or `workspace/launcher-roms`).
   - **可自签安装包 / Ready-to-sign package** (unsigned single-game IPA) — composes one
     unsigned, self-contained single-game IPA from the pinned shell template: the
-    GamePack + the user's own ROM embedded as `Roms/<TITLEID>.<cci|3ds|ncch|cxi>` + a
+    GamePack + the user's own ROM embedded as `Roms/<TITLEID>.<cci|3ds|ncch|cxi|cia>` + a
     `GameCatalog.json` with `autoLaunch: true` and the matching `romFile` (the pack CLI
     writes the catalogue with `--auto-launch`; the launcher injects the embedded-data
     path) + the SMDH cover replacing every template `AppIcon*.png` (NSImage), zipped

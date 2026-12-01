@@ -30,7 +30,7 @@ public interface IDeviceDeployInspector
 /// - <c>app-attr --bundle-id &lt;id&gt; --json</c> -> <c>keys</c> map with
 ///   CFBundleShortVersionString / CFBundleVersion / ThreeDS2ApplePackageVersion;
 /// - <c>ls --path Documents/Games --container app</c> -> one directory per installed TITLEID;
-/// - <c>stat Documents/Games/&lt;TITLEID&gt;/GameRom.cci</c> and <c>GameInfo.json</c> -> sizes;
+/// - <c>stat Documents/Games/&lt;TITLEID&gt;/GameRom.cci</c> or <c>GameRom.cia</c> and <c>GameInfo.json</c> -> sizes;
 /// - <c>get Documents/.3ds2apple-deploy.json</c> -> the launcher marker (path_not_found is
 ///   "no marker yet", never an error).
 /// The marker download/upload goes through the workspace staging directory; nothing is left
@@ -78,7 +78,7 @@ public sealed class DevPushDeviceDeployInspector : IDeviceDeployInspector
         var data = new Dictionary<string, DeviceGameData>(StringComparer.OrdinalIgnoreCase);
         foreach (var titleId in titleIds)
         {
-            var romBytes = await StatSizeAsync(request, titleId + "/GameRom.cci", cancellationToken).ConfigureAwait(false);
+            var romBytes = await StatGameRomSizeAsync(request, titleId, cancellationToken).ConfigureAwait(false);
             var infoBytes = await StatSizeAsync(request, titleId + "/GameInfo.json", cancellationToken).ConfigureAwait(false);
             data[titleId] = new DeviceGameData(titleId, romBytes, infoBytes);
         }
@@ -135,6 +135,20 @@ public sealed class DevPushDeviceDeployInspector : IDeviceDeployInspector
             log?.Invoke("device: could not list " + GamesDirectory + " (" + error.Code + "); assuming no game data is installed.");
             return Array.Empty<string>();
         }
+    }
+
+    /// <summary>The ROM is GameRom.cci for NCSD/NCCH games and GameRom.cia for CIA games; accept both.</summary>
+    private async Task<long?> StatGameRomSizeAsync(DeviceDeployInspectRequest request, string titleId, CancellationToken cancellationToken)
+    {
+        foreach (var name in new[] { "GameRom.cci", "GameRom.cia" })
+        {
+            var size = await StatSizeAsync(request, titleId + "/" + name, cancellationToken).ConfigureAwait(false);
+            if (size is > 0)
+            {
+                return size;
+            }
+        }
+        return null;
     }
 
     private async Task<long?> StatSizeAsync(DeviceDeployInspectRequest request, string relativePath, CancellationToken cancellationToken)

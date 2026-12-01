@@ -323,7 +323,7 @@ public static class DeviceDeployPlanner
     }
 
     /// <summary>
-    /// True when Documents/Games/&lt;TITLEID&gt;/GameRom.cci + GameInfo.json are present with the
+    /// True when Documents/Games/&lt;TITLEID&gt;/GameRom.cci (or GameRom.cia) + GameInfo.json are present with the
     /// expected ROM size and the marker records the same ROM SHA-256 as the current build.
     /// Only sizes are read from the phone (a full remote hash of a multi-GB ROM is not worth it;
     /// the push itself verifies the SHA-256 it writes).
@@ -472,7 +472,7 @@ public static class DeviceDeployPlanner
     }
 
     /// <summary>
-    /// Games the phone has real data for (a GameRom.cci under Documents/Games/TITLEID) but the
+    /// Games the phone has real data for (a GameRom.cci/GameRom.cia under Documents/Games/TITLEID) but the
     /// launcher cannot rebuild a GamePack for: no library entry, or the library entry has no
     /// ROM file any more. Pure: the caller supplies the "local ROM exists" probe.
     /// These are the games an overwrite install would silently drop from the app; the deploy

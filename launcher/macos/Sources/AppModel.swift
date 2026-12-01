@@ -1061,6 +1061,7 @@ final class AppModel: ObservableObject {
         switch extensionName {
         case "3ds", "cci": container = "ncsd"
         case "cxi", "ncch", "app": container = "ncch"
+        case "cia": container = "cia"
         default: container = "ncsd"
         }
         // The pack CLI's staged ROM copy (workspace/launcher-roms) is the push

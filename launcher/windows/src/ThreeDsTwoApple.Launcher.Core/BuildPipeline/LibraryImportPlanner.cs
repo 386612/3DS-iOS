@@ -27,7 +27,7 @@ public sealed record LibraryImportSelection(
 public static class LibraryImportPlanner
 {
     /// <summary>Decrypted ROM containers the launcher imports (the pack CLI's list).</summary>
-    public static readonly IReadOnlyList<string> RomExtensions = new[] { ".3ds", ".cci", ".ncch", ".cxi" };
+    public static readonly IReadOnlyList<string> RomExtensions = new[] { ".3ds", ".cci", ".ncch", ".cxi", ".cia" };
 
     /// <summary>Portable build package extension written by <c>3ds2apple-pack builds export</c>.</summary>
     public const string BuildPackageExtension = ".32a";
@@ -74,7 +74,7 @@ public static class LibraryImportPlanner
                 continue;
             }
             errors.Add("Unsupported file: " + Path.GetFileName(path)
-                + ". Choose a decrypted .3ds/.cci/.ncch/.cxi ROM, or a .32a build package.");
+                + ". Choose a decrypted .3ds/.cci/.ncch/.cxi/.cia ROM, or a .32a build package.");
         }
         return new LibraryImportSelection(roms, packages, errors);
     }

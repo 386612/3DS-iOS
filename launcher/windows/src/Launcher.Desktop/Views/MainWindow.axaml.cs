@@ -116,9 +116,9 @@ public partial class MainWindow : Window
             {
                 new FilePickerFileType("3DS ROM or 3ds2apple build package")
                 {
-                    Patterns = new[] { "*.3ds", "*.cci", "*.ncch", "*.cxi", "*.32a" },
+                    Patterns = new[] { "*.3ds", "*.cci", "*.ncch", "*.cxi", "*.cia", "*.32a" },
                 },
-                new FilePickerFileType("3DS ROM") { Patterns = new[] { "*.3ds", "*.cci", "*.ncch", "*.cxi" } },
+                new FilePickerFileType("3DS ROM") { Patterns = new[] { "*.3ds", "*.cci", "*.ncch", "*.cxi", "*.cia" } },
                 new FilePickerFileType("3ds2apple build package") { Patterns = new[] { "*.32a" } },
                 FilePickerFileTypes.All,
             },

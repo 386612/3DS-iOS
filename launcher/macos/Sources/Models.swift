@@ -15,7 +15,7 @@ import Foundation
 /// through the ROM import (headers only, single or multi select); .32a files go
 /// through the build-package import with its replace-conflict flow.
 enum LibraryImportPlanner {
-    static let romExtensions = ["3ds", "cci", "ncch", "cxi"]
+    static let romExtensions = ["3ds", "cci", "ncch", "cxi", "cia"]
     static let buildPackageExtension = "32a"
 
     static func isBuildPackage(_ path: String) -> Bool {
@@ -50,7 +50,7 @@ enum LibraryImportPlanner {
                 continue
             }
             errors.append("Unsupported file: " + (path as NSString).lastPathComponent
-                + ". Choose a decrypted .3ds/.cci/.ncch/.cxi ROM, or a .32a build package.")
+                + ". Choose a decrypted .3ds/.cci/.ncch/.cxi/.cia ROM, or a .32a build package.")
         }
         return (roms, packages, errors)
     }

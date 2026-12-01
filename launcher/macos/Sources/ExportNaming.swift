@@ -117,7 +117,7 @@ enum AppDisplayNameRewriter {
 }
 
 enum GameRomResolver {
-    static let romExtensions = ["cci", "3ds", "ncch", "cxi"]
+    static let romExtensions = ["cci", "3ds", "ncch", "cxi", "cia"]
     static let buildPackageExtension = "32a"
     static let gameRomPrefix = "GameRom"
 

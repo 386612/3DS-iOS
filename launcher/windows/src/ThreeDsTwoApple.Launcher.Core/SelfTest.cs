@@ -210,6 +210,13 @@ public static class SelfTest
                 Line("FAIL", "texture pack validation + GameInfo metadata", exception.Message);
             }
 
+            // 1g. Decrypted CIA: picker/container mapping and GameRom.cia naming.
+            var ciaSelfCheck = LibraryImportPlanner.IsRom("Example Game.cia")
+                               && GameRomResolver.IsRom("Example Game.cia")
+                               && GameInfoWriter.GameRomFileNameForPath("Example Game.cia") == GameInfoWriter.GameRomCiaFileName
+                               && GameInfoWriter.GameRomFileNameForPath("Example Game.cci") == GameInfoWriter.GameRomFileName;
+            Line(ciaSelfCheck ? "PASS" : "FAIL", "decrypted CIA container mapping", "GameRom.cia / picker extension");
+
             // 2. Pinned Impactor digests must be exactly the official v2.7.3 assets.
             var pinsOk =
                 ImpactorPins.Impactor.Sha256 == "ebf939f8c8e74b4cd693d2f9871db4b8304f12396181fdd17404a127427b9923"

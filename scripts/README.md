@@ -48,6 +48,15 @@ The repository never stores the ROM, the generated C or the resulting IPA. The
 per-game IPA carries a build-time `GameCatalog.json`; the phone only selects and
 launches AOT code, it never recompiles a ROM on device.
 
+### Decrypted CIA base games (0.3.6)
+
+`3ds2apple-pack`, the `.32a`/single-game IPA writers and the Windows/macOS
+launchers accept **decrypted base-game `.cia`** archives in addition to NCSD
+(`.3ds`/`.cci`) and NCCH (`.ncch`/`.cxi`). Only content 0 (the executable
+NCCH) is read; update/DLC CIA titles and encrypted content are rejected with a
+specific error. The package and phone data name the ROM `GameRom.cia`, and the
+catalogue canonical path is `Roms/<TITLE_ID>.cia`.
+
 ### Export packaging, retry hashes and stage timings (0.3.3)
 
 The launcher-facing output stages around the AOT build were tuned without changing

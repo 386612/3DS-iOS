@@ -124,7 +124,7 @@ pub fn rom_relative_path(title_id: &str, rom_file_name: &str) -> String {
     format!("{ROMS_DIR}/{title_id}.{extension}")
 }
 
-/// True for a canonical bundled-ROM path: `Roms/<TITLE_ID>.<cci|3ds|ncch|cxi>`.
+/// True for a canonical bundled-ROM path: `Roms/<TITLE_ID>.<cci|3ds|ncch|cxi|cia>`.
 fn rom_relative_path_ok(title_id: &str, path: &str) -> bool {
     let Some(rest) = path.strip_prefix(ROMS_DIR) else {
         return false;
@@ -135,7 +135,7 @@ fn rom_relative_path_ok(title_id: &str, path: &str) -> bool {
     let Some((stem, extension)) = rest.rsplit_once('.') else {
         return false;
     };
-    stem == title_id && matches!(extension, "cci" | "3ds" | "ncch" | "cxi")
+    stem == title_id && matches!(extension, "cci" | "3ds" | "ncch" | "cxi" | "cia")
 }
 
 impl CatalogGame {
@@ -295,7 +295,7 @@ impl GameCatalog {
             if let Some(rom) = &game.rom_file {
                 if !rom_relative_path_ok(&game.title_id, rom) {
                     return Err(PackError::invalid(format!(
-                        "{}: romFile must be '{}/{}.<cci|3ds|ncch|cxi>' (got '{rom}')",
+                        "{}: romFile must be '{}/{}.<cci|3ds|ncch|cxi|cia>' (got '{rom}')",
                         game.title_id, ROMS_DIR, game.title_id
                     )));
                 }
@@ -571,7 +571,7 @@ mod tests {
 
         for bad in [
             "Roms/000400000011C500.cci",
-            "Roms/0004000000055E00.cia",
+            "Roms/0004000000055E00.dds",
             "../Roms/0004000000055E00.cci",
             "Roms/0004000000055E00.cci/extra",
         ] {
@@ -582,6 +582,8 @@ mod tests {
         let mut valid = catalog.clone();
         valid.games[0].rom_file = Some("Roms/0004000000055E00.3ds".to_string());
         assert!(valid.validate().is_ok());
+        valid.games[0].rom_file = Some("Roms/0004000000055E00.cia".to_string());
+        assert!(valid.validate().is_ok(), "CIA is a canonical bundled ROM");
     }
 
     #[test]

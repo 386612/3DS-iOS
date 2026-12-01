@@ -374,7 +374,7 @@ struct LauncherStrings {
         texturePackRepushFailed = t("Texture pack re-push failed", "纹理包重推失败")
         importPickerTitle = t("Import ROM or build package", "导入 ROM 或构建包")
         importUnsupportedFormat = t(
-            "Nothing was imported: choose a decrypted .3ds/.cci/.ncch/.cxi ROM or a .32a build package.",
+            "Nothing was imported: choose a decrypted .3ds/.cci/.ncch/.cxi/.cia ROM or a .32a build package.",
             "未导入任何内容：请选择解密的 .3ds/.cci/.ncch/.cxi ROM 或 .32a 构建包。"
         )
         buildPackageReplace = t("Replace existing package", "覆盖现有包")
@@ -415,7 +415,7 @@ struct LauncherStrings {
         )
         emptyLibraryTitle = t("Your library is empty", "游戏库还是空的")
         emptyLibraryMessage = t(
-            "Import a decrypted .3ds/.cci file that you own. The Deploy tab compiles one native AOT pack per game and installs a single shell on the iPhone/iPad.",
+            "Import a decrypted .3ds/.cci/.cia file that you own. The Deploy tab compiles one native AOT pack per game and installs a single shell on the iPhone/iPad.",
             "导入你自己拥有的解密 .3ds/.cci 文件。在“导入手机”页里，启动器会为每个游戏编译原生 AOT 包，并在 iPhone/iPad 上安装一个统一的外壳。"
         )
         importGame = t("Import game", "导入游戏")
@@ -445,17 +445,17 @@ struct LauncherStrings {
         howToPlayTitle = t("How to play", "如何游玩")
         howToPlayStep1 = t("Select the game here in Deploy and press the one-click deploy button.", "在“导入手机”页勾选游戏，按一键部署。")
         howToPlayStep2 = t("The launcher compiles the AOT packs, composes one ROM-free IPA and installs it with your own Apple ID.", "启动器会编译 AOT 包，组装一个无 ROM 的 IPA，并用你自己的 Apple ID 安装。")
-        howToPlayStep3 = t("It then pushes only GameRom.cci + GameInfo.json into the shell's Documents folder.", "随后只把 GameRom.cci + GameInfo.json 推送到外壳的 Documents 目录。")
+        howToPlayStep3 = t("It then pushes only GameRom.cci/GameRom.cia + GameInfo.json into the shell's Documents folder.", "随后只把 GameRom.cci/GameRom.cia + GameInfo.json 推送到外壳的 Documents 目录。")
         howToPlayStep4 = t("Open the 3ds2apple app on the device and pick the game from its library.", "在设备上打开 3ds2apple App，在游戏库中选择该游戏。")
 
         importTitle = t("Import a game", "导入游戏")
-        importSubtitle = t("Add your own decrypted .3ds / .cci files", "添加你自己拥有的解密 .3ds / .cci 文件")
+        importSubtitle = t("Add your own decrypted .3ds / .cci / .cia files", "添加你自己拥有的解密 .3ds / .cci / .cia 文件")
         dropTitle = t("Import a game you own", "导入你拥有的游戏")
         dropMessage = t(
             "The launcher reads only the NCSD/NCCH header (a few KiB) to detect the title, then keeps a gitignored copy of your ROM for the device push. The ROM is never uploaded and never bundled into the signed app.",
             "启动器只读取 NCSD/NCCH 文件头（几 KiB）来识别游戏，然后在本地保留一份被 git 忽略的 ROM 副本用于推送。ROM 不会被上传，也不会被打进签名 App。"
         )
-        dropHint = t("Drag a decrypted .3ds / .cci / .ncch / .cxi file here", "将解密的 .3ds / .cci / .ncch / .cxi 文件拖到这里")
+        dropHint = t("Drag a decrypted .3ds / .cci / .ncch / .cxi / .cia file here", "将解密的 .3ds / .cci / .ncch / .cxi / .cia 文件拖到这里")
         dropChoose = t("Choose ROM...", "选择 ROM...")
         dropUnsupported = t("That file type is not supported. Choose a decrypted 3DS ROM.", "不支持该文件类型，请选择解密的 3DS ROM。")
         detectedTitle = t("Detected game", "检测到的游戏")
@@ -476,7 +476,7 @@ struct LauncherStrings {
         step3Title = t("Install the library", "安装游戏库")
         step3Detail = t("A ROM-free IPA with your real GamePacks and a schema-2 GameCatalog is signed with your Apple ID and installed.", "包含真实 GamePack 和 schema-2 GameCatalog 的无 ROM IPA 会用你的 Apple ID 签名并安装。")
         step4Title = t("Push game data", "推送游戏数据")
-        step4Detail = t("GameRom.cci + GameInfo.json go to Documents/Games/TITLEID, verified by size/sha.", "GameRom.cci + GameInfo.json 写入 Documents/Games/TITLEID，并校验大小与 sha。")
+        step4Detail = t("GameRom.cci/GameRom.cia + GameInfo.json go to Documents/Games/TITLEID, verified by size/sha.", "GameRom.cci/GameRom.cia + GameInfo.json 写入 Documents/Games/TITLEID，并校验大小与 sha。")
         importLogsTitle = t("Import log", "导入日志")
 
         deploySubtitle = t("Pick games, deploy them to the phone in one action", "勾选游戏，一键部署到手机")

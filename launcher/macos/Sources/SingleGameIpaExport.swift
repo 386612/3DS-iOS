@@ -46,7 +46,7 @@ final class SingleGameIpaExporter {
     }
 
     /// ROM extensions the runtime boots and the builder catalogue accepts.
-    static let romExtensions = ["cci", "3ds", "ncch", "cxi"]
+    static let romExtensions = ["cci", "3ds", "ncch", "cxi", "cia"]
 
     /// Canonical bundle-relative ROM path: Roms/<TITLEID>.<lowercase ext>.
     static func romRelativePath(titleID: String, extensionName: String) -> String {
