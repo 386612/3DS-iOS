@@ -43,6 +43,7 @@ enum GameInfoWriter {
         coverFile: String? = nil,
         uiLanguageTag: String? = nil,
         texturePack: TexturePackInfo? = nil,
+        update: UpdatePackageInfo? = nil,
         fileSharingRequired: Bool = true,
         date: Date = Date()
     ) -> Output {
@@ -97,6 +98,15 @@ enum GameInfoWriter {
             pack["inBundle"] = true
             pack["sourceFile"] = packFile
             json["pack"] = pack
+        }
+        if let update {
+            json["update"] = [
+                "file": "update.cia",
+                "titleID": update.updateTitleID,
+                "version": update.version,
+                "bytes": update.bytes,
+                "sha256": update.sha256,
+            ]
         }
         if let texturePack {
             json["texturePack"] = [

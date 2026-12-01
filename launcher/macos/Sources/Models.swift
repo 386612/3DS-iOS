@@ -173,6 +173,8 @@ struct GameEntry: Identifiable, Equatable {
     var romSha256: String?
     /// Optional Citra/Azahar texture pack imported for this game (out/launcher-textures/<TITLEID>).
     var texturePack: TexturePackInfo? = nil
+    /// Optional decrypted update CIA associated with this base game (out/launcher-updates/<BASE_TITLEID>).
+    var update: UpdatePackageInfo? = nil
 
     var packIsReal: Bool { (packFormat ?? "") == "macho" }
     var isAOTReady: Bool { packIsReal && phase != .failed }

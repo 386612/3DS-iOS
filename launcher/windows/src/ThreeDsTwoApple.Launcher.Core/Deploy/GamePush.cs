@@ -33,7 +33,7 @@ public sealed record PushFile(string RemoteName, string LocalPath, string Sha256
 /// </summary>
 public sealed class GamePushPlan
 {
-    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath, TexturePackInfo? texturePack, bool replaceRemoteTextures)
+    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath, TexturePackInfo? texturePack, bool replaceRemoteTextures, UpdatePackageInfo? update, bool replaceRemoteUpdate)
     {
         TitleId = titleId;
         DisplayName = displayName;
@@ -43,6 +43,8 @@ public sealed class GamePushPlan
         GameInfoPath = gameInfoPath;
         TexturePack = texturePack;
         ReplaceRemoteTextures = replaceRemoteTextures;
+        Update = update;
+        ReplaceRemoteUpdate = replaceRemoteUpdate;
     }
 
     public string TitleId { get; }
@@ -55,6 +57,9 @@ public sealed class GamePushPlan
     /// <summary>Pushed optional texture pack metadata (also written into GameInfo.json).</summary>
     public TexturePackInfo? TexturePack { get; }
 
+    /// <summary>Optional decrypted update pushed next to the base game's data.</summary>
+    public UpdatePackageInfo? Update { get; }
+
     public string RemoteDirectory => LauncherInfo.DocumentsGamesRelativePath + "/" + TitleId;
 
     /// <summary>Runtime data directory (the app's data_dir); texture packs live here, not under Games.</summary>
@@ -65,8 +70,16 @@ public sealed class GamePushPlan
 
     public bool HasTexturePack => TexturePack is not null;
 
+    /// <summary>Remote update file inside Documents/Games/&lt;BASE_TITLEID&gt;.</summary>
+    public string RemoteUpdatePath => RemoteDirectory + "/update.cia";
+
+    public bool HasUpdate => Update is not null;
+
     /// <summary>Clear the remote mods/&lt;TITLEID&gt;/textures directory before this push (pack replaced/removed).</summary>
     public bool ReplaceRemoteTextures { get; }
+
+    /// <summary>Clear the remote update.cia before this push (update replaced/removed).</summary>
+    public bool ReplaceRemoteUpdate { get; }
 
     public long TotalBytes => Files.Sum(file => file.Bytes);
 
@@ -91,7 +104,10 @@ public sealed class GamePushPlan
         CancellationToken cancellationToken = default,
         TexturePackInfo? texturePack = null,
         string? texturePackDirectory = null,
-        bool replaceRemoteTextures = false)
+        bool replaceRemoteTextures = false,
+        UpdatePackageInfo? update = null,
+        string? updateCiaPath = null,
+        bool replaceRemoteUpdate = false)
     {
         var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
         if (!File.Exists(romPath))
@@ -167,6 +183,33 @@ public sealed class GamePushPlan
                 "Re-import the texture pack, or remove the leftover workspace textures directory.");
         }
 
+        var updateFiles = new List<PushFile>();
+        if (update is not null)
+        {
+            if (!string.Equals(update.BaseTitleID, normalizedTitle, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new LauncherToolException("update_base_mismatch",
+                    "The imported update belongs to base title " + update.BaseTitleID + ", not " + normalizedTitle + ".",
+                    "Import the update from its matching base game's card.");
+            }
+            if (string.IsNullOrWhiteSpace(updateCiaPath) || !File.Exists(updateCiaPath))
+            {
+                throw new LauncherToolException("update_missing",
+                    "The imported update CIA for " + normalizedTitle + " is missing from the workspace.",
+                    "Re-import the update archive, then retry the deploy.");
+            }
+            log?.Invoke("Hashing " + Path.GetFileName(updateCiaPath) + " (decrypted update)…");
+            var updateHash = await HashFileAsync(updateCiaPath, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(updateHash.Sha256, update.CiaSha256, StringComparison.OrdinalIgnoreCase)
+                || updateHash.Bytes != update.CiaBytes)
+            {
+                throw new LauncherToolException("update_changed",
+                    "The update CIA for " + normalizedTitle + " changed since it was imported.",
+                    "Re-import the update archive.");
+            }
+            updateFiles.Add(new PushFile("update.cia", updateCiaPath, updateHash.Sha256, updateHash.Bytes));
+        }
+
         var document = GameInfoWriter.Build(
             normalizedTitle,
             displayName,
@@ -183,7 +226,8 @@ public sealed class GamePushPlan
             region: region,
             cover: coverName,
             texturePack: texturePack,
-            romFileName: romFileName);
+            romFileName: romFileName,
+            update: update);
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
@@ -200,8 +244,9 @@ public sealed class GamePushPlan
             files.Add(new PushFile(coverName, coverPath!, coverSha256, coverBytes));
         }
         files.AddRange(textureFiles);
+        files.AddRange(updateFiles);
         files.Add(new PushFile(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes));
-        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures);
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures, update, replaceRemoteUpdate);
     }
 
     /// <summary>
@@ -223,7 +268,8 @@ public sealed class GamePushPlan
         string? texturePackDirectory,
         Action<string>? log = null,
         CancellationToken cancellationToken = default,
-        string? romFileName = null)
+        string? romFileName = null,
+        UpdatePackageInfo? update = null)
     {
         var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
         if (string.IsNullOrWhiteSpace(romSha256) || romBytes <= 0)
@@ -272,7 +318,8 @@ public sealed class GamePushPlan
             romBytes,
             DateTimeOffset.UtcNow,
             texturePack: texturePack,
-            romFileName: romFileName);
+            romFileName: romFileName,
+            update: update);
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
@@ -282,7 +329,7 @@ public sealed class GamePushPlan
         {
             new(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes),
         };
-        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures: true);
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures: true, update, replaceRemoteUpdate: false);
     }
 
     public static async Task<(string Sha256, long Bytes)> HashFileAsync(string path, CancellationToken cancellationToken = default)
@@ -346,6 +393,10 @@ public sealed class PushService
         if (plan.ReplaceRemoteTextures)
         {
             await RemoveTextureDirectoryAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
+        }
+        if (plan.ReplaceRemoteUpdate)
+        {
+            await RemoveRemoteFileAsync(bundleId, plan.RemoteUpdatePath, udid, log, cancellationToken).ConfigureAwait(false);
         }
         await CreateRemoteDirectoriesAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
 
@@ -463,6 +514,20 @@ public sealed class PushService
             ? "Texture pack re-pushed and verified (" + pushed.Count.ToString() + " file(s))."
             : "Texture pack removed; the GameInfo manifest no longer advertises one.");
         return new PushOutcome(true, plan.RemoteDirectory, pushed, Array.Empty<string>(), null, null);
+    }
+
+    /// <summary>Remove one remote file (no-op when absent).</summary>
+    private async Task RemoveRemoteFileAsync(string bundleId, string remote, string? udid, Action<string>? log, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _client.RemoveAsync(bundleId, remote, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+            log?.Invoke("Removed " + remote + " on the device.");
+        }
+        catch (LauncherToolException error) when (error.Code is "path_not_found" or "afc_error" or "io_error")
+        {
+            log?.Invoke("note: removing " + remote + " reported " + error.Code + " (" + error.Message + ")");
+        }
     }
 
     /// <summary>Remove the remote textures directory for one game (no-op when absent).</summary>

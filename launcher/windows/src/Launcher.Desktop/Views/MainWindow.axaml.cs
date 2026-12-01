@@ -67,6 +67,7 @@ public partial class MainWindow : Window
             viewModel.ExportLogRequested += OnExportLogRequested;
             viewModel.BrowseExportDestinationRequested += OnBrowseExportDestinationRequested;
             viewModel.TexturePackImportRequested += OnTexturePackImportRequested;
+            viewModel.UpdateImportRequested += OnUpdateImportRequested;
             ((INotifyCollectionChanged)viewModel.LogLines).CollectionChanged += (_, _) => ScrollLogToEnd();
         }
         ScrollLogToEnd();
@@ -132,6 +133,36 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Export dialog "Choose…": a folder for .32a, a save file for the unsigned IPA.</summary>
+    /// <summary>Library update: choose a decrypted update .cia for an existing base game.</summary>
+    private async void OnUpdateImportRequested(GameRow row)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel)
+            {
+                return;
+            }
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = viewModel.L.UpdateImportTitle,
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Decrypted update CIA") { Patterns = new[] { "*.cia" } },
+                    FilePickerFileTypes.All,
+                },
+            });
+            if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+            {
+                await viewModel.ImportUpdateAsync(row, path);
+            }
+        }
+        catch (Exception exception)
+        {
+            ViewModel?.Log("update picker failed: " + exception.Message);
+        }
+    }
+
     /// <summary>Library texture pack: a folder or a .zip file, chosen by the button that was pressed.</summary>
     private async void OnTexturePackImportRequested(GameRow row, bool zip)
     {

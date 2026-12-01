@@ -87,6 +87,9 @@ public sealed class LibraryEntry
     /// </summary>
     public TexturePackInfo? TexturePack { get; set; }
 
+    /// <summary>Optional decrypted update CIA associated with this base game.</summary>
+    public UpdatePackageInfo? Update { get; set; }
+
     /// <summary>
     /// Recorded identity of the last successful local build: the
     /// <c>buildCompatVersion</c> marker and the ROM SHA-256. Deploy/"Build now" reuse

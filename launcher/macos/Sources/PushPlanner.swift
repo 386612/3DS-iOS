@@ -26,6 +26,7 @@ struct PushPlanner {
     static let defaultROMFileName = "GameRom.cci"
     static let gameInfoFileName = "GameInfo.json"
     static let coverFileName = "cover.png"
+    static let updateFileName = "update.cia"
     static let romExtensions = ["cci", "3ds", "ncch", "cxi", "cia", "app"]
 
     func plan(
@@ -92,7 +93,8 @@ struct PushPlanner {
             romSha256: romSha,
             coverFile: coverName,
             uiLanguageTag: uiLanguageTag,
-            texturePack: textureManifest?.info
+            texturePack: textureManifest?.info,
+            update: game.update
         )
         let staging = stagingDirectory.appendingPathComponent(game.titleID)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -133,6 +135,17 @@ struct PushPlanner {
                     progress: 0
                 ))
             }
+        }
+        if let update = game.update {
+            files.append(PushFile(
+                name: PushPlanner.updateFileName,
+                localPath: update.ciaPath,
+                remotePath: remoteDirectory + "/" + PushPlanner.updateFileName,
+                bytes: update.bytes,
+                sha256: update.sha256,
+                state: .pending,
+                progress: 0
+            ))
         }
         files.append(PushFile(
             name: PushPlanner.gameInfoFileName,

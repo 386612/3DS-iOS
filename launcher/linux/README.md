@@ -85,6 +85,18 @@ bundled into the signed IPA or committed to git. The Library card exposes
 import / remove / re-push textures; the deploy flow replaces the remote texture
 directory so a removed pack does not linger on the phone.
 
+Library cards also accept a **decrypted** game-update CIA for an existing base
+game. The launcher inspects it (update title, base title, version, contents; an
+encrypted update is rejected with `encrypted update; decrypt it first`), stores
+the CIA per base title (Windows/Linux workspace `updates/<BASE_TITLEID>`), extracts content 0 for the local AOT build
+and builds that GamePack with the **base title ID** for the shim/install name.
+The original update CIA is pushed to `Documents/Games/<BASE_TITLEID>/update.cia`;
+`GameInfo.json` gains an optional `update` metadata block
+(`file`/`titleID`/`version`/`bytes`/`sha256`) without changing schema 1. The
+base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
+or pushed as a separate game. The update archive is user-supplied local data and
+is never bundled into the IPA or committed to git.
+
 ## Build
 
 Requirements: .NET 10 SDK (or set `DOTNET`) for building on a Linux x86-64 host.

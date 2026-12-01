@@ -16,6 +16,14 @@ public sealed record GameInfoRom(
     [property: JsonPropertyName("size")] long Size,
     [property: JsonPropertyName("sha256")] string Sha256);
 
+/// <summary>Optional decrypted update CIA associated with the base game.</summary>
+public sealed record GameInfoUpdate(
+    [property: JsonPropertyName("file")] string File,
+    [property: JsonPropertyName("titleID")] string TitleID,
+    [property: JsonPropertyName("version")] uint Version,
+    [property: JsonPropertyName("bytes")] long Bytes,
+    [property: JsonPropertyName("sha256")] string Sha256);
+
 /// <summary>
 /// Optional metadata for the user's texture pack pushed under
 /// <c>Documents/data/&lt;TITLEID&gt;/mods/&lt;TITLEID&gt;/textures</c> (the runtime data directory).
@@ -78,7 +86,8 @@ public sealed record GameInfoDocument(
     [property: JsonPropertyName("publisher")] string? Publisher = null,
     [property: JsonPropertyName("region")] string? Region = null,
     [property: JsonPropertyName("cover")] string? Cover = null,
-    [property: JsonPropertyName("texturePack")] GameInfoTexturePack? TexturePack = null);
+    [property: JsonPropertyName("texturePack")] GameInfoTexturePack? TexturePack = null,
+    [property: JsonPropertyName("update")] GameInfoUpdate? Update = null);
 
 /// <summary>Builds and writes the pushed GameInfo.json (single writer for the launcher).</summary>
 public static class GameInfoWriter
@@ -137,7 +146,8 @@ public static class GameInfoWriter
         string? region = null,
         string? cover = null,
         TexturePackInfo? texturePack = null,
-        string? romFileName = null)
+        string? romFileName = null,
+        UpdatePackageInfo? update = null)
     {
         var normalizedTitle = NormalizeTitleId(titleId);
         ValidateSha256(romSha256, nameof(romSha256));
@@ -164,6 +174,7 @@ public static class GameInfoWriter
             pack = new GameInfoPack(FrameworksDirectory + "/GamePack-" + normalizedTitle + ".dylib", packBytes.Value, packSha256);
         }
         var textureMetadata = NormalizeTexturePack(texturePack, normalizedTitle);
+        var updateMetadata = NormalizeUpdate(update, normalizedTitle);
         return new GameInfoDocument(
             LauncherInfo.GameInfoSchemaVersion,
             normalizedTitle,
@@ -184,7 +195,8 @@ public static class GameInfoWriter
             TrimOptional(publisher, nameof(publisher), 120),
             TrimOptional(region, nameof(region), 40),
             NormalizeCover(cover),
-            textureMetadata);
+            textureMetadata,
+            updateMetadata);
     }
 
     public static async Task WriteAsync(string path, GameInfoDocument document, CancellationToken cancellationToken = default)
@@ -278,6 +290,39 @@ public static class GameInfoWriter
             throw new ArgumentException("displayNames must hold at most 32 languages.", nameof(displayNames));
         }
         return normalized.Count == 0 ? null : normalized;
+    }
+
+    /// <summary>Validate the optional decrypted update metadata associated with the base game.</summary>
+    private static GameInfoUpdate? NormalizeUpdate(UpdatePackageInfo? update, string normalizedTitle)
+    {
+        if (update is null)
+        {
+            return null;
+        }
+        if (!string.Equals(GameInfoWriter.NormalizeTitleId(update.BaseTitleID), normalizedTitle, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Update metadata belongs to a different base title.", nameof(update));
+        }
+        var rawUpdateTitle = (update.UpdateTitleID ?? string.Empty).Trim();
+        if (rawUpdateTitle.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            rawUpdateTitle = rawUpdateTitle[2..];
+        }
+        if (rawUpdateTitle.Length != 16 || !rawUpdateTitle.All(Uri.IsHexDigit))
+        {
+            throw new ArgumentException("Update metadata title ID is not 16 hex digits.", nameof(update));
+        }
+        var updateTitle = rawUpdateTitle.ToUpperInvariant();
+        if (((Convert.ToUInt64(updateTitle, 16) >> 32) & 0xFFFF_FFFF) != 0x0004_000E)
+        {
+            throw new ArgumentException("Update metadata title ID is not an update title (0004000E...).", nameof(update));
+        }
+        if (update.Version == 0 || update.CiaBytes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(update), "Update version and size must be positive.");
+        }
+        ValidateSha256(update.CiaSha256, nameof(update));
+        return new GameInfoUpdate("update.cia", updateTitle, update.Version, update.CiaBytes, update.CiaSha256.ToLowerInvariant());
     }
 
     /// <summary>Validate the optional texture-pack metadata pushed under the fixed mods path.</summary>

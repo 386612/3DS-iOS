@@ -400,15 +400,15 @@ fn align64(value: u64) -> u64 {
     value.div_ceil(CIA_ALIGN) * CIA_ALIGN
 }
 
-fn align64_checked(value: u64) -> Option<u64> {
+pub(crate) fn align64_checked(value: u64) -> Option<u64> {
     value.checked_next_multiple_of(CIA_ALIGN)
 }
 
-fn read_u16_be(bytes: &[u8], offset: usize) -> u16 {
+pub(crate) fn read_u16_be(bytes: &[u8], offset: usize) -> u16 {
     u16::from_be_bytes([bytes[offset], bytes[offset + 1]])
 }
 
-fn read_u32_be(bytes: &[u8], offset: usize) -> u32 {
+pub(crate) fn read_u32_be(bytes: &[u8], offset: usize) -> u32 {
     u32::from_be_bytes([
         bytes[offset],
         bytes[offset + 1],
@@ -417,7 +417,7 @@ fn read_u32_be(bytes: &[u8], offset: usize) -> u32 {
     ])
 }
 
-fn read_u64_be(bytes: &[u8], offset: usize) -> u64 {
+pub(crate) fn read_u64_be(bytes: &[u8], offset: usize) -> u64 {
     let mut value = [0_u8; 8];
     value.copy_from_slice(&bytes[offset..offset + 8]);
     u64::from_be_bytes(value)
@@ -765,11 +765,11 @@ fn parse_product_code(raw: &[u8]) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-fn read_u16_le(bytes: &[u8], offset: usize) -> u16 {
+pub(crate) fn read_u16_le(bytes: &[u8], offset: usize) -> u16 {
     u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
 }
 
-fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
+pub(crate) fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes([
         bytes[offset],
         bytes[offset + 1],
@@ -778,13 +778,13 @@ fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
     ])
 }
 
-fn read_u64_le(bytes: &[u8], offset: usize) -> u64 {
+pub(crate) fn read_u64_le(bytes: &[u8], offset: usize) -> u64 {
     let mut value = [0_u8; 8];
     value.copy_from_slice(&bytes[offset..offset + 8]);
     u64::from_le_bytes(value)
 }
 
-fn read_at(file: &mut File, offset: u64, buffer: &mut [u8], path: &Path) -> Result<()> {
+pub(crate) fn read_at(file: &mut File, offset: u64, buffer: &mut [u8], path: &Path) -> Result<()> {
     file.seek(SeekFrom::Start(offset))
         .map_err(|error| PackError::io(path, error))?;
     file.read_exact(buffer)
