@@ -3,11 +3,11 @@
 > 2026-12-01 · v0.3.5 已发布（2026-11-30），0.3.6 尚未开始。
 > 当前状态、发布数据和实验结论见 `.internal/PROJECT_HANDOFF.md`；历史版本条目已压缩归档。
 
-## 0.3.6 — candidates（未开始）
+## 0.3.6 — in progress（依赖已升级；功能开发中）
 
 ### 0.3.6 feature candidates（2026-12-01 可行性评估；详见 `.internal/0.3.6-feasibility.md`）
-- [ ] **Texture replacement MVP（P0，优先）**：pinned Zakuro 已完整支持 Citra/Azahar PNG 纹理包（CityHash64、pack.json、hash 诊断、PNG-only）；只需打开 iOS FFI 的 texture_packs、launcher 导入/推送 `Documents/Games/<TITLEID>/mods/<TITLEID>/textures`、per-game 开关与 UI；约 8–12 人日（2 周），风险低。
-- [ ] **Decrypted CIA 基础游戏（P0/P1）**：运行时 `Title::load` 与 3dsrecomp 已支持 decrypted CIA；需补 pack CLI CIA 解析、launcher/app 扩展名与 GameInfo/schema/UI、docs/tests；约 5–10 人日（1–2 周）；加密 CIA 不支持（不引入 keys）。
+- [ ] **Texture replacement MVP（P0，优先）**：runtime/FFI merged main `2cff607`（texture_packs 默认 true、zk_set_texture_packs、文档/测试）；三平台 launcher 导入/存储/push/UI merged `3126fa2`（Core 353/353、macOS selfcheck 224/224）；剩设备真机验证（pack 触发/回退/性能）。
+- [ ] **Decrypted CIA 基础游戏（P0/P1）**：iOS shell 接受 `GameRom.cia`（`e1c31e8`→merge `fc9daa0`）；builder/pack + 三平台 launcher CIA 导入/推送 merged `0cfb664`（cargo 110 tests、dotnet 353/353、macOS 224/224）；已用 3DSFormat 转换的 Mario CIA 验证 CLI inspect/.32a，`3dsrecomp analyze`/AOT build（377.9s）成功；剩设备完整 launcher→AOT→启动验证；加密 CIA 不支持。
 - [ ] **DLC MVP（P1，数据型）**：运行时 `Config.dlc` 已支持 decrypted DLC CIA；需 launcher 关联/推送、iOS FFI/config、GameInfo schema；约 8–12 人日（2 周）；需 per-title 验证与 low32 匹配修正。
 - [ ] **Game updates（P2）**：运行时支持 update CIA，但 update ExeFS 是完整更新后代码，必须重编 GamePack 并放宽 build-game-pack 的 00040000 title ID；约 15–25 人日（3–5 周），与一 ROM 一 GamePack 冲突，建议 0.4.x 单独 minor。
 
@@ -27,8 +27,12 @@
       header digest reuse or document it as an accepted tradeoff (THREEDS2APPLE_CC_CACHE=0 exists).
 - [ ] Measure the Windows `3ds2apple-cc` helper warm/cold on the Windows VM (0.3.5 shipped it
       based on unit/selftest evidence; a native AOT warm-build number would strengthen release notes).
-- [ ] **0.3.6 unified dependency upgrades（用户决定）**：LLVM/LLD（当前 23.1.6 是 upstream latest，先重新验证/刷新 pin，发布更新版本再升级）；Avalonia 12.2.0（#6/#7）；SkiaSharp 4.158.0（#8/#9）；sha2 0.11.3（#10/#11）；Zakuro v0.2.33（rebase 0001–0020 + 全量 A/B）。Actions/Cargo/NuGet 测试包已是最新。
-- [ ] Dependabot #6–#11 对应上述升级；0.3.6 统一处理，不合并进 0.3.5 补丁线。无 .NET 漏洞；RustSec/cargo-audit 未跑。Report: `.internal/DEPENDENCY-AUDIT-2026-12-01.md`.
+- [x] Avalonia 12.2.0 merged main `6c2f760`（dotnet build 0 警告/0 错误、Core 340/340 Debug、Xvfb UI smoke OK）。
+- [x] sha2 0.11.3 merged main `6c2f760`（builder workspace 106 tests、devpush 11 tests）。
+- [ ] SkiaSharp: **blocked** — Avalonia.Skia 12.2.0 仍 pin SkiaSharp 3.119.4；4.158.0 混搭 managed/native 会崩 UI，无上游支持，暂保持 3.119.4，等 Avalonia 支持 4.x 再升。
+- [ ] LLVM/LLD: 当前 23.1.6 已是 upstream latest（2026-11-17），无更新版本可升；只重新验证 pin/checksums，等 24.x 发布再升级。
+- [x] Zakuro v0.2.33: rebase 0001–0020 完成并合并 main `6988029`；19 patches strict apply + cargo checks/tests（209 passed）通过；后续 shell/device A/B 随 0.3.6 验收。
+- [x] Avalonia #6/#7 与 sha2 #10/#11 已由升级提交取代（可关闭）；SkiaSharp #8/#9 暂缓（Avalonia pin）；0.3.6 统一处理，不合并进 0.3.5 补丁线。无 .NET 漏洞；RustSec/cargo-audit 未跑。Report: `.internal/DEPENDENCY-AUDIT-2026-12-01.md`.
 - [ ] Keep macOS/Windows VM disks/ISO/seed/OVMF and the task21 toolchain; clean only VM temp dirs.
 
 ### Quality / release
