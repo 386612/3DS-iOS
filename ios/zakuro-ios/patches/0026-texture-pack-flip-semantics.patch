@@ -1,0 +1,98 @@
+diff --git a/crates/zakuro-gpu/src/pack.rs b/crates/zakuro-gpu/src/pack.rs
+index 0ca1220..fb24766 100644
+--- a/crates/zakuro-gpu/src/pack.rs
++++ b/crates/zakuro-gpu/src/pack.rs
+@@ -195,10 +195,11 @@ impl Pack {
+             Hashing::Rows => "as Citra uploaded them",
+         };
+         log::info!(
+-            "texture pack in {}, {} pictures, textures hashed {hashing}{}",
++            "texture pack in {}, {} pictures, textures hashed {hashing}, PNG rows {},{}",
+             dir.display(),
+             materials.len(),
+-            if duplicates > 0 { format!(", {duplicates} files left out for another of the same hash") } else { String::new() }
++            if config.upright { "top-first (no flip)" } else { "flipped on load" },
++            if duplicates > 0 { format!(" {duplicates} files left out for another of the same hash") } else { String::new() }
+         );
+         Some(Pack {
+             hashing: config.hashing,
+@@ -463,7 +464,9 @@ fn readers() -> &'static rayon::ThreadPool {
+ #[derive(Debug, PartialEq)]
+ struct Config {
+     hashing: Hashing,
+-    /// are the PNGs stored w/ their top row first, as dumped, pack.json's flip_png_files
++    /// are the PNGs stored w/ their top row first (no flip needed)? Citra's
++    /// flip_png_files asks for a flip when it is true, and a pack that says
++    /// false already has top-first rows, so no flip is needed then
+     upright: bool,
+     /// file names pack.json gives hashes to, besides the hash in a name
+     mapped: HashMap<String, Vec<u64>>,
+@@ -510,7 +513,10 @@ impl Config {
+                 }
+             }
+         }
+-        Ok(Config { hashing, upright: option("flip_png_files", true), mapped })
++        // Citra's flip_png_files=true flips the PNG (dumps are bottom-up);
++        // false means the pack already stores top-first rows. A missing
++        // option keeps the old no-flip behaviour packs without a pack.json had.
++        Ok(Config { hashing, upright: !option("flip_png_files", false), mapped })
+     }
+ 
+     /// the hashes a file of the pack replaces textures of, none when it isn't a color picture Zakuro reads, counting DDS and KTX ones
+@@ -1170,7 +1176,8 @@ mod tests {
+         assert_eq!(config.mapped["b.png"], vec![0xCD]);
+         assert_eq!(config.mapped["d.png"], vec![0xCD]);
+         assert!(!config.mapped.contains_key("e.png"));
+-        assert!(Config::parse("{\"options\": {\"flip_png_files\": false}}").is_ok_and(|config| config.hashing == Hashing::Bytes && !config.upright));
++        assert!(Config::parse("{\"options\": {\"flip_png_files\": false}}").is_ok_and(|config| config.hashing == Hashing::Bytes && config.upright));
++        assert!(Config::parse("{\"options\": {\"flip_png_files\": true}}").is_ok_and(|config| !config.upright));
+         assert!(Config::parse("{ nope").is_err());
+     }
+ 
+@@ -1224,7 +1231,7 @@ mod tests {
+         std::os::unix::fs::symlink(&dir, inner.join("UI/up")).unwrap();
+         let pack = Pack::open(&dir).unwrap();
+         assert_eq!(pack.hashing, Hashing::Bytes);
+-        assert!(pack.materials[&0xAA].flipped);
++        assert!(!pack.materials[&0xAA].flipped, "flip_png_files false means already upright");
+         assert_eq!(pack.materials.len(), 1);
+         std::fs::remove_dir_all(&dir).unwrap();
+     }
+@@ -1434,7 +1441,12 @@ mod tests {
+         let dir = std::env::var_os("ZAKURO_TEXTURE_PACK_TEST").expect("ZAKURO_TEXTURE_PACK_TEST is set");
+         let pack = Pack::open(Path::new(&dir)).expect("the pack opens");
+         let skipped = pack.materials.values().filter(|material| material.skip).count();
+-        eprintln!("texture pack: {} pictures, hashing {:?}, {skipped} HD A4/font atlases kept original", pack.materials.len(), pack.hashing);
++        let flipped = pack.materials.values().filter(|material| material.flipped).count();
++        eprintln!(
++            "texture pack: {} pictures, hashing {:?}, {skipped} HD A4/font atlases kept original, {flipped} flipped",
++            pack.materials.len(),
++            pack.hashing
++        );
+         assert!(!pack.materials.is_empty());
+     }
+ 
+@@ -1556,4 +1568,22 @@ mod tests {
+         std::fs::remove_dir_all(&native).unwrap();
+     }
+ 
++
++
++    /// pack.json flip_png_files maps to whether the rows are flipped when read
++    #[test]
++    fn a_pack_json_flip_setting_maps_to_the_material_rows() {
++        let dir = std::env::temp_dir().join(format!("zakuro-flip-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(&dir).unwrap();
++        write_png(&dir.join("tex1_8x8_00000000000000AA_13.png"), 8, 8, &[7; 8 * 8 * 4]);
++        std::fs::write(dir.join("pack.json"), "{\"options\": {\"flip_png_files\": false}}").unwrap();
++        let pack = Pack::open(&dir).unwrap();
++        assert!(!pack.materials[&0xAA].flipped, "false: the pack already has top-first rows");
++        std::fs::write(dir.join("pack.json"), "{\"options\": {\"flip_png_files\": true}}").unwrap();
++        let pack = Pack::open(&dir).unwrap();
++        assert!(pack.materials[&0xAA].flipped, "true: flip the dumped PNG");
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
+ }
+\ No newline at end of file
