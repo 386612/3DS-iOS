@@ -484,9 +484,14 @@ lower case. The layout is exactly what a Citra/Azahar pack puts in its
 `load/textures/<TID>/`: PNGs in any folders under the top folder, plus an
 optional `pack.json`. Its contents are read with Citra/Azahar's rules:
 `options.use_new_hash` (hash the texture's bytes as memory holds them, or
-the rows as Citra uploaded them), `options.flip_png_files` (PNG row order),
-and the `textures` map that gives file names hashes. Without a
-`pack.json` the pack is taken as Citra's older row-hashed one. A nested
+the rows as Citra uploaded them), `options.flip_png_files` (true asks for a
+vertical flip of the PNG; false means the file already has its top row first),
+and the `textures` map that gives file names hashes. A pack without the
+option keeps the top-first/no-flip default. Patch 0026 fixed explicit
+`flip_png_files` values being applied backwards: a false pack used to be
+flipped, which turned HD UI and glyph atlases upside down and showed repeated
+lower-screen tiles. Without a `pack.json` the pack is taken as Citra's older
+row-hashed one. A nested
 `pack.json` is used when the top folder has none, so a pack copied with the
 `load/textures/<TID>` folders around it still works.
 
