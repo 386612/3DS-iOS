@@ -518,6 +518,13 @@ global budget; the HD detail above the texture's own size is not kept (that is
 the price of bounded memory; 0.4.0 targets the original resolution). Interlaced
 PNGs are rejected with a warning, as before for other unreadable pictures.
 
+HD alpha-only A4 pictures are the exception: A4 (format 11) is used for font and
+UI atlases, and an HD upscale of one makes the lower screen show repeated glyph
+tiles. A picture whose name says format 11 and whose PNG is larger than the
+texture's named size is therefore left as the game's own texture (a native-size
+A4 picture is still replaced). The upper screen keeps the other formats' HD
+pictures. The decision is logged once per requested picture.
+
 The picture's place in the pack is checked too: its name says the width, height
 and format of the texture it replaces, and a hash match whose name disagrees is
 ignored, so a wrong hash cannot put, for example, a font sheet over an unrelated
@@ -538,12 +545,17 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
   (decode, budget or GPU limits) are warnings too; the original texture stays.
 - During play the loader logs, every 256 lookups:
   `texture pack: matched H of M lookups so far, U of R requested pictures used,
-  P pictures in the pack`. H/M is the lookup hit rate; U/R is the pack's own
-  coverage (R is how many distinct pack pictures the runtime has actually asked
-  for), which is what a texture pack's replacement coverage means. A 430-picture
-  UI pack only covers UI textures: on a title whose session requests thousands
-  of textures, M can be much larger than R and the H/M percentage says nothing
-  about the pack's mapping.
+  S skipped HD A4/font atlases, P pictures in the pack`. H/M is the lookup hit
+  rate; U/R is the pack's own coverage (R is how many distinct pack pictures the
+  runtime has actually asked for), which is what a texture pack's replacement
+  coverage means; S are the HD A4/font atlases deliberately left original. A
+  430-picture UI pack only covers UI textures: on a title whose session requests
+  thousands of textures, M can be much larger than R and the H/M percentage says
+  nothing about the pack's mapping.
+- Each requested picture's decision is logged once:
+  `texture pack: replacing a WxH Format texture with <file>` or
+  `texture pack: keeping the game's WxH Format texture, <file> is an HD
+  A4/font atlas`, plus a debug line when the name size/format disagrees.
 - A host coverage check reads a `ZAKURO_TEXTURE_HASHES` dump and the original
   pack (no renaming needed) and prints both fractions, plus an optional
   `pack.json` `textures` mapping for the pictures that were requested:
@@ -565,6 +577,10 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
   is no larger decoded LRU cache, and a picture that is not yet uploaded keeps
   the game's texture meanwhile. HD source detail above the texture's named size
   is dropped while streaming, and an interlaced pack PNG stays original.
+- HD A4/font atlases (format 11 upscaled in a pack) are deliberately not
+  replaced: the lower screen stays the game's own glyph atlas and therefore
+  clean, at the cost of not getting the pack's HD font. The upper screen and
+  non-A4 UI textures keep their HD replacements.
 - Pack hashes belong to the version the pack was dumped from. Some packs are
   made for a title's update (the tested UI pack's hashes match the MHXX update
   v4.8.0 content, not the base cartridge); load the title's update and the pack
