@@ -5,6 +5,12 @@
 
 ## 0.3.6 — candidates（未开始）
 
+### 0.3.6 feature candidates（2026-12-01 可行性评估；详见 `.internal/0.3.6-feasibility.md`）
+- [ ] **Texture replacement MVP（P0，优先）**：pinned Zakuro 已完整支持 Citra/Azahar PNG 纹理包；只需打开 iOS FFI 的 texture_packs、launcher 导入/推送 `Documents/Games/<TITLEID>/mods/<TITLEID>/textures`、per-game 开关与 UI；约 3–7 人日，风险低。
+- [ ] **Decrypted CIA 基础游戏（P1）**：运行时 `Title::load` 与 3dsrecomp 已支持 decrypted CIA；需补 pack CLI CIA 解析、launcher/app 扩展名与 GameInfo/schema/UI、docs/tests；约 1–2 周；加密 CIA 不支持（不引入 keys）。
+- [ ] **DLC MVP（P1，数据型）**：运行时 `Config.dlc` 已支持 decrypted DLC CIA；需 launcher 关联/推送、iOS FFI/config、GameInfo schema；约 2–4 周；需 per-title 验证。
+- [ ] **Game updates（P2）**：运行时支持 update CIA，但 update 代码需要 AOT 重编译才能保持 AOT-only；需 3dsrecomp update-CIA/Mods 构建链路 + FFI/UI；约 3–6 周，风险高，可能排 0.3.7。
+
 ### Runtime / GPU draw path
 - [ ] C6 restructure: attribute fetch only where the scene is vertex-bound; limit/dedupe
       attribute shader variants; integrate with C3 pre-creation/pipeline persistence; re-run a
@@ -21,20 +27,15 @@
       header digest reuse or document it as an accepted tradeoff (THREEDS2APPLE_CC_CACHE=0 exists).
 - [ ] Measure the Windows `3ds2apple-cc` helper warm/cold on the Windows VM (0.3.5 shipped it
       based on unit/selftest evidence; a native AOT warm-build number would strengthen release notes).
-- [ ] Dependency re-audit 2026-12-01: all direct deps are current; only the deferred majors below remain.
-      Avalonia 12.1.6→12.2.0 (Dependabot #6/#7, needs 3-platform UI regression); SkiaSharp
-      3.119.4→4.158.0 (major, #8/#9); sha2 0.10.9→0.11.3 (major, #10/#11 propose 0.11.1;
-      API change, not needed); Zakuro pin `fdf67b29` is behind upstream v0.2.33 (rebase
-      0001–0020 + full runtime A/B). Report: `.internal/DEPENDENCY-AUDIT-2026-12-01.md`.
-- [ ] Dependabot #6–#11 are exactly the deferred items above: keep open, evaluate/close in 0.3.6,
-      do not merge into the 0.3.5 patch line. No vulnerable .NET packages; RustSec/cargo-audit not run.
+- [ ] **0.3.6 unified dependency upgrades（用户决定）**：LLVM/LLD（当前 23.1.6 是 upstream latest，先重新验证/刷新 pin，发布更新版本再升级）；Avalonia 12.2.0（#6/#7）；SkiaSharp 4.158.0（#8/#9）；sha2 0.11.3（#10/#11）；Zakuro v0.2.33（rebase 0001–0020 + 全量 A/B）。Actions/Cargo/NuGet 测试包已是最新。
+- [ ] Dependabot #6–#11 对应上述升级；0.3.6 统一处理，不合并进 0.3.5 补丁线。无 .NET 漏洞；RustSec/cargo-audit 未跑。Report: `.internal/DEPENDENCY-AUDIT-2026-12-01.md`.
 - [ ] Keep macOS/Windows VM disks/ISO/seed/OVMF and the task21 toolchain; clean only VM temp dirs.
 
 ### Quality / release
 - [ ] Optional 0.3.4 M1 UI automation leftovers (10 min): remaining skin-lock a11y ids and the
       diagnostics Copy path/summary clipboard rows.
-- [ ] issue #1: macOS launcher real-device installation remains unverified by maintainers; macOS
-      launcher is a developer preview.
+- [x] issue #1 closed: a Bilibili user verified macOS launcher build/sign/install/data push/game
+      launch on a real Mac + iPhone; macOS launcher remains documented as a developer preview.
 - [ ] Release prep for 0.3.6: version bump, shell build, three-platform builds, Windows native
       self-test, macOS selfcheck, Linux payload, assemble/verify, device acceptance, docs/press.
       Any tag/Release/asset upload needs explicit user approval.
