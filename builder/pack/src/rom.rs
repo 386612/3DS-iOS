@@ -199,9 +199,9 @@ fn parse_cia_ncch(
     let container_type = read_u16_le(header, 0x04);
     let type_label = match container_type {
         0 => "base game",
-        1 => "an update",
+        1 => "update",
         2 => "downloadable content",
-        3 => "a system title",
+        3 => "system title",
         other => {
             return Err(PackError::invalid(format!(
                 "{}: unsupported CIA type {other}",
@@ -209,12 +209,6 @@ fn parse_cia_ncch(
             )))
         }
     };
-    if container_type != 0 {
-        return Err(PackError::invalid(format!(
-            "{}: this .cia is {type_label}, not a base game; only decrypted base-game CIA archives can be imported",
-            path.display()
-        )));
-    }
     let cert_size = u64::from(read_u32_le(header, 0x08));
     let ticket_size = u64::from(read_u32_le(header, 0x0C));
     let tmd_size = u64::from(read_u32_le(header, 0x10));
@@ -266,16 +260,35 @@ fn parse_cia_ncch(
     }
     let title_id = read_u64_be(&tmd, signature_size + 0x4C);
     let high = title_id >> 32 & 0xFFFF_FFFF;
-    if high == UPDATE_TITLE_PREFIX {
+    // The update/DLC marker lives in the TMD title ID; the CIA header's type
+    // field is not always 1/2 for update archives, so use the title ID first.
+    let kind = if high == UPDATE_TITLE_PREFIX {
+        Some("update")
+    } else if high == DLC_TITLE_PREFIX {
+        Some("downloadable content")
+    } else if container_type != 0 {
+        Some(type_label)
+    } else {
+        None
+    };
+    if let Some(kind) = kind {
+        // A non-base CIA is rejected either way, but say whether its content
+        // table still has encryption on: an encrypted update/DLC has not been
+        // decrypted yet, while a decrypted one is simply unsupported here.
+        let content_zero_encrypted = cia_content_zero_encrypted(&tmd, signature_size);
+        let state = if content_zero_encrypted {
+            "an encrypted"
+        } else {
+            "a decrypted"
+        };
         return Err(PackError::invalid(format!(
-            "{}: this .cia is an update, not a game; only base-game CIA archives can be imported",
-            path.display()
-        )));
-    }
-    if high == DLC_TITLE_PREFIX {
-        return Err(PackError::invalid(format!(
-            "{}: this .cia is downloadable content, not a game; only base-game CIA archives can be imported",
-            path.display()
+            "{}: this .cia is {state} {kind}, not a base game; {}",
+            path.display(),
+            if content_zero_encrypted {
+                "decrypt it first, then import a decrypted base-game CIA"
+            } else {
+                "only decrypted base-game CIA archives can be imported"
+            }
         )));
     }
     if !is_application_title(title_id) {
@@ -357,6 +370,30 @@ fn parse_cia_ncch(
     )))
 
 
+}
+
+/// Whether the TMD's content 0 has the encrypted-content flag set.
+///
+/// Used before a non-base CIA is rejected so the error can distinguish an
+/// encrypted update/DLC (the user has to decrypt it first) from a decrypted
+/// one (which the base-game MVP does not import).
+fn cia_content_zero_encrypted(tmd: &[u8], signature_size: usize) -> bool {
+    let count = read_u16_be(tmd, signature_size + 0x9E) as usize;
+    let start = signature_size.saturating_add(0xC4);
+    if start.saturating_add(64 * 0x24) > tmd.len() {
+        return false;
+    }
+    let records = start + 64 * 0x24;
+    for index in 0..count {
+        let record = records.saturating_add(index * 0x30);
+        if record.saturating_add(0x30) > tmd.len() {
+            break;
+        }
+        if read_u16_be(tmd, record + 4) == 0 {
+            return read_u16_be(tmd, record + 6) & 1 != 0;
+        }
+    }
+    false
 }
 
 fn align64(value: u64) -> u64 {
@@ -1094,8 +1131,13 @@ mod tests {
         let update = dir.path().join("update.cia");
         write_rom(&update, &synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 0, 1, POKEMON_Y));
         let error = detect_rom(&update).unwrap_err().to_string();
-        assert!(error.contains("update"), "{error}");
-        assert!(!error.contains("supported by this MVP"), "{error}");
+        assert!(error.contains("decrypted update"), "{error}");
+
+        let encrypted_update = dir.path().join("encrypted-update.cia");
+        write_rom(&encrypted_update, &synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 1, 1, POKEMON_Y));
+        let error = detect_rom(&encrypted_update).unwrap_err().to_string();
+        assert!(error.contains("encrypted update"), "{error}");
+        assert!(error.contains("decrypt it first"), "{error}");
 
         let dlc = dir.path().join("dlc.cia");
         write_rom(&dlc, &synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 0, 2, POKEMON_Y));
