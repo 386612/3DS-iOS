@@ -1,0 +1,368 @@
+diff --git a/crates/zakuro-gpu/src/pack.rs b/crates/zakuro-gpu/src/pack.rs
+index c9c9910..50e0f9d 100644
+--- a/crates/zakuro-gpu/src/pack.rs
++++ b/crates/zakuro-gpu/src/pack.rs
+@@ -30,6 +30,11 @@ pub struct Pack {
+     /// how many lookups matched a picture, and how many found none
+     hits: AtomicU64,
+     misses: AtomicU64,
++    /// the distinct pictures drawn from, for the coverage log
++    used: Mutex<HashSet<u64>>,
++    /// the distinct pictures whose hash matched a requested texture, even if
++    /// its name size/format was wrong
++    requested: Mutex<HashSet<u64>>,
+ }
+ 
+ /// one picture of a pack, read from disk once a texture it replaces gets drawn w/, and dropped once the GPU has it
+@@ -184,6 +189,8 @@ impl Pack {
+             materials,
+             hits: AtomicU64::new(0),
+             misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
+         })
+     }
+ 
+@@ -213,23 +220,42 @@ impl Pack {
+             add(Hashing::Bytes, data, &mut candidates);
+         }
+         let format_number = raw_format(format);
+-        let found = candidates.iter().find_map(|hash| {
+-            let material = self.materials.get(hash)?;
++        let mut found = None;
++        for hash in &candidates {
++            let Some(material) = self.materials.get(hash) else { continue };
++            self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(*hash);
+             // the name also says which texture this replaces; don't let a wrong
+             // hash match put, say, a font sheet over an unrelated UI texture
+             let shape_matches = material.width.is_none_or(|expected| expected == width)
+                 && material.height.is_none_or(|expected| expected == height);
+             let format_matches = material.format.is_none() || material.format == format_number;
+-            (shape_matches && format_matches).then(|| material.clone())
+-        });
++            if shape_matches && format_matches {
++                found = Some(material.clone());
++                break;
++            }
++        }
+         let hit = found.is_some();
+         let hits = self.hits.fetch_add(u64::from(hit), Ordering::Relaxed) + u64::from(hit);
+         let misses = self.misses.fetch_add(u64::from(!hit), Ordering::Relaxed) + u64::from(!hit);
++        let (used, requested) = if let Some(material) = &found {
++            let mut used = self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++            used.insert(material.hash);
++            let requested = self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len();
++            (used.len(), requested)
++        } else {
++            let used = self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len();
++            let requested = self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len();
++            (used, requested)
++        };
+         if !hit && misses <= 8 {
+             log::debug!("texture pack: no picture for a {width}x{height} {format:?} texture, hashes {candidates:?}");
+         }
+         if (hits + misses) % 256 == 0 {
+-            log::info!("texture pack: matched {hits} of {} textures so far", hits + misses);
++            log::info!(
++                "texture pack: matched {hits} of {} lookups so far, {used} of {requested} requested pictures used, {} pictures in the pack",
++                hits + misses,
++                self.materials.len()
++            );
+         }
+         found
+     }
+@@ -239,6 +265,18 @@ impl Pack {
+     pub(crate) fn stats(&self) -> (u64, u64) {
+         (self.hits.load(Ordering::Relaxed), self.misses.load(Ordering::Relaxed))
+     }
++
++    /// how many distinct pictures were used (the coverage log's number)
++    #[cfg(test)]
++    pub(crate) fn used_pictures(&self) -> usize {
++        self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
++    }
++
++    /// how many distinct pack pictures a requested texture hash matched, correct shape or not
++    #[cfg(test)]
++    pub(crate) fn requested_pictures(&self) -> usize {
++        self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
++    }
+ }
+ 
+ impl Material {
+@@ -278,7 +316,7 @@ impl Material {
+     }
+ 
+     fn read(&self, kept: u32) {
+-        let read = read_png(&self.path, self.flipped, kept, self.estimated);
++        let read = read_png(&self.path, self.flipped, kept, self.width.zip(self.height), self.estimated);
+         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+         match (&*state, read) {
+             (State::Broken, _) => return,
+@@ -741,72 +779,110 @@ fn etc1_colors(block: u64) -> [[[u8; 3]; 4]; 2] {
+ }
+ 
+ /// a PNG as RGBA8 rows from the top, flipped when stored from the bottom, halved down to kept, w/ its smaller sizes after it
+-fn read_png(path: &Path, flipped: bool, kept: u32, max_bytes: usize) -> Result<Picture, String> {
++fn read_png(path: &Path, flipped: bool, kept: u32, target: Option<(u32, u32)>, max_bytes: usize) -> Result<Picture, String> {
+     let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
++    // decoded a row at a time: an HD upscale of a texture can decode to far more
++    // than the picture budget, but the row and the downscaled picture do not
+     let mut decoder = png::Decoder::new_with_limits(
+         std::io::BufReader::new(file),
+-        png::Limits { bytes: MAX_PICTURE_BYTES },
++        png::Limits { bytes: 1 << 30 },
+     );
+     decoder.set_transformations(png::Transformations::normalize_to_color8());
+     let mut reader = decoder.read_info().map_err(|error| error.to_string())?;
+-    // the size first, b4 memory for the picture gets taken
+     let (width, height) = (reader.info().width, reader.info().height);
+     if width == 0 || height == 0 || width > MAX_SIZE || height > MAX_SIZE {
+         return Err(format!("it is {width}x{height}"));
+     }
+-    let size = reader.output_buffer_size().ok_or("it is too big")?;
+-    let limit = max_bytes.min(MAX_PICTURE_BYTES);
+-    if size > limit {
+-        return Err(format!("it decodes to {size} bytes, more than the {limit} byte picture budget"));
++    if reader.info().interlaced {
++        return Err("interlaced PNGs are not supported".to_owned());
+     }
+-    let mut buffer = Vec::new();
+-    buffer.try_reserve_exact(size).map_err(|_| format!("it needs {size} bytes of memory"))?;
+-    buffer.resize(size, 0u8);
+-    let info = reader.next_frame(&mut buffer).map_err(|error| error.to_string())?;
+-    let channels = match info.color_type {
++    let channels = match reader.info().color_type {
+         png::ColorType::Grayscale => 1,
+         png::ColorType::GrayscaleAlpha => 2,
+         png::ColorType::Rgb => 3,
+         png::ColorType::Rgba => 4,
+         png::ColorType::Indexed => return Err("its palette was not expanded".to_owned()),
+     };
+-    let (w, h) = (width as usize, height as usize);
+-    let mut texels = if channels == 4 && !flipped && info.line_size == w * 4 {
+-        buffer.truncate(w * h * 4);
+-        buffer
+-    } else {
+-        let mut texels = Vec::new();
+-        texels.try_reserve_exact(w * h * 4).map_err(|_| format!("it needs {} bytes of memory", w * h * 4))?;
+-        for row in 0..h {
+-            let source = if flipped { h - 1 - row } else { row };
+-            let line = &buffer[source * info.line_size..][..w * channels];
+-            match channels {
+-                4 => texels.extend_from_slice(line),
+-                3 => line.as_chunks::<3>().0.iter().for_each(|&[r, g, b]| texels.extend_from_slice(&[r, g, b, 255])),
+-                2 => line.as_chunks::<2>().0.iter().for_each(|&[i, a]| texels.extend_from_slice(&[i, i, i, a])),
+-                _ => line.iter().for_each(|&p| texels.extend_from_slice(&[p, p, p, 255])),
++    // downscale an HD picture to the texture's own size (a pack may upscale it
++    // 2x/4x/8x for detail); never upscale, and never make the base size over
++    // the picture budget
++    let (mut target_width, mut target_height) = target.unwrap_or((width, height));
++    target_width = target_width.min(width).max(1);
++    target_height = target_height.min(height).max(1);
++    while target_width > kept || target_height > kept || (target_width as usize * target_height as usize * 4) > max_bytes {
++        target_width = (target_width / 2).max(1);
++        target_height = (target_height / 2).max(1);
++    }
++    let target_pixels = target_width as usize * target_height as usize;
++    let mut texels = Vec::new();
++    texels
++        .try_reserve(target_pixels * 4 + target_pixels / 3 * 4 + 64)
++        .map_err(|_| format!("it needs {} bytes of memory", target_pixels * 4))?;
++    texels.resize(target_pixels * 4, 0u8);
++    // each destination row samples one source row, nearest so the cost stays low
++    let mut source_rows: Vec<usize> = (0..target_height as u64)
++        .map(|row| (row * height as u64 / target_height as u64) as usize)
++        .collect();
++    if flipped {
++        for row in &mut source_rows {
++            *row = height as usize - 1 - *row;
++        }
++    }
++    let mut destinations = vec![usize::MAX; height as usize];
++    for (destination, &source) in source_rows.iter().enumerate() {
++        if destinations[source] == usize::MAX {
++            destinations[source] = destination;
++        }
++    }
++    let mut row = 0;
++    while let Some(decoded) = reader.next_row().map_err(|error| error.to_string())? {
++        if row >= height as usize {
++            break;
++        }
++        let destination = destinations[row];
++        if destination != usize::MAX {
++            let src = decoded.data();
++            let dst = &mut texels[destination * target_width as usize * 4..][..target_width as usize * 4];
++            for x in 0..target_width as usize {
++                let source_x = (x as u64 * width as u64 / target_width as u64) as usize;
++                let pixel = &src[source_x * channels..source_x * channels + channels];
++                let out = &mut dst[x * 4..x * 4 + 4];
++                match channels {
++                    4 => out.copy_from_slice(pixel),
++                    3 => {
++                        out[..3].copy_from_slice(pixel);
++                        out[3] = 255;
++                    }
++                    2 => {
++                        out[0] = pixel[0];
++                        out[1] = pixel[0];
++                        out[2] = pixel[0];
++                        out[3] = pixel[1];
++                    }
++                    _ => {
++                        out[0] = pixel[0];
++                        out[1] = pixel[0];
++                        out[2] = pixel[0];
++                        out[3] = 255;
++                    }
++                }
+             }
+         }
+-        texels
+-    };
+-    // make room for the smaller sizes before adding them, so a picture can't
+-    // hit an unrecoverable allocation failure while the budget has room
+-    texels.try_reserve(texels.len() / 3 + 64).map_err(|_| "its smaller sizes need too much memory".to_owned())?;
+-    let mut top = Level { offset: 0, width, height };
+-    while top.width > kept || top.height > kept {
+-        let smaller = halve(&mut texels, top);
+-        texels = texels.split_off(smaller.offset);
+-        top = Level { offset: 0, ..smaller };
++        row += 1;
+     }
+-    // split_off makes a fresh vector; make room for the smaller sizes again
++    if row < height as usize {
++        return Err(format!("it ended after {row} of {height} rows"));
++    }
++    // make room for the smaller sizes before adding them
+     texels.try_reserve(texels.len() / 3 + 64).map_err(|_| "its smaller sizes need too much memory".to_owned())?;
+-    let mut levels = vec![top];
++    let mut levels = vec![Level { offset: 0, width: target_width, height: target_height }];
+     while let Some(&above) = levels.last().filter(|level| level.width > 1 || level.height > 1) {
+         levels.push(halve(&mut texels, above));
+     }
+-    Ok(Picture { width: top.width, height: top.height, texels, levels })
++    Ok(Picture { width: target_width, height: target_height, texels, levels })
+ }
+ 
++
+ /// adds the level half the size of above to texels, each of its texels the average of 2x2 of above's,
+ /// colors weighed by their alpha, so the color of clear texels (black in most pictures) doesn't darken the edges
+ /// of what shows
+@@ -1092,7 +1168,7 @@ mod tests {
+         let material = |hash| Arc::new(Material { hash, path: PathBuf::new(), flipped: false, estimated: UNKNOWN_PICTURE_BYTES, width: None, height: None, format: None, reserved: AtomicUsize::new(0), state: Mutex::new(State::OnDisk) });
+         for hashing in [Hashing::Bytes, Hashing::Rows] {
+             for named in [bytes, laid_out] {
+-                let pack = Pack { hashing, materials: HashMap::from([(named, material(named))]), hits: AtomicU64::new(0), misses: AtomicU64::new(0) };
++                let pack = Pack { hashing, materials: HashMap::from([(named, material(named))]), hits: AtomicU64::new(0), misses: AtomicU64::new(0), used: Mutex::new(HashSet::new()), requested: Mutex::new(HashSet::new()) };
+                 assert_eq!(pack.find(&data, format, 8, 8, &mut rows).map(|found| found.hash), Some(named));
+             }
+         }
+@@ -1127,13 +1203,13 @@ mod tests {
+             }
+         }
+         write_png(&path, 3, 2, &texels);
+-        let upright = read_png(&path, false, 4096, MAX_PICTURE_BYTES).unwrap();
++        let upright = read_png(&path, false, 4096, None, MAX_PICTURE_BYTES).unwrap();
+         assert_eq!((upright.width, upright.height), (3, 2));
+         assert_eq!(&upright.texels[..4], &[255, 0, 0, 255]);
+         assert_eq!(upright.levels, vec![Level { offset: 0, width: 3, height: 2 }, Level { offset: 24, width: 1, height: 1 }]);
+         assert_eq!(&upright.texels[24..28], &[128, 0, 128, 255]);
+         assert_eq!(upright.texels.len(), 28);
+-        let flipped = read_png(&path, true, 4096, MAX_PICTURE_BYTES).unwrap();
++        let flipped = read_png(&path, true, 4096, None, MAX_PICTURE_BYTES).unwrap();
+         assert_eq!(&flipped.texels[..4], &[0, 0, 255, 255]);
+         std::fs::remove_file(&path).unwrap();
+     }
+@@ -1152,7 +1228,7 @@ mod tests {
+     fn a_huge_picture_is_halved_to_the_size_kept() {
+         let path = std::env::temp_dir().join(format!("zakuro-huge-{}.png", std::process::id()));
+         write_png(&path, 8192, 2, &vec![200; 8192 * 2 * 4]);
+-        let picture = read_png(&path, false, 4096, MAX_PICTURE_BYTES).unwrap();
++        let picture = read_png(&path, false, 4096, None, MAX_PICTURE_BYTES).unwrap();
+         assert_eq!((picture.width, picture.height), (4096, 1));
+         assert_eq!(picture.levels[0], Level { offset: 0, width: 4096, height: 1 });
+         assert_eq!(picture.levels.last().map(|level| (level.width, level.height)), Some((1, 1)));
+@@ -1183,8 +1259,11 @@ mod tests {
+             materials: HashMap::from([(full, material)]),
+             hits: AtomicU64::new(0),
+             misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
+         };
+         assert_eq!(pack.find(&data, TextureFormat::Rgba8, 8, 8, &mut rows).map(|found| found.hash), Some(full));
++        assert_eq!((pack.used_pictures(), pack.requested_pictures()), (1, 1));
+         assert_eq!(pack.stats(), (1, 0));
+         assert!(pack.find(&base[..4], TextureFormat::Rgba8, 8, 8, &mut rows).is_none());
+         assert_eq!(pack.stats(), (1, 1));
+@@ -1225,14 +1304,39 @@ mod tests {
+         std::fs::remove_file(path).unwrap();
+     }
+ 
+-    /// pictures bigger than the per-picture limit are refused before the big
+-    /// allocation, with an error the material turns into its original texture
++    /// a picture over the budget is downscaled as it is read, instead of
++    /// failing or allocating its whole size
+     #[test]
+-    fn a_picture_over_the_limit_is_an_error() {
++    fn a_picture_over_the_budget_is_downscaled_while_read() {
+         let path = std::env::temp_dir().join(format!("zakuro-limit-{}.png", std::process::id()));
+         write_png(&path, 8, 8, &[1; 8 * 8 * 4]);
+-        assert!(read_png(&path, false, 4096, 16).is_err());
+-        assert!(read_png(&path, false, 4096, MAX_PICTURE_BYTES).is_ok());
++        let small = read_png(&path, false, 4096, None, 16).unwrap();
++        assert!(small.width * small.height * 4 <= 16);
++        assert_eq!((small.width, small.height), (2, 2));
++        let full = read_png(&path, false, 4096, None, MAX_PICTURE_BYTES).unwrap();
++        assert_eq!((full.width, full.height), (8, 8));
++        std::fs::remove_file(path).unwrap();
++    }
++
++    /// an HD upscale in a pack is read row by row and downscaled to the
++    /// texture's own size, so its full-size PNG never has to be allocated
++    #[test]
++    fn an_hd_picture_is_downscaled_to_the_texture_size() {
++        let path = std::env::temp_dir().join(format!("zakuro-hd-{}.png", std::process::id()));
++        let mut texels = Vec::new();
++        for y in 0..8 {
++            for x in 0..8 {
++                texels.extend_from_slice(&[(x * 32) as u8, (y * 32) as u8, 7, 255]);
++            }
++        }
++        write_png(&path, 8, 8, &texels);
++        let picture = read_png(&path, false, 4096, Some((2, 2)), MAX_PICTURE_BYTES).unwrap();
++        assert_eq!((picture.width, picture.height), (2, 2));
++        // nearest samples (0,0), (4,0), (0,4), (4,4)
++        assert_eq!(&picture.texels[..4], &[0, 0, 7, 255]);
++        assert_eq!(&picture.texels[4..8], &[128, 0, 7, 255]);
++        assert_eq!(&picture.texels[8..12], &[0, 128, 7, 255]);
++        assert_eq!(&picture.texels[12..16], &[128, 128, 7, 255]);
+         std::fs::remove_file(path).unwrap();
+     }
+ 
+@@ -1325,15 +1429,23 @@ mod tests {
+             materials: HashMap::from([(hash, material(512, 256, 0))]),
+             hits: AtomicU64::new(0),
+             misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
+         };
+         assert!(wrong.find(&data, TextureFormat::Rgba8, 8, 8, &mut rows).is_none());
++        assert_eq!((wrong.used_pictures(), wrong.requested_pictures()), (0, 1));
+         let right = Pack {
+             hashing: Hashing::Bytes,
+             materials: HashMap::from([(hash, material(8, 8, 0))]),
+             hits: AtomicU64::new(0),
+             misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
+         };
+         assert!(right.find(&data, TextureFormat::Rgba8, 8, 8, &mut rows).is_some());
++        assert_eq!((right.used_pictures(), right.requested_pictures()), (1, 1));
+     }
+ 
++
++
+ }
+\ No newline at end of file
