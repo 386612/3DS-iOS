@@ -77,7 +77,8 @@
 - [x] **日文字体/OFL/UI4 合并**（main `5af61e3`）：App 内嵌 OFL 子集字体 + OFL 文本、App.init setenv、诊断 shared_font；NOTICE/THIRD_PARTY/licenses 已补。
 - [x] **含日文字体的最终 0.5.0 shell 构建并 pin**（main `2bc2c4c`）：IPA 11,478,319 B / `183f1cdb…`，内含 OFL 字体（4,290,364 B / `60186f09…`）+ OFL 文本；binary 含 5 系统资料 FFI + amiibo/new3ds；72/72 检查 PASS。
 - [x] **最终三平台资产 + 发布门 PASS**（task-35，源 2bc2c4c）：374,117,505 B（Win 158,491,504 / `56352e57…`、mac 6,421,264 / `c7b9d356…`、Linux 209,204,737 / `622641b9…`），verify 34/0/0，包内法务含 amiitool + Noto OFL。
-- [ ] qa 最终验收（AR 相机/日文字体/系统资料；decrypted amiibo 待 dump）→ docs 再刷资产数据/release notes（task-48）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
+- [x] docs 最终资产数值刷新 + release notes 定稿（task-48 `3fe8139` → main `3aa9adc`；12 条：新功能 9 + 修复 3；release notes 已用耐久副本刷新 10,785 B）。
+- [ ] docs media-kit.zip 重打包（task-49，进行中）+ qa 最终验收（AR 相机/日文字体/系统资料）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
 - [ ] qa 最终冒烟（相机/amiibo 页 UI + New3DS + 回归；实体相机画面/amiibo 读取待用户素材→N/A）→ docs 公开文案补齐实体摄像头/Amiibo/New3DS（task-41，进行中）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
 
 ### 0.4.1 发布后清理（2026-12-02）
