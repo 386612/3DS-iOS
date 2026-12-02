@@ -16,11 +16,13 @@ import AppKit
 struct SettingsSheetView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: LauncherSettings
+    @ObservedObject var updates: LauncherUpdateService
     @Environment(\.launcherScreenshotMode) private var screenshotMode
 
     init(model: AppModel) {
         self.model = model
         _settings = ObservedObject(wrappedValue: model.settings)
+        _updates = ObservedObject(wrappedValue: model.updates)
     }
 
     private var strings: LauncherStrings {
@@ -78,6 +80,7 @@ struct SettingsSheetView: View {
 
     private var verticalContent: some View {
         VStack(alignment: .leading, spacing: 14) {
+            updatesCard
             languageCard
             signingCard
             deviceCard
@@ -90,6 +93,7 @@ struct SettingsSheetView: View {
     private var screenshotContent: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 14) {
+                updatesCard
                 languageCard
                 signingCard
                 advancedBuildCard
@@ -103,6 +107,131 @@ struct SettingsSheetView: View {
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+    }
+
+    // MARK: Launcher self-update (0.4.1 A)
+
+    /// Current/latest version, channel, check/download state and the restart-to-install
+    /// action. Every failure is shown inline; the launcher stays usable when offline.
+    private var updatesCard: some View {
+        Card(title: strings.updateTitle) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(strings.updateBody)
+                    .font(.system(size: 11))
+                    .foregroundStyle(LauncherTheme.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(strings.updateCurrent(LauncherInfo.version))
+                    .font(LauncherTheme.mono(10.5))
+                    .foregroundStyle(LauncherTheme.mutedText)
+                HStack(spacing: 10) {
+                    Text(strings.updateChannel)
+                        .font(.system(size: 11.5))
+                    Picker("", selection: Binding(
+                        get: { updates.channel },
+                        set: { updates.setChannel($0) }
+                    )) {
+                        ForEach(LauncherUpdateChannel.allCases) { channel in
+                            Text(strings.updateChannelLabel(channel)).tag(channel)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 130)
+                    Button(strings.updateCheck) {
+                        Task { await model.checkForLauncherUpdates() }
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(updates.phase == .checking || updates.phase == .downloading)
+                }
+                Text(strings.updateChannelHint)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(LauncherTheme.mutedText)
+                Text(strings.updateLastChecked(LauncherUpdateSettings.lastCheck(updates.defaults)))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(LauncherTheme.mutedText)
+                if updates.phase == .downloading {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                if let status = updateStatusLine {
+                    Text(status.text)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(status.isError ? LauncherTheme.warning : LauncherTheme.mutedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 10) {
+                    if updates.hasAsset && updates.phase == .available {
+                        Button(strings.updateDownload) {
+                            Task { await model.downloadLauncherUpdate() }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        Button(strings.updateSkip) {
+                            model.skipOfferedLauncherUpdate()
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                    if updates.phase == .available && updates.skipped {
+                        Button(strings.updateUnskip) {
+                            model.unskipLauncherUpdate()
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+                    }
+                    if updates.canInstall {
+                        Button(strings.updateInstall) {
+                            model.installLauncherUpdate()
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
+                    Spacer()
+                }
+                if let backup = updates.backups.first {
+                    Button(strings.updateRollback(backup.version)) {
+                        model.rollbackLauncherUpdate()
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                Button(strings.updateManual) {
+                    model.openLauncherReleasesPage()
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        }
+    }
+
+    /// Human-readable status for the current update phase (nil = nothing to show yet).
+    private var updateStatusLine: (text: String, isError: Bool)? {
+        switch updates.phase {
+        case .idle, .checking, .downloading:
+            return nil
+        case .upToDate:
+            return (strings.updateUpToDate, false)
+        case .available:
+            guard let result = updates.checkResult, let latest = result.latestVersion else { return nil }
+            var text = strings.updateAvailable(latest.description, skipped: result.skipped)
+            if !result.hasAsset, let error = result.error {
+                text += " " + strings.updateUnavailable(error)
+            }
+            return (text, false)
+        case .unavailable:
+            guard let result = updates.checkResult else { return nil }
+            switch result.failure {
+            case .rateLimited:
+                return (strings.updateRateLimited, true)
+            case .offline:
+                return (strings.updateOffline, true)
+            case .disabled:
+                return nil
+            default:
+                return (strings.updateUnavailable(result.error ?? result.failure.rawValue), true)
+            }
+        case .downloaded:
+            guard let version = updates.downloadMetadata?.version else { return nil }
+            return (strings.updateVerified(version), false)
+        case .prepared:
+            guard let version = updates.checkResult?.latestVersion?.description ?? updates.downloadMetadata?.version else { return nil }
+            return (strings.updateReady(version), false)
+        case .failed:
+            return (strings.updateUnavailable(updates.lastError ?? "?"), true)
         }
     }
 

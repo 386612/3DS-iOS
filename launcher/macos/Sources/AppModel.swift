@@ -96,6 +96,9 @@ final class AppModel: ObservableObject {
     /// derives its own worker count from the logical CPUs and a memory budget,
     /// so the launcher only reports the numbers (Windows launcher 0.2.4 parity).
     let hardware: HardwareProfile
+    /// Launcher self-update (0.4.1 A): version check, verified download and the
+    /// detached restart helper. The running .app is never replaced by this process.
+    let updates: LauncherUpdateService
 
     private var lastInstallLine: String?
     private var hasRunStartupReadiness = false
@@ -115,6 +118,11 @@ final class AppModel: ObservableObject {
         self.logStore = LogStore(logFileURL: logURL)
         let paths = ToolchainPaths.resolve(settings: settings)
         self.hardware = kind == .mock ? MockFixtures.hardware : HardwareProfile.detect()
+        self.updates = LauncherUpdateService(
+            currentVersion: SemanticVersion(LauncherInfo.version) ?? SemanticVersion(major: 0),
+            dataRoot: URL(fileURLWithPath: settings.dataRootPath, isDirectory: true),
+            installRoot: Bundle.main.bundleURL.deletingLastPathComponent()
+        )
 
         if kind == .mock {
             self.runner = MockCommandRunner()
@@ -379,6 +387,99 @@ final class AppModel: ObservableObject {
         // Rebuild the library from the portable workspace (imported games + SMDH
         // metadata survive a restart and the one-time migration).
         await restoreLibrary()
+        // Launcher self-update: report the previous helper result and run the throttled
+        // automatic check. Both are best-effort: offline/rate-limited checks never block.
+        consumePendingLauncherUpdateResult()
+        await updates.autoCheckIfDue()
+        logLauncherUpdateState()
+    }
+
+    // MARK: launcher self-update (0.4.1 A)
+
+    /// Show the helper outcome of the previous session once (applied / rolled back / failed).
+    func consumePendingLauncherUpdateResult() {
+        if let result = updates.consumeApplyResultOnStart() {
+            if result.ok {
+                appendLog(.success, "update", result.describe)
+            } else {
+                appendLog(.warn, "update", result.describe + " (see " + updates.updateRoot.path + "/apply.log)")
+            }
+        }
+    }
+
+    /// Manual "Check for updates" button; bypasses the automatic-check interval.
+    func checkForLauncherUpdates() async {
+        await updates.check(manual: true)
+        logLauncherUpdateState()
+    }
+
+    func downloadLauncherUpdate() async {
+        await updates.download()
+        if let metadata = updates.downloadMetadata, updates.phase == .downloaded {
+            appendLog(.success, "update", "downloaded and verified launcher " + metadata.version
+                + " (sha256 " + metadata.sha256 + (metadata.digestVerified ? ", matches the release API digest" : ", computed locally") + ")")
+        } else if let error = updates.lastError {
+            appendLog(.warn, "update", "launcher update download failed: " + error)
+        }
+    }
+
+    /// Stage the verified package and quit so the helper can swap the .app after exit.
+    func installLauncherUpdate() {
+        let preparation = updates.prepareApply()
+        guard preparation.ok else {
+            appendLog(.warn, "update", preparation.describe)
+            banner = Banner(kind: .warning, title: strings.updateInstall, message: preparation.error ?? preparation.describe)
+            return
+        }
+        guard updates.launchHelper(preparation) else {
+            appendLog(.warn, "update", "the update helper could not be started")
+            banner = Banner(kind: .warning, title: strings.updateInstall, message: strings.updateLaunchFailed)
+            return
+        }
+        appendLog(.info, "update", "launcher update " + (preparation.plan?.version ?? "?")
+            + " helper started; quitting to finish the update (previous version kept at "
+            + (preparation.plan?.backupAppPath ?? "?") + ")")
+        NSApplication.shared.terminate(nil)
+    }
+
+    /// Restore the previous version kept by the last update.
+    func rollbackLauncherUpdate() {
+        let preparation = updates.prepareRollback()
+        guard preparation.ok else {
+            appendLog(.warn, "update", preparation.describe)
+            banner = Banner(kind: .warning, title: strings.updateRollback, message: preparation.error ?? preparation.describe)
+            return
+        }
+        guard updates.launchHelper(preparation) else {
+            appendLog(.warn, "update", "the rollback helper could not be started")
+            return
+        }
+        appendLog(.info, "update", "launcher rollback to " + (preparation.plan?.version ?? "?") + " started; quitting to finish")
+        NSApplication.shared.terminate(nil)
+    }
+
+    func skipOfferedLauncherUpdate() {
+        guard let version = updates.checkResult?.latestVersion else { return }
+        updates.skipOfferedVersion()
+        appendLog(.info, "update", "skipped launcher version " + version.description)
+    }
+
+    func unskipLauncherUpdate() {
+        updates.clearSkip()
+        appendLog(.info, "update", "launcher update skip cleared")
+    }
+
+    func openLauncherReleasesPage() {
+        NSWorkspace.shared.open(LauncherUpdateEnvironment.releasesPage)
+    }
+
+    private func logLauncherUpdateState() {
+        guard let result = updates.checkResult else { return }
+        appendLog(.info, "update", "launcher update check: " + result.describe)
+        if result.status == .available, let latest = result.latestVersion {
+            appendLog(.info, "update", "launcher " + latest.description + " is available (channel "
+                + updates.channel.rawValue + ")")
+        }
     }
 
     // MARK: ROM detection and import

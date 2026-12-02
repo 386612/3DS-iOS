@@ -458,7 +458,7 @@ public sealed class ToolRow : ObservableObject
 /// chained action (compile -> compose -> sign/install -> push -> verify).
 /// Build mode / tool paths / bundle id / UDID controls are gone: tools are auto-detected.
 /// </summary>
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
     private readonly LauncherServices _services;
     private DeviceInfo? _device;
@@ -517,6 +517,7 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel(LauncherServices services)
     {
         _services = services;
+        InitializeUpdates();
         _languagePreference = LanguageCatalog.ParsePreference(_services.Workspace.State.Language);
         Loc.ApplyPreference(_languagePreference, CultureInfo.CurrentUICulture.Name);
         StatusText = Loc.T("status.ready");
@@ -2864,6 +2865,7 @@ public sealed class MainViewModel : ObservableObject
             _services.Workspace.SaveState();
         }
         L = new LocalizedText();
+        RefreshUpdateLabels();
         // Refresh the labels IN PLACE: replacing the ComboBox items would drop the selected
         // item object and leave the language box blank after a switch (task-20 L3).
         LanguageChoices.RefreshLabels(LanguageOptions, Loc.CurrentTag);
@@ -3085,6 +3087,10 @@ public sealed class MainViewModel : ObservableObject
                 ? "Shell template manifest not found in Shell/. Reinstall the launcher package; Deploy needs the ROM-free base shell IPA."
                 : $"Shell template: v{_shell.Version} {_shell.BundleId} ({_shell.FileName}); the app IPA is composed at deploy time.");
             StatusText = Loc.T("status.ready");
+            Log(ApplyPendingUpdateResult());
+            // Automatic update check: throttled (24 h by default) and fire-and-forget so
+            // the launcher starts instantly and an offline/rate-limited check never blocks.
+            _ = CheckForUpdatesAsync(manual: false);
         }
         catch (Exception exception)
         {
