@@ -1,9 +1,22 @@
 # TODO — 3ds2apple
 
-> 2026-12-02 · 0.4.0 已发布（GitHub Latest）；0.3.6 内容已随 0.4.0 发布；下一轮 0.5.0 规划中。
+> 2026-12-02 · 0.4.0 已发布（GitHub Latest）；**0.4.1 迭代进行中**（版本 0.4.1：A 启动器版本检查与更新 / B 游戏更新完整性 / D 纹理包工具 / DLC MVP）。
 > 当前状态、发布数据和实验结论见 `.internal/PROJECT_HANDOFF.md`；历史版本条目已压缩归档。
 
-## 0.5.0 — planning（0.4.0 已发布）
+## 0.4.1 — in progress（2026-12-02 用户确认）
+
+> 执行计划与任务板：`.internal/0.4.1-iteration-plan.md`；范围 A+B+D+DLC。
+
+- [ ] **A 启动器版本检查与更新（三平台）**：GitHub Releases、semver、稳定/预发布、离线/限流/无 token 降级、资产 SHA256/平台校验、下载落盘、重启更新/回滚、不运行中自替换。
+- [ ] **B 游戏更新完整性**：macOS 本地 AOT update 构建 + 三平台 update UX；AOT-only 拒绝解释器 fallback；多 title 验证。
+- [ ] **D 纹理包工具/覆盖率**：runtime 覆盖率诊断（patch 0029）+ launcher 报告/UI 工具。
+- [ ] **DLC MVP（数据型）**：runtime FFI/Config.dlc（patch 0028）+ launcher 导入/关联/推送/GameInfo + iOS App 发现/UI + per-title 真机验证。
+- [ ] **QA0**：ROM 解压/解密/转格式与命名规范（base/update/dlc；英文名+base/update/dlc）。
+- [ ] **QA1/QA2**：桌面启动器更新验收、真机 B/DLC/D 验收。
+- [ ] **DOCS**：四语 README/docs/press/release notes 文案。
+- [ ] **RELEASE**：版本 0.4.1 构建/发布门（tag/Release/上传需用户明确同意）。
+
+## 0.5.0 — planning（0.4.1 之后）
 
 > 详见 .internal/0.5.0-iteration-plan.md；优先级待用户确认。
 
@@ -14,7 +27,7 @@
 - [ ] **纹理包工具/覆盖率（P2）**：更多 pack 格式/覆盖率诊断；可选 HD font atlas 转换；不降低 0023–0026 安全回退。
 - [ ] **Emulator core 大项（P3，独立评估）**：Amiibo、麦克风、摄像头、网络等，暂不塞进 0.5.0。
 
-## 0.3.6 — in progress（依赖已升级；功能开发中）
+## 0.3.6 — done（内容已随 0.4.0 发布；以下保留为历史记录）
 
 ### 0.3.6 feature candidates（2026-12-01 可行性评估；详见 `.internal/0.3.6-feasibility.md`）
 - [ ] **Texture replacement MVP（P0，优先）**：runtime/FFI merged `2cff607`；三平台 launcher 导入/存储/push/UI merged `3126fa2`；**data-dir push fix** `48343d9`（runtime data_dir=`Documents/data/<TID>`，不是 Games）；设备 0.3.6 已确认 synthetic pack 被 runtime 读取（`texture pack ... 1 pictures`）；剩真实匹配 pack 的视觉替换/回退/性能 QA。
