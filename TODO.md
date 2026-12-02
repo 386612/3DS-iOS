@@ -77,7 +77,8 @@
 - [x] **日文字体/OFL/UI4 合并**（main `5af61e3`）：App 内嵌 OFL 子集字体 + OFL 文本、App.init setenv、诊断 shared_font；NOTICE/THIRD_PARTY/licenses 已补。
 - [x] **含 JP+SC 字体的最终 0.5.0 shell 构建并 pin**（main `2aa5140`）：IPA 14,440,511 B / `0afaefcc…`；内含 JP 字体（60186f09…）+ SC 字体（3,541,376 B / d5c1bbb…）+ OFL 文本；三个 shared-font env + 既有 FFI；77/77 检查 PASS。
 - [x] **最终资产（含 JP+SC 字体）**（task-35，源 2aa5140）：`out/release/v0.5.0/` 共 380,049,374 B —— Win 161,456,200 / `fc8e0e17…`、mac 6,421,403 / `593124d8…`、Linux 212,171,771 / `6683f3c5…`；verify 34/0/0；shell 14,440,511 B / `0afaefcc…`。
-- [ ] qa 复验简中/日文 + 相机（task-55）→ docs 再刷资产数据/release notes（task-54）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
+- [x] **最终资产（用户自备字体支持）**：`out/release/v0.5.0/` 共 380,110,244 B（Win 161,491,059 / `025dff6d…`、mac 6,421,402 / `0f32c146…`、Linux 212,197,783 / `8baab6ef…`），verify 34/0/0；shell 14,466,246 B / `4e04d577…`。
+- [ ] qa 用户字体复验（task-60）+ docs 再刷资产数据（task-61）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
 - [x] **最终三平台资产 + 发布门 PASS**（task-35，源 2bc2c4c）：374,117,505 B（Win 158,491,504 / `56352e57…`、mac 6,421,264 / `c7b9d356…`、Linux 209,204,737 / `622641b9…`），verify 34/0/0，包内法务含 amiitool + Noto OFL。
 - [x] docs 最终资产数值刷新 + release notes 定稿（task-48 `3fe8139` → main `3aa9adc`；12 条：新功能 9 + 修复 3；release notes 已用耐久副本刷新 10,785 B）。
 - [ ] docs media-kit.zip 重打包（task-49，进行中）+ qa 最终验收（AR 相机/日文字体/系统资料）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
