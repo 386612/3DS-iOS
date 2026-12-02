@@ -27,6 +27,17 @@ public static class Json
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>Read one top-level boolean property from a JSON object (null when absent/not a bool/invalid JSON).</summary>
+    public static bool? ParseBoolProperty(string? text, string name)
+    {
+        using var document = TryParse(text);
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        return Bool(document.RootElement, name);
+    }
+
     /// <summary>Parse one JSON document; returns null when the text is not JSON (never throws).</summary>
     public static JsonDocument? TryParse(string? text)
     {

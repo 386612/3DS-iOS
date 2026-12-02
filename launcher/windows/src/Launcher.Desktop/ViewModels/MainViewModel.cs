@@ -124,7 +124,10 @@ public sealed class GameRow : ObservableObject
 
     public string UpdateLine => Entry.Update is null
         ? Loc.T("library.update.none")
-        : Loc.T("library.update.status", Entry.Update.UpdateTitleID, Entry.Update.Version.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.Update.CiaBytes));
+        : Loc.T("library.update.status", Entry.Update.UpdateTitleID, Entry.Update.Version.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.Update.CiaBytes))
+          + "\n" + (Entry.Update.AotBuiltAt is null
+              ? Loc.T("library.update.aotPending")
+              : Loc.T("library.update.aotBuilt", Entry.Update.AotPackSha256 is { Length: >= 12 } sha ? sha[..12] : "?"));
 
     public string UpdateImportLabel => Loc.T("library.update.import");
     public string UpdateRemoveLabel => Loc.T("library.update.remove");

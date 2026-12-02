@@ -133,6 +133,13 @@ struct LauncherStrings {
     var updateImportFailed: String
     var updateRemoveDone: String
     var updateBaseMismatch: String
+    // Local AOT update build (the update executable is recompiled; never interpreted)
+    var updateBuild: String
+    var updateAotPending: String
+    var updateAotBuiltFormat: String
+    var updateBuildDone: String
+    var updateBuildFailed: String
+    var updateBuildFirst: String
     // Optional decrypted DLC (data-only; pushed to Documents/Games/<BASE_TITLEID>/dlc/)
     var dlcMenu: String
     var dlcImport: String
@@ -434,6 +441,12 @@ struct LauncherStrings {
         updateImportFailed = t("Update import failed", "更新导入失败")
         updateRemoveDone = t("Update removed", "更新已移除")
         updateBaseMismatch = t("This update belongs to a different base game.", "这个更新属于另一个基础游戏。")
+        updateBuild = t("Build update (AOT)", "构建更新（AOT）")
+        updateAotPending = t("Update AOT: not built yet — deploy refuses an unbuilt update (no interpreter fallback)", "更新 AOT：尚未构建 — 未构建的更新不允许部署（绝不回退解释器）")
+        updateAotBuiltFormat = t("Update AOT: built (%@)", "更新 AOT：已构建（%@）")
+        updateBuildDone = t("Update AOT-built", "更新已完成 AOT 构建")
+        updateBuildFailed = t("Update AOT build failed", "更新 AOT 构建失败")
+        updateBuildFirst = t("Build the update first (Update menu → Build update). An update is never run through the CPU interpreter.", "请先构建更新（更新菜单 → 构建更新）。更新绝不通过 CPU 解释器运行。")
         dlcMenu = t("DLC", "DLC 内容")
         dlcImport = t("Import decrypted DLC .cia", "导入解密的 DLC .cia")
         dlcRemove = t("Remove DLC", "移除 DLC")
@@ -904,6 +917,14 @@ struct LauncherStrings {
 
     func updateChannelLabel(_ channel: LauncherUpdateChannel) -> String {
         channel == .prerelease ? updateChannelPrerelease : updateChannelStable
+    }
+
+    func updateAotStatus(_ update: UpdatePackageInfo) -> String {
+        if update.aotBuiltAt == nil {
+            return updateAotPending
+        }
+        let short = String((update.aotPackSha256 ?? "").prefix(12))
+        return String(format: updateAotBuiltFormat, short.isEmpty ? "?" : short)
     }
 
     func updateLastChecked(_ date: Date?) -> String {

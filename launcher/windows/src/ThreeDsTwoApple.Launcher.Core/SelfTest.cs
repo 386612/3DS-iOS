@@ -261,6 +261,34 @@ public static class SelfTest
                 Line("FAIL", "GameInfo dlc additive schema", exception.Message);
             }
 
+            // 1j. AOT-only update gate: a real Mach-O AOT GamePack passes; a placeholder /
+            //     non-Mach-O pack is refused (an update never falls back to the interpreter).
+            try
+            {
+                var gateRoot = Path.Combine(temporaryRoot, "update-aot-gate");
+                Directory.CreateDirectory(gateRoot);
+                var machoPath = Path.Combine(gateRoot, "GamePack.dylib");
+                File.WriteAllBytes(machoPath, new byte[] { 0xCF, 0xFA, 0xED, 0xFE, 1, 2, 3 });
+                var machoOutcome = new BuildPipeline.PackBuildOutcome(true, true, machoPath,
+                    new Models.PackRecord(new string('a', 64), 7, "gamepack-macho"), null, null, "self-check");
+                var machoGate = BuildPipeline.UpdatePackageService.ValidateAotOnly(machoOutcome, machoPath);
+                var placeholderGate = BuildPipeline.UpdatePackageService.ValidateAotOnly(
+                    new BuildPipeline.PackBuildOutcome(true, false, null, new Models.PackRecord(new string('b', 64), 8, "placeholder"), null, null, "fake"),
+                    machoPath);
+                File.WriteAllBytes(machoPath, new byte[] { 1, 2, 3, 4 });
+                var nonMachOOutcome = new BuildPipeline.PackBuildOutcome(true, true, machoPath,
+                    new Models.PackRecord(new string('c', 64), 4, "gamepack-macho"), null, null, "bad");
+                var nonMachOGate = BuildPipeline.UpdatePackageService.ValidateAotOnly(nonMachOOutcome, machoPath);
+                var gateOk = machoGate.Ok && !placeholderGate.Ok && placeholderGate.ErrorCode == "update_aot_gate"
+                             && !nonMachOGate.Ok && nonMachOGate.Error!.Contains("Mach-O", StringComparison.Ordinal);
+                Line(gateOk ? "PASS" : "FAIL", "update AOT-only hard gate",
+                    gateOk ? "real Mach-O pack accepted; placeholder/non-Mach-O refused (no interpreter fallback)" : "AOT gate is wrong");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                Line("FAIL", "update AOT-only hard gate", exception.Message);
+            }
+
             // 2. Pinned Impactor digests must be exactly the official v2.7.3 assets.
             var pinsOk =
                 ImpactorPins.Impactor.Sha256 == "ebf939f8c8e74b4cd693d2f9871db4b8304f12396181fdd17404a127427b9923"

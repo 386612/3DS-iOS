@@ -217,7 +217,8 @@ public sealed class LauncherServices
     public BuildPackageService CreateBuildPackageService() => new(_workspace, Pack);
 
     /// <summary>Decrypted game-update import/extract/AOT service (pack CLI + workspace).</summary>
-    public UpdatePackageService? CreateUpdatePackageService() => Pack is null ? null : new UpdatePackageService(_workspace, Pack);
+    public UpdatePackageService? CreateUpdatePackageService() =>
+        Pack is null ? null : new UpdatePackageService(_workspace, Pack, BuildCompatibility);
 
     /// <summary>DLC import/remove service; null when the pack CLI is missing.</summary>
     public DlcPackageService? CreateDlcPackageService() => Pack is null ? null : new DlcPackageService(_workspace, Pack);

@@ -590,6 +590,62 @@ final class MockPackBackend: PackBackend {
         )
     }
 
+    /// Deterministic decrypted update for the headless self-check (no ROM data).
+    func inspectUpdate(_ path: String) async throws -> UpdateInspection {
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        let base = MockFixtures.titlePokemonY
+        return UpdateInspection(
+            baseTitleID: base,
+            updateTitleID: "0004000E" + String(base.suffix(8)),
+            version: 4224,
+            contents: [UpdateContentInfo(index: 0, bytes: 16, encrypted: false)],
+            contentZeroBytes: 16,
+            encrypted: false
+        )
+    }
+
+    func extractUpdateContentZero(_ path: String, output: String) async throws -> UpdateInspection {
+        let info = try await inspectUpdate(path)
+        try? FileManager.default.createDirectory(at: URL(fileURLWithPath: output).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]).write(to: URL(fileURLWithPath: output))
+        return info
+    }
+
+    /// Deterministic macOS local AOT update build for the headless self-check: the
+    /// mock writes the built package manifest path, and failingTitles models a
+    /// build failure (the launcher must keep the base pack and refuse the update).
+    func buildUpdate(titleID: String, displayName: String, productCode: String?, update: UpdatePackageInfo,
+                     advancedOptions: AdvancedBuildOptions, onLine: @escaping (LogLevel, String) -> Void) async throws -> DetectedPackage {
+        for line in [
+            "[update-aot] recompiling update " + update.updateTitleID + " to AOT C (mock)",
+            "[update-aot] linking AOT GamePack under base title " + titleID + " (mock)",
+        ] {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            onLine(.info, line)
+        }
+        if failingTitles.contains(titleID) {
+            throw LauncherFailure(code: "build_failed",
+                                  message: "The update AOT GamePack build failed for " + titleID + ".",
+                                  hint: "The update stays disabled; the base GamePack is kept.",
+                                  detail: "mock 3dsrecomp exit 1", exitCode: 1)
+        }
+        builtTitles.insert(titleID)
+        MockFixtures.ensurePackageTree()
+        let manifest = MockFixtures.builtManifest(for: titleID)
+        return DetectedPackage(
+            titleID: manifest.titleID,
+            displayName: manifest.displayName,
+            productCode: manifest.productCode,
+            displayNames: manifest.displayNames,
+            publisher: manifest.publisher,
+            coverPath: manifest.coverPath,
+            aotVersion: manifest.aotVersion,
+            state: "built",
+            pack: PackFileInfo(sha256: manifest.packSha256 ?? "", bytes: manifest.packBytes ?? 0, format: manifest.packFormat ?? "macho"),
+            issues: []
+        )
+    }
+
     func readManifest(titleID: String) async throws -> PackageManifest {
         if builtTitles.contains(titleID) {
             return MockFixtures.builtManifest(for: titleID)

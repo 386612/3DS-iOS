@@ -382,11 +382,14 @@ private struct GameCard: View {
         alert.messageText = strings.updateMenu
         alert.informativeText = game.update.map {
             String(format: strings.updateStatusFormat, $0.updateTitleID, $0.version, FileProbe.formatBytes($0.bytes))
+                + "\n" + strings.updateAotStatus($0)
         } ?? strings.updateNone
         var actions: [() -> Void] = []
         alert.addButton(withTitle: strings.updateImport)
         actions.append { chooseUpdate() }
         if game.update != nil {
+            alert.addButton(withTitle: strings.updateBuild)
+            actions.append { Task { await model.buildUpdate(titleID: game.titleID) } }
             alert.addButton(withTitle: strings.updateRemove)
             actions.append { model.removeUpdate(titleID: game.titleID) }
         }
