@@ -18,24 +18,35 @@
 
 ## 0.5.0 — planning（0.4.1 之后，待用户确认）
 
-> 详见 .internal/0.5.0-iteration-plan.md；优先级待用户确认。
+> 详见 `.internal/0.5.0-iteration-plan.md`；优先级待用户确认。
 
 - [x] ~~启动器版本检查与更新~~（已在 0.4.1 发布）
 - [x] ~~游戏更新完整性~~（已在 0.4.1 发布）
 - [x] ~~DLC MVP（数据型）~~（已在 0.4.1 发布）
 - [x] ~~纹理包覆盖率诊断~~（已在 0.4.1 发布）
-- [ ] **兼容性/性能矩阵（P1）**：更多大型游戏真机验收（用户自有 ROM），记录内存/首启/帧率/AOT fallback；不承诺未验证作品。
-- [ ] **gpu 0.4.1 后候选**：`zk_perf`/`zk_recompiled_status` 拆分 fallbacks/uncovered/declined；iOS GamePack 路径 hints 收集 + `3dsrecomp hints` 重建 pack；docs/QA interpreted% 语义说明。
-- [ ] **纹理包工具后续（P2）**：更多 pack 格式/HD font atlas；不降低 0023–0026 安全回退。
+
+### 0.5.0 候选（用户 2026-12-02 要求记录）
+
+- [ ] **兼容性/性能矩阵（P1）**：更多大型游戏真机验收（用户自有 ROM，不承诺未验证作品）；每款记录内存峰值/首启时间/帧率/AOT entry points/0 fallback；扩展 `verification-*/` 证据格式与 QA 清单。预估 5–10 人日，依赖设备与 ROM。
+- [ ] **zk_perf 计数拆分（P2，gpu）**：把 `zk_perf`/`zk_recompiled_status` 的 interpreted% 拆成 fallbacks / uncovered（entry 表无入口）/ declined 三类独立计数，免人工确认口径；必要时给 QA 门限提供独立字段。
+- [ ] **iOS GamePack hints 收集与重建（P2，gpu）**：iOS `config.linked` 路径接入 hints 收集（当前 `loader.rs` 仅 desktop/swap 分支设置 `system.hints`），builder 用 `3dsrecomp hints` 合并重建 pack，消除热 title 未被覆盖代码的解释执行（可能小幅提帧）；需真机 A/B 与 AOT-only 门复核。
+- [ ] **纹理包工具后续（P2）**：更多 pack 格式支持/覆盖率诊断增强、可选 HD font atlas 转换；不降低 0023–0026 安全回退语义；launcher 覆盖率详情与 runtime schema 保持对齐。
 - [ ] **Emulator core 大项（P3，独立评估）**：Amiibo、麦克风、摄像头、网络等，暂不塞进 0.5.0。
+
+### 0.4.1 发布后清理（2026-12-02）
+
+- [x] 仓库清理：删除可重建构建产物/缓存约 7.5 GiB（`out/launchers` staging、`builder/target`、`tools/devpush/target`、`launcher/windows/src|tests` 的 bin/obj、`out/shell-040`、`out/media-kit-040-work`、旧 0.4.0 构建输出）。
+- [x] `/mnt/data/tmp` 清理 28 GiB → 2.1 GiB（保留 3DSFormat wineprefix / wine-mono.msi / 工具副本；删除 AOT 工作区、测试 staging、临时日志、git bundle）。
+- [x] 删除 20 个已合并本地分支（仅保留 main；tag v0.1.0–v0.4.1 全部保留）。
+- [x] 新增清理维护清单 `.internal/PROJECT-FILES.md`：以后清理项目文件只维护这一份文档。
 
 ## 0.3.6 — done（内容已随 0.4.0 发布；以下保留为历史记录）
 
 ### 0.3.6 feature candidates（2026-12-01 可行性评估；详见 `.internal/0.3.6-feasibility.md`）
-- [ ] **Texture replacement MVP（P0，优先）**：runtime/FFI merged `2cff607`；三平台 launcher 导入/存储/push/UI merged `3126fa2`；**data-dir push fix** `48343d9`（runtime data_dir=`Documents/data/<TID>`，不是 Games）；设备 0.3.6 已确认 synthetic pack 被 runtime 读取（`texture pack ... 1 pictures`）；剩真实匹配 pack 的视觉替换/回退/性能 QA。
+- [x] **Texture replacement MVP（P0，优先）已完成并随 0.4.0 发布**：runtime/FFI `2cff607`；三平台 launcher 导入/存储/push/UI `3126fa2`；data-dir push fix `48343d9`；0.4.0 真机验证纹理包推送/加载，0.4.1 增加覆盖率诊断（patch 0029 + launcher 工具）。
 - [x] **Decrypted CIA 基础游戏（P0/P1）已完成**：iOS shell `GameRom.cia`；builder/pack + 三平台 launcher merged `0cfb664`；用 3DSFormat（Wine+.NET 4.8）把 CCI 转出 decrypted CIA；launcher CLI 本地 AOT 438s、`.32a` 导出/导入；设备 0.3.6 安装后启动 `GameRom.cia`，AOT 110732 entry points/0 fallbacks/0 interpreted，GPU 60fps；加密 CIA 仍拒绝。
-- [ ] **DLC MVP（P1，数据型）**：运行时 `Config.dlc` 已支持 decrypted DLC CIA；需 launcher 关联/推送、iOS FFI/config、GameInfo schema；约 8–12 人日（2 周）；需 per-title 验证与 low32 匹配修正。
-- [ ] **Game updates（P2）**：运行时支持 update CIA，但 update ExeFS 是完整更新后代码，必须重编 GamePack 并放宽 build-game-pack 的 00040000 title ID；约 15–25 人日（3–5 周），与一 ROM 一 GamePack 冲突，建议 0.4.x 单独 minor。
+- [x] **DLC MVP（P1，数据型）已随 0.4.1 发布**：runtime patch 0028（`zk_set_dlc_paths`/`zk_dlc_status` + preflight）、三平台 launcher 导入/关联/推送/GameInfo/UI、iOS App 发现与 Game Data 页；真机 6/6 contents attach、移除回退、冒充拒绝。
+- [x] **Game updates（P2）已随 0.4.1 发布**：三平台 update 导入/关联/推送/UX + AOT-only 硬门（构建失败拒绝、备份/回滚）；macOS 本地 AOT update 构建补齐；真机 update AOT 144,519 entry points/0 fallback。
 
 ### Runtime / GPU draw path
 - [ ] C6 restructure: attribute fetch only where the scene is vertex-bound; limit/dedupe
@@ -108,7 +119,7 @@
 - **TODO-before.md review (2026-11-30)**: 0.2.0-era file merged here and deleted; implemented items
   above, remaining items are the emulator-core list.
 
-## 0.4.0 — 大版本（规划中；不急于发布）
+## 0.4.0 — released（2026-12-01，历史记录）
 
 - [x] **ROM mmap / 流式加载（0.4.0 最终 payload 三游戏 PASS）**：Plan A patch 0021 + 多窗口 patch 0022 merged；最终 shell 7,399,535 B sha256 53025a88…，launcher tar c0254448…。QA task-58：安装/大 ROM hash 修复/jetsam/MHXX 带包 >10min/多窗口/AOT 0 fallback/60fps 全 PASS；Mario/Zelda 冒烟 PASS。纹理命中率仍 0.65%，task-59 修复映射；评估见 .internal/0.3.7-rom-mmap-evaluation.md。
-- [ ] **启动器版本检查与更新（P1）**：三平台 launcher 启动/设置页查询 GitHub Releases 最新版本（HTTPS），做 semver 比较，显示当前/最新版本并可打开 Release 页面；更新包下载需校验 release asset SHA256、平台/架构、可选签名/哈希，禁止运行中直接替换自身；支持稳定/预发布通道、跳过版本、离线/无 token/API 限流降级；Windows/Linux/macOS 分别实现更新落盘、重启与回滚。iOS app 已有 UpdateChecker 可复用语义，不直接复用代码。验收：最新/落后/离线/限流/预发布五状态、下载校验失败提示、三平台构建。
+- [x] **启动器版本检查与更新（P1）已随 0.4.1 发布**：三平台 GitHub Releases 检查（semver、Stable/Prerelease、跳过版本）、资产 SHA256/大小/平台校验、staged 更新 + detached helper（等待 PID 退出、备份、回滚）、离线/限流/无 token 降级、UI i18n；验收七状态 + Windows 原生 self-test 47 PASS。
