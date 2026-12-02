@@ -928,12 +928,18 @@ patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
   path: the functions they change fall back to the interpreter. Data patches
   (memory writes) are what the shell exposes.
 - Japanese (and other CJK) text drawn through the console's shared font needs a
-  host Japanese font. iOS exposes no readable system font file, so the runtime
-  falls back to its ASCII bitmap font and CJK glyphs show as "?" (a title that
-  never asks for those glyphs is unaffected). Fix: the App bundles an
-  OFL-licensed Japanese font (e.g. Noto Sans JP) and sets `ZAKURO_SHARED_FONT`
-  to its path before `zk_create`; the runtime reads that path first (patch
-  0034) and rasterizes it. The font's license text must ship in THIRD_PARTY
-  like the other third-party inputs.
+  host font: iOS exposes no readable system font file, so without one the
+  runtime falls back to its ASCII bitmap font and CJK glyphs show as "?" (a
+  title that never asks for those glyphs is unaffected). `patch 0034` adds
+  `ZAKURO_SHARED_FONT=<path>` for the Japanese font the App bundles (e.g. Noto
+  Sans JP, OFL); `patch 0035` adds Simplified Chinese for Chinese patched
+  titles: set `ZAKURO_SHARED_FONT_LANG=sc` (default `jp`) and point
+  `ZAKURO_SHARED_FONT_CJK=<path>` at the App's Simplified Chinese font (e.g.
+  Noto Sans SC, OFL). With `sc`, the character table is GB2312 (6,763 hanzi
+  plus symbols and full/half width forms) instead of JIS X 0208; a missing or
+  unusable Chinese font, or an unrecognised language value, logs a warning and
+  falls back to the Japanese font. Both paths are read once, when the shared
+  font is first built, so set the variables before `zk_create`. The fonts'
+  license texts must ship in THIRD_PARTY like the other third-party inputs.
 - Amiibo needs a user-provided 540-byte dump (decrypted, or retail plus the
   user's own `keys.bin`); the runtime ships no Nintendo keys.
