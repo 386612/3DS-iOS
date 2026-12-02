@@ -91,6 +91,10 @@ fi
 # calls; a source regression is refused before compiling.
 grep -q 'Builds {' "$REPO_ROOT/builder/pack/src/main.rs" \
   || { echo "error: builder/pack/src/main.rs has no 'builds' subcommand (launcher exports need it)." >&2; exit 2; }
+grep -q 'Dlc {' "$REPO_ROOT/builder/pack/src/main.rs" \
+  || { echo "error: builder/pack/src/main.rs has no 'dlc' subcommand (launcher DLC import needs it)." >&2; exit 2; }
+grep -q 'Update {' "$REPO_ROOT/builder/pack/src/main.rs" \
+  || { echo "error: builder/pack/src/main.rs has no 'update' subcommand (launcher update import needs it)." >&2; exit 2; }
 grep -rq 'auto_launch' "$REPO_ROOT/builder/pack/src" \
   || { echo "error: builder/pack has no catalog --auto-launch option (single-game IPA export needs it)." >&2; exit 2; }
 
@@ -106,6 +110,14 @@ DEV_PUSH_EXE="$REPO_ROOT/tools/devpush/target/x86_64-pc-windows-gnu/release/devp
 mkdir -p "$WINDOWS_ROOT/Bin"
 cp "$PACK_EXE" "$WINDOWS_ROOT/Bin/3ds2apple-pack.exe"
 cp "$DEV_PUSH_EXE" "$WINDOWS_ROOT/Bin/devpush.exe"
+DEV_PUSH_STRINGS="$(strings -a "$WINDOWS_ROOT/Bin/devpush.exe" || true)"
+[[ "$DEV_PUSH_STRINGS" == *"devpush"* ]] \
+  || { echo "error: Bin/devpush.exe is not the devpush CLI." >&2; exit 2; }
+[[ "$DEV_PUSH_STRINGS" == *"$DEV_PUSH_VERSION"* ]] \
+  || { echo "error: Bin/devpush.exe does not embed the current devpush version $DEV_PUSH_VERSION (stale CLI)." >&2; exit 2; }
+[[ "$DEV_PUSH_STRINGS" == *"capabilities"* ]] \
+  || { echo "error: Bin/devpush.exe has no capabilities contract command (stale CLI)." >&2; exit 2; }
+echo "[single] devpush CLI verified: version $DEV_PUSH_VERSION, capabilities present ($(sha256sum "$WINDOWS_ROOT/Bin/devpush.exe" | cut -d' ' -f1 | cut -c1-16)…)"
 
 # Static capability/version gate: the Windows PE cannot run on this Linux host, so
 # verify its embedded clap command/flag literals and version string instead.
@@ -116,11 +128,16 @@ PACK_STRINGS="$(strings -a "$WINDOWS_ROOT/Bin/3ds2apple-pack.exe" || true)"
   || { echo "error: Bin/3ds2apple-pack.exe is not the 3ds2apple-pack CLI." >&2; exit 2; }
 [[ "$PACK_STRINGS" == *"$PACK_VERSION"* ]] \
   || { echo "error: Bin/3ds2apple-pack.exe does not embed the current builder version $PACK_VERSION." >&2; exit 2; }
+PACK_STRINGS_LOWER="${PACK_STRINGS,,}"
 [[ "$PACK_STRINGS" == *"builds"* ]] \
   || { echo "error: Bin/3ds2apple-pack.exe has no 'builds' subcommand (stale CLI; exports would fail)." >&2; exit 2; }
-[[ "$PACK_STRINGS" == *"auto-launch"* ]] \
+[[ "$PACK_STRINGS_LOWER" == *"auto-launch"* ]] \
   || { echo "error: Bin/3ds2apple-pack.exe has no 'catalog --auto-launch' option (stale CLI; IPA export would fail)." >&2; exit 2; }
-echo "[single] pack CLI verified: version $PACK_VERSION, builds + catalog --auto-launch present ($(sha256sum "$WINDOWS_ROOT/Bin/3ds2apple-pack.exe" | cut -d' ' -f1 | cut -c1-16)…)"
+[[ "$PACK_STRINGS_LOWER" == *"dlc"* ]] \
+  || { echo "error: Bin/3ds2apple-pack.exe has no 'dlc' subcommand (stale CLI; DLC import would fail)." >&2; exit 2; }
+[[ "$PACK_STRINGS_LOWER" == *"update"* ]] \
+  || { echo "error: Bin/3ds2apple-pack.exe has no 'update' subcommand (stale CLI; game-update import would fail)." >&2; exit 2; }
+echo "[single] pack CLI verified: version $PACK_VERSION, builds + catalog --auto-launch + dlc/update present ($(sha256sum "$WINDOWS_ROOT/Bin/3ds2apple-pack.exe" | cut -d' ' -f1 | cut -c1-16)…)"
 
 # 3b. Windows local-build payload: 3dsrecomp.exe (built from the pinned upstream).
 if [ ! -f "$WINDOWS_ROOT/Bin/3dsrecomp.exe" ]; then
