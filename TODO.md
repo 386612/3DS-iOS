@@ -72,7 +72,9 @@
 - [x] **最终 0.5.0 三平台资产 + 完整发布门 PASS**（task-35，源 cc70a48）：366,866,559 B（Win 154,871,789 / `6575df75…`、mac 6,419,267 / `afd7befb…`、Linux 205,575,503 / `22d08a77…`），verify 34/0/0，包内 NOTICE/THIRD_PARTY 字节一致。
 - [x] docs 填最终资产 size/SHA + release notes 定稿（`00c7a0d` → main `8577c71`；TBD 0 / 0.4.1 0 / HTML parse OK）。
 - [x] docs 公开文案补实体摄像头/Amiibo/New3DS（`6027314` → main `7ce4558`；四语 README/docs EN/ZH/press/media-kit，0 TBD/0 0.4.1/0 旧说法）。
-- [ ] **用户新增（2026-12-02 21:1x）**：AR 相机 ROM 已解密/AOT/安装（Pokémon Dream Radar，title 0004000000073200）；系统补充项 gpu task-42 进行中；ios-ui task-43 ✅；amiibo 计划增加 **decrypted 540B dump** 输入路径（参考 wumiibo 行为，无需 Nintendo key；GPLv3 仅读架构）；AR 标题日文 `?` 待 gpu 评估 shared_font。完成后需再重建 shell/资产并再刷 docs 资产数据。
+- [x] **RT3+UI3 合并**（main 184c261）：patch 0032 系统资料（用户名/MAC/设备 ID/游戏币/步数）、patch 0033 已解密 amiibo dump、patch 0034 shared-font env；UI 系统页 + Amiibo keys UX。
+- [x] AR 日文 ? 根因（iOS 无日文字体）；OFL 日文字体子集已生成 4,290,364 B / 60186f09… → ios-ui task-45 打包+setenv、docs task-46 OFL 法务。
+- [ ] 重建 shell/资产 → qa（AR 实体摄像头/日文字体/系统项/decrypted amiibo 若素材到位）→ docs 再刷资产数据 → tag/Release（需用户批准）。
 - [ ] qa 最终冒烟（相机/amiibo 页 UI + New3DS + 回归；实体相机画面/amiibo 读取待用户素材→N/A）→ docs 公开文案补齐实体摄像头/Amiibo/New3DS（task-41，进行中）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
 
 ### 0.4.1 发布后清理（2026-12-02）
