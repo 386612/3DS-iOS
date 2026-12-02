@@ -770,6 +770,55 @@ int32_t zk_set_render_scale(uint32_t scale);
 int32_t zk_set_update_path(const char *path);
 
 /**
+ * Sets the decrypted DLC CIAs the next zk_create()/zk_create_presented() loads
+ * with, or clears them.
+ *
+ * The launcher pushes a title's decrypted DLC CIAs to
+ * Documents/Games/<BASE_TITLE_ID>/dlc/ and the app discovers the files itself;
+ * pass their paths here before the load (the runtime keeps no folder contract
+ * of its own). The next load checks every file before the loader reads it: it
+ * must be a decrypted DLC CIA whose title id's low 32 bits equal the base
+ * game's (a game, its update and its DLC differ only in the title id's high
+ * half: 00040000, 0004000E, 0004008C), holding readable RomFS contents. An
+ * encrypted file, a base game or update CIA (those carry executable code),
+ * another game's DLC, an incomplete file or an unreadable content is refused
+ * and logged, never attached; the base game still loads. A refusal is reported
+ * by zk_dlc_status(), not by a failed zk_create().
+ *
+ * DLC is data-only: its bytes are read through the RomFS and never executed, so
+ * the AOT-only path is unchanged. ios/zakuro-ios/docs/dlc.md has the data
+ * contract, the status line's schema and a Swift example.
+ *
+ * Pass NULL or count 0 to play the base game alone. The setting is process-wide
+ * and read while a system loads; a loaded system keeps the DLC it started with.
+ *
+ * @param paths Array of count NUL-terminated UTF-8 paths to decrypted DLC CIAs.
+ * @param count How many paths, at most 64. 0 clears the setting.
+ * @return 0 on success; -1 for a NULL array with a non-zero count, a NULL,
+ *         non-UTF-8 or empty path, or more than 64 files (the setting is left
+ *         unchanged and zk_last_error() has the reason).
+ */
+int32_t zk_set_dlc_paths(const char *const *paths, uint32_t count);
+
+/**
+ * What the runtime did with the DLC paths set for this handle's load, in one
+ * line: every CIA it attached (title id, version, path and content indexes) and
+ * every file it left out with the reason (encrypted, a base game or update CIA,
+ * another game's DLC, incomplete).
+ *
+ * A refused file never fails the load: the base game runs without it and this
+ * line says why, so the app can show which DLC is installed but not usable. The
+ * report belongs to the load that made the handle; changing
+ * zk_set_dlc_paths() afterwards does not change it. A NULL handle gets a
+ * readable line instead of an error.
+ *
+ * The pointer is owned by the library and stays valid until the next status
+ * call on the same thread; copy it (String(cString:) in Swift), do not free it.
+ * ios/zakuro-ios/docs/dlc.md has examples and the schema.
+ */
+const char *zk_dlc_status(zk_system_t system);
+
+/**
  * What a loaded system ended up drawing the 3D on: the host GPU through Vulkan
  * (MoltenVK over Metal on iOS) with the resolution scale, whether the screens
  * go straight to the CAMetalLayer or are read back, a request that fell back to

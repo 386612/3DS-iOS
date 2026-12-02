@@ -23,6 +23,12 @@ profiling = []
 [dependencies]
 zakuro-core = { path = "../zakuro-core" }
 zakuro-common = { path = "../zakuro-common" }
+# The DLC preflight reads the DLC CIAs and the base ROM's executable NCCH
+# header itself: the base game's program id (`rom_program_id`) and each DLC's
+# title id, encryption flags and content RomFS come from this crate's readers.
+# Its `testing` feature (dev-dependency below) builds the synthetic base/DLC
+# fixtures for the Rust tests; it is never enabled in the static library.
+zakuro-fs = { path = "../zakuro-fs" }
 # The Vulkan device type the hardware-rendering probe makes (`SharedDevice`) and
 # the `Config.device` the loader draws on. `zakuro-core` already enables the
 # `vulkan` feature for every build (it draws the 3D on the host GPU when
@@ -44,3 +50,8 @@ raw-window-handle = "0.6"
 # warnings, ...) to stderr, where `idevicesyslog` can see them. Nothing else in
 # an iOS app installs a logger, so without this those records are dropped.
 log = { version = "0.4", default-features = false }
+
+[dev-dependencies]
+# The synthetic decrypted base game and DLC CIAs the Rust tests read; the
+# `testing` builders are not part of a normal build.
+zakuro-fs = { path = "../zakuro-fs", features = ["testing"] }

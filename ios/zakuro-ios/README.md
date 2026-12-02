@@ -235,13 +235,15 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_hardware_option(name, value)` | Renderer switches (`gpu_shaders`, `cpu_shaders`, `static_blend`, `float_depth`, …); NULL/empty unsets. `0`, or `-1` for an unknown name/NULL/non-UTF-8. Call before `zk_create` |
 | `zk_set_render_scale(scale)` | Internal 3D render scale of the host-GPU renderer: `1`–`4` (`1` = 400×240, `4` = 1600×960) for the next `zk_create`/`zk_create_presented`; a loaded system keeps its scale (no run-time renderer rebuild), and the software renderer always draws at `1`×. `0`, or `-1` when the scale is outside `1..4` (setting unchanged, reason in `zk_last_error`). Call before the load |
 | `zk_set_texture_packs(enabled)` | Texture packs for the next `zk_create`/`zk_create_presented` (default on; `0` turns them off). Process-wide; a loaded system keeps what it started with. The pack lives in `data_dir/mods/<title id>/textures` (Citra/Azahar layout); the loader reads nothing when the folder is absent. Returns `0` |
+| `zk_set_dlc_paths(paths, count)` | The decrypted DLC CIAs the next `zk_create`/`zk_create_presented` loads with; `NULL`/`0` clears them. Process-wide, read while a system loads; a loaded system keeps the DLC it started with. Every file is checked before the loader reads it: a decrypted DLC CIA whose title id **low half** equals the base game's, holding readable RomFS contents. Encrypted files, a base game or update CIA (executable code), another game's DLC and incomplete files are refused and logged, never attached (the base game still loads). `0`, or `-1` for a NULL array with a count, a NULL/non-UTF-8/empty path, or more than 64 files (setting unchanged, reason in `zk_last_error`). DLC is data-only and never executed; `docs/dlc.md` has the contract |
+| `zk_dlc_status(system)` | One line on what that handle's load attached (title id, version, path, content indexes) and every file it left out with the reason (encrypted, another game's, incomplete); a NULL handle gets a readable line. Library-owned thread-local pointer like `zk_recompiled_status`. `docs/dlc.md` has the schema |
 | `zk_hardware_status(system)` | One-line renderer + present status: host GPU with scale and whether the screens go straight to the Metal layer or are read back; requested-but-fell-back, or software. A NULL handle reports the last probe. Pointer is library-owned like `zk_recompiled_status` |
 
 Additional diagnostics used by the app's HUD/logs include
 `zk_last_frame_micros`, `zk_last_frame_gpu_busy_micros`,
 `zk_last_screen_read_micros`, `zk_last_audio_take_micros`,
-`zk_recompiled_status`, `zk_profiler_start` and `zk_profiler_hot_spots` (see
-`src/lib.rs`).
+`zk_recompiled_status`, `zk_dlc_status`, `zk_profiler_start` and
+`zk_profiler_hot_spots` (see `src/lib.rs`).
 
 `zk_last_frame_gpu_busy_micros()` is the software GPU's command-list walk inside
 the last `zk_run_frame()` (the `gpu` half of the `zk_perf` split); the rest of
@@ -252,7 +254,8 @@ first-use pipeline compile are told apart on a device. It is declared in
 
 The hardware functions keep the same error contract as `zk_create`:
 `zk_hardware_probe` (no Vulkan device), `zk_set_vulkan_library` and
-`zk_set_hardware_option` (invalid arguments), and the presenter calls
+`zk_set_hardware_option` (invalid arguments), `zk_set_dlc_paths` (invalid path
+array/entry), and the presenter calls
 (`zk_presenter_create` on a bad view/size, `zk_create_presented` on a load or
 device failure, `zk_present` on a presentation failure) write `zk_last_error` on
 the calling thread; `zk_set_hardware_renderer` and `zk_set_texture_packs` cannot fail.
@@ -611,6 +614,43 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
   requested is not a mapping failure, it belongs to a screen this session did
   not reach.
 
+## Downloadable content (DLC) (0.4.1)
+
+A title's DLC are data packs it opens by content index, shipped as decrypted
+CIAs. The launcher pushes them to `Documents/Games/<BASE_TITLE_ID>/dlc/*.cia`,
+the app discovers the files itself and hands their paths to
+`zk_set_dlc_paths` before `zk_create`/`zk_create_presented`; the runtime keeps no
+folder contract of its own. `docs/dlc.md` is the full contract (paths, C ABI,
+Swift example, log/status lines, title id rules and limits); the short version:
+
+- The next load checks every file before the loader reads it: a decrypted DLC
+  CIA whose title id **low 32 bits** equal the base game's (a game, its update
+  and its DLC differ only in the title id's high half: `00040000`, `0004000E`,
+  `0004008C`; the loader's own `same_game` rule), holding readable RomFS
+  contents. The base ROM's title id comes from
+  `zakuro_fs::rom_program_id` (patch 0028), which reads only the executable NCCH
+  header.
+- Encrypted files, a base game or update CIA (those carry executable code),
+  another game's DLC, a file holding none of its contents, an encrypted or
+  executable content, and duplicate paths' extra copies are refused or noted;
+  two files carrying the same DLC title attach the first and refuse the second.
+  Only accepted paths reach `Config.dlc`.
+- A refusal **never fails the load**: the base game runs, the log line
+  `zk_create: DLC left out: <path>: <reason>` says why, and `zk_dlc_status`
+  reports what attached and what did not, so the app can show it.
+- DLC is data-only: its bytes are read through the RomFS by the FS service and
+  never executed, and the preflight runs no guest code. The AOT-only path is
+  unchanged.
+- The loader logs each attached DLC with its title id, version, path, held
+  content indexes and missing indexes (patch 0028), so `idevicesyslog` alone
+  shows what was matched.
+
+Tests build synthetic decrypted CXI/CIA fixtures in memory
+(`zakuro_fs::testing`; no game data is committed): valid, encrypted, low-half
+mismatch, base/update CIA offered as DLC, missing contents, duplicate paths, two
+files of one DLC title, encrypted content and executable content, plus two
+`zk_create` integration tests through the FFI.
+
 ## GPU execution timing and renderer A/B switches (0.1.3)
 
 `zk_perf`'s `gpu` column times the host's command-list walk, which is what the
@@ -767,6 +807,20 @@ cd third_party/zakuro
 cargo test -p zakuro-ios --lib keyboard
 ```
 
+The DLC preflight and the two DLC ABI functions have host tests in `src/dlc.rs`
+and `src/lib.rs`: synthetic decrypted CXI/CIA fixtures (built by
+`zakuro_fs::testing`, no game data) for a valid DLC, an encrypted CIA, another
+game's DLC (low-half mismatch), a base/update CIA offered as DLC, missing
+contents, duplicate paths, two files of one DLC title, an encrypted content and
+an executable content; the setter's argument errors and clearing; and two
+`zk_create` integration tests (one valid DLC attached, one refused DLC that does
+not fail the load). They need no ROM and no keys:
+
+```bash
+cd third_party/zakuro
+cargo test -p zakuro-ios --lib dlc
+```
+
 ## Layout
 
 ```text
@@ -775,6 +829,9 @@ src/lib.rs       C ABI, handle/error handling, linked table wiring, hardware FFI
 src/presenter.rs A1 CAMetalLayer presentation: presenter/swapchain FFI, touch mapping
 src/savestate.rs  saved states: size/copy/discard/load FFI, container preflight
 src/cheats.rs    cheat file FFI: load/save/count/json/set_enabled, atomic write
+src/dlc.rs       DLC: pending paths, per-load preflight (title low half, decryption,
+                 content RomFS, executable-code refusal), per-handle status reports
+docs/dlc.md      DLC data contract and C ABI for the app (ios-ui, T-DLC3)
 src/perf.rs      frame-time logging and profiler helpers
 build.rs         linked-build title ID validation
 Cargo.toml       staticlib crate; `linked` and `profiling` features
