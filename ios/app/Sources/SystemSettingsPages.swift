@@ -45,6 +45,25 @@ struct SystemSettingsPage: View {
                 Text("Emulation")
             }
 
+            // 0.5.0 final: the character set of the bundled shared font the
+            // console's own text uses (Japanese JIS X 0208 or Simplified Chinese
+            // GB2312 for Chinese fan translations).
+            Section {
+                SettingsChoiceRow(
+                    title: "Shared font language",
+                    description: "The character set of the bundled font the console's own text uses.",
+                    hint: settings.sharedFontLanguage.detail,
+                    choices: SharedFontLanguage.allCases,
+                    selection: persistedBinding(settings, \.sharedFontLanguage),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-shared-font-language")
+            } header: {
+                Text("Shared font")
+            } footer: {
+                Text("The home menu, applets and titles draw their own text with this character set. The runtime reads the bundled font once per app launch: a change applies after the app is restarted.")
+            }
+
             Section {
                 SettingsChoiceRow(
                     title: "Region",

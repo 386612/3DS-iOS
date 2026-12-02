@@ -481,6 +481,41 @@ enum SystemProfile {
     }
 }
 
+// MARK: - Shared font (0.5.0 final)
+
+/// The character set of the bundled shared font the console's own text uses
+/// (0.5.0 final). The runtime exposes the console's shared font (home menu,
+/// applets and titles draw with it); on a phone there is no console font, so the
+/// app bundles OFL subsets and picks one by language:
+/// - Japanese: JIS X 0208 subset (Noto Sans JP).
+/// - Simplified Chinese: GB2312 subset (Noto Sans SC), for Chinese fan
+///   translations that draw simplified Chinese through the shared font.
+/// The value becomes the runtime's ZAKURO_SHARED_FONT_LANG before the app loads
+/// a game; the runtime reads it once per app launch, so a change applies after
+/// the app is restarted.
+enum SharedFontLanguage: String, Codable, CaseIterable, Identifiable {
+    case japanese = "jp"
+    case simplifiedChinese = "sc"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .japanese: return L10n.tr("Japanese")
+        case .simplifiedChinese: return L10n.tr("Simplified Chinese")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .japanese:
+            return L10n.tr("The console's own text uses the JIS X 0208 Japanese character set.")
+        case .simplifiedChinese:
+            return L10n.tr("The console's own text uses the GB2312 simplified Chinese character set, for Chinese fan translations.")
+        }
+    }
+}
+
 // MARK: - Texture sampling
 
 /// The global texture sampler override, the value zk_set_texture_sampling()

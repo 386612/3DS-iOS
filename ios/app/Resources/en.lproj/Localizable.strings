@@ -1334,3 +1334,9 @@
 "An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs. Amiibo keys are your own console's keys.bin (amiitool's retail key file) next to the dump; this app never bundles or downloads keys." = "An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs. Amiibo keys are your own console's keys.bin (amiitool's retail key file) next to the dump; this app never bundles or downloads keys.";
 "The amiibo keys file could not be read: %@" = "The amiibo keys file could not be read: %@";
 "The amiibo keys file is %ld bytes; amiitool's 160-byte keys.bin (raw or 320 hex characters) is expected." = "The amiibo keys file is %ld bytes; amiitool's 160-byte keys.bin (raw or 320 hex characters) is expected.";
+"Shared font" = "Shared font";
+"Shared font language" = "Shared font language";
+"The character set of the bundled font the console's own text uses." = "The character set of the bundled font the console's own text uses.";
+"The console's own text uses the JIS X 0208 Japanese character set." = "The console's own text uses the JIS X 0208 Japanese character set.";
+"The console's own text uses the GB2312 simplified Chinese character set, for Chinese fan translations." = "The console's own text uses the GB2312 simplified Chinese character set, for Chinese fan translations.";
+"The home menu, applets and titles draw their own text with this character set. The runtime reads the bundled font once per app launch: a change applies after the app is restarted." = "The home menu, applets and titles draw their own text with this character set. The runtime reads the bundled font once per app launch: a change applies after the app is restarted.";
