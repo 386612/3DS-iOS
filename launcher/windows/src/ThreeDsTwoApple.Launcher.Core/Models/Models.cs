@@ -90,6 +90,12 @@ public sealed class LibraryEntry
     /// <summary>Optional decrypted update CIA associated with this base game.</summary>
     public UpdatePackageInfo? Update { get; set; }
 
+    /// <summary>Decrypted DLC CIAs associated with this base game (data-only; pushed to Documents/Games/&lt;TID&gt;/dlc/).</summary>
+    public List<DlcPackageInfo> Dlc { get; set; } = new();
+
+    /// <summary>Remote DLC file names written by the last successful push (to clear removed DLC).</summary>
+    public List<string> PushedDlcFiles { get; set; } = new();
+
     /// <summary>
     /// Recorded identity of the last successful local build: the
     /// <c>buildCompatVersion</c> marker and the ROM SHA-256. Deploy/"Build now" reuse

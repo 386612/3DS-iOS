@@ -20,6 +20,30 @@ struct UpdatePackageInfo: Equatable {
     var contentZeroBytes: Int64
 }
 
+/// One decrypted DLC CIA associated with a base game (data-only; pushed to
+/// Documents/Games/<BASE_TITLE_ID>/dlc/*.cia and discovered by the iOS app).
+struct DlcPackageInfo: Equatable {
+    var dlcTitleID: String
+    var baseTitleID: String
+    var version: UInt32
+    var contentCount: Int
+    var ciaPath: String
+    var bytes: Int64
+    var sha256: String
+
+    /// Remote file name inside Documents/Games/<BASE_TITLE_ID>/dlc/.
+    var fileName: String { (ciaPath as NSString).lastPathComponent }
+}
+
+/// Result of "3ds2apple-pack dlc inspect --json".
+struct DlcInspection: Equatable {
+    var dlcTitleID: String
+    var baseTitleID: String
+    var version: UInt32
+    var contents: [UpdateContentInfo]
+    var encrypted: Bool
+}
+
 struct UpdateContentInfo: Equatable {
     var index: UInt16
     var bytes: Int64

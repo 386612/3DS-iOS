@@ -88,6 +88,21 @@ public sealed record BuildPackageImportResult(
 /// <summary>One content chunk reported by <c>pack update inspect --json</c>.</summary>
 public sealed record UpdateContentInfo(int Index, long Bytes, bool Encrypted);
 
+/// <summary>Result of <c>pack dlc inspect --json</c> (data-only DLC; low 32 title bits match the base game).</summary>
+public sealed record DlcInspectResult(
+    string Path,
+    string Container,
+    string DlcTitleID,
+    string BaseTitleID,
+    int Version,
+    bool Encrypted,
+    IReadOnlyList<UpdateContentInfo> Contents,
+    ProcessResult Process)
+{
+    public bool Ok => Process.Ok && !Encrypted && !string.IsNullOrWhiteSpace(BaseTitleID)
+                      && !string.IsNullOrWhiteSpace(DlcTitleID) && Contents.Count > 0;
+}
+
 /// <summary>Result of <c>pack update inspect --json</c>.</summary>
 public sealed record UpdateInspectResult(
     string Path,
@@ -214,6 +229,34 @@ public sealed class PackCli
 
     /// <summary>List queued/built packages.</summary>
     /// <summary>Inspect a decrypted update CIA/CXI. An encrypted update exits nonzero.</summary>
+    /// <summary>Inspect a decrypted DLC CIA via <c>3ds2apple-pack dlc inspect --json</c>.</summary>
+    public async Task<DlcInspectResult> InspectDlcAsync(string dlcPath, CancellationToken cancellationToken = default)
+    {
+        var process = await RunPackAsync(new[] { "dlc", "inspect", dlcPath }, cancellationToken).ConfigureAwait(false);
+        using var document = Json.TryParse(process.StdOut);
+        var root = document?.RootElement;
+        var contents = new List<UpdateContentInfo>();
+        if (root is { ValueKind: JsonValueKind.Object })
+        {
+            foreach (var element in Json.Array(root.Value, "contents"))
+            {
+                contents.Add(new UpdateContentInfo(
+                    (int)(Json.Long(element, "index") ?? 0),
+                    Json.Long(element, "bytes") ?? 0,
+                    Json.Bool(element, "encrypted") ?? false));
+            }
+        }
+        return new DlcInspectResult(
+            Json.String(root ?? default, "path") ?? dlcPath,
+            Json.String(root ?? default, "container") ?? string.Empty,
+            Json.String(root ?? default, "dlcTitleID") ?? string.Empty,
+            Json.String(root ?? default, "baseTitleID") ?? string.Empty,
+            (int)(Json.Long(root ?? default, "version") ?? 0),
+            Json.Bool(root ?? default, "encrypted") ?? false,
+            contents,
+            process);
+    }
+
     public async Task<UpdateInspectResult> InspectUpdateAsync(string updatePath, CancellationToken cancellationToken = default)
     {
         var process = await RunPackAsync(new[] { "update", "inspect", updatePath }, cancellationToken).ConfigureAwait(false);

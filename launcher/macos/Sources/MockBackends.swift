@@ -569,6 +569,27 @@ final class MockPackBackend: PackBackend {
         )
     }
 
+    /// Deterministic DLC inspection for the headless self-check: accepts a decrypted
+    /// fixture DLC and rejects encrypted / non-DLC paths with the CLI's codes.
+    func inspectDlc(_ path: String) async throws -> DlcInspection {
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        let lower = path.lowercased()
+        if lower.contains("encrypted") {
+            throw LauncherFailure(code: "dlc_inspect_failed", message: "the .cia is encrypted; DLC must be a decrypted CIA.", hint: "Decrypt the DLC archive first.", detail: path, exitCode: 1)
+        }
+        if lower.contains("base") || lower.contains("update") {
+            throw LauncherFailure(code: "dlc_inspect_failed", message: "This is a base game or update CIA (executable code), not DLC.", hint: "Choose a decrypted DLC .cia.", detail: path, exitCode: 1)
+        }
+        let base = MockFixtures.titlePokemonY
+        return DlcInspection(
+            dlcTitleID: "0004008C" + String(base.suffix(8)),
+            baseTitleID: base,
+            version: 0,
+            contents: [UpdateContentInfo(index: 0, bytes: 16, encrypted: false)],
+            encrypted: false
+        )
+    }
+
     func readManifest(titleID: String) async throws -> PackageManifest {
         if builtTitles.contains(titleID) {
             return MockFixtures.builtManifest(for: titleID)

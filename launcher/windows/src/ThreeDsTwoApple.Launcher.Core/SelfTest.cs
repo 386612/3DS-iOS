@@ -222,6 +222,45 @@ public static class SelfTest
             //     seven check states, verified download, staging/rollback helper contract.
             UpdateSelfCheck.Run(Line, Path.Combine(temporaryRoot, "update-selfcheck"));
 
+            // 1i. DLC contract (data-only): title rules + additive GameInfo schema.
+            var dlcSample = new Models.DlcPackageInfo
+            {
+                DlcTitleID = "0004008C001CC400",
+                BaseTitleID = "00040000001CC400",
+                Version = 0,
+                ContentCount = 6,
+                CiaFileName = "0004008C001CC400.cia",
+                CiaBytes = 174_592,
+                CiaSha256 = new string('a', 64),
+            };
+            var dlcRules = BuildPipeline.DlcPackageService.IsDlcTitle(dlcSample.DlcTitleID)
+                           && BuildPipeline.DlcPackageService.MatchesBaseTitle(dlcSample.DlcTitleID, dlcSample.BaseTitleID)
+                           && !BuildPipeline.DlcPackageService.IsDlcTitle("00040000001CC400")
+                           && !BuildPipeline.DlcPackageService.IsDlcTitle("0004000E001CC400")
+                           && !BuildPipeline.DlcPackageService.MatchesBaseTitle("0004008C00055E00", dlcSample.BaseTitleID);
+            Line(dlcRules ? "PASS" : "FAIL", "DLC title rules (0004008C + low 32 bits)",
+                dlcRules ? "DLC title/base matching follows the runtime contract" : "DLC title rules are wrong");
+            try
+            {
+                var dlcDocument = GameInfoWriter.Build("00040000001CC400", "Example Game", null, 1, null, null,
+                    new string('b', 64), 1024, DateTimeOffset.UtcNow, dlc: new[] { dlcSample });
+                var dlcJson = System.Text.Json.JsonSerializer.Serialize(dlcDocument, Util.Json.WriteOptions);
+                var noDlcJson = System.Text.Json.JsonSerializer.Serialize(
+                    GameInfoWriter.Build("00040000001CC400", "Example Game", null, 1, null, null, new string('b', 64), 1024, DateTimeOffset.UtcNow),
+                    Util.Json.WriteOptions);
+                var dlcSchema = dlcJson.Contains("\"dlc\"", StringComparison.Ordinal)
+                                && dlcJson.Contains("\"contentCount\"", StringComparison.Ordinal)
+                                && dlcJson.Contains("\"size\"", StringComparison.Ordinal)
+                                && dlcJson.Contains("\"sha256\"", StringComparison.Ordinal)
+                                && !noDlcJson.Contains("\"dlc\"", StringComparison.Ordinal);
+                Line(dlcSchema ? "PASS" : "FAIL", "GameInfo dlc additive schema",
+                    dlcSchema ? "dlc[] with file/titleID/version/size/sha256/contentCount; omitted without DLC" : dlcJson);
+            }
+            catch (ArgumentException exception)
+            {
+                Line("FAIL", "GameInfo dlc additive schema", exception.Message);
+            }
+
             // 2. Pinned Impactor digests must be exactly the official v2.7.3 assets.
             var pinsOk =
                 ImpactorPins.Impactor.Sha256 == "ebf939f8c8e74b4cd693d2f9871db4b8304f12396181fdd17404a127427b9923"

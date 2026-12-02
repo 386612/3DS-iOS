@@ -64,6 +64,11 @@ enum Command {
         #[command(subcommand)]
         command: UpdateCommand,
     },
+    /// Inspect a decrypted DLC CIA (data-only downloadable content; same low title ID as its base game).
+    Dlc {
+        #[command(subcommand)]
+        command: DlcCommand,
+    },
     /// Manage the per-game package queue and directories.
     Packages {
         #[command(subcommand)]
@@ -108,6 +113,16 @@ enum UpdateCommand {
         /// Output path for content 0.
         #[arg(long, value_name = "FILE")]
         out: PathBuf,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum DlcCommand {
+    /// Report DLC title/base title/version/contents and reject encrypted DLC.
+    Inspect {
+        /// Decrypted DLC CIA (data-only, not a base game or update).
+        #[arg(value_name = "DLC")]
+        dlc: PathBuf,
     },
 }
 
@@ -346,6 +361,9 @@ fn run(cli: Cli) -> Result<i32> {
         Command::Rom { command } => match command {
             RomCommand::Inspect { roms } => cmd_rom_inspect(&roms, json),
         },
+        Command::Dlc { command } => match command {
+            DlcCommand::Inspect { dlc } => cmd_dlc_inspect(&dlc, json),
+        },
         Command::Update { command } => match command {
             UpdateCommand::Inspect { update } => cmd_update_inspect(&update, json),
             UpdateCommand::Extract { update, out } => cmd_update_extract(&update, &out, json),
@@ -416,6 +434,29 @@ fn cmd_update_extract(update_path: &Path, output: &Path, json: bool) -> Result<i
         println!(
             "  updateTitleID={} baseTitleID={} version={} content0={} bytes",
             info.update_title_id, info.base_title_id, info.version, info.content_zero_bytes
+        );
+    }
+    Ok(0)
+}
+
+// --- dlc inspect -----------------------------------------------------------
+
+fn cmd_dlc_inspect(dlc_path: &Path, json: bool) -> Result<i32> {
+    let info = builder_pack::dlc::inspect(dlc_path)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&info)?);
+    } else {
+        println!(
+            "{}  dlcTitleID={}  baseTitleID={}  version={}  contents={}",
+            info.path.display(),
+            info.dlc_title_id,
+            info.base_title_id,
+            info.version,
+            info.contents
+                .iter()
+                .map(|content| format!("{}:{}", content.index, content.bytes))
+                .collect::<Vec<_>>()
+                .join(",")
         );
     }
     Ok(0)

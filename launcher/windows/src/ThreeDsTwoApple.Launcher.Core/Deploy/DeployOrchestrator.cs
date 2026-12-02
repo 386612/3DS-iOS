@@ -170,7 +170,12 @@ public sealed class LauncherGameDataPusher : IGameDataPusher
                 ? null
                 : _workspace.UpdateCiaPath(entry.TitleID),
             replaceRemoteUpdate: entry.Update is not null
-                || entry.PushedFiles.Contains("update.cia", StringComparer.Ordinal));
+                || entry.PushedFiles.Contains("update.cia", StringComparer.Ordinal),
+            dlc: entry.Dlc,
+            dlcDirectory: entry.Dlc.Count == 0
+                ? null
+                : _workspace.DlcDirectory(entry.TitleID),
+            replaceRemoteDlc: entry.Dlc.Count > 0 || entry.PushedDlcFiles.Count > 0);
     }
 
     public Task<PushOutcome> PushAsync(
@@ -782,6 +787,10 @@ public sealed class DeployOrchestrator
                 }
                 entry.PushedAt = DateTimeOffset.UtcNow;
                 entry.PushedFiles = plan.Files.Select(file => file.RemoteName).ToList();
+                entry.PushedDlcFiles = plan.Files
+                    .Where(file => file.RemoteName.StartsWith("dlc/", StringComparison.Ordinal))
+                    .Select(file => file.RemoteName)
+                    .ToList();
                 entry.LastError = null;
                 _workspace.SaveState();
                 MarkGame(games, entry.TitleID, game => game with { Verified = true });

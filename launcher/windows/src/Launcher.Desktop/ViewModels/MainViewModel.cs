@@ -39,6 +39,8 @@ public sealed class GameRow : ObservableObject
         ImportUpdateCommand = new RelayCommand(() => _owner.RequestUpdateImport(this), () => !_owner.IsBusy);
         RemoveUpdateCommand = new AsyncRelayCommand(() => _owner.RemoveUpdateAsync(this), () => !_owner.IsBusy && HasUpdate);
         BuildUpdateCommand = new AsyncRelayCommand(() => _owner.BuildUpdateAsync(this), () => !_owner.IsBusy && HasUpdate);
+        ImportDlcCommand = new RelayCommand(() => _owner.RequestDlcImport(this), () => !_owner.IsBusy);
+        RemoveDlcCommand = new AsyncRelayCommand(() => _owner.RemoveDlcAsync(this), () => !_owner.IsBusy && HasDlc);
         RemoveTexturePackCommand = new AsyncRelayCommand(() => _owner.RemoveTexturePackAsync(this), () => !_owner.IsBusy && HasTexturePack);
         RepushTexturePackCommand = new AsyncRelayCommand(() => _owner.RepushTexturePackAsync(this), () => !_owner.IsBusy && CanRepushTextures);
         Refresh();
@@ -128,12 +130,29 @@ public sealed class GameRow : ObservableObject
     public string UpdateRemoveLabel => Loc.T("library.update.remove");
     public string UpdateBuildLabel => Loc.T("library.update.build");
 
+    /// <summary>Optional decrypted DLC CIAs (data-only; pushed to Documents/Games/&lt;TID&gt;/dlc/).</summary>
+    public bool HasDlc => Entry.Dlc.Count > 0;
+
+    public bool HasMultipleDlc => Entry.Dlc.Count > 1;
+
+    public string DlcLine => Entry.Dlc.Count == 0
+        ? Loc.T("library.dlc.none")
+        : Loc.T("library.dlc.status",
+            Entry.Dlc.Count.ToString(CultureInfo.InvariantCulture),
+            Entry.Dlc[0].Version.ToString(CultureInfo.InvariantCulture),
+            FormatBytes(Entry.Dlc.Sum(item => item.CiaBytes)));
+
+    public string DlcImportLabel => Loc.T("library.dlc.import");
+    public string DlcRemoveLabel => Loc.T("library.dlc.remove");
+
     public AsyncRelayCommand RemoveCommand { get; }
 
     public RelayCommand ImportTextureFolderCommand { get; }
     public RelayCommand ImportUpdateCommand { get; }
     public AsyncRelayCommand RemoveUpdateCommand { get; }
     public AsyncRelayCommand BuildUpdateCommand { get; }
+    public RelayCommand ImportDlcCommand { get; }
+    public AsyncRelayCommand RemoveDlcCommand { get; }
     public RelayCommand ImportTextureZipCommand { get; }
     public AsyncRelayCommand RemoveTexturePackCommand { get; }
     public AsyncRelayCommand RepushTexturePackCommand { get; }
@@ -191,6 +210,11 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(UpdateImportLabel));
         OnPropertyChanged(nameof(UpdateRemoveLabel));
         OnPropertyChanged(nameof(UpdateBuildLabel));
+        OnPropertyChanged(nameof(HasDlc));
+        OnPropertyChanged(nameof(HasMultipleDlc));
+        OnPropertyChanged(nameof(DlcLine));
+        OnPropertyChanged(nameof(DlcImportLabel));
+        OnPropertyChanged(nameof(DlcRemoveLabel));
         OnPropertyChanged(nameof(CanRepushTextures));
         OnPropertyChanged(nameof(TexturePackLine));
         OnPropertyChanged(nameof(TextureImportFolderLabel));
@@ -210,6 +234,8 @@ public sealed class GameRow : ObservableObject
         RepushTexturePackCommand.RaiseCanExecuteChanged();
         RemoveUpdateCommand.RaiseCanExecuteChanged();
         BuildUpdateCommand.RaiseCanExecuteChanged();
+        ImportDlcCommand.RaiseCanExecuteChanged();
+        RemoveDlcCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>Recompute the cache label; cheap (size/mtime only, never reads the ROM).</summary>
@@ -591,6 +617,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Raised by a Library update-CIA import button; the view opens the file picker.</summary>
     public event Action<GameRow>? UpdateImportRequested;
+
+    /// <summary>Raised by a Library DLC-CIA import button; the view opens the file picker.</summary>
+    public event Action<GameRow>? DlcImportRequested;
 
     public RelayCommand ShowLibraryCommand { get; }
     public RelayCommand ShowDeployCommand { get; }
@@ -1287,7 +1316,8 @@ public sealed partial class MainViewModel : ObservableObject
                 TexturePackService.DirectoryFor(_services.Workspace.Root, row.TitleID),
                 Log,
                 romFileName: resolvedRomName,
-                update: row.Entry.Update).ConfigureAwait(true);
+                update: row.Entry.Update,
+                dlc: row.Entry.Dlc).ConfigureAwait(true);
             var outcome = await push.PushTexturePackAsync(
                 plan,
                 bundleId,
@@ -1327,6 +1357,79 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Ask the view to open the .cia picker for a game update.</summary>
     public void RequestUpdateImport(GameRow row) => UpdateImportRequested?.Invoke(row);
+
+    /// <summary>Ask the view to open the .cia picker for a decrypted DLC archive.</summary>
+    public void RequestDlcImport(GameRow row) => DlcImportRequested?.Invoke(row);
+
+    /// <summary>Inspect/copy a decrypted DLC CIA and associate its low 32 title bits with this base game.</summary>
+    public async Task ImportDlcAsync(GameRow row, string sourcePath)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        var service = _services.CreateDlcPackageService();
+        if (service is null)
+        {
+            StatusText = Loc.T("status.dlcFailed", Loc.T("library.dlc.noPackCli"));
+            return;
+        }
+        SetBusy(true, Loc.T("status.dlcImporting"));
+        try
+        {
+            var info = await service.ImportAsync(row.Entry, sourcePath).ConfigureAwait(true);
+            row.Refresh();
+            StatusText = Loc.T("status.dlcImported", info.DlcTitleID, info.Version, info.ContentCount);
+            Log("DLC imported for base " + row.TitleID + ": " + info.DlcTitleID + " v" + info.Version
+                + " (" + info.ContentCount.ToString(CultureInfo.InvariantCulture) + " content(s), "
+                + info.CiaBytes.ToString(CultureInfo.InvariantCulture) + " bytes)");
+        }
+        catch (LauncherToolException exception)
+        {
+            StatusText = Loc.T("status.dlcFailed", exception.Message);
+            Log("DLC import failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.dlcFailed", exception.Message);
+            Log("DLC import failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    /// <summary>Remove every imported DLC of this base game; re-deploy clears the phone's dlc/ folder.</summary>
+    public async Task RemoveDlcAsync(GameRow row)
+    {
+        if (IsBusy || !row.HasDlc)
+        {
+            return;
+        }
+        var service = _services.CreateDlcPackageService();
+        if (service is null)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.dlcRemoving"));
+        try
+        {
+            var count = row.Entry.Dlc.Count;
+            service.RemoveAll(row.Entry);
+            row.Refresh();
+            StatusText = Loc.T("status.dlcRemoved", count.ToString(CultureInfo.InvariantCulture));
+            Log("DLC removed locally for base " + row.TitleID + " (" + count.ToString(CultureInfo.InvariantCulture)
+                + " file(s)); re-deploy to remove Documents/Games/" + row.TitleID + "/dlc/ from the phone");
+            await Task.CompletedTask;
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
 
     /// <summary>Inspect/copy a decrypted update CIA and associate its content 0 with this base game.</summary>
     public async Task ImportUpdateAsync(GameRow row, string sourcePath)
@@ -1451,6 +1554,12 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
         TexturePackService.Remove(_services.Workspace.Root, title);
+        var dlcDirectory = _services.Workspace.DlcDirectory(title);
+        if (Directory.Exists(dlcDirectory))
+        {
+            try { Directory.Delete(dlcDirectory, recursive: true); } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         var updateDirectory = _services.Workspace.UpdateDirectory(title);
         if (Directory.Exists(updateDirectory))
         {

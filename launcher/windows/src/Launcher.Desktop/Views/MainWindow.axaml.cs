@@ -68,6 +68,7 @@ public partial class MainWindow : Window
             viewModel.BrowseExportDestinationRequested += OnBrowseExportDestinationRequested;
             viewModel.TexturePackImportRequested += OnTexturePackImportRequested;
             viewModel.UpdateImportRequested += OnUpdateImportRequested;
+            viewModel.DlcImportRequested += OnDlcImportRequested;
             ((INotifyCollectionChanged)viewModel.LogLines).CollectionChanged += (_, _) => ScrollLogToEnd();
         }
         ScrollLogToEnd();
@@ -160,6 +161,36 @@ public partial class MainWindow : Window
         catch (Exception exception)
         {
             ViewModel?.Log("update picker failed: " + exception.Message);
+        }
+    }
+
+    /// <summary>Library DLC: pick one decrypted DLC CIA for the game's card.</summary>
+    private async void OnDlcImportRequested(GameRow row)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel)
+            {
+                return;
+            }
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = viewModel.L.DlcImportTitle,
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Decrypted DLC CIA") { Patterns = new[] { "*.cia" } },
+                    FilePickerFileTypes.All,
+                },
+            });
+            if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+            {
+                await viewModel.ImportDlcAsync(row, path);
+            }
+        }
+        catch (Exception exception)
+        {
+            ViewModel?.Log("DLC picker failed: " + exception.Message);
         }
     }
 

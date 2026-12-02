@@ -133,6 +133,18 @@ struct LauncherStrings {
     var updateImportFailed: String
     var updateRemoveDone: String
     var updateBaseMismatch: String
+    // Optional decrypted DLC (data-only; pushed to Documents/Games/<BASE_TITLEID>/dlc/)
+    var dlcMenu: String
+    var dlcImport: String
+    var dlcRemove: String
+    var dlcNone: String
+    var dlcStatusFormat: String
+    var dlcImportDone: String
+    var dlcImportFailed: String
+    var dlcRemoveDone: String
+    var dlcBaseMismatch: String
+    var dlcTitleInvalid: String
+    var dlcEncrypted: String
     // Portable .32a build packages (Library export/import; user data, never uploaded)
     var importPickerTitle: String
     var importUnsupportedFormat: String
@@ -422,6 +434,17 @@ struct LauncherStrings {
         updateImportFailed = t("Update import failed", "更新导入失败")
         updateRemoveDone = t("Update removed", "更新已移除")
         updateBaseMismatch = t("This update belongs to a different base game.", "这个更新属于另一个基础游戏。")
+        dlcMenu = t("DLC", "DLC 内容")
+        dlcImport = t("Import decrypted DLC .cia", "导入解密的 DLC .cia")
+        dlcRemove = t("Remove DLC", "移除 DLC")
+        dlcNone = t("No DLC imported", "未导入 DLC")
+        dlcStatusFormat = t("DLC: %@ v%u · %d content(s)", "DLC：%@ v%u · %d 个内容")
+        dlcImportDone = t("DLC imported", "DLC 已导入")
+        dlcImportFailed = t("DLC import failed", "DLC 导入失败")
+        dlcRemoveDone = t("DLC removed", "DLC 已移除")
+        dlcBaseMismatch = t("This DLC belongs to a different base game.", "这个 DLC 属于另一个基础游戏。")
+        dlcTitleInvalid = t("This is not a DLC title (expected the 0004008C high word).", "这不是 DLC 标题（应以 0004008C 开头）。")
+        dlcEncrypted = t("This DLC archive is encrypted; decrypt it first.", "这个 DLC 归档是加密的，请先解密。")
         importPickerTitle = t("Import ROM or build package", "导入 ROM 或构建包")
         importUnsupportedFormat = t(
             "Nothing was imported: choose a decrypted .3ds/.cci/.ncch/.cxi/.cia ROM or a .32a build package.",
@@ -889,6 +912,10 @@ struct LauncherStrings {
         formatter.dateStyle = .short
         formatter.timeStyle = .short
         return String(format: updateLastCheckedFormat, formatter.string(from: date))
+    }
+
+    func dlcStatus(_ fileName: String, _ version: UInt32, _ contentCount: Int) -> String {
+        String(format: dlcStatusFormat, fileName, version, contentCount)
     }
 
     func updateRollback(_ version: String) -> String {

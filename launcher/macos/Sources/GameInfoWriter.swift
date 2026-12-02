@@ -49,6 +49,7 @@ enum GameInfoWriter {
         uiLanguageTag: String? = nil,
         texturePack: TexturePackInfo? = nil,
         update: UpdatePackageInfo? = nil,
+        dlc: [DlcPackageInfo] = [],
         fileSharingRequired: Bool = true,
         date: Date = Date()
     ) -> Output {
@@ -114,6 +115,22 @@ enum GameInfoWriter {
                 "bytes": update.bytes,
                 "sha256": update.sha256,
             ]
+        }
+        if !dlc.isEmpty {
+            // Additive schema (the 0.4.1 app ignores unknown keys; old manifests omit
+            // the field). The file is relative to Documents/Games/<BASE_TITLEID>.
+            json["dlc"] = dlc
+                .sorted { $0.dlcTitleID < $1.dlcTitleID }
+                .map { item in
+                    [
+                        "file": "dlc/" + (item.fileName.isEmpty ? item.dlcTitleID + ".cia" : item.fileName),
+                        "titleID": item.dlcTitleID.uppercased(),
+                        "version": item.version,
+                        "size": item.bytes,
+                        "sha256": item.sha256,
+                        "contentCount": item.contentCount,
+                    ] as [String: Any]
+                }
         }
         if let texturePack {
             json["texturePack"] = [

@@ -49,7 +49,9 @@ public sealed record DeviceGameBuildRecord(
     [property: JsonPropertyName("romBytes")] long RomBytes,
     [property: JsonPropertyName("dataOnly")] bool DataOnly = false,
     [property: JsonPropertyName("texturePackSha256")] string? TexturePackSha256 = null,
-    [property: JsonPropertyName("updateSha256")] string? UpdateSha256 = null);
+    [property: JsonPropertyName("updateSha256")] string? UpdateSha256 = null,
+    /// <summary>Sorted "DLC_TITLE:sha256" pairs; null/empty when the game has no DLC.</summary>
+    [property: JsonPropertyName("dlcSha256")] string? DlcSha256 = null);
 
 /// <summary>
 /// <c>Documents/.3ds2apple-deploy.json</c>: what the launcher last installed/pushed on
@@ -186,8 +188,17 @@ public sealed record DeviceDeployMarker(
             artifact.RomSha256,
             artifact.RomBytes > 0 ? artifact.RomBytes : 0,
             TexturePackSha256: entry.TexturePack?.Sha256,
-            UpdateSha256: entry.Update?.CiaSha256);
+            UpdateSha256: entry.Update?.CiaSha256,
+            DlcSha256: DlcIdentity(entry));
     }
+
+    /// <summary>Stable DLC identity for the deploy marker ("DLC_TITLE:sha256" pairs, sorted).</summary>
+    public static string? DlcIdentity(LibraryEntry entry) =>
+        entry.Dlc.Count == 0
+            ? null
+            : string.Join(",", entry.Dlc
+                .OrderBy(item => item.DlcTitleID, StringComparer.Ordinal)
+                .Select(item => item.DlcTitleID + ":" + item.CiaSha256.ToLowerInvariant()));
 }
 
 /// <summary>Everything read from the phone before a deploy decides what to do.</summary>
@@ -360,6 +371,13 @@ public static class DeviceDeployPlanner
         var localUpdateSha = entry.Update?.CiaSha256 ?? string.Empty;
         var recordedUpdateSha = record.UpdateSha256 ?? string.Empty;
         if (!string.Equals(localUpdateSha, recordedUpdateSha, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        // DLC is part of the pushed data: importing/removing/replacing it must re-push.
+        var localDlcSha = DeviceDeployMarker.DlcIdentity(entry) ?? string.Empty;
+        var recordedDlcSha = record.DlcSha256 ?? string.Empty;
+        if (!string.Equals(localDlcSha, recordedDlcSha, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

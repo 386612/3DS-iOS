@@ -94,7 +94,8 @@ struct PushPlanner {
             coverFile: coverName,
             uiLanguageTag: uiLanguageTag,
             texturePack: textureManifest?.info,
-            update: game.update
+            update: game.update,
+            dlc: game.dlc
         )
         let staging = stagingDirectory.appendingPathComponent(game.titleID)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -147,6 +148,20 @@ struct PushPlanner {
                 progress: 0
             ))
         }
+        // DLC is data-only: decrypted CIAs go to Documents/Games/<BASE_TITLEID>/dlc/,
+        // the folder the iOS app scans and hands to zk_set_dlc_paths.
+        for dlc in game.dlc {
+            let fileName = dlc.fileName.isEmpty ? dlc.dlcTitleID + ".cia" : dlc.fileName
+            files.append(PushFile(
+                name: "dlc/" + fileName,
+                localPath: dlc.ciaPath,
+                remotePath: PushPlanner.dlcDirectory(for: game.titleID) + "/" + fileName,
+                bytes: dlc.bytes,
+                sha256: dlc.sha256,
+                state: .pending,
+                progress: 0
+            ))
+        }
         files.append(PushFile(
             name: PushPlanner.gameInfoFileName,
             localPath: infoPath.path,
@@ -178,6 +193,11 @@ struct PushPlanner {
     /// Documents/data/<TITLEID>/mods/<TITLEID>/textures (not under Games).
     static func textureDirectory(for titleID: String) -> String {
         "Documents/data/" + titleID.uppercased() + "/mods/" + titleID.uppercased() + "/textures"
+    }
+
+    /// DLC folder the iOS app scans: Documents/Games/<BASE_TITLEID>/dlc.
+    static func dlcDirectory(for titleID: String) -> String {
+        "Documents/Games/" + titleID.uppercased() + "/dlc"
     }
 
     static func isManifest(_ file: PushFile) -> Bool {
