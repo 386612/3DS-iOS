@@ -45,6 +45,14 @@ struct InGameMenuView: View {
     let romName: String
     /// The running game's title ID (per-application overrides).
     let titleID: String?
+    /// The running game's library entry: its pushed data and DLC files. The
+    /// Game data page is only offered while this game has DLC.
+    let game: GameEntry?
+    /// What the runtime did with this game's DLC at the load that made the
+    /// current handle (nil before a load / with a pre-0.4.1 runtime).
+    let dlcReport: DLCLoadReport?
+    /// A warning from the DLC launch path, nil when the list applied cleanly.
+    let dlcWarning: String?
     let orientation: ControlLayoutOrientation
     @ObservedObject var settings: AppSettings
     @ObservedObject var saveStates: SaveStateSupport
@@ -64,6 +72,7 @@ struct InGameMenuView: View {
         /// override, so this page is never pushed there (see rootContent).
         case perApplication
         case cheats
+        case gameData
     }
 
     /// NavigationStack path: [] = root, one element = a sub-page. Native
@@ -274,6 +283,7 @@ struct InGameMenuView: View {
         case .screenLayout: return L10n.tr("Screen layout")
         case .perApplication: return isSingleGameBuild ? "" : L10n.tr("Per-Application Settings")
         case .cheats: return L10n.tr("Cheats")
+        case .gameData: return L10n.tr("Game data")
         }
     }
 
@@ -351,6 +361,8 @@ struct InGameMenuView: View {
         case .perApplication:
             if !isSingleGameBuild { perApplicationContent }
         case .cheats: cheatsContent
+        case .gameData:
+            if game?.hasDLC == true { gameDataContent }
         }
     }
 
@@ -403,6 +415,18 @@ struct InGameMenuView: View {
                     // portrait and landscape while a skin's artwork pins the
                     // picture (see the 0.3.4 M1-1 verification steps).
                     .accessibilityIdentifier("menu-skin-screen-lock")
+            }
+            // DLC (0.4.1): only a game the launcher pushed DLC for grows this
+            // page; a game without DLC keeps exactly the pre-0.4.1 menu.
+            if game?.hasDLC == true {
+                rowGroup {
+                    actionRow(L10n.tr("Game data"),
+                              systemImage: "externaldrive.fill",
+                              tint: tintTeal,
+                              identifier: "menu-game-data") {
+                        pushPage(.gameData)
+                    }
+                }
             }
             rowGroup {
                 actionRow(L10n.tr("Cheats"),
@@ -1033,6 +1057,125 @@ struct InGameMenuView: View {
                 }
             }
         )
+    }
+
+    // MARK: - Game data (DLC)
+
+    private var gameDataContent: some View {
+        VStack(alignment: .leading, spacing: cardSpacing) {
+            if let game, game.hasDLC {
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionHeader(L10n.tr("Downloadable content"))
+                    Text(game.dlcCount == 1
+                         ? L10n.tr("1 DLC file installed.")
+                         : L10n.format("%ld DLC files installed.", game.dlcCount))
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                    rowGroup {
+                        ForEach(Array(game.dlcFiles.enumerated()), id: \.element.url) { pair in
+                            if pair.offset > 0 { rowDivider }
+                            dlcRow(pair.element)
+                        }
+                    }
+                }
+                if let dlcReport {
+                    Text(dlcReport.summary)
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("menu-dlc-summary")
+                } else {
+                    Text(L10n.tr("Start the game once to see whether the runtime attached these files."))
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let dlcWarning {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(tintOrange)
+                        Text(dlcWarning)
+                            .font(.footnote)
+                            .foregroundStyle(secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("menu-dlc-warning")
+                }
+                Text(L10n.tr("DLC is data the game reads; it never adds code. The runtime attaches it when a game loads, so a change to these files applies on the next launch."))
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(L10n.tr("This game has no downloadable content."))
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+            }
+        }
+    }
+
+    private func dlcRow(_ file: InstalledDLC) -> some View {
+        let status = dlcReport?.status(for: file)
+        let state = dlcState(for: file, status: status)
+        return HStack(alignment: .top, spacing: iconTitleSpacing) {
+            iconTile("externaldrive.fill", tint: tintTeal)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.displayTitle)
+                    .font(.body)
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(dlcDetailLine(for: file))
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                if !file.problems.isEmpty {
+                    Text(file.problemSummary)
+                        .font(.footnote)
+                        .foregroundStyle(accentRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if case .rejected(let reason)? = status {
+                    Text(L10n.format("Runtime: %@", reason))
+                        .font(.footnote)
+                        .foregroundStyle(accentRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Text(state.label)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(state.tint)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, rowHorizontalPadding)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("menu-dlc-row")
+    }
+
+    private func dlcDetailLine(for file: InstalledDLC) -> String {
+        var parts: [String] = []
+        if let version = file.versionText { parts.append(version) }
+        if let contents = file.contentCountText {
+            parts.append(contents == 1 ? L10n.tr("1 content") : L10n.format("%ld contents", contents))
+        }
+        if file.bytes > 0 { parts.append(StorageFormat.size(file.bytes)) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func dlcState(for file: InstalledDLC,
+                          status: DLCFileRuntimeStatus?) -> (label: String, tint: Color) {
+        guard file.problems.isEmpty else { return (L10n.tr("Not usable"), accentRed) }
+        switch status {
+        case .loaded?: return (L10n.tr("Loaded"), tintGreen)
+        case .rejected?: return (L10n.tr("Rejected"), accentRed)
+        case .notLoaded?, nil: return (L10n.tr("Not loaded"), secondaryText)
+        }
     }
 
     // MARK: - Save state status

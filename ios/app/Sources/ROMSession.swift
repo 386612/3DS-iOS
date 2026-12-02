@@ -65,6 +65,10 @@ struct GameLaunch {
     let dataDirectory: URL
     /// Optional decrypted update CIA beside the ROM (nil for the base game).
     let updateURL: URL?
+    /// Decrypted DLC CIAs in Documents/Games/<TITLEID>/dlc/ (0.4.1). Empty for a
+    /// game without DLC; the launch then clears the runtime's DLC setting so a
+    /// previous game's files can never leak into this load.
+    let dlcFiles: [InstalledDLC]
     /// Where the AOT code came from (diagnostics + status label). Both sources
     /// still end in zk_create() and the AOT-only post-create check.
     let aotStatus: AOTStatus
@@ -283,6 +287,16 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// text and the pack that was registered). Shown in About and exported in
     /// diagnostics; a refusal publishes it too, so the log and UI agree.
     @Published private(set) var aotDiagnostics = AOTDiagnostics()
+    /// What the runtime did with this game's DLC at the load that made the
+    /// current handle (zk_dlc_status()): attached files and refused files with
+    /// the runtime's reasons. nil while nothing is loaded or before 0.4.1
+    /// runtimes; the in-game Game Data page and diagnostics show it.
+    @Published private(set) var dlcLoadReport: DLCLoadReport? = nil
+    /// A warning from the DLC launch path (the list could not be applied, or
+    /// more files were found than the runtime accepts). Shown on the in-game
+    /// Game Data page and exported in diagnostics; a refused DLC never fails
+    /// the load itself.
+    @Published private(set) var dlcLaunchWarning: String? = nil
     /// Pipeline-cache files seen at the last check (load, warm-up end,
     /// unload/background). Used to tell a cold first run from a warmed one and
     /// exported in diagnostics.
@@ -368,6 +382,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     )
     /// Runtime handle; only read/written on `runtimeQueue` (except deinit).
     private var system: zk_system_t?
+    /// DLC C ABI bridge: paths before the load, report after it. Only used on
+    /// `runtimeQueue`, like every other zk_* call.
+    private let dlcBridge: DLCBridge = ZakuroDLCBridge()
     private let fileManager = FileManager.default
 
     /// Merged on-screen + hardware-controller input, read once per frame.
@@ -692,6 +709,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             cartridgeURL: cartridgeURL,
             dataDirectory: dataDirectory,
             updateURL: game.pushedData?.updateURL,
+            dlcFiles: game.pushedData?.dlc ?? [],
             aotStatus: aotStatus
         )
         runtimeQueue.async { [weak self] in
@@ -2047,6 +2065,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             self?.pipelineCacheStats = cache
             // A new handle starts with the profiler off.
             self?.cpuProfilerStarted = false
+            // The DLC report belongs to the handle that just went away.
+            self?.dlcLoadReport = nil
+            self?.dlcLaunchWarning = nil
         }
     }
 
@@ -2104,6 +2125,21 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         destroySystem()
         let cacheAtLoad = PipelineCacheStats.read()
         AppLog.log("[3ds2apple] pipeline cache at load: %@", cacheAtLoad.summary)
+
+        // DLC (0.4.1): hand the decrypted DLC CIAs discovered in
+        // Documents/Games/<TITLEID>/dlc/ to the runtime before the load. The
+        // setting is process-wide and read by the next zk_create; an empty list
+        // clears the previous game's files so one game's DLC can never leak into
+        // another load. DLC is data-only (read through the emulated RomFS, never
+        // executed), so the AOT-only path is unchanged.
+        let dlcPlan = DLCLaunchPlanner.apply(files: launch.dlcFiles, bridge: dlcBridge)
+        let dlcWarning = dlcPlan.warning
+        if let dlcWarning {
+            AppLog.log("[3ds2apple] DLC: %@", dlcWarning)
+        }
+        AppLog.log("[3ds2apple] DLC: %ld file(s) for this load: %@",
+              dlcPlan.paths.count,
+              dlcPlan.paths.isEmpty ? "none" : dlcPlan.paths.joined(separator: ", "))
 
         AppLog.log("[3ds2apple] zk_create: loading %@ (CAMetalLayer: %@)",
               romURL.path, presenter == nil ? "no" : "yes")
@@ -2229,6 +2265,19 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         AppLog.log("[3ds2apple] zk_create OK after %.1f s: %@ (%@)",
               elapsed, launch.entry.title, romURL.lastPathComponent)
 
+        // DLC status of this load: the runtime's one line names every attached
+        // DLC (title id, version, path, content indexes) and every file it left
+        // out with the reason. Copy it on the runtime queue (the pointer is
+        // library-owned) and publish it with the loaded state below; a refused
+        // file never fails the load.
+        let dlcReport: DLCLoadReport?
+        if let dlcStatus = dlcBridge.status(for: handle) {
+            dlcReport = DLCLoadReport.parse(dlcStatus)
+            AppLog.log("[3ds2apple] DLC status: %@", dlcStatus)
+        } else {
+            dlcReport = nil
+        }
+
         // Cheat codes: the player's own file for this title
         // (Documents/Cheats/<TITLEID>.txt). The runtime applies the enabled
         // entries from the next frame and a missing file is not an error; the
@@ -2252,6 +2301,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             self.clearScreens()
             self.aotStatus = aot
             self.aotDiagnostics = aotDiagnostics
+            self.dlcLoadReport = dlcReport
+            self.dlcLaunchWarning = dlcWarning
             self.displayPath = displayPath
             self.hardwareStatus = hardwareStatus
             self.pipelineCacheStats = cacheAtLoad

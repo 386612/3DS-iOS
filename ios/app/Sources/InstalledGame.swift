@@ -146,6 +146,10 @@ struct InstalledGame: Hashable {
     let romBytes: UInt64
     /// Optional decrypted update CIA pushed beside the ROM (`update.cia`).
     let updateURL: URL?
+    /// Decrypted DLC CIAs in the game's dlc/ folder (0.4.1). Empty when the
+    /// launcher pushed none: the library, home page and detail pages then show
+    /// no DLC at all, exactly like before 0.4.1.
+    let dlc: [InstalledDLC]
     let coverURL: URL?
     /// Size and hash the manifest recorded; nil when not recorded.
     let declaredROMSize: UInt64?
@@ -169,8 +173,16 @@ struct InstalledGame: Hashable {
 
     /// Region codes recorded in the pushed manifest, nil when unknown.
     var regionCodes: String? { manifest?.regionCodes }
-    var storageBytes: UInt64 { romBytes }
+    var storageBytes: UInt64 { romBytes + dlcBytes }
     var issueSummary: String { issues.map { $0.localizedMessage }.joined(separator: " ") }
+
+    /// Total size of the DLC files on disk.
+    var dlcBytes: UInt64 { dlc.reduce(0) { $0 + $1.bytes } }
+    var hasDLC: Bool { !dlc.isEmpty }
+    /// DLC files the runtime will accept as they are (readable, decrypted,
+    /// matching the base game's low half). The runtime re-checks them at load,
+    /// so this is the UI's pre-launch view.
+    var usableDLC: [InstalledDLC] { dlc.filter { $0.isUsable } }
 
     /// Stable key for the background-verification cache: any push that
     /// replaces the data (new path, size or recorded hash) gets a new key.
@@ -327,6 +339,13 @@ enum DocumentsGames {
             updateURL = updateCandidate
         }
 
+        // --- decrypted DLC CIAs (optional, 0.4.1) --------------------------
+        // Documents/Games/<TITLEID>/dlc/*.cia; the launcher may also have
+        // recorded them in GameInfo.json. The files are authoritative.
+        let dlc = DLCDiscovery.scan(gameDirectory: directory,
+                                    baseTitleID: titleID,
+                                    records: manifest?.dlc)
+
         // --- cover (optional, display only) --------------------------------
         var coverURL: URL?
         if let coverName = trimmed(manifest?.cover), AOTPackageLoader.isValidRelativePath(coverName) {
@@ -362,6 +381,7 @@ enum DocumentsGames {
             romURL: rom.url,
             romBytes: rom.bytes,
             updateURL: updateURL,
+            dlc: dlc,
             coverURL: coverURL,
             declaredROMSize: declaredROMSize,
             declaredROMSHA256: declaredROMSHA256,
