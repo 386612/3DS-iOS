@@ -590,6 +590,19 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
 
   It reports 100% mapping coverage when every pack picture the runtime asked
   for matched; pictures it did not ask for are listed as absent, not mismatched.
+- The runtime can classify its own misses for that tool and for device
+  diagnostics (patch 0029): with `ZAKURO_TEXTURE_COVERAGE=<file>` set before
+  the load it writes a schema-1 coverage report there every 256 lookups and
+  once when the pack goes, and logs a one-line summary. Each miss is classified:
+  `shape` (the hash matched, the name size did not), `format` (name format
+  did not), `hd-a4-font-atlas` (the 0025 policy kept the game's texture),
+  `too-big` (the texture is past what a pack picture may replace) or
+  `no-picture` (no picture's hash is the texture's in either hashing mode).
+  Optional `ZAKURO_TEXTURE_COVERAGE_SAMPLES=<n>` (default 4, `0` = none)
+  adds sample lines with the texture and the candidate hashes.
+  `docs/texture-coverage.md` has the field contract and how the fields line up
+  with the tool's output above; without the switch nothing extra is logged or
+  written, and which pictures replace which textures is unchanged.
 - To find the hash of a texture to replace: Citra/Azahar texture dumps are named
   with the same `tex1_...` hash, and a pack's `pack.json` maps known
   file names to hashes. If a picture does not appear, check the title id folder
@@ -832,6 +845,7 @@ src/cheats.rs    cheat file FFI: load/save/count/json/set_enabled, atomic write
 src/dlc.rs       DLC: pending paths, per-load preflight (title low half, decryption,
                  content RomFS, executable-code refusal), per-handle status reports
 docs/dlc.md      DLC data contract and C ABI for the app (ios-ui, T-DLC3)
+docs/texture-coverage.md  texture pack coverage report contract (patch 0029, T-D2)
 src/perf.rs      frame-time logging and profiler helpers
 build.rs         linked-build title ID validation
 Cargo.toml       staticlib crate; `linked` and `profiling` features
