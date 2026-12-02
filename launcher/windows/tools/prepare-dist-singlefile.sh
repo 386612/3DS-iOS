@@ -62,6 +62,19 @@ if [ -n "$PINNED_SHA" ] && [ "$SHELL_SHA" != "$PINNED_SHA" ]; then
   exit 2
 fi
 echo "[single] shell template verified ($SHELL_SHA)"
+# The Core project embeds Shell/ from launcher/windows/shell (the historical
+# staging path). The repository now keeps the single canonical template in
+# out/shell, so stage it here before publish; otherwise a cleaned checkout would
+# silently embed a payload without Shell (0.5.0-beta1 host clean-folder self-test
+# caught exactly that).
+mkdir -p "$WINDOWS_ROOT/shell"
+cp "$SHELL_DIR/manifest.json" "$WINDOWS_ROOT/shell/manifest.json"
+cp "$SHELL_DIR/3ds2apple-shell.ipa" "$WINDOWS_ROOT/shell/3ds2apple-shell.ipa"
+STAGED_SHELL_SHA="$(sha256sum "$WINDOWS_ROOT/shell/3ds2apple-shell.ipa" | cut -d" " -f1)"
+if [ "$STAGED_SHELL_SHA" != "$SHELL_SHA" ]; then
+  echo "error: staged launcher/windows/shell IPA SHA-256 $STAGED_SHELL_SHA differs from $SHELL_SHA." >&2
+  exit 2
+fi
 
 # 2. Pinned official Impactor v2.7.3 + plumesign (fetch + verify when absent).
 if [ ! -f "$WINDOWS_ROOT/vendor/impactor/Impactor-windows-x86_64-portable.exe" ]; then
