@@ -75,6 +75,11 @@ protocol PackBackend: AnyObject {
     func extractUpdateContentZero(_ path: String, output: String) async throws -> UpdateInspection
     /// Inspect one decrypted DLC CIA (data-only; rejects encrypted/non-DLC archives).
     func inspectDlc(_ path: String) async throws -> DlcInspection
+    /// Build the decrypted update executable into an AOT GamePack recorded under the
+    /// BASE title (macOS: recomp -> build-game-pack scripts). The result must be real
+    /// Mach-O AOT code; a placeholder/interpreter fallback is refused by the caller.
+    func buildUpdate(titleID: String, displayName: String, productCode: String?, update: UpdatePackageInfo,
+                     advancedOptions: AdvancedBuildOptions, onLine: @escaping (LogLevel, String) -> Void) async throws -> DetectedPackage
     /// Export one game's portable .32a build package into workspace/builds. The
     /// Rust CLI owns the manifest format and bundles the ROM it can find (the
     /// package copy, the queued ROM path or workspace/launcher-roms).
@@ -570,6 +575,72 @@ final class PackCLI: PackBackend {
         return DlcInspection(dlcTitleID: dlcTitle, baseTitleID: base, version: version, contents: contents, encrypted: encrypted)
     }
 
+    /// macOS local AOT update build: reuse the repository scripts
+    /// (build-recomp-ios.sh -> build-game-pack.sh). The pack is recorded under the BASE
+    /// title; no interpreter fallback is possible because the scripts only emit AOT code,
+    /// and the resulting manifest must be a real Mach-O pack.
+    func buildUpdate(titleID: String, displayName: String, productCode: String?, update: UpdatePackageInfo,
+                     advancedOptions: AdvancedBuildOptions, onLine: @escaping (LogLevel, String) -> Void) async throws -> DetectedPackage {
+        let slug = "update-" + titleID.uppercased()
+        let recompScript = repoRoot.appendingPathComponent("scripts/build-recomp-ios.sh").path
+        let packScript = repoRoot.appendingPathComponent("scripts/build-game-pack.sh").path
+        guard FileProbe.exists(recompScript), FileProbe.exists(packScript) else {
+            throw LauncherFailure(code: "update_build_scripts_missing",
+                                  message: "The repository build scripts are missing, so the update cannot be AOT-built.",
+                                  hint: "Run the macOS launcher from the 3ds2apple checkout (scripts/build-recomp-ios.sh + scripts/build-game-pack.sh).",
+                                  detail: repoRoot.path, exitCode: nil)
+        }
+        var environment = ["THREEDS2APPLE_AOT_OPT": advancedOptions.optLevel]
+        if advancedOptions.lto { environment["THREEDS2APPLE_AOT_LTO"] = "1" }
+        if advancedOptions.fastMath { environment["THREEDS2APPLE_AOT_FAST_MATH"] = "1" }
+        onLine(.info, "[update-aot] " + update.updateTitleID + " -> base " + titleID + " (AOT only, no interpreter)")
+        let recomp = CommandSpec(
+            executable: "/bin/bash",
+            arguments: [recompScript, update.contentZeroPath, slug, "--title-id", titleID],
+            workingDirectory: repoRoot.path,
+            environment: environment
+        )
+        let recompResult = try await runner.run(recomp) { level, line in onLine(level, line) }
+        guard recompResult.succeeded else {
+            throw LauncherFailure(code: "update_recomp_failed",
+                                  message: "The update executable could not be recompiled to AOT C code.",
+                                  hint: tailHint(recompResult) + " — an update is never run through the interpreter, so it cannot be enabled.",
+                                  detail: recompResult.combined, exitCode: recompResult.exitCode)
+        }
+        var packArguments = [packScript, slug, "--title-id", titleID, "--out", outRoot.path, "--pack-bin", binary]
+        if !displayName.isEmpty { packArguments.append(contentsOf: ["--display-name", displayName]) }
+        if let productCode, !productCode.isEmpty { packArguments.append(contentsOf: ["--product-code", productCode]) }
+        let pack = CommandSpec(executable: "/bin/bash", arguments: packArguments, workingDirectory: repoRoot.path,
+                               environment: environment)
+        let packResult = try await runner.run(pack) { level, line in onLine(level, line) }
+        guard packResult.succeeded else {
+            throw LauncherFailure(code: "update_pack_failed",
+                                  message: "The update AOT GamePack could not be linked/recorded.",
+                                  hint: tailHint(packResult) + " — the update stays disabled; the base GamePack is kept.",
+                                  detail: packResult.combined, exitCode: packResult.exitCode)
+        }
+        let manifest = try await readManifest(titleID: titleID)
+        guard manifest.packFormat == "macho" else {
+            throw LauncherFailure(code: "update_aot_gate",
+                                  message: "The update build produced no real Mach-O AOT GamePack; refusing to enable it (no interpreter fallback).",
+                                  hint: "Open the build log; the base GamePack is kept.",
+                                  detail: manifest.packFormat ?? "nil", exitCode: nil)
+        }
+        onLine(.success, "[update-aot] update " + update.updateTitleID + " recorded as " + titleID + " GamePack (" + (manifest.packSha256 ?? "?") + ")")
+        return DetectedPackage(
+            titleID: manifest.titleID,
+            displayName: manifest.displayName,
+            productCode: manifest.productCode,
+            displayNames: manifest.displayNames,
+            publisher: manifest.publisher,
+            coverPath: manifest.coverPath,
+            aotVersion: manifest.aotVersion,
+            state: "built",
+            pack: PackFileInfo(sha256: manifest.packSha256 ?? "", bytes: manifest.packBytes ?? 0, format: manifest.packFormat ?? "macho"),
+            issues: []
+        )
+    }
+
     private func parseUpdateInspection(_ text: String) -> UpdateInspection? {
         guard let data = text.data(using: .utf8),
               let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
@@ -653,5 +724,11 @@ extension PackBackend {
 
     func inspectDlc(_ path: String) async throws -> DlcInspection {
         throw LauncherFailure(code: "dlc_unavailable", message: "DLC inspection is unavailable in this backend.", hint: "Use the live launcher with the desktop pack CLI.", detail: path, exitCode: nil)
+    }
+
+    func buildUpdate(titleID: String, displayName: String, productCode: String?, update: UpdatePackageInfo,
+                     advancedOptions: AdvancedBuildOptions, onLine: @escaping (LogLevel, String) -> Void) async throws -> DetectedPackage {
+        throw LauncherFailure(code: "update_build_unavailable", message: "The update AOT build is unavailable in this backend.",
+                              hint: "Use the macOS launcher with the repository scripts.", detail: titleID, exitCode: nil)
     }
 }

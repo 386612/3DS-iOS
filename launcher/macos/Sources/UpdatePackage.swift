@@ -18,6 +18,10 @@ struct UpdatePackageInfo: Equatable {
     var bytes: Int64
     var sha256: String
     var contentZeroBytes: Int64
+    /// Set after the local AOT update build; deploy refuses an unbuilt update.
+    var aotBuiltAt: Date? = nil
+    /// SHA-256 of the update GamePack recorded under the base title.
+    var aotPackSha256: String? = nil
 }
 
 /// One decrypted DLC CIA associated with a base game (data-only; pushed to

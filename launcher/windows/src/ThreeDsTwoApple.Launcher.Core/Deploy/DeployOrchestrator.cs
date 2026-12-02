@@ -142,6 +142,15 @@ public sealed class LauncherGameDataPusher : IGameDataPusher
 
     public Task<GamePushPlan> CreatePlanAsync(LibraryEntry entry, string stagingDirectory, Action<string>? log, CancellationToken cancellationToken)
     {
+        // AOT-only update gate: an imported update is executable code that must be
+        // recompiled (never interpreted). Deploy refuses until its update GamePack exists.
+        if (entry.Update is { } importedUpdate && importedUpdate.AotBuiltAt is null)
+        {
+            throw new LauncherToolException(
+                "update_not_built",
+                "The imported update " + importedUpdate.UpdateTitleID + " of " + DisplayName(entry) + " has not been AOT-built yet.",
+                "Open Library, press Build update on the game, then deploy again. An update is never run through the CPU interpreter.");
+        }
         // A game imported from a .32a stores the package in RomPath; push the embedded
         // GameRom copy instead of the archive itself.
         var rom = GameRomResolver.Resolve(entry, Path.Combine(Path.GetTempPath(), "3ds2apple-rom-cache"), out _);

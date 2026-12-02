@@ -287,6 +287,38 @@ enum SelfCheckFlow {
                dlcModel.game(id: MockFixtures.titlePokemonY)?.dlc.isEmpty == true
                && !FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titlePokemonY.uppercased()).path))
 
+
+        // 21. Update AOT integrity (task-2 B): import -> unbuilt gate -> local AOT
+        // build (Mach-O pack) -> failed build keeps the previous pack -> remove.
+        let updateModel = AppModel.mock(scenario: .library)
+        updateModel.resetForSelfCheck()
+        updateModel.games = MockFixtures.games()
+        let updateSourceURL = MockFixtures.root.appendingPathComponent("selfcheck-update.cia")
+        try? Data([1, 2, 3, 4, 5, 6, 7, 8]).write(to: updateSourceURL)
+        await updateModel.importUpdate(titleID: MockFixtures.titlePokemonY, sourcePath: updateSourceURL.path)
+        expect("update: import associates the decrypted update and clears the AOT state",
+               updateModel.game(id: MockFixtures.titlePokemonY)?.update != nil
+               && updateModel.game(id: MockFixtures.titlePokemonY)?.update?.aotBuiltAt == nil)
+        await updateModel.buildUpdate(titleID: MockFixtures.titlePokemonY)
+        let builtUpdate = updateModel.game(id: MockFixtures.titlePokemonY)?.update
+        expect("update: macOS local AOT build records the update GamePack",
+               builtUpdate?.aotBuiltAt != nil && (builtUpdate?.aotPackSha256 ?? "").isEmpty == false,
+               builtUpdate?.aotPackSha256 ?? "nil")
+        expect("update: the AOT gate keeps a real Mach-O pack under the base title",
+               updateModel.game(id: MockFixtures.titlePokemonY)?.packFormat == "macho")
+        let failingUpdateModel = AppModel.mock(scenario: .library)
+        failingUpdateModel.resetForSelfCheck()
+        failingUpdateModel.games = MockFixtures.games()
+        await failingUpdateModel.importUpdate(titleID: MockFixtures.titlePokemonY, sourcePath: updateSourceURL.path)
+        (failingUpdateModel.pack as? MockPackBackend)?.failingTitles = [MockFixtures.titlePokemonY]
+        await failingUpdateModel.buildUpdate(titleID: MockFixtures.titlePokemonY)
+        expect("update: a failed AOT build refuses the update and keeps the previous pack (no interpreter fallback)",
+               failingUpdateModel.game(id: MockFixtures.titlePokemonY)?.update?.aotBuiltAt == nil
+               && failingUpdateModel.banner?.kind == .error)
+        updateModel.removeUpdate(titleID: MockFixtures.titlePokemonY)
+        expect("update: remove clears the association (next deploy rebuilds the base pack)",
+               updateModel.game(id: MockFixtures.titlePokemonY)?.update == nil)
+
         return checks
     }
 }
