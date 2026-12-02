@@ -175,7 +175,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ## Amiibo
 
-游戏内菜单的 **Amiibo** 页可把你自己拥有的 amiibo 标签交给模拟 3DS。页面中的 **加载 amiibo** 会从「文件」App 读取标签的 540 字节 `.bin` 转储并复制到 `Documents/Amiibo`；请把自己的 `keys.bin`（amiitool 的 160 字节 retail 密钥文件，或等价的 320 个十六进制字符）放在同一目录。运行时校验并解密该标签，在游戏运行期间通过 3DS nfc:u 协议提供 tag，让游戏读写其应用数据；**加载 amiibo** 与 **移除 amiibo** 立即生效、无需重新加载，游戏写入只留在会话内存，绝不修改转储文件。App 与发布包**不附带、不下载也绝不解密任何 amiibo 密钥、转储或标签数据**——你需要自己从自己的主机导出密钥与转储。标签密码学是 MIT 许可的 **amiitool** 算法的 Rust 移植；版权声明与完整 MIT 文本见 `NOTICE` 与 [THIRD_PARTY.md](THIRD_PARTY.md)。
+游戏内菜单的 **Amiibo** 页可把你自己拥有的 amiibo 标签交给模拟 3DS。页面中的 **加载 amiibo** 会从「文件」App 读取标签的 540 字节 `.bin` 转储并复制到 `Documents/Amiibo`；**已解密（plaintext）dump 无需任何 keys 即可加载**，零售加密 dump 则需要把自己的 `keys.bin`（amiitool 的 160 字节 retail 密钥文件，或等价的 320 个十六进制字符）放在同一目录——Amiibo 页的「Import keys.bin」可导入。运行时校验标签（有 keys 时解密），在游戏运行期间通过 3DS nfc:u 协议提供 tag，让游戏读写其应用数据；**加载 amiibo** 与 **移除 amiibo** 立即生效、无需重新加载，游戏写入只留在会话内存，绝不修改转储文件。App 与发布包**不附带、不下载也绝不解密任何 amiibo 密钥、转储或标签数据**——你需要自己从自己的主机导出密钥与转储。标签密码学是 MIT 许可的 **amiitool** 算法的 Rust 移植；版权声明与完整 MIT 文本见 `NOTICE` 与 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
 ## 金手指
 
@@ -340,7 +340,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### 可以使用自己的 amiibo 吗？
 
-可以，前提是你自己转储了标签。游戏内菜单的 **Amiibo** 页会从「文件」App 加载 540 字节的 `.bin` 转储到 `Documents/Amiibo`；把自己的 `keys.bin` 放在同一目录后，运行时会在游戏运行期间通过 3DS nfc:u 提供该标签。**加载 amiibo** 与 **移除 amiibo** 立即生效，游戏写入只留在内存，转储文件不会被修改。App 与发布包不附带、也不下载任何 amiibo 密钥、转储或标签数据。标签密码学是 MIT 许可的 amiitool 算法的 Rust 移植——见 `NOTICE` 与 [THIRD_PARTY.md](THIRD_PARTY.md)。
+可以，前提是你自己转储了标签。游戏内菜单的 **Amiibo** 页会从「文件」App 加载 540 字节的 `.bin` 转储到 `Documents/Amiibo`；已解密 dump 无需任何 keys，加密零售 dump 则需把自己的 `keys.bin` 放在同一目录（可在 Amiibo 页「Import keys.bin」导入），运行时会在游戏运行期间通过 3DS nfc:u 提供该标签。**加载 amiibo** 与 **移除 amiibo** 立即生效，游戏写入只留在内存，转储文件不会被修改。App 与发布包不附带、也不下载任何 amiibo 密钥、转储或标签数据。标签密码学是 MIT 许可的 amiitool 算法的 Rust 移植——见 `NOTICE` 与 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
 ### New 3DS 模式是什么？
 
@@ -352,7 +352,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 - **无关联、无背书。** 3ds2apple 与 Nintendo、Apple 均无关联、未获赞助或背书，也不通过 App Store 分发；请用你自己的 Apple ID 签名并安装。
 - **不做保证。** 兼容性与性能因游戏而异：部分游戏可能无法启动或渲染异常。不提供兼容性或性能保证。
 - **摄像头是你自己的输入。** 三路模拟摄像头可显示你自备的图片、本设备摄像头的实时画面或空白画面；实时摄像头需要相机权限，画面只留在你的设备上，且同一时间只能采集一个实体摄像头。
-- **Amiibo 是你自己的数据。** App 与发布包不附带、也不下载任何 amiibo 密钥、转储或标签数据；请加载你自己的 540 字节转储和 keys.bin。游戏写入只留在会话内存，转储文件不会被修改。
+- **Amiibo 是你自己的数据。** App 与发布包不附带、也不下载任何 amiibo 密钥、转储或标签数据；请加载你自己的 540 字节转储（已解密 dump 无需 keys；加密零售 dump 还需自备 keys.bin）。游戏写入只留在会话内存，转储文件不会被修改。
 - **macOS 是开发者预览。** 分发包尚不自包含，真机安装也还未由维护者验证（issue [#1](https://github.com/HFYKratos/3ds2apple/issues/1)）；Windows 与 Linux 是已验证路径。
 - **渲染器优化是实验性的。** 设置 → 图形 里的六个开关默认关闭、需要重新启动 App，且只影响 GPU 路径；如果某款游戏出现画面差异，请逐项关闭。
 - **金手指需自备。** App 不内置也不下载任何金手指代码库；代码是你自备的文本文件，只应修改游戏数据——改写游戏代码的代码在 AOT 下可能变慢——使用前请先备份存档。
@@ -499,7 +499,7 @@ licenses/          第三方许可文本（Impactor MIT、apple-codesign MPL-2.0
 - **国行 iPhone 首次弹出键盘时可能询问「无线数据」。** 这是 iOS 的已知系统问题：系统文本输入首次出现时（例如游戏内键盘覆盖层），UIKit 内部的听写/网络路径自检会被系统归因到 App，于是弹出「允许使用无线数据」。本应用不发起任何网络请求、蜂窝数据用量为 0，选*不允许*或*仅限无线局域网*即可，功能不受影响（重装后可能再次出现）。详见 [ios/app/README.md](ios/app/README.md)。
 - **旧安装与旧推送仍然兼容。** `GameInfo.json` 只新增了可选字段（schema 版本仍为 1），0.1.0 启动器推送的数据仍能校验并运行；在重新部署之前，卡片没有发行商、没有真实 SMDH 图标、也没有大小。从 0.1.0 升级上来的 App 会保留游戏库与存档。
 - **实时摄像头同一时间只能一路。** 图片可以逐路不同，但本设备同一时间只能采集一个实体摄像头：当内置与某个外置摄像头都使用实时摄像头时，以后置摄像头为准，另一路显示空白画面。
-- **Amiibo 需要自备。** App 不附带、也不下载任何 amiibo 密钥、转储或标签数据；请把自己的 540 字节转储与 keys.bin 放进 `Documents/Amiibo`。游戏写入只留在内存，转储文件不会被修改。
+- **Amiibo 需要自备。** App 不附带、也不下载任何 amiibo 密钥、转储或标签数据；请把自己的 540 字节转储放进 `Documents/Amiibo`（已解密 dump 无需 keys；加密零售 dump 还需自备 keys.bin）。游戏写入只留在内存，转储文件不会被修改。
 - **macOS 包是开发者预览。** 尚不自包含，真机安装也还未由维护者验证——真机验收征集见 [#1](https://github.com/HFYKratos/3ds2apple/issues/1)；Windows 与 Linux 包是已验证路径。
 - **纹理包由用户自备，且只支持颜色 PNG。** HD 细节会下采样到原纹理尺寸，只有哈希匹配的纹理会替换——DDS/KTX 与 normal map 会被忽略。
 - **只支持解密内容。** 加密 CIA 与加密游戏更新会被拒绝；启动器不做解密。
