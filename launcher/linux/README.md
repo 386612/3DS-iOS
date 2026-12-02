@@ -130,6 +130,15 @@ The release payload additionally needs:
       --llvm-dir third_party/llvm-23.1.6-linux/bin \
       --recompiler-bin third_party/3dsrecomp/target/release/3dsrecomp
 
+With `--payload` the script **rebuilds** `3ds2apple-pack`
+(`cargo build --release -p builder-pack --locked`) and `devpush`
+(`cargo build --release --locked`) from the current checkout, then version- and
+capability-gates the staged `Bin/` CLIs before packaging: `3ds2apple-pack --help`
+must expose `dlc`, `update`, `builds` and `auto-launch` (0.4.1 shipped a stale
+binary without `dlc`, so Linux users could not import DLC). `--pack-bin`, 
+`--devpush-bin` or `--skip-tool-build` are the explicit overrides for dev builds;
+a stale or mismatched binary fails the build instead of being copied.
+
 Output: `out/launchers/3ds2apple-launcher-linux-x64/` (+ `.tar.gz`). The payload
 layout matches `DistributionLayout.LinuxExpectedRelativePaths`:
 

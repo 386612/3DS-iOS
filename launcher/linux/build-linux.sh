@@ -5,7 +5,7 @@
 #                                   [--shell-dir <dir>] [--pack-bin <file>]
 #                                   [--devpush-bin <file>] [--plumesign <file>]
 #                                   [--llvm-dir <bin dir>] [--recompiler-bin <file>]
-#                                   [--skip-publish]
+#                                   [--skip-publish] [--skip-tool-build]
 #
 # Publishes the shared Avalonia launcher for linux-x64 into a self-contained
 # folder and copies the repository licence texts next to it. With --payload it also
@@ -24,6 +24,14 @@
 # (the published 0.3.0 Linux tar carried a 0.2.2-beta6 launcher this way).
 # It never embeds ROMs, IPAs, keys or game data in the git tree; binaries stay in
 # the git-ignored output folder.
+#
+# With --payload the tool CLIs are REBUILT from this checkout by default
+# (3ds2apple-pack: cargo build --release -p builder-pack --locked; devpush:
+# cargo build --release --locked) and capability/version-gated before staging:
+# the pack --help must expose dlc/update/builds/auto-launch. This is the stale
+# 0.4.1 regression guard: a stale builder/target binary without "dlc" (QA saw
+# one in the 0.4.1 Linux tar) is refused instead of shipped. Passing --pack-bin/
+# --devpush-bin, or --skip-tool-build, is the explicit opt-out for dev builds.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,6 +42,10 @@ MAKE_PAYLOAD=0
 SHELL_DIR="${THREEDS2APPLE_SHELL_DIR:-$REPO/out/shell}"
 PACK_BIN="${THREEDS2APPLE_PACK_BIN:-$REPO/builder/target/release/3ds2apple-pack}"
 DEVPUSH_BIN="${THREEDS2APPLE_DEVPUSH_BIN:-$REPO/tools/devpush/target/release/devpush}"
+PACK_BIN_EXPLICIT=0
+DEVPUSH_BIN_EXPLICIT=0
+SKIP_TOOL_BUILD="${THREEDS2APPLE_SKIP_TOOL_BUILD:-0}"
+CARGO="${CARGO:-cargo}"
 PLUMESIGN="${THREEDS2APPLE_PLUMESIGN_BIN:-$REPO/launcher/linux/vendor/plumesign-linux-x86_64}"
 MAKE_LOCAL_AOT=0
 SKIP_PUBLISH=0
@@ -47,12 +59,13 @@ while [ "$#" -gt 0 ]; do
     --tar) MAKE_TAR=1; shift ;;
     --output) OUTPUT="$2"; shift 2 ;;
     --shell-dir) SHELL_DIR="$2"; shift 2 ;;
-    --pack-bin) PACK_BIN="$2"; shift 2 ;;
-    --devpush-bin) DEVPUSH_BIN="$2"; shift 2 ;;
+    --pack-bin) PACK_BIN="$2"; PACK_BIN_EXPLICIT=1; shift 2 ;;
+    --devpush-bin) DEVPUSH_BIN="$2"; DEVPUSH_BIN_EXPLICIT=1; shift 2 ;;
+    --skip-tool-build) SKIP_TOOL_BUILD=1; shift ;;
     --plumesign) PLUMESIGN="$2"; shift 2 ;;
     --llvm-dir) LLVM_DIR="$2"; shift 2 ;;
     --recompiler-bin) RECOMPILER_BIN="$2"; shift 2 ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -71,6 +84,102 @@ expected_launcher_version() {
   local props="$REPO/launcher/windows/Directory.Build.props"
   [ -f "$props" ] || return 1
   sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' "$props" | head -n 1
+}
+
+# builder_workspace_version - single source of truth for the pack CLI version.
+builder_workspace_version() {
+  awk -F'"' '/^\[workspace\.package\]/{section=1; next} section && /^version *=/{print $2; exit}' \
+    "$REPO/builder/Cargo.toml"
+}
+
+# devpush_version - version compiled into the device bridge.
+devpush_version() {
+  awk -F'"' '/^version *=/{print $2; exit}' "$REPO/tools/devpush/Cargo.toml"
+}
+
+# validate_pack_cli FILE - fail-fast capability/version gate for the staged pack
+# CLI. Regression guard for the 0.4.1 Linux tar that shipped a stale
+# 3ds2apple-pack without the dlc subcommand (Linux users could not import DLC).
+validate_pack_cli() {
+  local path="$1" expected version help capability
+  if [ ! -f "$path" ]; then
+    echo "error: 3ds2apple-pack is missing: $path" >&2
+    echo "       rebuild it: (cd builder && cargo build --release -p builder-pack --locked)" >&2
+    return 1
+  fi
+  if [ ! -x "$path" ]; then
+    echo "error: 3ds2apple-pack is not executable: $path" >&2
+    return 1
+  fi
+  expected="$(builder_workspace_version)"
+  if [ -z "$expected" ]; then
+    echo "error: cannot read the builder workspace version from builder/Cargo.toml." >&2
+    return 1
+  fi
+  version="$("$path" --version 2>&1 || true)"
+  case "$version" in
+    *"3ds2apple-pack"*"$expected"*) ;;
+    *)
+      echo "error: $path reports '$version', expected 3ds2apple-pack $expected (stale CLI)." >&2
+      echo "       rebuild it: (cd builder && cargo build --release -p builder-pack --locked)" >&2
+      return 1
+      ;;
+  esac
+  help="$("$path" --help 2>&1 || true)"
+  for capability in dlc update builds; do
+    case "$help" in
+      *"$capability"*) ;;
+      *)
+        echo "error: $path --help has no '$capability' capability (stale 3ds2apple-pack)." >&2
+        echo "       DLC/update/export would fail for Linux users; rebuild with:" >&2
+        echo "       (cd builder && cargo build --release -p builder-pack --locked)" >&2
+        return 1
+        ;;
+    esac
+  done
+  catalog_help="$("$path" catalog --help 2>&1 || true)"
+  case "$catalog_help" in
+    *auto-launch*) ;;
+    *)
+      echo "error: $path catalog --help has no 'auto-launch' option (stale 3ds2apple-pack; single-game IPA export would fail)." >&2
+      echo "       rebuild it: (cd builder && cargo build --release -p builder-pack --locked)" >&2
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# validate_devpush_cli FILE - existence/version/contract gate for the device bridge.
+validate_devpush_cli() {
+  local path="$1" expected version help
+  if [ ! -f "$path" ]; then
+    echo "error: devpush is missing: $path" >&2
+    echo "       rebuild it: (cd tools/devpush && cargo build --release --locked)" >&2
+    return 1
+  fi
+  if [ ! -x "$path" ]; then
+    echo "error: devpush is not executable: $path" >&2
+    return 1
+  fi
+  expected="$(devpush_version)"
+  version="$("$path" --version 2>&1 || true)"
+  case "$version" in
+    *"$expected"*) ;;
+    *)
+      echo "error: $path reports '$version', expected devpush $expected (stale CLI)." >&2
+      echo "       rebuild it: (cd tools/devpush && cargo build --release --locked)" >&2
+      return 1
+      ;;
+  esac
+  help="$("$path" --help 2>&1 || true)"
+  case "$help" in
+    *capabilities*) ;;
+    *)
+      echo "error: $path --help does not expose the capabilities contract command (stale CLI)." >&2
+      return 1
+      ;;
+  esac
+  return 0
 }
 
 if [ "$SKIP_PUBLISH" != "1" ]; then
@@ -137,6 +246,49 @@ done
 
 if [ "$MAKE_PAYLOAD" = "1" ]; then
   echo "[linux] staging P3 payload"
+  # Tool CLIs are rebuilt from this checkout by default: the 0.4.1 Linux tar once
+  # shipped a stale builder/target/release/3ds2apple-pack without the dlc
+  # subcommand (Linux users could not import DLC). Only an explicit override is
+  # allowed to skip the rebuild, and every staged CLI still passes the gate below.
+  if [ "$SKIP_TOOL_BUILD" = "1" ]; then
+    echo "[linux] WARN: --skip-tool-build set; using prebuilt tool CLIs without rebuilding" >&2
+  else
+    command -v "$CARGO" >/dev/null 2>&1 || {
+      echo "error: cargo is required to rebuild the tool CLIs; pass --skip-tool-build only for explicit dev builds." >&2
+      exit 2
+    }
+    if [ "$PACK_BIN_EXPLICIT" = "0" ]; then
+      PACK_VERSION="$(builder_workspace_version)"
+      if [ -z "$PACK_VERSION" ]; then
+        echo "error: cannot read the builder workspace version from builder/Cargo.toml." >&2
+        exit 2
+      fi
+      grep -q 'Dlc {' "$REPO/builder/pack/src/main.rs" || {
+        echo "error: builder/pack/src/main.rs has no Dlc subcommand (launcher DLC import needs it)." >&2
+        exit 2
+      }
+      echo "[linux] rebuilding 3ds2apple-pack $PACK_VERSION from source"
+      ( cd "$REPO/builder" && "$CARGO" build --release -p builder-pack --locked ) || {
+        echo "error: could not build 3ds2apple-pack (builder)." >&2
+        exit 2
+      }
+      PACK_BIN="$REPO/builder/target/release/3ds2apple-pack"
+    else
+      echo "[linux] using explicit --pack-bin (validated, not rebuilt): $PACK_BIN"
+    fi
+    if [ "$DEVPUSH_BIN_EXPLICIT" = "0" ]; then
+      echo "[linux] rebuilding devpush from source"
+      ( cd "$REPO/tools/devpush" && "$CARGO" build --release --locked ) || {
+        echo "error: could not build devpush (tools/devpush)." >&2
+        exit 2
+      }
+      DEVPUSH_BIN="$REPO/tools/devpush/target/release/devpush"
+    else
+      echo "[linux] using explicit --devpush-bin (validated, not rebuilt): $DEVPUSH_BIN"
+    fi
+  fi
+  validate_pack_cli "$PACK_BIN" || exit 2
+  validate_devpush_cli "$DEVPUSH_BIN" || exit 2
   for required in "$SHELL_DIR/manifest.json" "$SHELL_DIR/3ds2apple-shell.ipa" "$PACK_BIN" "$DEVPUSH_BIN" "$PLUMESIGN"; do
     if [ ! -f "$required" ]; then
       echo "error: payload file missing: $required" >&2
@@ -158,6 +310,20 @@ if [ "$MAKE_PAYLOAD" = "1" ]; then
   cp "$REPO/LICENSE" "$REPO/NOTICE" "$REPO/THIRD_PARTY.md" "$OUTPUT/licenses/"
   chmod +x "$OUTPUT/3ds2apple-launcher" "$OUTPUT/Bin/3ds2apple-pack" "$OUTPUT/Bin/devpush" \
            "$OUTPUT/ThirdParty/Impactor/plumesign-linux-x86_64"
+  # Stale guard: the staged bytes must be the validated source, and the staged
+  # copy must still pass the capability/version gate (catches a wrong cp and a
+  # reused --output folder).
+  cmp -s "$PACK_BIN" "$OUTPUT/Bin/3ds2apple-pack" || {
+    echo "error: staged Bin/3ds2apple-pack differs from the validated 3ds2apple-pack ($PACK_BIN)." >&2
+    exit 2
+  }
+  cmp -s "$DEVPUSH_BIN" "$OUTPUT/Bin/devpush" || {
+    echo "error: staged Bin/devpush differs from the validated devpush ($DEVPUSH_BIN)." >&2
+    exit 2
+  }
+  validate_pack_cli "$OUTPUT/Bin/3ds2apple-pack" || exit 2
+  validate_devpush_cli "$OUTPUT/Bin/devpush" || exit 2
+  echo "[linux] tool CLIs: 3ds2apple-pack $(builder_workspace_version) ($(sha256sum "$OUTPUT/Bin/3ds2apple-pack" | cut -d' ' -f1 | cut -c1-16)…), devpush $(devpush_version) ($(sha256sum "$OUTPUT/Bin/devpush" | cut -d' ' -f1 | cut -c1-16)…)"
   echo "[linux] payload: Shell + plumesign-linux + pack + devpush + licences"
 fi
 
