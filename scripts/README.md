@@ -481,13 +481,13 @@ the build-host helper instead of ad-hoc qemu commands:
 ```bash
 # from the repository checkout on the build host
 bash scripts/vm-restart-8cpu.sh
-# it powers the VM down (ACPI, then quit if needed), starts ~/macos-vm/boot-macos26.sh,
-# waits for SSH on 127.0.0.1:2222 and runs caffeinate; check /tmp/vm-boot-new.log
-# and ~/macos-vm/serial-upgrade.log if the VM does not come up.
+# it powers the VM down (ACPI, then quit if needed), starts macOS/scripts/boot-macos-tahoe.sh,
+# waits for SSH on 127.0.0.1:2222 and runs caffeinate; check /mnt/data/tmp/vm-boot-new.log
+# and macOS/logs/serial-tahoe-run.log if the VM does not come up.
 ```
 
 The helper is a build-host file and is not tracked in git, so a fresh clone has
-only this description. VM access is local: SSH is `kratoshuang@127.0.0.1:2222`
+only this description. VM access is local: SSH is `kratoshuakrat@127.0.0.1:2222`
 with a locally held key, and the VM screen is a TigerVNC viewer on
 `127.0.0.1:5901` (no password, straight to the local qemu). No SSH tunnel or
 port-forward is involved. The host and the VM share the same CPU and RAM, so
