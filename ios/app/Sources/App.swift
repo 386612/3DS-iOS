@@ -82,6 +82,21 @@ struct ThreeDS2AppleApp: App {
         }
         // Redirect stderr and start the in-app log before the runtime loads.
         AppLog.shared.start()
+        // 0.5.0-beta1: the Debug page's "flush every message" switch applies at
+        // once (the log writer checks it per line).
+        AppLog.shared.setFlushEachMessage(launchSettings.logFlush)
+        // 0.5.0-beta1: the texture dump switch. The runtime reads
+        // ZAKURO_DUMP_TEXTURES / ZAKURO_TEXTURE_HASHES once, when it records its
+        // first texture, so this has to be in the environment before the first
+        // game load; a change applies after the app is relaunched.
+        let textureDumpEnvironment = TextureDumpSupport.configure(
+            documents: StorageInspector.documentsURL,
+            enabled: launchSettings.textureDumpEnabled
+        )
+        if !textureDumpEnvironment.isEmpty {
+            AppLog.log("[3ds2apple] texture dump (change requires an app relaunch): %@",
+                       textureDumpEnvironment.joined(separator: ","))
+        }
         // One line that answers "why is the HUD not showing?" on device:
         // setting, environment variable and the Info.plist build gate.
         AppLog.log("[3ds2apple] metal hud: %@", MetalHUD.diagnosticsLine)

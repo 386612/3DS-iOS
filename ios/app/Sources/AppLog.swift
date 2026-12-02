@@ -28,6 +28,9 @@ final class AppLog {
     private var pipe: Pipe?
     private var latestURL: URL?
     private var previousURL: URL?
+    /// Settings -> Debug: write through to the file after every line so a crash
+    /// cannot lose the last lines. Read/written on the log queue.
+    private var flushEachMessage = false
     private let timestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -46,6 +49,15 @@ final class AppLog {
         }
         redirectStandardStreams()
         append("app", "3ds2apple log started; \(deviceSummary())")
+    }
+
+    /// Settings -> Debug "flush every message": when on, each line is written
+    /// through to the log file (FileHandle.synchronize) before the next line can
+    /// be queued. Safe from any thread; takes effect for the next line.
+    func setFlushEachMessage(_ enabled: Bool) {
+        queue.async { [weak self] in
+            self?.flushEachMessage = enabled
+        }
     }
 
     /// NSLog-compatible formatting; safe from any thread.
@@ -125,6 +137,10 @@ final class AppLog {
         do {
             try fileHandle.write(contentsOf: data)
             fileBytes += UInt64(data.count)
+            if flushEachMessage {
+                // Settings -> Debug: every line reaches the file at once.
+                try? fileHandle.synchronize()
+            }
         } catch {
             // Logging must never break the runtime.
         }

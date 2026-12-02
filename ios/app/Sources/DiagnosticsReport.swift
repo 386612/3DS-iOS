@@ -150,10 +150,13 @@ enum DiagnosticsExporter {
     /// The drawable the presenter renders into (the layout's own pixels times
     /// the render scale).
     private static func drawablePixelSizeDescription(model: ROMSession, settings: AppSettings) -> String {
+        let scale = settings.effectiveRenderScale(
+            isLandscape: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
+        )
         let size = ScreenGeometry.drawablePixelSize(
             layout: model.screenLayout,
             rotation: model.screenRotation,
-            renderScale: CGFloat(settings.clampedRenderScale)
+            renderScale: CGFloat(scale)
         )
         return "\(Int(size.width))x\(Int(size.height))"
     }
@@ -406,8 +409,23 @@ enum DiagnosticsExporter {
         screen_rotation=\(model.screenRotation.rawValue)
         screen_aspect=\(settings.screenAspect.rawValue)
         integer_scale=\(settings.integerScale ? 1 : 0)
-        render_scale=\(settings.clampedRenderScale)x
+        render_resolution=\(settings.renderResolution.rawValue)
+        render_scale=\(settings.effectiveRenderScale(isLandscape: layoutIsLandscape))x
         render_scale_applies=next_load
+        region=\(settings.region.code) region_value=\(settings.region.rawValue)
+        country=\(settings.countryCode) country_name=\(settings.country?.isoCode ?? "-")
+        console_language=\(settings.consoleLanguage.rawValue)
+        system_clock=\(settings.clockType.rawValue) system_clock_millis=\(settings.simulatedClockMillis)
+        birthday=\(settings.birthdayMonth)/\(settings.birthdayDay)
+        texture_sampling=\(settings.textureSampling.rawValue)
+        disable_right_eye=\(settings.disableRightEye ? 1 : 0)
+        texture_dump=\(TextureDumpSupport.diagnosticsLine)
+        small_screen_position=\(settings.smallScreenPosition.rawValue)
+        lock_side_menu=\(settings.lockSideMenu ? 1 : 0)
+        camera_inner=\(settings.cameraSettings[.inner].source.rawValue)/\(settings.cameraSettings[.inner].flip.rawValue)
+        camera_outer_left=\(settings.cameraSettings[.outerLeft].source.rawValue)/\(settings.cameraSettings[.outerLeft].flip.rawValue)
+        camera_outer_right=\(settings.cameraSettings[.outerRight].source.rawValue)/\(settings.cameraSettings[.outerRight].flip.rawValue)
+        log_flush=\(settings.logFlush ? 1 : 0)
         presented_native_pixels=\(nativePixelSizeDescription(settings: settings))
         presented_drawable_pixels=\(drawablePixelSizeDescription(model: model, settings: settings))
         presented_drawable_layer_pixels=\(drawableLayerPixelSizeDescription(model: model))

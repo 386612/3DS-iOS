@@ -1,0 +1,409 @@
+//
+//  SettingsModelTests.swift
+//  SettingsModel unit tests (swiftc on the macOS VM; no simulator, no app)
+//
+//  Covers the 0.5.0-beta1 settings model: the console region/country/language
+//  values the FFI takes, the system clock conversion, the birthday rules, the
+//  internal-resolution choices (including the automatic whole-scale rule), the
+//  small-screen placements, the texture dump paths and the custom texture pack
+//  status reader.
+//
+
+import Foundation
+
+func runSettingsModelTests() {
+    runRegionTests()
+    runCountryTests()
+    runLanguageTests()
+    runClockTests()
+    runBirthdayTests()
+    runTextureSamplingTests()
+    runRenderResolutionTests()
+    runSmallScreenPositionTests()
+    runCameraTests()
+    runSnapshotTests()
+    runTextureDumpTests()
+    runTexturePackStatusTests()
+}
+
+// MARK: - Region
+
+func runRegionTests() {
+    tests.test("region values are the runtime ABI values") {
+        tests.expectEqual(SystemRegion.auto.rawValue, 0)
+        tests.expectEqual(SystemRegion.japan.rawValue, 1)
+        tests.expectEqual(SystemRegion.usa.rawValue, 2)
+        tests.expectEqual(SystemRegion.europe.rawValue, 3)
+        tests.expectEqual(SystemRegion.australia.rawValue, 4)
+        tests.expectEqual(SystemRegion.china.rawValue, 5)
+        tests.expectEqual(SystemRegion.korea.rawValue, 6)
+        tests.expectEqual(SystemRegion.taiwan.rawValue, 7)
+        tests.expectEqual(SystemRegion.allCases.count, 8)
+    }
+
+    tests.test("region display values match the reference list") {
+        tests.expectEqual(SystemRegion.auto.displayValue, "Auto")
+        tests.expectEqual(SystemRegion.japan.displayValue, "JPN")
+        tests.expectEqual(SystemRegion.usa.displayValue, "USA")
+        tests.expectEqual(SystemRegion.europe.displayValue, "EUR")
+        tests.expectEqual(SystemRegion.australia.displayValue, "AUS")
+        tests.expectEqual(SystemRegion.china.displayValue, "CHN")
+        tests.expectEqual(SystemRegion.korea.displayValue, "KOR")
+        tests.expectEqual(SystemRegion.taiwan.displayValue, "TWN")
+    }
+}
+
+// MARK: - Country
+
+func runCountryTests() {
+    tests.test("the country table has every console entry") {
+        tests.expectEqual(SystemCountry.all.count, 133)
+        tests.expectEqual(SystemCountry.all.first?.code, 1)
+        tests.expectEqual(SystemCountry.all.first?.isoCode, "JP")
+        tests.expectEqual(SystemCountry.all.last?.code, 186)
+        tests.expectEqual(SystemCountry.all.last?.isoCode, "BM")
+        // Table order is strictly increasing.
+        var previous = 0
+        for country in SystemCountry.all {
+            tests.expect(country.code > previous, "table order for \(country.code)")
+            previous = country.code
+        }
+    }
+
+    tests.test("known country codes resolve to the console table") {
+        tests.expectEqual(SystemCountry.country(forCode: 49)?.isoCode, "US")
+        tests.expectEqual(SystemCountry.country(forCode: 110)?.isoCode, "GB")
+        tests.expectEqual(SystemCountry.country(forCode: 160)?.isoCode, "CN")
+        tests.expectEqual(SystemCountry.country(forCode: 128)?.isoCode, "TW")
+        tests.expectEqual(SystemCountry.country(forCode: 136)?.isoCode, "KR")
+        tests.expect(SystemCountry.country(forCode: 2) == nil, "an unused index is not a country")
+    }
+
+    tests.test("the default country matches the runtime default (USA)") {
+        tests.expectEqual(SystemCountry.unitedStates.code, 49)
+        tests.expectEqual(SystemCountry.unitedStates.isoCode, "US")
+        tests.expectEqual(SystemCountry.unitedStates.title, "United States")
+    }
+
+    tests.test("country titles are localized and never empty") {
+        for country in SystemCountry.all {
+            tests.expect(!country.title.isEmpty, "title for \(country.isoCode)")
+            tests.expect(!country.englishName.isEmpty, "english name for \(country.isoCode)")
+        }
+        tests.expectEqual(SystemCountry.country(forCode: 1)?.title, "Japan")
+        tests.expectEqual(SystemCountry.country(forCode: 77)?.title, "France")
+    }
+}
+
+// MARK: - Language
+
+func runLanguageTests() {
+    tests.test("the twelve console languages are the runtime ABI values") {
+        tests.expectEqual(SystemLanguage.allCases.count, 12)
+        tests.expectEqual(SystemLanguage.japanese.rawValue, 0)
+        tests.expectEqual(SystemLanguage.english.rawValue, 1)
+        tests.expectEqual(SystemLanguage.french.rawValue, 2)
+        tests.expectEqual(SystemLanguage.german.rawValue, 3)
+        tests.expectEqual(SystemLanguage.italian.rawValue, 4)
+        tests.expectEqual(SystemLanguage.spanish.rawValue, 5)
+        tests.expectEqual(SystemLanguage.simplifiedChinese.rawValue, 6)
+        tests.expectEqual(SystemLanguage.korean.rawValue, 7)
+        tests.expectEqual(SystemLanguage.dutch.rawValue, 8)
+        tests.expectEqual(SystemLanguage.portuguese.rawValue, 9)
+        tests.expectEqual(SystemLanguage.russian.rawValue, 10)
+        tests.expectEqual(SystemLanguage.traditionalChinese.rawValue, 11)
+    }
+
+    tests.test("language titles pair the app language with the native name") {
+        tests.expectEqual(SystemLanguage.english.title, "English")
+        tests.expectEqual(SystemLanguage.japanese.title, "Japanese (日本語)")
+        tests.expectEqual(SystemLanguage.simplifiedChinese.title, "Simplified Chinese (简体中文)")
+        for language in SystemLanguage.allCases {
+            tests.expect(!language.nativeName.isEmpty, "native name for \(language.rawValue)")
+            tests.expect(!language.localizedName.isEmpty, "localized name for \(language.rawValue)")
+        }
+    }
+}
+
+// MARK: - Clock
+
+func runClockTests() {
+    tests.test("the device clock sentinel is negative") {
+        tests.expect(SystemClock.deviceClockMillis < 0, "device clock sentinel")
+        tests.expectEqual(SystemClock.deviceClockMillis, -1)
+    }
+
+    tests.test("the 1900 epoch offset is the console's own") {
+        tests.expectEqual(SystemClock.unixEpochOffset, 2_208_988_800)
+    }
+
+    tests.test("fixed clock millis round-trip") {
+        let date = Date(timeIntervalSince1970: 946_782_001) // 2000-01-01 13:00:01 UTC
+        let millis = SystemClock.millisSince1900(from: date)
+        let back = SystemClock.date(fromMillisSince1900: millis)
+        tests.expectEqual(millis, (946_782_001 + 2_208_988_800) * 1000)
+        tests.expect(abs(back.timeIntervalSince1970 - date.timeIntervalSince1970) < 0.002,
+                     "date round-trip")
+    }
+
+    tests.test("the default simulated time is the reference's 2000-01-01 13:00:01") {
+        let components = Calendar(identifier: .gregorian)
+            .dateComponents([.year, .month, .day, .hour, .minute, .second],
+                            from: SystemClock.defaultSimulatedDate)
+        tests.expectEqual(components.year, 2000)
+        tests.expectEqual(components.month, 1)
+        tests.expectEqual(components.day, 1)
+        tests.expectEqual(components.hour, 13)
+        tests.expectEqual(components.minute, 0)
+        tests.expectEqual(components.second, 1)
+    }
+
+    tests.test("clock type choices are device and simulated") {
+        tests.expectEqual(SystemClockType.allCases.count, 2)
+        tests.expectEqual(SystemClockType.device.rawValue, "device")
+        tests.expectEqual(SystemClockType.simulated.rawValue, "simulated")
+    }
+}
+
+// MARK: - Birthday
+
+func runBirthdayTests() {
+    tests.test("birthday validation follows the console ranges") {
+        tests.expect(SystemBirthday.isValid(month: 1, day: 1), "1/1")
+        tests.expect(SystemBirthday.isValid(month: 12, day: 31), "12/31")
+        tests.expect(!SystemBirthday.isValid(month: 0, day: 1), "month 0")
+        tests.expect(!SystemBirthday.isValid(month: 13, day: 1), "month 13")
+        tests.expect(!SystemBirthday.isValid(month: 1, day: 0), "day 0")
+        tests.expect(!SystemBirthday.isValid(month: 1, day: 32), "day 32")
+    }
+
+    tests.test("birthday clamping keeps both values in range") {
+        let clamped = SystemBirthday.clamped(month: 15, day: 0)
+        tests.expectEqual(clamped.month, 12)
+        tests.expectEqual(clamped.day, 1)
+    }
+
+    tests.test("birthday month titles are localized month names") {
+        tests.expectEqual(SystemBirthday.monthTitle(1), "January")
+        tests.expectEqual(SystemBirthday.monthTitle(11), "November")
+        tests.expectEqual(SystemBirthday.monthTitle(12), "December")
+    }
+}
+
+// MARK: - Texture sampling
+
+func runTextureSamplingTests() {
+    tests.test("texture sampling values are the runtime ABI values") {
+        tests.expectEqual(TextureSampling.game.rawValue, 0)
+        tests.expectEqual(TextureSampling.nearest.rawValue, 1)
+        tests.expectEqual(TextureSampling.linear.rawValue, 2)
+        tests.expectEqual(TextureSampling.allCases.count, 3)
+        tests.expect(!TextureSampling.game.detail.isEmpty, "game detail")
+        tests.expect(!TextureSampling.nearest.detail.isEmpty, "nearest detail")
+        tests.expect(!TextureSampling.linear.detail.isEmpty, "linear detail")
+    }
+}
+
+// MARK: - Render resolution
+
+func runRenderResolutionTests() {
+    tests.test("the resolution choices are auto, native and 2x...10x") {
+        tests.expectEqual(RenderResolution.allCases.count, 11)
+        tests.expectEqual(RenderResolution.auto.multiplier == nil, true)
+        tests.expectEqual(RenderResolution.native.multiplier, 1)
+        tests.expectEqual(RenderResolution.x2.multiplier, 2)
+        tests.expectEqual(RenderResolution.x10.multiplier, 10)
+    }
+
+    tests.test("automatic scale fits whole multiples of 400x240 into the screen") {
+        // iPhone 10,3 portrait: 1125x2436 pixels.
+        tests.expectEqual(RenderResolution.autoScale(screenWidth: 1125, screenHeight: 2436), 2)
+        // The same device in landscape.
+        tests.expectEqual(RenderResolution.autoScale(screenWidth: 2436, screenHeight: 1125), 4)
+        // An iPad Pro 12.9" (2048x2732 points pixels in portrait are 2048x2732).
+        tests.expectEqual(RenderResolution.autoScale(screenWidth: 2048, screenHeight: 2732), 5)
+        // Tiny screens never go below 1x.
+        tests.expectEqual(RenderResolution.autoScale(screenWidth: 400, screenHeight: 240), 1)
+        tests.expectEqual(RenderResolution.autoScale(screenWidth: 0, screenHeight: 0), 1)
+        // Huge screens clamp at the runtime maximum.
+        tests.expectEqual(RenderResolution.autoScale(screenWidth: 8000, screenHeight: 6000), 10)
+    }
+
+    tests.test("effective scale honours the explicit choices") {
+        tests.expectEqual(RenderResolution.native.effectiveScale(screenWidth: 2436,
+                                                                screenHeight: 1125), 1)
+        tests.expectEqual(RenderResolution.x3.effectiveScale(screenWidth: 1125,
+                                                              screenHeight: 2436), 3)
+        tests.expectEqual(RenderResolution.auto.effectiveScale(screenWidth: 2436,
+                                                                screenHeight: 1125), 4)
+    }
+
+    tests.test("5x and above are marked as very demanding") {
+        tests.expect(!RenderResolution.x4.isVeryDemanding, "4x")
+        tests.expect(RenderResolution.x5.isVeryDemanding, "5x")
+        tests.expect(RenderResolution.x10.isVeryDemanding, "10x")
+        tests.expect(!RenderResolution.auto.isVeryDemanding, "auto is not flagged by itself")
+    }
+
+    tests.test("resolution titles include the pixel size") {
+        tests.expectEqual(RenderResolution.native.title, "Native (400×240)")
+        tests.expectEqual(RenderResolution.x2.title, "2× (800×480)")
+        tests.expectEqual(RenderResolution.auto.title, "Auto (screen size)")
+    }
+}
+
+// MARK: - Small screen position
+
+func runSmallScreenPositionTests() {
+    tests.test("the small screen has the eight reference places") {
+        tests.expectEqual(SmallScreenPosition.allCases.count, 8)
+        tests.expectEqual(SmallScreenPosition.shippedDefault, .bottomRight)
+        tests.expectEqual(SmallScreenPosition.topRight.rawValue, "topRight")
+        tests.expectEqual(SmallScreenPosition.bottom.rawValue, "bottom")
+        for position in SmallScreenPosition.allCases {
+            tests.expect(!position.title.isEmpty, "title for \(position.rawValue)")
+            tests.expect(!position.detail.isEmpty, "detail for \(position.rawValue)")
+        }
+    }
+}
+
+// MARK: - Camera
+
+func runCameraTests() {
+    tests.test("the camera source is blank or a picture") {
+        tests.expectEqual(CameraSource.allCases.count, 2)
+        tests.expectEqual(CameraSource.none.rawValue, "none")
+        tests.expectEqual(CameraSource.picture.rawValue, "picture")
+        tests.expectEqual(CameraSource.none.title, "Blank")
+        tests.expectEqual(CameraSource.picture.title, "Picture")
+    }
+
+    tests.test("the three cameras are the per-camera ABI slots") {
+        tests.expectEqual(CameraSlot.allCases.count, 3)
+        tests.expectEqual(CameraSlot.inner.rawValue, 0)
+        tests.expectEqual(CameraSlot.outerLeft.rawValue, 1)
+        tests.expectEqual(CameraSlot.outerRight.rawValue, 2)
+        tests.expectEqual(CameraSlot.inner.pictureFileName, "inner.png")
+        tests.expectEqual(CameraSlot.outerLeft.pictureFileName, "outer_left.png")
+        tests.expectEqual(CameraSlot.outerRight.pictureFileName, "outer_right.png")
+        for slot in CameraSlot.allCases {
+            tests.expect(!slot.title.isEmpty, "title for \(slot.rawValue)")
+        }
+    }
+
+    tests.test("each camera has its own source and flip") {
+        var settings = CameraSettings.shippedDefault
+        tests.expectEqual(settings[.inner].source, .none)
+        tests.expectEqual(settings[.outerLeft].source, .none)
+        tests.expectEqual(settings[.outerRight].flip, .none)
+        settings[.inner] = CameraSlotSettings(source: .picture, flip: .horizontal)
+        settings[.outerRight] = CameraSlotSettings(source: .picture, flip: .both)
+        tests.expectEqual(settings[.inner].source, .picture)
+        tests.expectEqual(settings[.inner].flip, .horizontal)
+        tests.expectEqual(settings[.outerLeft].source, .none)
+        tests.expectEqual(settings[.outerLeft].flip, .none)
+        tests.expectEqual(settings[.outerRight].flip, .both)
+        let encoded = try? JSONEncoder().encode(settings)
+        let decoded = encoded.flatMap { try? JSONDecoder().decode(CameraSettings.self, from: $0) }
+        tests.expectEqual(decoded, settings)
+    }
+
+    tests.test("the camera picture can be flipped four ways") {
+        tests.expectEqual(CameraFlip.allCases.count, 4)
+        tests.expectEqual(CameraFlip.none.rawValue, "none")
+        tests.expectEqual(CameraFlip.horizontal.rawValue, "horizontal")
+        tests.expectEqual(CameraFlip.vertical.rawValue, "vertical")
+        tests.expectEqual(CameraFlip.both.rawValue, "both")
+        tests.expect(!CameraFlip.none.flipsHorizontally, "none horizontal")
+        tests.expect(!CameraFlip.none.flipsVertically, "none vertical")
+        tests.expect(CameraFlip.horizontal.flipsHorizontally, "horizontal horizontal")
+        tests.expect(!CameraFlip.horizontal.flipsVertically, "horizontal vertical")
+        tests.expect(!CameraFlip.vertical.flipsHorizontally, "vertical horizontal")
+        tests.expect(CameraFlip.vertical.flipsVertically, "vertical vertical")
+        tests.expect(CameraFlip.both.flipsHorizontally, "both horizontal")
+        tests.expect(CameraFlip.both.flipsVertically, "both vertical")
+        for flip in CameraFlip.allCases {
+            tests.expect(!flip.title.isEmpty, "title for (flip.rawValue)")
+        }
+    }
+}
+
+// MARK: - Snapshot
+
+func runSnapshotTests() {
+    tests.test("the shipped runtime snapshot matches the runtime defaults") {
+        let snapshot = SystemSettingsSnapshot.shippedDefault
+        tests.expectEqual(snapshot.region, .auto)
+        tests.expectEqual(snapshot.countryCode, 49)
+        tests.expectEqual(snapshot.language, .english)
+        tests.expectEqual(snapshot.clockMillis, SystemClock.deviceClockMillis)
+        tests.expectEqual(snapshot.birthdayMonth, 1)
+        tests.expectEqual(snapshot.birthdayDay, 1)
+        tests.expectEqual(snapshot.textureSampling, .game)
+        tests.expectEqual(snapshot.disableRightEye, false)
+    }
+}
+
+// MARK: - Texture dump
+
+func runTextureDumpTests() {
+    tests.test("texture dump paths live under Documents/dump/textures") {
+        let documents = URL(fileURLWithPath: "/tmp/example/Documents", isDirectory: true)
+        tests.expectEqual(TextureDump.folderURL(documents: documents).lastPathComponent, "dump")
+        tests.expectEqual(TextureDump.texturesFolderURL(documents: documents).lastPathComponent,
+                          "textures")
+        tests.expectEqual(TextureDump.hashesFileURL(documents: documents).lastPathComponent,
+                          "hashes.txt")
+        tests.expect(TextureDump.texturesFolderURL(documents: documents).path
+            .hasSuffix("/dump/textures"), "textures path")
+    }
+
+    tests.test("an absent dump folder has no pictures") {
+        let documents = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-dump-\(UUID().uuidString)")
+        tests.expectEqual(TextureDump.dumpedPictureCount(documents: documents), 0)
+    }
+}
+
+// MARK: - Custom texture pack status
+
+func runTexturePackStatusTests() {
+    tests.test("no title means no custom texture pack") {
+        let status = TexturePackStatus.inspect(documents: URL(fileURLWithPath: "/tmp"),
+                                               titleID: nil)
+        tests.expectEqual(status, .notInstalled)
+        tests.expect(!status.isInstalled, "not installed")
+        tests.expect(!status.summary.isEmpty, "summary for a missing title")
+    }
+
+    tests.test("a synthetic pack folder is counted") {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-pack-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let titleID = "0004000000055D00"
+        let folder = TexturePackStatus.folderURL(documents: root, titleID: titleID)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Data("{}".utf8).write(to: folder.appendingPathComponent("pack.json"))
+        let pictures = folder.appendingPathComponent("sub", isDirectory: true)
+        try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+        try? Data([0x89, 0x50]).write(to: pictures.appendingPathComponent("tex1_64x64_0_0.png"))
+        try? Data([0x89, 0x50]).write(to: folder.appendingPathComponent("tex1_32x32_0_0.png"))
+        try? Data([0x00]).write(to: folder.appendingPathComponent("notes.txt"))
+        let status = TexturePackStatus.inspect(documents: root, titleID: titleID.lowercased())
+        tests.expect(status.isInstalled, "installed")
+        tests.expectEqual(status.pictureCount, 2)
+        tests.expect(status.hasManifest, "pack.json")
+        tests.expect(status.summary.contains("2 pictures"), "summary: \(status.summary)")
+    }
+
+    tests.test("an absent pack folder is reported as no pack") {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-nopack-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let status = TexturePackStatus.inspect(documents: root,
+                                               titleID: "0004000000055D00")
+        tests.expect(!status.isInstalled, "not installed")
+        tests.expectEqual(status.pictureCount, 0)
+        tests.expect(status.summary.contains("No custom texture pack"), "summary: \(status.summary)")
+    }
+}

@@ -69,6 +69,15 @@ struct GameLaunch {
     /// game without DLC; the launch then clears the runtime's DLC setting so a
     /// previous game's files can never leak into this load.
     let dlcFiles: [InstalledDLC]
+    /// System/Graphics settings for this load (0.5.0-beta1): region, country,
+    /// language, clock, birthday, texture sampling and the right-eye switch. The
+    /// values are the runtime's process-wide setter inputs; they were read on the
+    /// main thread before the load started.
+    let systemSettings: SystemSettingsSnapshot
+    /// The still pictures the emulated cameras see for this load, one entry per
+    /// camera whose source is Picture (0 = inner, 1 = outer left, 2 = outer
+    /// right). A camera without an entry sees a black frame.
+    let cameraFrames: [CameraSlot: CameraRGBAFrame]
     /// Where the AOT code came from (diagnostics + status label). Both sources
     /// still end in zk_create() and the AOT-only post-create check.
     let aotStatus: AOTStatus
@@ -391,6 +400,12 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private let inputState = InputState()
     /// Hardware controller bridge; created by `startControllerSupport()`.
     private var controllerManager: GameControllerManager?
+    /// 0.5.0-beta1 (task-28): the mapping store is set before the controller
+    /// support starts, so it is kept here until the manager exists.
+    private var pendingControllerMappingStore: ControllerMappingStore?
+    /// Hotkeys that are not HotkeyAction cases (task-28): close game,
+    /// pause/resume and Turbo Hold's pressed state.
+    private var mappingHotkeyHandler: ((ControllerHotkeyTarget, Bool) -> Void)?
     /// Called on the main thread when a physical hotkey combination fires.
     /// GameView installs the action handler while it is visible.
     var onHotkey: ((HotkeyAction) -> Void)?
@@ -704,12 +719,29 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         isPaused = false
         warmUp = GraphicsWarmUpStatus()
         setPhase(.starting(name: game.title))
+        // 0.5.0-beta1: read the System/Graphics settings and decode the camera
+        // picture here, on the main thread; the runtime queue only receives the
+        // immutable values, no AppSettings access crosses threads.
+        let launchSettings = AppSettings.shared
+        let systemSettings = launchSettings.systemSettingsSnapshot
+        var cameraFrames: [CameraSlot: CameraRGBAFrame] = [:]
+        for slot in CameraSlot.allCases {
+            let slotSettings = launchSettings.cameraSettings[slot]
+            guard slotSettings.source == .picture else { continue }
+            if let frame = CameraFrameStore.shared.frame(slot: slot,
+                                                          flip: slotSettings.flip,
+                                                          documents: documentsDirectory) {
+                cameraFrames[slot] = frame
+            }
+        }
         let launch = GameLaunch(
             entry: game,
             cartridgeURL: cartridgeURL,
             dataDirectory: dataDirectory,
             updateURL: game.pushedData?.updateURL,
             dlcFiles: game.pushedData?.dlc ?? [],
+            systemSettings: systemSettings,
+            cameraFrames: cameraFrames,
             aotStatus: aotStatus
         )
         runtimeQueue.async { [weak self] in
@@ -949,8 +981,30 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         manager.setDeadzone(deadzone)
         manager.setButtonMap(buttonMap)
         manager.setHotkeyMap(hotkeyMap)
+        // task-28 mapping store and its (target, pressed) hotkeys.
+        manager.setMappingStore(pendingControllerMappingStore)
+        manager.onMappingHotkey = mappingHotkeyHandler
         controllerManager = manager
         manager.start()
+    }
+
+    /// 0.5.0-beta1 (task-28): the controller mapping store owns the bindings,
+    /// hotkeys and combo buttons. Keep it for the next manager if the controller
+    /// support has not started yet, and hand it over when it has.
+    func setControllerMappingStore(_ store: ControllerMappingStore?) {
+        pendingControllerMappingStore = store
+        controllerManager?.setMappingStore(store)
+    }
+
+    /// 0.5.0-beta1 (task-28): hotkeys whose action lives in the game view
+    /// (close game, pause/resume, Turbo Hold while pressed). The controller
+    /// manager reports them as (target, pressed) pairs.
+    var onMappingHotkey: ((ControllerHotkeyTarget, Bool) -> Void)? {
+        get { mappingHotkeyHandler }
+        set {
+            mappingHotkeyHandler = newValue
+            controllerManager?.onMappingHotkey = newValue
+        }
     }
 
     /// Gamepad page Deadzone slider (also used by the per-app profile).
@@ -1264,7 +1318,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// already loaded keeps its internal resolution until it is reloaded or
     /// restarted (see zk_set_render_scale in ios/ZakuroBridge.h).
     func applyRenderScale(_ scale: CGFloat) {
-        let factor = min(max(Int(scale.rounded()), 1), 4)
+        // 0.5.0-beta1: patch 0030 raised the runtime's render scale to 10; the
+        // Settings page offers auto/native/2x...10x.
+        let factor = min(max(Int(scale.rounded()), 1), 10)
         requestedRenderScale = CGFloat(factor)
         // A diagnostic profile can ask the internal 3D renderer for another
         // factor than the drawable's (the 2x3x profile draws the 3D at 2x and
@@ -1272,7 +1328,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // release build has no such variable and uses the setting for both.
         var internalScale = factor
         if let override = MoltenVKTuning.diagnosticRenderScale {
-            internalScale = min(max(override, 1), 4)
+            internalScale = min(max(override, 1), 10)
         }
         // The value is read while a system loads, and loads run on the runtime
         // queue: queue the write there so it can never race a load.
@@ -2140,6 +2196,20 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         AppLog.log("[3ds2apple] DLC: %ld file(s) for this load: %@",
               dlcPlan.paths.count,
               dlcPlan.paths.isEmpty ? "none" : dlcPlan.paths.joined(separator: ", "))
+
+        // 0.5.0-beta1 System/Graphics settings: process-wide values the next
+        // zk_create() reads (patch 0030). Applied here, on the runtime queue,
+        // right before the load; the camera frame is the picture chosen in
+        // Settings (or a clear for "None"). A refused setter keeps that one
+        // setting's previous value and never fails the load.
+        let systemSettingWarnings = SystemSettingsBridge.apply(launch.systemSettings,
+                                                               cameraFrames: launch.cameraFrames)
+        for warning in systemSettingWarnings {
+            AppLog.log("[3ds2apple] system settings: %@", warning)
+        }
+        AppLog.log("[3ds2apple] system settings: %@",
+                   SystemSettingsBridge.diagnosticsLine(launch.systemSettings,
+                                                        cameraFrames: launch.cameraFrames))
 
         AppLog.log("[3ds2apple] zk_create: loading %@ (CAMetalLayer: %@)",
               romURL.path, presenter == nil ? "no" : "yes")

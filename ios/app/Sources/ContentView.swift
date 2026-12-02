@@ -17,6 +17,7 @@
 //  remembers the rest for the next load).
 //
 
+import Combine
 import CoreGraphics
 import SwiftUI
 import UIKit
@@ -122,6 +123,11 @@ struct ContentView: View {
             // `-previewScreenLayout <preset>`, `-previewLandscape`): written to the
             // in-memory settings, never persisted. Inert in normal launches.
             DebugLaunch.applyPreviewSettings(to: settings)
+            // 0.5.0-beta1 (task-28): the controller mapping store owns the
+            // physical controller bindings, hotkeys and combo buttons; the
+            // legacy AppSettings maps above remain for paths where no store is
+            // installed.
+            model.setControllerMappingStore(ControllerMappingStore.shared)
             model.startControllerSupport(
                 deadzone: settings.effectiveAnalogDeadzone(titleID: model.currentGame?.titleID),
                 buttonMap: settings.effectiveControllerButtonMap(titleID: model.currentGame?.titleID),
@@ -165,8 +171,18 @@ struct ContentView: View {
                 layoutSheet = .customPage(orientation)
             }
         }
-        .onChange(of: settings.renderScale) { scale in
-            model.applyRenderScale(CGFloat(scale))
+        .onChange(of: settings.renderResolution) { _ in
+            model.applyRenderScale(CGFloat(SettingsScreenMetrics.currentRenderScale(
+                for: settings.renderResolution)))
+        }
+        // 0.5.0-beta1: the automatic resolution fits the current device
+        // direction, so a turn re-resolves it (the runtime reads the scale on the
+        // next load; the drawable resizes at once).
+        .onReceive(NotificationCenter.default.publisher(
+            for: UIDevice.orientationDidChangeNotification)) { _ in
+            guard settings.renderResolution == .auto else { return }
+            model.applyRenderScale(CGFloat(SettingsScreenMetrics.currentRenderScale(
+                for: settings.renderResolution)))
         }
         .onChange(of: scenePhase) { newPhase in
             switch newPhase {
@@ -374,7 +390,8 @@ struct ContentView: View {
         model.setScreenRotation(sessionScreenRotation(titleID: titleID))
         model.setScreenSwap(sessionSwapScreens(titleID: titleID))
         model.setIntegerScaling(sessionIntegerScale(titleID: titleID))
-        model.applyRenderScale(CGFloat(settings.renderScale))
+        model.applyRenderScale(CGFloat(SettingsScreenMetrics.currentRenderScale(
+            for: settings.renderResolution)))
         model.setControllerDeadzone(settings.effectiveAnalogDeadzone(titleID: model.currentGame?.titleID))
         model.setControllerButtonMap(settings.effectiveControllerButtonMap(titleID: model.currentGame?.titleID))
         model.setControllerHotkeys(settings.hotkeys)

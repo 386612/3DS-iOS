@@ -1,0 +1,857 @@
+//
+//  SystemSettingsModel.swift
+//  3ds2apple
+//
+//  The model behind the 0.5.0-beta1 System and Graphics settings: the emulated
+//  console's region, country, language, system clock, birthday, texture
+//  sampling, internal render resolution and the small-screen position of the
+//  "Large screen" landscape layout.
+//
+//  Foundation only, on purpose:
+//    - AppSettings stores these values and the Settings pages show them;
+//    - the host unit tests (ios/app/Tests/SettingsModelTests) compile this file
+//      with swiftc on the macOS VM, without UIKit or the runtime library;
+//    - the numeric values are exactly the C ABI values task-27 added to
+//      ios/ZakuroBridge.h (zk_set_region / zk_set_country / zk_set_language /
+//      zk_set_clock / zk_set_birthday / zk_set_texture_sampling).
+//
+//  The country table is the console's own country-code table (the facts 3dbrew
+//  documents: table index, ISO 3166-1 alpha-2 code and English name). The
+//  displayed country name comes from the system locale data for that ISO code,
+//  so English and Simplified Chinese both come from iOS itself and no 133-name
+//  translation table is maintained here.
+//
+
+import Foundation
+
+// MARK: - Region
+
+/// The emulated console's region, the value zk_set_region() takes.
+///
+/// The automatic choice (0) lets the loader derive the region from the current
+/// game's SMDH product code, which is what the runtime does without an
+/// override; every other case forces the console region the game sees.
+enum SystemRegion: Int, CaseIterable, Identifiable {
+    case auto = 0
+    case japan = 1
+    case usa = 2
+    case europe = 3
+    case australia = 4
+    case china = 5
+    case korea = 6
+    case taiwan = 7
+
+    var id: Int { rawValue }
+
+    /// The console region codes the reference settings page lists.
+    var code: String {
+        switch self {
+        case .auto: return "AUTO"
+        case .japan: return "JPN"
+        case .usa: return "USA"
+        case .europe: return "EUR"
+        case .australia: return "AUS"
+        case .china: return "CHN"
+        case .korea: return "KOR"
+        case .taiwan: return "TWN"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .auto:
+            return L10n.tr("Auto (from the game's product code)")
+        case .japan:
+            return L10n.tr("Japan")
+        case .usa:
+            return L10n.tr("USA")
+        case .europe:
+            return L10n.tr("Europe")
+        case .australia:
+            return L10n.tr("Australia")
+        case .china:
+            return L10n.tr("China")
+        case .korea:
+            return L10n.tr("Korea")
+        case .taiwan:
+            return L10n.tr("Taiwan")
+        }
+    }
+
+    /// What the row shows: the code, or just Auto for the automatic choice.
+    var displayValue: String {
+        self == .auto ? L10n.tr("Auto") : code
+    }
+
+    var detail: String {
+        switch self {
+        case .auto:
+            return L10n.tr("Uses the region the game's own product code names.")
+        default:
+            return L10n.tr("The console region the game sees. Applies after the game is reloaded.")
+        }
+    }
+}
+
+// MARK: - Country
+
+/// One country/region of the console's country-code table.
+///
+/// A struct, not an enum: the console table has 133 entries and the raw value
+/// alone (the number zk_set_country() takes) does not say what the entry is.
+/// The stored setting is the console code; the title is localized through the
+/// system locale data for the ISO code.
+struct SystemCountry: Hashable, Identifiable {
+    /// The console's country-code table index (the value for zk_set_country()).
+    let code: Int
+    /// ISO 3166-1 alpha-2 code, used for the localized display name.
+    let isoCode: String
+    /// The console table's English name, used when the locale has no name.
+    let englishName: String
+
+    var id: Int { code }
+
+    /// Name shown in the app's language. The two shipped app languages are
+    /// English and Simplified Chinese; the locale data provides both, and the
+    /// table's English name is the last fallback.
+    var title: String {
+        let identifier = L10n.currentLanguage == .simplifiedChinese ? "zh_Hans" : "en_US"
+        return Locale(identifier: identifier).localizedString(forRegionCode: isoCode) ?? englishName
+    }
+
+    /// The shipped default, matching the runtime's own default (USA).
+    static let unitedStates = SystemCountry(code: 49, isoCode: "US", englishName: "United States")
+
+    static func country(forCode code: Int) -> SystemCountry? {
+        all.first { $0.code == code }
+    }
+
+    /// Every country/region in the console's country-code table, in table
+    /// order. The raw values are the numbers zk_set_country() takes.
+    static let all: [SystemCountry] = [
+        SystemCountry(code: 1, isoCode: "JP", englishName: "Japan"),
+        SystemCountry(code: 8, isoCode: "AI", englishName: "Anguilla"),
+        SystemCountry(code: 9, isoCode: "AG", englishName: "Antigua and Barbuda"),
+        SystemCountry(code: 10, isoCode: "AR", englishName: "Argentina"),
+        SystemCountry(code: 11, isoCode: "AW", englishName: "Aruba"),
+        SystemCountry(code: 12, isoCode: "BS", englishName: "Bahamas"),
+        SystemCountry(code: 13, isoCode: "BB", englishName: "Barbados"),
+        SystemCountry(code: 14, isoCode: "BZ", englishName: "Belize"),
+        SystemCountry(code: 15, isoCode: "BO", englishName: "Bolivia"),
+        SystemCountry(code: 16, isoCode: "BR", englishName: "Brazil"),
+        SystemCountry(code: 17, isoCode: "VG", englishName: "British Virgin Islands"),
+        SystemCountry(code: 18, isoCode: "CA", englishName: "Canada"),
+        SystemCountry(code: 19, isoCode: "KY", englishName: "Cayman Islands"),
+        SystemCountry(code: 20, isoCode: "CL", englishName: "Chile"),
+        SystemCountry(code: 21, isoCode: "CO", englishName: "Colombia"),
+        SystemCountry(code: 22, isoCode: "CR", englishName: "Costa Rica"),
+        SystemCountry(code: 23, isoCode: "DM", englishName: "Dominica"),
+        SystemCountry(code: 24, isoCode: "DO", englishName: "Dominican Republic"),
+        SystemCountry(code: 25, isoCode: "EC", englishName: "Ecuador"),
+        SystemCountry(code: 26, isoCode: "SV", englishName: "El Salvador"),
+        SystemCountry(code: 27, isoCode: "GF", englishName: "French Guiana"),
+        SystemCountry(code: 28, isoCode: "GD", englishName: "Grenada"),
+        SystemCountry(code: 29, isoCode: "GP", englishName: "Guadeloupe"),
+        SystemCountry(code: 30, isoCode: "GT", englishName: "Guatemala"),
+        SystemCountry(code: 31, isoCode: "GY", englishName: "Guyana"),
+        SystemCountry(code: 32, isoCode: "HT", englishName: "Haiti"),
+        SystemCountry(code: 33, isoCode: "HN", englishName: "Honduras"),
+        SystemCountry(code: 34, isoCode: "JM", englishName: "Jamaica"),
+        SystemCountry(code: 35, isoCode: "MQ", englishName: "Martinique"),
+        SystemCountry(code: 36, isoCode: "MX", englishName: "Mexico"),
+        SystemCountry(code: 37, isoCode: "MS", englishName: "Montserrat"),
+        SystemCountry(code: 38, isoCode: "AN", englishName: "Netherlands Antilles"),
+        SystemCountry(code: 39, isoCode: "NI", englishName: "Nicaragua"),
+        SystemCountry(code: 40, isoCode: "PA", englishName: "Panama"),
+        SystemCountry(code: 41, isoCode: "PY", englishName: "Paraguay"),
+        SystemCountry(code: 42, isoCode: "PE", englishName: "Peru"),
+        SystemCountry(code: 43, isoCode: "KN", englishName: "Saint Kitts and Nevis"),
+        SystemCountry(code: 44, isoCode: "LC", englishName: "Saint Lucia"),
+        SystemCountry(code: 45, isoCode: "VC", englishName: "Saint Vincent and the Grenadines"),
+        SystemCountry(code: 46, isoCode: "SR", englishName: "Suriname"),
+        SystemCountry(code: 47, isoCode: "TT", englishName: "Trinidad and Tobago"),
+        SystemCountry(code: 48, isoCode: "TC", englishName: "Turks and Caicos Islands"),
+        SystemCountry(code: 49, isoCode: "US", englishName: "United States"),
+        SystemCountry(code: 50, isoCode: "UY", englishName: "Uruguay"),
+        SystemCountry(code: 51, isoCode: "VI", englishName: "US Virgin Islands"),
+        SystemCountry(code: 52, isoCode: "VE", englishName: "Venezuela"),
+        SystemCountry(code: 64, isoCode: "AL", englishName: "Albania"),
+        SystemCountry(code: 65, isoCode: "AU", englishName: "Australia"),
+        SystemCountry(code: 66, isoCode: "AT", englishName: "Austria"),
+        SystemCountry(code: 67, isoCode: "BE", englishName: "Belgium"),
+        SystemCountry(code: 68, isoCode: "BA", englishName: "Bosnia and Herzegovina"),
+        SystemCountry(code: 69, isoCode: "BW", englishName: "Botswana"),
+        SystemCountry(code: 70, isoCode: "BG", englishName: "Bulgaria"),
+        SystemCountry(code: 71, isoCode: "HR", englishName: "Croatia"),
+        SystemCountry(code: 72, isoCode: "CY", englishName: "Cyprus"),
+        SystemCountry(code: 73, isoCode: "CZ", englishName: "Czech Republic"),
+        SystemCountry(code: 74, isoCode: "DK", englishName: "Denmark"),
+        SystemCountry(code: 75, isoCode: "EE", englishName: "Estonia"),
+        SystemCountry(code: 76, isoCode: "FI", englishName: "Finland"),
+        SystemCountry(code: 77, isoCode: "FR", englishName: "France"),
+        SystemCountry(code: 78, isoCode: "DE", englishName: "Germany"),
+        SystemCountry(code: 79, isoCode: "GR", englishName: "Greece"),
+        SystemCountry(code: 80, isoCode: "HU", englishName: "Hungary"),
+        SystemCountry(code: 81, isoCode: "IS", englishName: "Iceland"),
+        SystemCountry(code: 82, isoCode: "IE", englishName: "Ireland"),
+        SystemCountry(code: 83, isoCode: "IT", englishName: "Italy"),
+        SystemCountry(code: 84, isoCode: "LV", englishName: "Latvia"),
+        SystemCountry(code: 85, isoCode: "LS", englishName: "Lesotho"),
+        SystemCountry(code: 86, isoCode: "LI", englishName: "Liechtenstein"),
+        SystemCountry(code: 87, isoCode: "LT", englishName: "Lithuania"),
+        SystemCountry(code: 88, isoCode: "LU", englishName: "Luxembourg"),
+        SystemCountry(code: 89, isoCode: "MK", englishName: "Macedonia"),
+        SystemCountry(code: 90, isoCode: "MT", englishName: "Malta"),
+        SystemCountry(code: 91, isoCode: "ME", englishName: "Montenegro"),
+        SystemCountry(code: 92, isoCode: "MZ", englishName: "Mozambique"),
+        SystemCountry(code: 93, isoCode: "NA", englishName: "Namibia"),
+        SystemCountry(code: 94, isoCode: "NL", englishName: "Netherlands"),
+        SystemCountry(code: 95, isoCode: "NZ", englishName: "New Zealand"),
+        SystemCountry(code: 96, isoCode: "NO", englishName: "Norway"),
+        SystemCountry(code: 97, isoCode: "PL", englishName: "Poland"),
+        SystemCountry(code: 98, isoCode: "PT", englishName: "Portugal"),
+        SystemCountry(code: 99, isoCode: "RO", englishName: "Romania"),
+        SystemCountry(code: 100, isoCode: "RU", englishName: "Russia"),
+        SystemCountry(code: 101, isoCode: "RS", englishName: "Serbia"),
+        SystemCountry(code: 102, isoCode: "SK", englishName: "Slovakia"),
+        SystemCountry(code: 103, isoCode: "SI", englishName: "Slovenia"),
+        SystemCountry(code: 104, isoCode: "ZA", englishName: "South Africa"),
+        SystemCountry(code: 105, isoCode: "ES", englishName: "Spain"),
+        SystemCountry(code: 106, isoCode: "SZ", englishName: "Swaziland"),
+        SystemCountry(code: 107, isoCode: "SE", englishName: "Sweden"),
+        SystemCountry(code: 108, isoCode: "CH", englishName: "Switzerland"),
+        SystemCountry(code: 109, isoCode: "TR", englishName: "Turkey"),
+        SystemCountry(code: 110, isoCode: "GB", englishName: "United Kingdom"),
+        SystemCountry(code: 111, isoCode: "ZM", englishName: "Zambia"),
+        SystemCountry(code: 112, isoCode: "ZW", englishName: "Zimbabwe"),
+        SystemCountry(code: 113, isoCode: "AZ", englishName: "Azerbaijan"),
+        SystemCountry(code: 114, isoCode: "MR", englishName: "Mauritania"),
+        SystemCountry(code: 115, isoCode: "ML", englishName: "Mali"),
+        SystemCountry(code: 116, isoCode: "NE", englishName: "Niger"),
+        SystemCountry(code: 117, isoCode: "TD", englishName: "Chad"),
+        SystemCountry(code: 118, isoCode: "SD", englishName: "Sudan"),
+        SystemCountry(code: 119, isoCode: "ER", englishName: "Eritrea"),
+        SystemCountry(code: 120, isoCode: "DJ", englishName: "Djibouti"),
+        SystemCountry(code: 121, isoCode: "SO", englishName: "Somalia"),
+        SystemCountry(code: 122, isoCode: "AD", englishName: "Andorra"),
+        SystemCountry(code: 123, isoCode: "GI", englishName: "Gibraltar"),
+        SystemCountry(code: 124, isoCode: "GG", englishName: "Guernsey"),
+        SystemCountry(code: 125, isoCode: "IM", englishName: "Isle of Man"),
+        SystemCountry(code: 126, isoCode: "JE", englishName: "Jersey"),
+        SystemCountry(code: 127, isoCode: "MC", englishName: "Monaco"),
+        SystemCountry(code: 128, isoCode: "TW", englishName: "Taiwan"),
+        SystemCountry(code: 136, isoCode: "KR", englishName: "South Korea"),
+        SystemCountry(code: 144, isoCode: "HK", englishName: "Hong Kong"),
+        SystemCountry(code: 145, isoCode: "MO", englishName: "Macau"),
+        SystemCountry(code: 152, isoCode: "ID", englishName: "Indonesia"),
+        SystemCountry(code: 153, isoCode: "SG", englishName: "Singapore"),
+        SystemCountry(code: 154, isoCode: "TH", englishName: "Thailand"),
+        SystemCountry(code: 155, isoCode: "PH", englishName: "Philippines"),
+        SystemCountry(code: 156, isoCode: "MY", englishName: "Malaysia"),
+        SystemCountry(code: 160, isoCode: "CN", englishName: "China"),
+        SystemCountry(code: 168, isoCode: "AE", englishName: "United Arab Emirates"),
+        SystemCountry(code: 169, isoCode: "IN", englishName: "India"),
+        SystemCountry(code: 170, isoCode: "EG", englishName: "Egypt"),
+        SystemCountry(code: 171, isoCode: "OM", englishName: "Oman"),
+        SystemCountry(code: 172, isoCode: "QA", englishName: "Qatar"),
+        SystemCountry(code: 173, isoCode: "KW", englishName: "Kuwait"),
+        SystemCountry(code: 174, isoCode: "SA", englishName: "Saudi Arabia"),
+        SystemCountry(code: 175, isoCode: "SY", englishName: "Syria"),
+        SystemCountry(code: 176, isoCode: "BH", englishName: "Bahrain"),
+        SystemCountry(code: 177, isoCode: "JO", englishName: "Jordan"),
+        SystemCountry(code: 184, isoCode: "SM", englishName: "San Marino"),
+        SystemCountry(code: 185, isoCode: "VA", englishName: "Vatican City"),
+        SystemCountry(code: 186, isoCode: "BM", englishName: "Bermuda"),
+    ]
+}
+
+// MARK: - Language
+
+/// The twelve console languages, the value zk_set_language() takes.
+enum SystemLanguage: Int, CaseIterable, Identifiable {
+    case japanese = 0
+    case english = 1
+    case french = 2
+    case german = 3
+    case italian = 4
+    case spanish = 5
+    case simplifiedChinese = 6
+    case korean = 7
+    case dutch = 8
+    case portuguese = 9
+    case russian = 10
+    case traditionalChinese = 11
+
+    var id: Int { rawValue }
+
+    /// The language's own name, the way the console's picker shows it.
+    var nativeName: String {
+        switch self {
+        case .japanese: return "日本語"
+        case .english: return "English"
+        case .french: return "Français"
+        case .german: return "Deutsch"
+        case .italian: return "Italiano"
+        case .spanish: return "Español"
+        case .simplifiedChinese: return "简体中文"
+        case .korean: return "한국어"
+        case .dutch: return "Nederlands"
+        case .portuguese: return "Português"
+        case .russian: return "Русский"
+        case .traditionalChinese: return "繁體中文"
+        }
+    }
+
+    /// The app-language name (Localizable.strings), e.g. "Japanese" / "日语".
+    var localizedName: String {
+        switch self {
+        case .japanese: return L10n.tr("Japanese")
+        case .english: return L10n.tr("English")
+        case .french: return L10n.tr("French")
+        case .german: return L10n.tr("German")
+        case .italian: return L10n.tr("Italian")
+        case .spanish: return L10n.tr("Spanish")
+        case .simplifiedChinese: return L10n.tr("Simplified Chinese")
+        case .korean: return L10n.tr("Korean")
+        case .dutch: return L10n.tr("Dutch")
+        case .portuguese: return L10n.tr("Portuguese")
+        case .russian: return L10n.tr("Russian")
+        case .traditionalChinese: return L10n.tr("Traditional Chinese")
+        }
+    }
+
+    /// "English (English)" reads badly, so a name identical to the native one
+    /// is shown once; every other pair is "English name (native name)".
+    var title: String {
+        localizedName == nativeName ? nativeName : "\(localizedName) (\(nativeName))"
+    }
+}
+
+// MARK: - System clock
+
+/// Where the emulated console's clock comes from (zk_set_clock()).
+enum SystemClockType: String, CaseIterable, Identifiable {
+    /// The host device's clock: the console follows the iPhone/iPad.
+    case device
+    /// A fixed date and time the user picks; the console clock never moves.
+    case simulated
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .device: return L10n.tr("Device clock")
+        case .simulated: return L10n.tr("Simulated clock")
+        }
+    }
+}
+
+enum SystemClock {
+    /// Seconds from 1900-01-01 (the console epoch) to 1970-01-01 (the Unix
+    /// epoch).
+    static let unixEpochOffset: TimeInterval = 2_208_988_800
+
+    /// The ABI value for "follow the device clock".
+    static let deviceClockMillis: Int64 = -1
+
+    /// Milliseconds since 1900-01-01 for a fixed clock, the value
+    /// zk_set_clock() takes (a negative value means the device clock).
+    static func millisSince1900(from date: Date) -> Int64 {
+        Int64(((date.timeIntervalSince1970 + unixEpochOffset) * 1000).rounded())
+    }
+
+    /// The Date for a fixed clock value, used when the picker opens.
+    static func date(fromMillisSince1900 millis: Int64) -> Date {
+        Date(timeIntervalSince1970: Double(millis) / 1000 - unixEpochOffset)
+    }
+
+    /// The fixed time shown before the user picks one: 2000-01-01 13:00:01,
+    /// the reference settings page's own example time.
+    static var defaultSimulatedDate: Date {
+        var components = DateComponents()
+        components.year = 2000
+        components.month = 1
+        components.day = 1
+        components.hour = 13
+        components.minute = 0
+        components.second = 1
+        return Calendar(identifier: .gregorian).date(from: components) ?? Date()
+    }
+}
+
+// MARK: - Birthday
+
+/// The console birthday (zk_set_birthday(month, day)); the console table has
+/// month 1-12 and day 1-31 and no year.
+enum SystemBirthday {
+    static let months = 1...12
+    static let days = 1...31
+
+    static func isValid(month: Int, day: Int) -> Bool {
+        months.contains(month) && days.contains(day)
+    }
+
+    static func clamped(month: Int, day: Int) -> (month: Int, day: Int) {
+        (min(max(month, 1), 12), min(max(day, 1), 31))
+    }
+
+    /// "January" / "一月", localized through the system locale of the app's
+    /// language.
+    static func monthTitle(_ month: Int) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: L10n.currentLanguage == .simplifiedChinese
+                                   ? "zh_Hans" : "en_US")
+        let symbols = formatter.monthSymbols
+        guard month >= 1, month <= symbols.count else { return String(month) }
+        return symbols[month - 1]
+    }
+}
+
+// MARK: - Texture sampling
+
+/// The global texture sampler override, the value zk_set_texture_sampling()
+/// takes. Game keeps the title's own magnify/minify filters.
+enum TextureSampling: Int, CaseIterable, Identifiable {
+    case game = 0
+    case nearest = 1
+    case linear = 2
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .game: return L10n.tr("Controlled by the game")
+        case .nearest: return L10n.tr("Nearest")
+        case .linear: return L10n.tr("Linear")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .game:
+            return L10n.tr("Each texture keeps the filter the game chooses. The default and the safest choice.")
+        case .nearest:
+            return L10n.tr("Force nearest-neighbour filtering: sharp, blocky texels. Useful for pixel-art titles.")
+        case .linear:
+            return L10n.tr("Force linear filtering: smoother texels. Helps titles whose textures look harsh.")
+        }
+    }
+}
+
+// MARK: - Internal resolution
+
+/// The internal 3D render resolution (Settings -> Graphics), the value
+/// zk_set_render_scale() takes. The runtime accepts 1...10 since patch 0030.
+///
+/// Auto fits the console's 400x240 screens to the device: the largest whole
+/// multiplier whose output still fits the screen in pixels, clamped to 1...10
+/// and recomputed when the device turns. Native is the console's own 400x240
+/// (1x); 2x...10x multiply both axes.
+enum RenderResolution: String, CaseIterable, Identifiable {
+    case auto
+    case native
+    case x2
+    case x3
+    case x4
+    case x5
+    case x6
+    case x7
+    case x8
+    case x9
+    case x10
+
+    var id: String { rawValue }
+
+    /// The whole multiplier, nil for automatic.
+    var multiplier: Int? {
+        switch self {
+        case .auto: return nil
+        case .native: return 1
+        case .x2: return 2
+        case .x3: return 3
+        case .x4: return 4
+        case .x5: return 5
+        case .x6: return 6
+        case .x7: return 7
+        case .x8: return 8
+        case .x9: return 9
+        case .x10: return 10
+        }
+    }
+
+    /// 5x and above cost a lot of GPU time and memory; the row says so.
+    var isVeryDemanding: Bool { (multiplier ?? 1) >= 5 }
+
+    /// "Auto (screen size)", "Native (400×240)", "2× (800×480)"...
+    var title: String {
+        switch self {
+        case .auto:
+            return L10n.tr("Auto (screen size)")
+        case .native:
+            return L10n.tr("Native (400×240)")
+        default:
+            guard let scale = multiplier else { return L10n.tr("Auto (screen size)") }
+            return L10n.format("%ld× (%ld×%ld)", scale, 400 * scale, 240 * scale)
+        }
+    }
+
+    var detail: String {
+        if self == .auto {
+            return L10n.tr("Fits the 3DS picture to this device: the largest whole scale the screen can show.")
+        }
+        if isVeryDemanding {
+            return L10n.tr("Very heavy on performance and memory. Expect a much lower frame rate.")
+        }
+        return L10n.tr("Higher resolution looks sharper and costs GPU time. Applies after the game is reloaded.")
+    }
+
+    /// The automatic choice: floor(min(width / 400, height / 240)), clamped to
+    /// the runtime's 1...10. Width/height are the current presentation's screen
+    /// pixels, so the value follows the device orientation.
+    static func autoScale(screenWidth: Int, screenHeight: Int) -> Int {
+        let horizontal = max(screenWidth, 1) / 400
+        let vertical = max(screenHeight, 1) / 240
+        return min(max(min(horizontal, vertical), 1), 10)
+    }
+
+    /// The scale this choice asks for right now (1...10).
+    func effectiveScale(screenWidth: Int, screenHeight: Int) -> Int {
+        multiplier ?? Self.autoScale(screenWidth: screenWidth, screenHeight: screenHeight)
+    }
+}
+
+// MARK: - Small screen position
+
+/// Where the small lower screen sits inside the landscape "Large screen"
+/// layout. The eight places mirror the reference settings page; the default is
+/// the lower right, the shipped presenter arrangement (ABI 5).
+enum SmallScreenPosition: String, CaseIterable, Identifiable {
+    case topRight
+    case middleRight
+    case bottomRight
+    case topLeft
+    case middleLeft
+    case bottomLeft
+    case top
+    case bottom
+
+    var id: String { rawValue }
+
+    static let shippedDefault: SmallScreenPosition = .bottomRight
+
+    var title: String {
+        switch self {
+        case .topRight: return L10n.tr("Top right")
+        case .middleRight: return L10n.tr("Middle right")
+        case .bottomRight: return L10n.tr("Bottom right (default)")
+        case .topLeft: return L10n.tr("Top left")
+        case .middleLeft: return L10n.tr("Middle left")
+        case .bottomLeft: return L10n.tr("Bottom left")
+        case .top: return L10n.tr("Top")
+        case .bottom: return L10n.tr("Bottom")
+        }
+    }
+
+    var detail: String {
+        if self == .shippedDefault {
+            return L10n.tr("The shipped arrangement: the small screen keeps its place at the lower right.")
+        }
+        return L10n.tr("Places the small screen at this point of the large screen; the large screen keeps its size.")
+    }
+}
+
+// MARK: - Camera
+
+/// Where the emulated cameras' picture comes from. This build supports a still
+/// picture chosen from the photo library (decoded to an RGBA frame) or nothing;
+/// a real camera device is not implemented.
+enum CameraSource: String, Codable, CaseIterable, Identifiable {
+    case none
+    case picture
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return L10n.tr("Blank")
+        case .picture: return L10n.tr("Picture")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .none:
+            return L10n.tr("The cameras see a blank (black) frame.")
+        case .picture:
+            return L10n.tr("The cameras see the picture chosen below. It applies after the game is reloaded.")
+        }
+    }
+}
+
+/// How the camera picture is flipped before it is handed to the runtime
+/// (0.5.0-beta1). The runtime receives the already-flipped RGBA frame; the
+/// emulated cameras all see the same picture.
+enum CameraFlip: String, Codable, CaseIterable, Identifiable {
+    case none
+    case horizontal
+    case vertical
+    case both
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return L10n.tr("None")
+        case .horizontal: return L10n.tr("Horizontal flip")
+        case .vertical: return L10n.tr("Vertical flip")
+        case .both: return L10n.tr("Flip both")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .none: return L10n.tr("The picture is used as it is.")
+        case .horizontal: return L10n.tr("Mirror the picture left to right.")
+        case .vertical: return L10n.tr("Mirror the picture top to bottom.")
+        case .both: return L10n.tr("Turn the picture upside down (both flips).")
+        }
+    }
+
+    var flipsHorizontally: Bool { self == .horizontal || self == .both }
+    var flipsVertically: Bool { self == .vertical || self == .both }
+}
+
+/// One of the three emulated cameras. The raw value is the slot number the
+/// per-camera C ABI takes: zk_set_camera_frame(camera, ...) / zk_clear_camera_frame(camera).
+enum CameraSlot: Int, CaseIterable, Identifiable {
+    case inner = 0
+    case outerLeft = 1
+    case outerRight = 2
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .inner: return L10n.tr("Inner camera")
+        case .outerLeft: return L10n.tr("Outer left camera")
+        case .outerRight: return L10n.tr("Outer right camera")
+        }
+    }
+
+    /// File name of this camera's still picture under Documents/Camera.
+    var pictureFileName: String {
+        switch self {
+        case .inner: return "inner.png"
+        case .outerLeft: return "outer_left.png"
+        case .outerRight: return "outer_right.png"
+        }
+    }
+}
+
+/// One camera's persisted settings (0.5.0-beta1): what it sees and how the
+/// picture is flipped. The picture itself lives in Documents/Camera.
+struct CameraSlotSettings: Codable, Equatable {
+    var source: CameraSource
+    var flip: CameraFlip
+
+    init(source: CameraSource = .none, flip: CameraFlip = .none) {
+        self.source = source
+        self.flip = flip
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case source
+        case flip
+    }
+
+    /// Tolerates an older or partially written value: an unknown source/flip
+    /// reads as blank/none, never as a broken state.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let sourceRaw = try container.decodeIfPresent(String.self, forKey: .source) ?? ""
+        let flipRaw = try container.decodeIfPresent(String.self, forKey: .flip) ?? ""
+        source = CameraSource(rawValue: sourceRaw) ?? .none
+        flip = CameraFlip(rawValue: flipRaw) ?? .none
+    }
+}
+
+/// The three cameras' settings, persisted as one Codable value.
+struct CameraSettings: Codable, Equatable {
+    var inner: CameraSlotSettings
+    var outerLeft: CameraSlotSettings
+    var outerRight: CameraSlotSettings
+
+    init(inner: CameraSlotSettings = CameraSlotSettings(),
+         outerLeft: CameraSlotSettings = CameraSlotSettings(),
+         outerRight: CameraSlotSettings = CameraSlotSettings()) {
+        self.inner = inner
+        self.outerLeft = outerLeft
+        self.outerRight = outerRight
+    }
+
+    static let shippedDefault = CameraSettings()
+
+    subscript(slot: CameraSlot) -> CameraSlotSettings {
+        get {
+            switch slot {
+            case .inner: return inner
+            case .outerLeft: return outerLeft
+            case .outerRight: return outerRight
+            }
+        }
+        set {
+            switch slot {
+            case .inner: inner = newValue
+            case .outerLeft: outerLeft = newValue
+            case .outerRight: outerRight = newValue
+            }
+        }
+    }
+}
+
+// MARK: - Runtime snapshot
+
+/// Everything the runtime needs from the System/Graphics settings for one load.
+/// Built on the main thread and handed to the runtime queue, so no setting is
+/// read across threads while a load runs.
+struct SystemSettingsSnapshot: Equatable {
+    var region: SystemRegion
+    var countryCode: Int
+    var language: SystemLanguage
+    /// Milliseconds since 1900-01-01, or a negative value for the device clock.
+    var clockMillis: Int64
+    var birthdayMonth: Int
+    var birthdayDay: Int
+    var textureSampling: TextureSampling
+    var disableRightEye: Bool
+
+    static let shippedDefault = SystemSettingsSnapshot(
+        region: .auto,
+        countryCode: SystemCountry.unitedStates.code,
+        language: .english,
+        clockMillis: SystemClock.deviceClockMillis,
+        birthdayMonth: 1,
+        birthdayDay: 1,
+        textureSampling: .game,
+        disableRightEye: false
+    )
+}
+
+// MARK: - Texture dump paths
+
+/// Where the texture dump switch writes, and the environment variables the
+/// runtime reads them from (ZAKURO_DUMP_TEXTURES / ZAKURO_TEXTURE_HASHES,
+/// read once when the runtime records its first texture, i.e. the switch
+/// applies after the app is relaunched).
+enum TextureDump {
+    /// Folder under Documents, visible in the Files app.
+    static let folderName = "dump"
+    static let texturesSubfolder = "textures"
+
+    static func folderURL(documents: URL) -> URL {
+        documents.appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    static func texturesFolderURL(documents: URL) -> URL {
+        folderURL(documents: documents)
+            .appendingPathComponent(texturesSubfolder, isDirectory: true)
+    }
+
+    /// The optional texture-hash list next to the dumped PNGs, the format the
+    /// desktop texture pack coverage tool reads.
+    static func hashesFileURL(documents: URL) -> URL {
+        texturesFolderURL(documents: documents)
+            .appendingPathComponent("hashes.txt", isDirectory: false)
+    }
+
+    /// Number of PNG files under the dump folder (bounded enumeration; used by
+    /// the Settings status line).
+    static func dumpedPictureCount(documents: URL, limit: Int = 20_000) -> Int {
+        let folder = texturesFolderURL(documents: documents)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return 0 }
+        guard let enumerator = FileManager.default.enumerator(
+            at: folder,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else { return 0 }
+        var count = 0
+        var visited = 0
+        for case let url as URL in enumerator {
+            visited += 1
+            if visited > limit { break }
+            if url.pathExtension.lowercased() == "png" { count += 1 }
+        }
+        return count
+    }
+}
+
+// MARK: - Custom texture pack status
+
+/// The custom texture pack the runtime reads for one title (pushed by the
+/// launcher into Documents/data/<TITLEID>/mods/<TITLEID>/textures). Settings ->
+/// Graphics shows this status; the runtime reads the pack itself, so this is a
+/// read-only view of the files on disk.
+struct TexturePackStatus: Equatable {
+    /// Title the status is about, nil when no game has run yet.
+    let titleID: String?
+    let folderURL: URL
+    let pictureCount: Int
+    let hasManifest: Bool
+
+    static let notInstalled = TexturePackStatus(
+        titleID: nil,
+        folderURL: URL(fileURLWithPath: "/"),
+        pictureCount: 0,
+        hasManifest: false
+    )
+
+    var isInstalled: Bool { titleID != nil && (pictureCount > 0 || hasManifest) }
+
+    /// The runtime's pack folder for one title under the app's data directory.
+    static func folderURL(documents: URL, titleID: String) -> URL {
+        documents
+            .appendingPathComponent("data", isDirectory: true)
+            .appendingPathComponent(titleID.uppercased(), isDirectory: true)
+            .appendingPathComponent("mods", isDirectory: true)
+            .appendingPathComponent(titleID.uppercased(), isDirectory: true)
+            .appendingPathComponent("textures", isDirectory: true)
+    }
+
+    /// Inspects the pack folder; never throws, an absent folder is "no pack".
+    static func inspect(documents: URL, titleID: String?, limit: Int = 20_000) -> TexturePackStatus {
+        guard let titleID, !titleID.isEmpty else { return .notInstalled }
+        let folder = folderURL(documents: documents, titleID: titleID)
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: folder.path) else {
+            return TexturePackStatus(titleID: titleID, folderURL: folder,
+                                     pictureCount: 0, hasManifest: false)
+        }
+        let hasManifest = fileManager.fileExists(
+            atPath: folder.appendingPathComponent("pack.json", isDirectory: false).path)
+        var pictures = 0
+        if let enumerator = fileManager.enumerator(
+            at: folder,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) {
+            var visited = 0
+            for case let url as URL in enumerator {
+                visited += 1
+                if visited > limit { break }
+                if url.pathExtension.lowercased() == "png" { pictures += 1 }
+            }
+        }
+        return TexturePackStatus(titleID: titleID, folderURL: folder,
+                                 pictureCount: pictures, hasManifest: hasManifest)
+    }
+
+    /// One localized sentence for the Settings row.
+    var summary: String {
+        guard let titleID else { return L10n.tr("No game has been loaded yet.") }
+        if !isInstalled { return L10n.format("No custom texture pack for %@.", titleID) }
+        if pictureCount == 1 {
+            return L10n.format("1 picture for %@.", titleID)
+        }
+        return L10n.format("%ld pictures for %@.", pictureCount, titleID)
+    }
+}

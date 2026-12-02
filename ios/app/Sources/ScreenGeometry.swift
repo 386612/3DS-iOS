@@ -55,7 +55,8 @@ enum ScreenGeometry {
         renderScale: CGFloat
     ) -> CGSize {
         let native = nativePixelSize(layout: layout, rotation: rotation)
-        let factor = min(max(renderScale.rounded(), 1), 4)
+        // 0.5.0-beta1: the internal resolution can now be 1x...10x.
+        let factor = min(max(renderScale.rounded(), 1), 10)
         return CGSize(width: native.width * factor, height: native.height * factor)
     }
 
@@ -304,8 +305,17 @@ enum PresetScreenGeometry {
         let placement: CustomScreenPlacement
         switch orientation {
         case .landscape:
-            guard settings.landscapeScreenLayout == .custom else { return nil }
-            placement = settings.customScreenLayout.placement(for: .landscape)
+            if settings.landscapeScreenLayout == .custom {
+                placement = settings.customScreenLayout.placement(for: .landscape)
+            } else if settings.landscapeScreenLayout == .large {
+                // 0.5.0-beta1: the Large screen preset is placed through the
+                // custom viewport path (small-screen position), so the readback
+                // fallback has to use the same effective placement.
+                placement = settings.effectiveCustomScreenPlacement(for: .landscape,
+                                                                    stage: stage)
+            } else {
+                return nil
+            }
         case .portrait:
             guard settings.portraitScreenLayout == .custom else { return nil }
             placement = settings.customScreenLayout.placement(for: .portrait)

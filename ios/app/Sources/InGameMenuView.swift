@@ -73,6 +73,9 @@ struct InGameMenuView: View {
         case perApplication
         case cheats
         case gameData
+        /// 0.5.0-beta1: the portrait layout choices, one of the in-game menu's
+        /// root rows (the landscape choices stay on the Screen layout page).
+        case portraitLayout
     }
 
     /// NavigationStack path: [] = root, one element = a sub-page. Native
@@ -219,7 +222,7 @@ struct InGameMenuView: View {
             NavigationStack(path: $pagePath) {
                 scrollable(rootContent)
                     .navigationDestination(for: MenuPage.self) { destination in
-                        scrollable(content(for: destination))
+                        destinationView(for: destination)
                             .navigationBarBackButtonHidden(true)
                             .toolbar(.hidden, for: .navigationBar)
                     }
@@ -278,12 +281,13 @@ struct InGameMenuView: View {
     private func pageTitle(for page: MenuPage) -> String {
         switch page {
         case .root: return romName
-        case .virtualControls: return L10n.tr("Virtual controls")
+        case .virtualControls: return L10n.tr("Virtual control options")
         case .saveState: return L10n.tr("Save state")
         case .screenLayout: return L10n.tr("Screen layout")
         case .perApplication: return isSingleGameBuild ? "" : L10n.tr("Per-Application Settings")
         case .cheats: return L10n.tr("Cheats")
         case .gameData: return L10n.tr("Game data")
+        case .portraitLayout: return L10n.tr("Portrait screen layout")
         }
     }
 
@@ -351,11 +355,25 @@ struct InGameMenuView: View {
 
     // MARK: - Pages
 
+    /// One pushed page. The virtual-control options page (task-28,
+    /// ios-controls) is already the in-game menu's own grouped-card layout, so
+    /// it is pushed as it is; every other page keeps the menu's outer
+    /// ScrollView.
+    @ViewBuilder
+    private func destinationView(for page: MenuPage) -> some View {
+        switch page {
+        case .virtualControls:
+            VirtualControlsOptionsPage(settings: settings, orientation: orientation)
+        default:
+            scrollable(content(for: page))
+        }
+    }
+
     @ViewBuilder
     private func content(for page: MenuPage) -> some View {
         switch page {
         case .root: rootContent
-        case .virtualControls: virtualControlsContent
+        case .virtualControls: EmptyView()
         case .saveState: saveStateContent
         case .screenLayout: screenLayoutContent
         case .perApplication:
@@ -363,6 +381,8 @@ struct InGameMenuView: View {
         case .cheats: cheatsContent
         case .gameData:
             if game?.hasDLC == true { gameDataContent }
+        case .portraitLayout:
+            portraitLayoutContent
         }
     }
 
@@ -376,7 +396,7 @@ struct InGameMenuView: View {
                     pushPage(.saveState)
                 }
                 rowDivider
-                actionRow(L10n.tr("Virtual controls"),
+                actionRow(L10n.tr("Virtual control options"),
                           systemImage: "gamecontroller",
                           tint: tintPurple,
                           identifier: "menu-virtual-controls") {
@@ -391,18 +411,32 @@ struct InGameMenuView: View {
                     pushPage(.screenLayout)
                 }
                 rowDivider
+                // 0.5.0-beta1: the portrait layout entry and the clockwise
+                // rotation switch, as in the reference in-game menu.
+                actionRow(L10n.tr("Portrait screen layout"),
+                          systemImage: "rectangle.portrait",
+                          tint: tintBlue,
+                          identifier: "menu-portrait-layout-entry") {
+                    pushPage(.portraitLayout)
+                }
+                rowDivider
                 toggleRow(L10n.tr("Swap screens"),
                           systemImage: "arrow.left.arrow.right",
                           tint: tintTeal,
                           identifier: "menu-swap-screens",
                           isOn: swapScreensBinding)
                 rowDivider
-                actionRow(L10n.tr("Rotate screen clockwise"),
+                toggleRow(L10n.tr("Rotate screen clockwise"),
                           systemImage: "rotate.right",
                           tint: tintOrange,
-                          identifier: "menu-rotate-screen") {
-                    rotateScreenClockwise()
-                }
+                          identifier: "menu-rotate-screen",
+                          isOn: rotateClockwiseBinding)
+                rowDivider
+                toggleRow(L10n.tr("Lock side menu"),
+                          systemImage: "lock",
+                          tint: tintGray,
+                          identifier: "menu-lock-side-menu",
+                          isOn: persistedBinding(settings, \.lockSideMenu))
             }
             .disabled(skinScreenLayoutPinned)
             if skinScreenLayoutPinned {
@@ -459,60 +493,6 @@ struct InGameMenuView: View {
                               identifier: "menu-close-game",
                               destructive: true,
                               action: onExit)
-                }
-            }
-        }
-    }
-
-    private var virtualControlsContent: some View {
-        VStack(alignment: .leading, spacing: cardSpacing) {
-            rowGroup {
-                toggleRow(L10n.tr("Show virtual controls"),
-                          systemImage: "gamecontroller",
-                          tint: tintBlue,
-                          identifier: "menu-show-controls",
-                          isOn: persistedBinding(settings, \.showTouchControls))
-                rowDivider
-                toggleRow(L10n.tr("Show performance stats"),
-                          systemImage: "speedometer",
-                          tint: tintGreen,
-                          identifier: "menu-show-fps",
-                          isOn: persistedBinding(settings, \.performanceOverlayEnabled))
-                rowDivider
-                toggleRow(L10n.tr("Haptic feedback"),
-                          systemImage: "hand.tap",
-                          tint: tintPink,
-                          identifier: "menu-haptics",
-                          isOn: persistedBinding(settings, \.haptics))
-            }
-            rowGroup {
-                actionRow(L10n.tr("Edit layout"),
-                          systemImage: "slider.horizontal.3",
-                          tint: tintIndigo,
-                          identifier: "menu-edit-controls",
-                          action: onEditControls)
-                rowDivider
-                actionRow(L10n.tr("Toggle controls"),
-                          systemImage: "checkmark.circle",
-                          tint: tintTeal,
-                          identifier: "menu-toggle-controls") { controlOptionsSheet = .visibility }
-                rowDivider
-                actionRow(L10n.tr("Adjust size"),
-                          systemImage: "arrow.up.left.and.arrow.down.right",
-                          tint: tintOrange,
-                          identifier: "menu-adjust-size") { controlOptionsSheet = .size }
-                rowDivider
-                actionRow(L10n.tr("Adjust opacity"),
-                          systemImage: "circle.lefthalf.filled",
-                          tint: tintPurple,
-                          identifier: "menu-adjust-opacity") { controlOptionsSheet = .opacity }
-                rowDivider
-                actionRow(L10n.tr("Reset virtual controls"),
-                          systemImage: "arrow.counterclockwise",
-                          tint: accentRed,
-                          identifier: "menu-reset-controls",
-                          destructive: true) {
-                    isResetControlsConfirmationPresented = true
                 }
             }
         }
@@ -611,22 +591,57 @@ struct InGameMenuView: View {
         }
     }
 
+    /// 0.5.0-beta1: the portrait layout choices as their own page (the root
+    /// row the reference in-game menu shows).
+    private var portraitLayoutContent: some View {
+        VStack(alignment: .leading, spacing: cardSpacing) {
+            rowGroup {
+                ForEach(Array(PortraitScreenLayout.allCases.enumerated()), id: \.element) { pair in
+                    if pair.offset > 0 { rowDivider }
+                    actionRow(pair.element.title,
+                              systemImage: settings.portraitScreenLayout == pair.element
+                                  ? "checkmark.circle.fill" : "circle",
+                              tint: settings.portraitScreenLayout == pair.element
+                                  ? tintGreen : tintGray,
+                              identifier: "menu-portrait-layout-\(pair.element.rawValue)") {
+                        settings.portraitScreenLayout = pair.element
+                        settings.persist()
+                    }
+                }
+            }
+            .disabled(skinScreenLayoutPinned)
+            if skinScreenLayoutPinned {
+                Text(skinScreenLayoutNotice)
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, rowHorizontalPadding)
+                    .accessibilityIdentifier("menu-skin-screen-lock")
+            }
+            Text(L10n.tr("Applies when the device is portrait; the landscape layout stays on the Screen layout page."))
+                .font(.footnote)
+                .foregroundStyle(secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var resolutionRow: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: iconTitleSpacing) {
                 iconTile("square.resize", tint: tintTeal)
-                Text(L10n.tr("Resolution"))
+                Text(L10n.tr("Internal resolution"))
                     .font(.body)
                     .foregroundStyle(primaryText)
                     .lineLimit(1)
             }
-            Picker("Resolution", selection: persistedBinding(settings, \.renderScale)) {
-                Text("1x").tag(1)
-                Text("2x").tag(2)
-                Text("3x").tag(3)
-                Text("4x").tag(4)
+            Picker("Internal resolution",
+                   selection: persistedBinding(settings, \.renderResolution)) {
+                ForEach(RenderResolution.allCases) { resolution in
+                    Text(resolution.title).tag(resolution)
+                }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .labelsHidden()
             SettingsRestartBadge()
             Text(L10n.tr("Takes effect after restarting the game."))
@@ -692,20 +707,6 @@ struct InGameMenuView: View {
                             Text(L10n.tr("Use global")).tag("")
                             Text(L10n.tr("On")).tag("on")
                             Text(L10n.tr("Off")).tag("off")
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                    }
-                    rowDivider
-                    pickerRow(title: L10n.tr("Screen aspect"),
-                              systemImage: "aspectratio",
-                              tint: tintPurple,
-                              identifier: "per-app-screen-aspect") {
-                        Picker("Screen aspect", selection: aspectOverrideBinding) {
-                            Text(L10n.tr("Use global")).tag("")
-                            ForEach(ScreenAspect.allCases) { aspect in
-                                Text(aspect.title).tag(aspect.rawValue)
-                            }
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
@@ -803,8 +804,11 @@ struct InGameMenuView: View {
         guard let titleID else { return }
         var overrides = currentOverrides
         mutate(&overrides)
+        // The picture-aspect override is no longer edited anywhere (0.5.0
+        // removed the setting); an old stored value stays in the archive but
+        // does not keep the other overrides from being cleared.
         let empty = overrides.screenRotationRaw == nil && overrides.swapScreens == nil
-            && overrides.integerScale == nil && overrides.screenAspectRaw == nil
+            && overrides.integerScale == nil
             && overrides.analogDeadzone == nil && overrides.controlAppearanceRaw == nil
             && overrides.controllerButtonMap == nil
         settings.setPerGameOverrides(empty ? nil : overrides, for: titleID)
@@ -839,13 +843,6 @@ struct InGameMenuView: View {
                 $0.integerScale = newValue.isEmpty ? nil : (newValue == "on")
             }
         })
-    }
-
-    private var aspectOverrideBinding: Binding<String> {
-        Binding(get: { currentOverrides.screenAspectRaw ?? "" },
-                set: { newValue in
-                    mutateOverrides { $0.screenAspectRaw = newValue.isEmpty ? nil : newValue }
-                })
     }
 
     private var deadzoneOverrideBinding: Binding<String> {
@@ -903,22 +900,23 @@ struct InGameMenuView: View {
         )
     }
 
-    private func rotateScreenClockwise() {
-        let current = settings.effectiveScreenRotation(titleID: titleID)
-        let next: ScreenRotation
-        switch current {
-        case .upright: next = .clockwise
-        case .clockwise: next = .upsideDown
-        case .upsideDown: next = .counterClockwise
-        case .counterClockwise: next = .upright
-        }
-        if let titleID, var overrides = settings.overrides(for: titleID) {
-            overrides.screenRotationRaw = next.rawValue
-            settings.setPerGameOverrides(overrides, for: titleID)
-        } else {
-            settings.screenRotation = next
-            settings.persist()
-        }
+    /// 0.5.0-beta1: the reference in-game menu shows "Rotate screen clockwise"
+    /// as a switch. On stores a 90-degree turn (per-game override when one is
+    /// active), off returns to upright.
+    private var rotateClockwiseBinding: Binding<Bool> {
+        Binding(
+            get: { settings.effectiveScreenRotation(titleID: titleID) == .clockwise },
+            set: { on in
+                let next: ScreenRotation = on ? .clockwise : .upright
+                if let titleID, var overrides = settings.overrides(for: titleID) {
+                    overrides.screenRotationRaw = next.rawValue
+                    settings.setPerGameOverrides(overrides, for: titleID)
+                } else {
+                    settings.screenRotation = next
+                    settings.persist()
+                }
+            }
+        )
     }
 
     // MARK: - Cheats
