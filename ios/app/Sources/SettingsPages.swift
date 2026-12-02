@@ -1028,6 +1028,14 @@ struct OtherSettingsPage: View {
         return L10n.format("Version %@ · build %@", version, build)
     }
 
+    /// The package label the build script writes next to the version (e.g.
+    /// "0.5.0-beta1"); moved here with the other device facts from the old
+    /// System page in 0.5.0-beta1.
+    private var packageVersionText: String {
+        Bundle.main.object(forInfoDictionaryKey: "ThreeDS2ApplePackageVersion") as? String
+            ?? L10n.tr("Unknown")
+    }
+
     private func refreshStorage() {
         DispatchQueue.global(qos: .userInitiated).async {
             let snapshot = StorageInspector.snapshot()
