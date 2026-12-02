@@ -86,6 +86,10 @@ else
   fail "stats.log hit/miss counters ($(aot_cc_cache_stats "$CACHE"))"
 fi
 
+# Snapshot the cached objects before the header rewrite: after the next compile
+# the new current-key object is exactly the one that was not present here (set
+# difference is timestamp/readdir-order independent).
+CACHE_OBJECTS_BEFORE="$(find "$CACHE" -maxdepth 1 -type f -name '*.o' -print | LC_ALL=C sort)"
 printf '#pragma once\n// changed\n' > "$CODE/recomp.h"
 run_wrapper "$OUT/third.o" "${args_common[@]}" || true
 if [[ "$(cat "$COMPILE_LOG" | wc -l)" -eq 2 ]]; then
@@ -101,22 +105,59 @@ else
   fail "THREEDS2APPLE_CC_CACHE=0 bypasses the cache"
 fi
 
-cache_object="$(find "$CACHE" -maxdepth 1 -type f -name '*.o' | head -n 1)"
-chmod 000 "$cache_object" 2>/dev/null || true
-run_wrapper "$OUT/corrupt.o" "${args_common[@]}" || true
-chmod 600 "$cache_object" 2>/dev/null || true
-if [[ "$(cat "$COMPILE_LOG" | wc -l)" -eq 4 ]]; then
-  pass "corrupt/unreadable cache object falls back to a real compile"
+# The header-change test leaves two cached objects (old key + current key);
+# find/readdir order is undefined, and selecting the stale object made CI flaky
+# (chmod 000 on the old object left the current-key object readable, the wrapper
+# hit the cache and COMPILE_LOG stayed at 3 instead of 4). Select the current-key
+# object as the cache entry created by the header-change compile (set difference
+# vs the pre-rewrite snapshot), then drop every stale object so the choice cannot
+# depend on filesystem timestamp resolution or readdir order.
+CACHE_OBJECTS_AFTER="$(find "$CACHE" -maxdepth 1 -type f -name '*.o' -print | LC_ALL=C sort)"
+cache_object="$(LC_ALL=C comm -13 <(printf '%s\n' "$CACHE_OBJECTS_BEFORE") <(printf '%s\n' "$CACHE_OBJECTS_AFTER") | head -n 1)"
+if [[ -z "$cache_object" || ! -f "$cache_object" ]]; then
+  fail "corrupt cache object selection (header-change compile produced no new cache object)"
+  corrupt_checked=0
 else
-  fail "corrupt/unreadable cache object falls back to a real compile"
+  while IFS= read -r stale_object; do
+    [[ "$stale_object" == "$cache_object" ]] || rm -f -- "$stale_object"
+  done <<< "$CACHE_OBJECTS_AFTER"
+  chmod 000 "$cache_object" 2>/dev/null || true
+  if [[ -r "$cache_object" ]]; then
+    # root or a special filesystem ignores chmod 000: the unreadable-object
+    # fallback cannot be exercised here. Say so instead of pretending it passed.
+    printf '  skip corrupt/unreadable cache object fallback (chmod 000 does not make %s unreadable; root or special filesystem)\n' "$cache_object"
+    corrupt_checked=0
+  else
+    corrupt_checked=1
+    run_wrapper "$OUT/corrupt.o" "${args_common[@]}" || true
+    chmod 600 "$cache_object" 2>/dev/null || true
+    if [[ "$(cat "$COMPILE_LOG" | wc -l)" -eq 4 ]]; then
+      pass "corrupt/unreadable cache object falls back to a real compile"
+    else
+      fail "corrupt/unreadable cache object falls back to a real compile"
+    fi
+  fi
 fi
 
 # Missing hash tooling must fall back to the compiler, not fail the build.
-THREEDS2APPLE_CC_CACHE_DIR="$CACHE" PATH=/nonexistent "$WRAPPER" "${args_common[@]}" -o "$OUT/nohash.o" || true
-if [[ "$(cat "$COMPILE_LOG" | wc -l)" -eq 5 ]]; then
-  pass "missing shasum/sha256sum falls back to a real compile"
+if [[ "${corrupt_checked:-1}" -eq 1 ]]; then
+  THREEDS2APPLE_CC_CACHE_DIR="$CACHE" PATH=/nonexistent "$WRAPPER" "${args_common[@]}" -o "$OUT/nohash.o" || true
+  if [[ "$(cat "$COMPILE_LOG" | wc -l)" -eq 5 ]]; then
+    pass "missing shasum/sha256sum falls back to a real compile"
+  else
+    fail "missing shasum/sha256sum falls back to a real compile"
+  fi
 else
-  fail "missing shasum/sha256sum falls back to a real compile"
+  # The corrupt check was skipped (root/special FS), so the absolute 5 is not
+  # meaningful; still prove the missing-tooling path adds exactly one compile.
+  before_nohash="$(cat "$COMPILE_LOG" | wc -l)"
+  THREEDS2APPLE_CC_CACHE_DIR="$CACHE" PATH=/nonexistent "$WRAPPER" "${args_common[@]}" -o "$OUT/nohash.o" || true
+  after_nohash="$(cat "$COMPILE_LOG" | wc -l)"
+  if [[ "$after_nohash" -eq $((before_nohash + 1)) ]]; then
+    pass "missing shasum/sha256sum falls back to a real compile (relative; corrupt check skipped)"
+  else
+    fail "missing shasum/sha256sum falls back to a real compile (expected one extra compile, $before_nohash -> $after_nohash)"
+  fi
 fi
 
 # Paths with spaces (cache/output/source include dir) stay quoted correctly.
