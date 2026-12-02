@@ -19,6 +19,12 @@ struct ThreeDS2AppleApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        // 0.5.0 final: point the runtime's shared-font loader at the bundled OFL
+        // Japanese font before anything can load a game (patch 0034 reads
+        // ZAKURO_SHARED_FONT once, before the first load). A missing resource
+        // keeps the runtime's ASCII fallback and only logs a warning: the app
+        // never crashes for a missing font.
+        let sharedFontPath = SharedFontSupport.configure()
         // Experimental renderer options from Settings (the Debug page). The
         // renderer reads both switches once, while it makes the Vulkan device
         // inside a game load, and this init is the only place the persisted
@@ -96,6 +102,15 @@ struct ThreeDS2AppleApp: App {
         if !textureDumpEnvironment.isEmpty {
             AppLog.log("[3ds2apple] texture dump (change requires an app relaunch): %@",
                        textureDumpEnvironment.joined(separator: ","))
+        }
+        // 0.5.0 final: the shared font the runtime will read for Japanese
+        // titles. On a build whose Resources did not make it into the bundle the
+        // path is nil and the runtime keeps its ASCII fallback (Japanese text
+        // would show "?"); the diagnostics report says which case a build is in.
+        if let sharedFontPath {
+            AppLog.log("[3ds2apple] shared font: %@", sharedFontPath)
+        } else {
+            AppLog.log("[3ds2apple] shared font: the bundled Japanese font is missing; the runtime will use the ASCII fallback")
         }
         // One line that answers "why is the HUD not showing?" on device:
         // setting, environment variable and the Info.plist build gate.

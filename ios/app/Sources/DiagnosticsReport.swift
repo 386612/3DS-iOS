@@ -420,6 +420,7 @@ enum DiagnosticsExporter {
         texture_sampling=\(settings.textureSampling.rawValue)
         disable_right_eye=\(settings.disableRightEye ? 1 : 0)
         texture_dump=\(TextureDumpSupport.diagnosticsLine)
+        shared_font=\(SharedFontSupport.diagnosticsLine())
         small_screen_position=\(settings.smallScreenPosition.rawValue)
         lock_side_menu=\(settings.lockSideMenu ? 1 : 0)
         new3ds_mode=\(settings.new3DSMode ? 1 : 0)
