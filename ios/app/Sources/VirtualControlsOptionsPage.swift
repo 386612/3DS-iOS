@@ -11,7 +11,9 @@
 //  cards, 29 pt coloured icon tiles, hairline dividers and system semantic
 //  colours as InGameMenuView) and deliberately has no NavigationStack of its
 //  own: InGameMenuView pushes it inside its NavigationStack, which also
-//  supplies the trailing padding and the page header. The existing
+//  supplies the trailing padding and the page header. Its first card keeps the
+//  0.4.1 in-game "Edit layout" entry (the vector control editor), so the
+//  ControlLayoutEditorView stays reachable from the normal UI. The existing
 //  ControlVisibilitySheet (per-control hide toggles) and SkinSettingsView
 //  (skin import/selection) are reused unchanged, so every setting keeps its
 //  old behaviour and Localizable.strings keys.
@@ -24,6 +26,12 @@ struct VirtualControlsOptionsPage: View {
     /// The direction the in-game menu was opened in: the hidden-control set is
     /// per direction, so the Toggle controls sheet edits this one.
     let orientation: ControlLayoutOrientation
+    /// 0.4.1 kept the control-layout editor on the in-game menu's virtual
+    /// controls page ("Edit layout"); 0.5.0-beta1 moved that page into this
+    /// component, so the action comes in as a callback. InGameMenuView passes
+    /// GameView's beginControlEditing(isLandscape:) - the caller keeps the skin
+    /// artwork refusal and the menu close/editor transition.
+    let onEditLayout: () -> Void
 
     @State private var presentedSheet: VirtualControlsSheet? = nil
 
@@ -59,9 +67,12 @@ struct VirtualControlsOptionsPage: View {
         var id: String { rawValue }
     }
 
-    init(settings: AppSettings, orientation: ControlLayoutOrientation) {
+    init(settings: AppSettings,
+         orientation: ControlLayoutOrientation,
+         onEditLayout: @escaping () -> Void) {
         _settings = ObservedObject(wrappedValue: settings)
         self.orientation = orientation
+        self.onEditLayout = onEditLayout
     }
 
     var body: some View {
@@ -69,6 +80,7 @@ struct VirtualControlsOptionsPage: View {
             visibilityCard
             opacityCard
             inputCard
+            layoutCard
             skinCard
         }
         .sheet(item: $presentedSheet) { sheet in
@@ -149,6 +161,22 @@ struct VirtualControlsOptionsPage: View {
             )
             rowDivider
             appearanceRow
+        }
+    }
+
+    /// The 0.4.1 "Edit layout" entry: enters the vector control-layout editor
+    /// (ControlLayoutEditorView) for the direction the menu was opened in. The
+    /// callback is GameView's beginControlEditing, which keeps the skin-artwork
+    /// refusal and the pause/editor transition unchanged.
+    private var layoutCard: some View {
+        card {
+            actionRow(
+                L10n.tr("Edit layout"),
+                systemImage: "slider.horizontal.3",
+                tint: tintIndigo,
+                identifier: "menu-edit-controls",
+                action: onEditLayout
+            )
         }
     }
 
