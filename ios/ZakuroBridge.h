@@ -928,6 +928,46 @@ int32_t zk_set_disable_right_eye(int32_t enabled);
 int32_t zk_set_new3ds(int32_t enabled);
 
 /**
+ * Sets the console owner name the next load reports: cfg block 0x000A0000, the
+ * console Mii and any title showing the owner use it (up to 10 UTF-16 code
+ * units, the console's limit). NULL, non-UTF-8 text or a longer name is refused
+ * and the previous name stays. @return 0, or -1 with the reason in
+ * zk_last_error().
+ */
+int32_t zk_set_username(const char *name);
+
+/**
+ * Sets the console MAC address the next load reports (the shared config page
+ * and the console Mii): six hex bytes as "XX:XX:XX:XX:XX:XX", "XX-XX-..." or
+ * twelve hex digits. The default is 40:F4:07:00:00:01. @return 0, or -1 with
+ * the reason in zk_last_error() (the previous MAC stays).
+ */
+int32_t zk_set_mac(const char *mac);
+
+/**
+ * The console id the runtime reports: cfg block 0x00090000's value and the
+ * local-wireless number a title shows as this console. Read-only (the app only
+ * displays it); the runtime's default is 0x5A4B000000000001.
+ */
+uint64_t zk_console_id(void);
+
+/**
+ * Sets the play coins the next load's shared extra data carries: 0-300 like the
+ * console's limit. The runtime writes them into the SharedExtdata
+ * gamecoin.dat that titles read through fs; the console has no ptm play-coin
+ * command (3dbrew PTM services), so this is the path a title sees coins by.
+ * @return 0, or -1 for a value outside 0..=300.
+ */
+int32_t zk_set_play_coins(int32_t coins);
+
+/**
+ * Sets the steps the next load's pedometer reports for every hour, 0-65535:
+ * ptm:u GetStepHistory answers it per hour and GetTotalStepCount 24 hours of
+ * it. @return 0, or -1 for a value outside 0..=65535.
+ */
+int32_t zk_set_steps_per_hour(int32_t steps);
+
+/**
  * Sets one camera's picture, live: RGBA8 pixels, width by height, copied inside
  * this call (the app's buffer only has to live for the call). A title already
  * running reads the new picture on its next camera capture, no reload needed,
@@ -960,14 +1000,21 @@ int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width,
 int32_t zk_clear_camera_frame(int32_t camera);
 
 /**
- * Loads the user's own amiibo, live: a 540-byte NTAG215 dump of an amiibo the
- * user owns, plus the user's own keys file next to it. The runtime never ships
- * or downloads amiibo keys: the keys are the user's console's own secrets and
- * stay in the App's Documents directory, read into memory here (never logged).
+ * Loads the user's own amiibo, live. Two input forms are accepted for the
+ * 540-byte dump:
+ * - a retail NTAG215 dump with the user's own `keys.bin` next to it (amiitool's
+ *   160-byte retail key file: the data master block then the tag block, raw or
+ *   as 320 hex characters), or
+ * - an already decrypted 540-byte dump with no keys.bin (amiitool's -d output,
+ *   which is the 520-byte internal plaintext followed by the tag's last
+ *   configuration pages; wumiibo-compatible decrypted files have the same
+ *   layout). This form needs no Nintendo keys at all, because the dump is
+ *   already plaintext.
  *
- * The keys file is `keys.bin` in the dump's folder: amiitool's 160-byte retail
- * key file (the data master block then the tag block), raw or as 320 hex
- * characters. The app does not parse either file; it hands the dump path over.
+ * The runtime never ships or downloads amiibo keys: a retail dump's keys are the
+ * user's console's own secrets, kept in the App's Documents directory and read
+ * into memory here (never logged). If neither a keys file nor the plaintext
+ * layout is present the call fails with a clear error instead of guessing.
  *
  * The tag is live: a title already running sees it on its next scan (the NFC
  * service finds the tag when it scans); clearing it takes the tag away. Writes
@@ -977,7 +1024,8 @@ int32_t zk_clear_camera_frame(int32_t camera);
  * no tag loaded the NFC service scans but never finds one, which is how a title
  * shows "no amiibo". @param path NUL-terminated UTF-8 path to the 540-byte dump.
  * @return 0, or -1 (reason in zk_last_error(): unreadable dump, wrong size,
- *         missing/malformed keys, or HMAC failure).
+ *         neither keys.bin nor the decrypted layout, malformed keys, or a
+ *         retail dump whose HMACs do not verify).
  */
 int32_t zk_set_amiibo_path(const char *path);
 

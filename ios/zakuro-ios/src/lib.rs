@@ -137,7 +137,10 @@
 //! [`zk_set_birthday`], [`zk_set_texture_sampling`] (the game's own filtering,
 //! nearest or linear), [`zk_set_disable_right_eye`] (force 3D off and keep the
 //! right eye out of the picture), [`zk_set_new3ds`] (the console model a load
-//! reports), [`zk_set_camera_frame`] / [`zk_clear_camera_frame`] for the camera
+//! reports), [`zk_set_username`] / [`zk_set_mac`] / [`zk_console_id`] and
+//! [`zk_set_play_coins`] / [`zk_set_steps_per_hour`] for the console's profile
+//! (owner name, MAC, device id, play coins and pedometer),
+//! [`zk_set_camera_frame`] / [`zk_clear_camera_frame`] for the camera
 //! pictures the titles see, one picture (or black frames) per console camera
 //! (inner, outer left, outer right), and [`zk_set_amiibo_path`] /
 //! [`zk_clear_amiibo`] for the user's own amiibo tag (dump + keys, live). All of them are process-wide and
@@ -944,7 +947,8 @@ fn log_linked_outcome(system: &System) {
 /// `zk_cheats_save`, `zk_cheats_set_enabled`), the hardware switches and the
 /// presenter calls, `zk_set_dlc_paths` and the console settings calls
 /// (`zk_set_region`, `zk_set_country`, `zk_set_language`, `zk_set_birthday`,
-/// `zk_set_texture_sampling`, `zk_set_camera_frame`, `zk_set_amiibo_path`)
+/// `zk_set_texture_sampling`, `zk_set_camera_frame`, `zk_set_amiibo_path`,
+/// `zk_set_username`, `zk_set_mac`, `zk_set_play_coins`, `zk_set_steps_per_hour`)
 /// record their failures here; a successful `zk_create`, state measurement/copy/load or cheat
 /// load/save/enable clears the message.
 ///

@@ -242,9 +242,14 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_texture_sampling(mode)` | Host-GPU texture sampling for the next load: `0` as the game's texture parameters ask (default), `1` nearest, `2` linear. The game's wrapping/mip levels stay and texture-pack pictures keep their own filtering (0023–0029 unchanged). `0`, or `-1` outside `0..2` |
 | `zk_set_disable_right_eye(enabled)` | `1` forces 3D off as the title sees it and keeps the right eye out: the GSP top-screen right-eye buffer and stereo format bits are dropped and the 3D slider reads 0, so only the left eye shows and the presenter stays `StereoMode::Off`. A title that ignores the slider still runs its second-eye draws, but that picture is never read/shown (no per-draw right-eye skipping). `0` (default) leaves the title's 3D alone. Returns `0`. Process-wide, next load |
 | `zk_set_new3ds(enabled)` | `1` makes the next load report a New 3DS (extra cores, faster clock, extra memory), `0` (default) the old 3DS. Process-wide, read at load. Returns `0` |
+| `zk_set_username(name)` | The console owner's name for the next load (cfg block 0x000A0000, the console Mii, titles showing the owner): UTF-8, at most 10 UTF-16 code units. Default "Zakuro". `0`, or `-1` for NULL/non-UTF-8/too long (previous name stays, reason in `zk_last_error`) |
+| `zk_set_mac(mac)` | The console MAC address for the next load (shared config page and console Mii): six hex bytes as `XX:XX:XX:XX:XX:XX`, `XX-XX-...` or 12 digits. Default `40:F4:07:00:00:01`. `0`, or `-1` for a malformed MAC (previous one stays) |
+| `zk_console_id()` | Read-only console id (`uint64_t`): cfg block 0x00090000's value and the local-wireless number, 0x5A4B000000000001 in this runtime; the app only displays it |
+| `zk_set_play_coins(coins)` | Play coins for the next load, `0`–`300`: written into the SharedExtdata `gamecoin.dat` titles read through fs (the console has no ptm play-coin command). `0`, or `-1` outside the range |
+| `zk_set_steps_per_hour(steps)` | Steps the next load's pedometer reports for every hour, `0`–`65535`: ptm:u `GetStepHistory` per hour and `GetTotalStepCount` 24 hours of it. `0`, or `-1` outside the range |
 | `zk_set_camera_frame(camera, rgba, width, height)` | One camera's picture, **live**: `0` inner, `1` outer left, `2` outer right (the console's own order is outer right/inner/outer left and the runtime maps the index). RGBA8, copied inside the call, fitted to each frame a title asks for (centre cropped); a running title reads the new frame on its next camera capture, no reload needed. Limits per camera: 1–4096 per side and at most 32 MiB RGBA. A camera never set gives black frames (no physical camera exists); NULL clears just that camera. `0`, or `-1` for a bad camera index/size (that camera's previous picture stays) |
 | `zk_clear_camera_frame(camera)` | Clears one camera's picture (`0` inner, `1` outer left, `2` outer right: that camera gets black frames, live), or all three with `-1`. Returns `0`, or `-1` for an index outside `-1..2` |
-| `zk_set_amiibo_path(path)` | Loads the user's own amiibo, **live**: a 540-byte NTAG215 dump plus the user's own `keys.bin` (amiitool 160-byte retail key file, raw or 320 hex chars) in the same folder. The runtime ships/downloads no keys: the 540-byte dump is encrypted and the console's NFC module derives the tag keys from Nintendo's amiibo master keys, so without the user's own keys the call fails with a clear error and no fake tag appears. Writes a title makes stay on the in-memory tag for the session; the app's file is untouched. `0`, or `-1` (unreadable dump/wrong size/missing or bad keys/HMAC failure, reason in `zk_last_error`) |
+| `zk_set_amiibo_path(path)` | Loads the user's own amiibo, **live**. Two 540-byte dump forms: a **decrypted** dump (amiitool `-d` / wumiibo-compatible; internal plaintext plus config pages, recognised by the plaintext layout; **no keys needed**), or a **retail** dump plus the user's own `keys.bin` next to it (amiitool 160-byte retail key file, raw or 320 hex chars) which the runtime verifies and decrypts. The runtime ships/downloads no keys: with neither keys.bin nor the decrypted layout the call fails with a clear error and no fake tag appears. Writes a title makes stay on the in-memory tag for the session; the app's file is untouched. `0`, or `-1` (unreadable dump/wrong size/no keys and not plaintext/malformed keys/HMAC failure, reason in `zk_last_error`) |
 | `zk_clear_amiibo()` | Removes the loaded amiibo (the next NFC scan finds none; a title that already loaded it keeps it until it goes out of range). Returns `0` |
 | `zk_set_texture_packs(enabled)` | Texture packs for the next `zk_create`/`zk_create_presented` (default on; `0` turns them off). Process-wide; a loaded system keeps what it started with. The pack lives in `data_dir/mods/<title id>/textures` (Citra/Azahar layout); the loader reads nothing when the folder is absent. Returns `0` |
 | `zk_set_dlc_paths(paths, count)` | The decrypted DLC CIAs the next `zk_create`/`zk_create_presented` loads with; `NULL`/`0` clears them. Process-wide, read while a system loads; a loaded system keeps the DLC it started with. Every file is checked before the loader reads it: a decrypted DLC CIA whose title id **low half** equals the base game's, holding readable RomFS contents. Encrypted files, a base game or update CIA (executable code), another game's DLC and incomplete files are refused and logged, never attached (the base game still loads). `0`, or `-1` for a NULL array with a count, a NULL/non-UTF-8/empty path, or more than 64 files (setting unchanged, reason in `zk_last_error`). DLC is data-only and never executed; `docs/dlc.md` has the contract |
@@ -856,8 +861,9 @@ cargo test -p zakuro-ios --lib dlc
 
 The 0.5.0 console settings have host tests in `src/settings.rs` (the region
 table and invalid values, country/language/clock/birthday reaching `Config`,
-texture sampling and the right eye reaching `Config`, the New 3DS switch, the
-camera frame mapping/copy/replace/clear/limits life cycle plus the live-frame
+texture sampling and the right eye reaching `Config`, the New 3DS switch,
+username/MAC/device id and play coins/steps reaching `Config` (and their
+invalid-value errors), the camera frame mapping/copy/replace/clear/limits life cycle plus the live-frame
 test (frames sent after a load reach the running camera source), the amiibo
 dump+keys load and live clear with synthetic keys/tags only, and the
 path/dump/keys/HMAC error reporting), plus the patched core/GPU's tests for the
@@ -921,3 +927,13 @@ patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
 - Cheat codes that patch a game's own code are not a supported case on the AOT
   path: the functions they change fall back to the interpreter. Data patches
   (memory writes) are what the shell exposes.
+- Japanese (and other CJK) text drawn through the console's shared font needs a
+  host Japanese font. iOS exposes no readable system font file, so the runtime
+  falls back to its ASCII bitmap font and CJK glyphs show as "?" (a title that
+  never asks for those glyphs is unaffected). Fix: the App bundles an
+  OFL-licensed Japanese font (e.g. Noto Sans JP) and sets `ZAKURO_SHARED_FONT`
+  to its path before `zk_create`; the runtime reads that path first (patch
+  0034) and rasterizes it. The font's license text must ship in THIRD_PARTY
+  like the other third-party inputs.
+- Amiibo needs a user-provided 540-byte dump (decrypted, or retail plus the
+  user's own `keys.bin`); the runtime ships no Nintendo keys.
