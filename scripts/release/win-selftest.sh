@@ -50,7 +50,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 EXE_NAME="3ds2apple-launcher.exe"
-EXPECTED_PASS_LINES=35
+# Native PASS count grows with launcher features: 0.4.0 was 35, 0.4.1 is 47.
+EXPECTED_PASS_LINES="${WIN_SELFTEST_EXPECT_PASS:-47}"
 INTEROP_FILE="/proc/sys/fs/binfmt_misc/WSLInterop"
 
 ZIP=""

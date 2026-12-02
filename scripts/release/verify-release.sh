@@ -59,7 +59,8 @@
 #                 a canonical asset file name (see main)
 #   optional      --win-selftest-log FILE: the log written by
 #                 scripts/release/win-selftest.sh must show exit code 0,
-#                 SELF-TEST OK, 35 PASS, 0 FAIL, 0 WARN and the expected
+#                 SELF-TEST OK, <N> PASS (WIN_SELFTEST_EXPECT_PASS; the
+#                 0.4.1 baseline is 47), 0 FAIL, 0 WARN and the expected
 #                 3ds2apple-launcher-windows/<ver> line (+1 PASS)
 #   always        prints byte size and SHA-256 of each verified asset, and the
 #                 uncompressed byte size of the Windows exe
@@ -151,7 +152,8 @@ Options:
   --win-selftest-log FILE
                       Log produced by scripts/release/win-selftest.sh on the
                       Windows host; adds one PASS when it proves exit code 0,
-                      SELF-TEST OK, 35 PASS, 0 FAIL, 0 WARN and the expected
+                      SELF-TEST OK, <N> PASS (WIN_SELFTEST_EXPECT_PASS;
+                     0.4.1 baseline 47), 0 FAIL, 0 WARN and the expected
                       launcher version line.
   -h, --help          Show this help and exit.
 
