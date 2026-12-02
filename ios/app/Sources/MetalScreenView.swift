@@ -248,7 +248,8 @@ final class MetalScreenView: UIView {
         renderScale: CGFloat,
         integerScaling: Bool
     ) {
-        let factor = min(max(renderScale.rounded(), 1), 4)
+        // 0.5.0-beta1: patch 0030 raised the runtime's render scale to 10.
+        let factor = min(max(renderScale.rounded(), 1), 10)
         // A fixed arrangement leaves the custom full-stage mode.
         customFill = false
         let size = CGSize(

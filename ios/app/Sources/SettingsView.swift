@@ -177,19 +177,18 @@ struct QuickDisplaySettingsView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Resolution")
+                        Text("Internal resolution")
                         Picker(
-                            "Resolution",
-                            selection: persistedBinding(settings, \.renderScale)
+                            "Internal resolution",
+                            selection: persistedBinding(settings, \.renderResolution)
                         ) {
-                            Text("1x").tag(1)
-                            Text("2x").tag(2)
-                            Text("3x").tag(3)
-                            Text("4x").tag(4)
+                            ForEach(RenderResolution.allCases) { resolution in
+                                Text(resolution.title).tag(resolution)
+                            }
                         }
-                        .pickerStyle(.segmented)
+                        .pickerStyle(.menu)
                         .labelsHidden()
-                        Text(resolutionCaption(for: settings.renderScale))
+                        Text(settings.renderResolution.detail)
                             .font(.caption)
                             .foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

@@ -41,6 +41,8 @@ import UIKit
 enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case general
     case system
+    /// 0.5.0-beta1: the emulated cameras' picture source (reference menu order).
+    case camera
     case gamepad
     case cheats
     case graphics
@@ -56,6 +58,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: return L10n.tr("General")
         case .system: return L10n.tr("System")
+        case .camera: return L10n.tr("Camera")
         case .gamepad: return L10n.tr("Gamepad")
         case .cheats: return L10n.tr("Cheats")
         case .graphics: return L10n.tr("Graphics")
@@ -71,6 +74,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: return "gearshape.fill"
         case .system: return "iphone"
+        case .camera: return "camera.fill"
         case .gamepad: return "gamecontroller.fill"
         case .cheats: return "wand.and.stars"
         case .graphics: return "square.grid.2x2.fill"
@@ -86,6 +90,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .general: return .gray
         case .system: return .blue
+        case .camera: return .red
         case .gamepad: return .green
         case .cheats: return .yellow
         case .graphics: return .purple
@@ -111,8 +116,12 @@ struct SettingsCategoryPage: View {
                 GeneralSettingsPage(settings: settings, model: model)
             case .system:
                 SystemSettingsPage(settings: settings, model: model)
+            case .camera:
+                CameraSettingsPage(settings: settings, model: model)
             case .gamepad:
-                GamepadSettingsPage(settings: settings, model: model)
+                // 0.5.0-beta1 (task-28): the whole gamepad page is the
+                // ios-controls component; this is the only entry point.
+                ControllerGamepadSettingsPage()
             case .cheats:
                 CheatsSettingsPage()
             case .graphics:
@@ -622,6 +631,21 @@ struct GeneralSettingsPage: View {
                 Text("Speed")
             }
 
+            // 0.5.0-beta1: the old System page's appearance choice moved here
+            // (the System page now holds the emulated console's own data).
+            Section {
+                SettingsChoiceRow(
+                    title: "Appearance",
+                    description: "Follow the system, or force light/dark.",
+                    choices: AppAppearance.allCases,
+                    selection: persistedBinding(settings, \.appearance),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-appearance")
+            } header: {
+                Text("Display")
+            }
+
             Section {
                 SettingsToggleRow(
                     title: "Check for updates",
@@ -727,6 +751,28 @@ struct LayoutSettingsPage: View {
                     SkinSettingsView(settings: settings)
                 }
 
+                // 0.5.0-beta1: a direct entry to the portrait layout choices
+                // (the reference Layout page lists it as its own row) and the
+                // small-screen place of the landscape Large screen layout.
+                SettingsChoiceRow(
+                    title: "Portrait screen layout",
+                    description: "How the two screens are arranged when the device is portrait.",
+                    choices: PortraitScreenLayout.allCases,
+                    selection: persistedBinding(settings, \.portraitScreenLayout),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-portrait-screen-layout")
+
+                SettingsChoiceRow(
+                    title: "Small screen position",
+                    description: "Where the small screen sits in the Large screen layout.",
+                    hint: smallScreenPositionHint,
+                    choices: SmallScreenPosition.allCases,
+                    selection: persistedBinding(settings, \.smallScreenPosition),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-small-screen-position")
+
                 SettingsChoiceRow(
                     title: "Screen rotation",
                     description: "Rotate the picture for a sideways-held console.",
@@ -775,6 +821,13 @@ struct LayoutSettingsPage: View {
                 Text("Performance monitoring")
             }
         }
+    }
+
+    /// The small-screen place only changes the landscape "Large screen" layout;
+    /// elsewhere the row says so instead of pretending it applies.
+    private var smallScreenPositionHint: String? {
+        guard settings.landscapeScreenLayout != .large else { return nil }
+        return L10n.tr("Only the Large screen landscape layout uses this place.")
     }
 
     /// Why the system Metal HUD switch cannot work right now, if it cannot.
@@ -876,29 +929,53 @@ struct PerformanceOverlaySettingsView: View {
     }
 }
 
-// MARK: - System
+// MARK: - Other
 
-/// Real system information and the app-wide appearance choice. Storage,
-/// version, language and the About page moved to Other in 0.1.7-beta5.
-struct SystemSettingsPage: View {
+/// Storage, version, language and the About page (moved from System in
+/// 0.1.7-beta5; the main category is now called Other with an ellipsis icon).
+struct OtherSettingsPage: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: ROMSession
 
+    @State private var storage = StorageSnapshot.empty
+
     var body: some View {
-        SettingsPageScaffold(title: "System") {
+        SettingsPageScaffold(title: "Other") {
             Section {
-                SettingsChoiceRow(
-                    title: "Appearance",
-                    description: "Follow the system, or force light/dark.",
-                    choices: AppAppearance.allCases,
-                    selection: persistedBinding(settings, \.appearance),
-                    label: { $0.title }
+                SettingsInfoRow(
+                    title: "Installed games",
+                    value: StorageFormat.size(storage.gamesBytes)
                 )
-                .accessibilityIdentifier("settings-appearance")
+                SettingsInfoRow(
+                    title: "Save data",
+                    value: StorageFormat.size(storage.saveDataBytes)
+                )
+                if storage.romBytes > 0 {
+                    // 0.1.x shell cartridges: only present on an updated install.
+                    SettingsInfoRow(
+                        title: "Legacy game files",
+                        value: StorageFormat.size(storage.romBytes)
+                    )
+                }
+                SettingsInfoRow(
+                    title: "App logs",
+                    value: StorageFormat.size(storage.logBytes)
+                )
+                SettingsInfoRow(
+                    title: "Controller skins",
+                    value: storage.skinCount == 0
+                        ? StorageFormat.size(0)
+                        : StorageFormat.size(storage.skinBytes),
+                    description: storage.skinCount == 0
+                        ? nil
+                        : LocalizedStringKey(L10n.format("%ld skin(s)", storage.skinCount))
+                )
             } header: {
-                Text("Display")
+                Text("Storage")
             }
 
+            // 0.5.0-beta1: the device/version facts moved here from the old
+            // System page (which now holds the emulated console's own data).
             Section {
                 SettingsInfoRow(
                     title: "Device",
@@ -924,89 +1001,11 @@ struct SystemSettingsPage: View {
                     value: packageVersionText
                 )
                 .accessibilityIdentifier("settings-package-version")
-            }
-        }
-    }
 
-    private var versionText: String {
-        let info = Bundle.main.infoDictionary ?? [:]
-        let version = info["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info["CFBundleVersion"] as? String ?? "?"
-        return L10n.format("Version %@ · build %@", version, build)
-    }
-
-    private var packageVersionText: String {
-        Bundle.main.object(forInfoDictionaryKey: "ThreeDS2ApplePackageVersion") as? String
-            ?? L10n.tr("Unknown")
-    }
-}
-
-// MARK: - Other
-
-/// Storage, version, language and the About page (moved from System in
-/// 0.1.7-beta5; the main category is now called Other with an ellipsis icon).
-struct OtherSettingsPage: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var model: ROMSession
-
-    @State private var storage = StorageSnapshot.empty
-    @State private var isClearCacheConfirmationPresented = false
-
-    var body: some View {
-        SettingsPageScaffold(title: "Other") {
-            Section {
-                SettingsInfoRow(
-                    title: "Installed games",
-                    value: StorageFormat.size(storage.gamesBytes)
-                )
-                SettingsInfoRow(
-                    title: "Save data",
-                    value: StorageFormat.size(storage.saveDataBytes)
-                )
-                if storage.romBytes > 0 {
-                    // 0.1.x shell cartridges: only present on an updated install.
-                    SettingsInfoRow(
-                        title: "Legacy game files",
-                        value: StorageFormat.size(storage.romBytes)
-                    )
-                }
-                SettingsInfoRow(
-                    title: "App logs",
-                    value: StorageFormat.size(storage.logBytes)
-                )
-                SettingsInfoRow(
-                    title: "Graphics pipeline cache",
-                    value: StorageFormat.size(storage.cacheBytes)
-                )
-                SettingsInfoRow(
-                    title: "Controller skins",
-                    value: storage.skinCount == 0
-                        ? StorageFormat.size(0)
-                        : StorageFormat.size(storage.skinBytes),
-                    description: storage.skinCount == 0
-                        ? nil
-                        : LocalizedStringKey(L10n.format("%ld skin(s)", storage.skinCount))
-                )
-                SettingsActionRow(
-                    title: "Clear graphics pipeline cache",
-                    description: "Rebuilt next load (one slow load); saves untouched.",
-                    systemImage: "trash",
-                    identifier: "settings-clear-cache",
-                    isEnabled: !model.isRuntimeActive
-                ) {
-                    isClearCacheConfirmationPresented = true
-                }
-            } header: {
-                Text("Storage")
-            } footer: {
-                if model.isRuntimeActive {
-                    Text("Available when no game is running.")
-                }
-            }
-
-            Section {
                 SettingsInfoRow(title: "Version", value: versionText)
                 SettingsInfoRow(title: "Language", value: L10n.languageSummary)
+            } header: {
+                Text("Device")
             }
 
             Section {
@@ -1020,14 +1019,6 @@ struct OtherSettingsPage: View {
             }
         }
         .onAppear(perform: refreshStorage)
-        .alert("Clear the graphics pipeline cache?", isPresented: $isClearCacheConfirmationPresented) {
-            Button("Clear", role: .destructive) {
-                clearPipelineCache()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Rebuilt next load (one slow load); saves untouched.")
-        }
     }
 
     private var versionText: String {
@@ -1046,359 +1037,127 @@ struct OtherSettingsPage: View {
         }
     }
 
-    private func clearPipelineCache() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            _ = StorageInspector.clearPipelineCache()
-            let snapshot = StorageInspector.snapshot()
-            DispatchQueue.main.async {
-                self.storage = snapshot
-            }
-        }
-    }
-}
-
-// MARK: - Gamepad
-
-struct GamepadSettingsPage: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var model: ROMSession
-
-    var body: some View {
-        SettingsPageScaffold(title: "Gamepad") {
-            Section {
-                SettingsToggleRow(
-                    title: "Show on-screen controls",
-                    description: "Draw the virtual buttons over the game.",
-                    isOn: persistedBinding(settings, \.showTouchControls)
-                )
-                .accessibilityIdentifier("settings-show-touch-controls")
-
-                SettingsSliderRow(
-                    title: "Overlay opacity",
-                    description: "How solid the virtual buttons are.",
-                    valueText: settingsPercentText(settings.controlsOpacity),
-                    value: persistedBinding(settings, \.controlsOpacity),
-                    range: 0.15...1.0,
-                    step: 0.05
-                )
-                .accessibilityIdentifier("settings-controls-opacity")
-
-                SettingsToggleRow(
-                    title: "Haptics",
-                    description: "Vibrate on button press and control pickup.",
-                    isOn: persistedBinding(settings, \.haptics)
-                )
-                .accessibilityIdentifier("settings-haptics")
-
-                SettingsSliderRow(
-                    title: "Deadzone",
-                    description: "Stick travel before input; on-screen and controller.",
-                    valueText: "\(Int((settings.analogDeadzone * 100).rounded()))%",
-                    value: persistedBinding(settings, \.analogDeadzone),
-                    range: 0...0.30,
-                    step: 0.01
-                )
-                .accessibilityIdentifier("settings-analog-deadzone")
-
-                SettingsSegmentedRow(
-                    title: "Control appearance",
-                    description: "Standard: translucent; High contrast: opaque. Built-in only.",
-                    choices: ControlAppearance.allCases,
-                    selection: persistedBinding(settings, \.controlAppearance),
-                    label: { $0.title }
-                )
-                .accessibilityIdentifier("settings-control-appearance")
-            } header: {
-                Text("On-screen controls")
-            }
-
-            Section {
-                SettingsNavigationRow(
-                    title: "Button mapping",
-                    description: "Map controller buttons to 3DS buttons; reset restores stock.",
-                    identifier: "settings-controller-button-mapping"
-                ) {
-                    ControllerButtonMappingView(settings: settings)
-                }
-
-                SettingsNavigationRow(
-                    title: "Hotkeys",
-                    description: "Controller combos (2–4 buttons) for Turbo, save/load, screens, menu.",
-                    identifier: "settings-hotkeys"
-                ) {
-                    HotkeySettingsView(settings: settings, model: model)
-                }
-
-                SettingsInfoRow(
-                    title: "Controller",
-                    value: model.controllerName ?? L10n.tr("Not connected"),
-                    description: "The connected game controller, if any."
-                )
-                .accessibilityIdentifier("settings-controller")
-            } header: {
-                Text("Controller")
-            }
-        }
-    }
-}
-
-/// Physical controller button remapping page (0.2.0 C). Every row maps one
-/// physical button to a 3DS button; Reset restores the identity mapping. Hotkey
-/// remapping is not implemented (see TODO).
-struct ControllerButtonMappingView: View {
-    @ObservedObject var settings: AppSettings
-
-    var body: some View {
-        SettingsPageScaffold(title: "Button mapping") {
-            Section {
-                ForEach(PhysicalControllerButton.allCases) { button in
-                    SettingsChoiceRow(
-                        title: LocalizedStringKey(button.title),
-                        description: "Which 3DS button this physical button sends.",
-                        choices: GamepadAction.allCases,
-                        selection: actionBinding(for: button),
-                        label: { $0.title }
-                    )
-                    .accessibilityIdentifier("settings-controller-map-\(button.rawValue)")
-                }
-            } header: {
-                Text("Physical controller")
-            }
-
-            Section {
-                SettingsActionRow(
-                    title: "Reset button mapping",
-                    description: "Restores the stock controller mapping.",
-                    systemImage: "arrow.counterclockwise",
-                    identifier: "settings-controller-map-reset"
-                ) {
-                    settings.resetControllerButtonMap()
-                }
-            }
-        }
-    }
-
-    private func actionBinding(for button: PhysicalControllerButton) -> Binding<GamepadAction> {
-        Binding(
-            get: { settings.controllerAction(for: button) },
-            set: { settings.setControllerAction($0, for: button) }
-        )
-    }
-}
-
-// MARK: - Hotkeys
-
-/// Physical-controller hotkey combinations (0.2.0 final). Each row records or
-/// chooses a 2–4 button combination; the manager suppresses the combination
-/// from the guest while it is held and GameView performs the action once.
-struct HotkeySettingsView: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var model: ROMSession
-    @State private var recordingAction: HotkeyAction?
-
-    var body: some View {
-        SettingsPageScaffold(title: "Hotkeys") {
-            Section {
-                ForEach(HotkeyAction.allCases) { action in
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(action.title)
-                                .font(.body)
-                                .foregroundStyle(.primary)
-                            Text(comboText(for: action))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Button(L10n.tr("Record")) {
-                            recordingAction = action
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("settings-hotkey-record-\(action.rawValue)")
-                        if !settings.hotkeyButtons(for: action).isEmpty {
-                            Button {
-                                settings.clearHotkey(for: action)
-                            } label: {
-                                Image(systemName: "xmark.circle")
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("settings-hotkey-clear-\(action.rawValue)")
-                        }
-                    }
-                    .accessibilityIdentifier("settings-hotkey-\(action.rawValue)")
-                }
-            } header: {
-                Text("Physical controller combinations")
-            }
-
-            Section {
-                SettingsActionRow(
-                    title: "Reset all hotkeys",
-                    description: "Clears every controller combination. No hotkey is assigned by default.",
-                    systemImage: "arrow.counterclockwise",
-                    identifier: "settings-hotkeys-reset"
-                ) {
-                    settings.resetHotkeys()
-                }
-            } footer: {
-                Text(L10n.tr("A combination triggers once per press and its buttons are not sent to the game while held."))
-            }
-        }
-        .sheet(item: $recordingAction) { action in
-            HotkeyRecorderSheet(action: action, settings: settings, model: model)
-        }
-    }
-
-    private func comboText(for action: HotkeyAction) -> String {
-        let buttons = settings.hotkeyButtons(for: action)
-        guard !buttons.isEmpty else { return L10n.tr("Not set") }
-        return buttons.map(\.title).joined(separator: " + ")
-    }
-}
-
-/// Records a physical 2–4 button combination live, or lets the user pick a
-/// common preset without a controller. Buttons are suppressed from the guest
-/// while the sheet is open.
-struct HotkeyRecorderSheet: View {
-    let action: HotkeyAction
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var model: ROMSession
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var pressed: [PhysicalControllerButton] = []
-    @State private var captured: [PhysicalControllerButton] = []
-    @State private var isTooMany = false
-
-    private static let presets: [[PhysicalControllerButton]] = [
-        [.l, .r],
-        [.zl, .zr],
-        [.l, .r, .zl],
-        [.zl, .zr, .start],
-        [.l, .r, .start],
-        [.select, .start]
-    ]
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Text(action.title)
-                        .font(.body)
-                    Text(L10n.tr("Press and hold 2–4 controller buttons at the same time. Release to record the combination."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Section(L10n.tr("Captured combination")) {
-                    if captured.isEmpty {
-                        Text(pressed.isEmpty
-                             ? L10n.tr("Waiting for controller buttons…")
-                             : pressed.map(\.title).joined(separator: " + "))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text(captured.map(\.title).joined(separator: " + "))
-                            .font(.body)
-                    }
-                    if isTooMany {
-                        Text(L10n.tr("Too many buttons: use 2–4."))
-                            .foregroundStyle(.orange)
-                    }
-                }
-                Section(L10n.tr("Presets")) {
-                    ForEach(Self.presets, id: \.self) { preset in
-                        Button(preset.map(\.title).joined(separator: " + ")) {
-                            captured = preset.sorted { lhs, rhs in
-                                index(of: lhs) < index(of: rhs)
-                            }
-                            isTooMany = false
-                        }
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle(L10n.tr("Record hotkey"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.tr("Cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.tr("Save")) {
-                        settings.setHotkey(captured, for: action)
-                        dismiss()
-                    }
-                    .disabled(captured.count < 2 || captured.count > 4)
-                }
-            }
-        }
-        .onAppear {
-            model.beginControllerHotkeyRecording { buttons in
-                pressed = sorted(buttons)
-                if buttons.count >= 2 && buttons.count <= 4 {
-                    captured = sorted(buttons)
-                    isTooMany = false
-                } else if buttons.count > 4 {
-                    isTooMany = true
-                }
-            }
-        }
-        .onDisappear {
-            model.endControllerHotkeyRecording()
-        }
-    }
-
-    private func sorted(_ buttons: [PhysicalControllerButton]) -> [PhysicalControllerButton] {
-        buttons.sorted { index(of: $0) < index(of: $1) }
-    }
-
-    private func index(of button: PhysicalControllerButton) -> Int {
-        PhysicalControllerButton.allCases.firstIndex(of: button) ?? 0
-    }
 }
 
 // MARK: - Graphics
 
+/// Settings -> Graphics (0.5.0-beta1 rework): the internal resolution (auto /
+/// native / 2x...10x), the global texture sampler override, the right-eye
+/// toggle, the texture dump switch, the custom texture status and the disk
+/// shader cache entry that moved here from Other.
+///
+/// Every row that the runtime reads while it loads a system says "applies after
+/// the game is reloaded"; the texture dump switch is read once per app process,
+/// so it says "restart the app".
 struct GraphicsSettingsPage: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: ROMSession
 
+    @State private var texturePackStatus = TexturePackStatus.notInstalled
+    @State private var dumpedPictureCount = 0
+    @State private var cacheBytes: UInt64 = 0
+    @State private var isClearCacheConfirmationPresented = false
+
     var body: some View {
         SettingsPageScaffold(title: "Graphics") {
             Section {
-                // The drawable scale applies at once, but the runtime builds
-                // the guest 3D renderer when a system loads: the internal
-                // resolution only changes after the game is reloaded, so the
-                // row carries the same restart badge as the other next-launch
-                // graphics options (see zk_set_render_scale in
-                // ios/ZakuroBridge.h — no run-time renderer rebuild).
-                SettingsSegmentedRow(
-                    title: "Resolution",
-                    description: "Drawable and internal 3D scale; internal applies next load.",
-                    restartRequired: true,
-                    hint: resolutionHint(for: settings.renderScale),
-                    choices: [1, 2, 3, 4],
-                    selection: persistedBinding(settings, \.renderScale),
-                    label: { "\($0)x" }
+                SettingsChoiceRow(
+                    title: "Internal resolution",
+                    description: "How many pixels the 3D renderer draws; applies after the game is reloaded.",
+                    hint: resolutionHint,
+                    choices: RenderResolution.allCases,
+                    selection: persistedBinding(settings, \.renderResolution),
+                    label: { resolutionLabel($0) }
                 )
                 .accessibilityIdentifier("settings-resolution")
 
-                SettingsSegmentedRow(
-                    title: "Screen aspect",
-                    description: "Fit/4:3/Stretch fill presets; custom ignores this.",
-                    choices: ScreenAspect.allCases,
-                    selection: persistedBinding(settings, \.screenAspect),
-                    label: { $0.title }
-                )
-                .accessibilityIdentifier("settings-screen-aspect")
-
                 SettingsToggleRow(
                     title: "Integer scaling",
-                    description: "Fit/4:3: whole-pixel scaling; presets only.",
+                    description: "Whole-pixel scaling for the picture; presets only.",
                     isOn: persistedBinding(settings, \.integerScale)
                 )
                 .accessibilityIdentifier("settings-integer-scaling")
             } header: {
                 Text("Display")
+            }
+
+            Section {
+                SettingsChoiceRow(
+                    title: "Texture sampling",
+                    description: "Overrides the sampler filter the game asks for.",
+                    hint: settings.textureSampling.detail,
+                    choices: TextureSampling.allCases,
+                    selection: persistedBinding(settings, \.textureSampling),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-texture-sampling")
+
+                SettingsToggleRow(
+                    title: "Disable right eye rendering",
+                    description: "Render the left eye only; the 3D stays off. Applies after the game is reloaded.",
+                    isOn: persistedBinding(settings, \.disableRightEye)
+                )
+                .accessibilityIdentifier("settings-disable-right-eye")
+            } header: {
+                Text("3D and textures")
+            }
+
+            Section {
+                SettingsToggleRow(
+                    title: "Texture dump",
+                    description: "Write each texture the game reads as a PNG plus a hash list, under Documents/dump/textures.",
+                    restartRequired: true,
+                    hint: L10n.tr("Restart the app to apply; the folder is visible in the Files app."),
+                    isOn: persistedBinding(settings, \.textureDumpEnabled)
+                )
+                .accessibilityIdentifier("settings-texture-dump")
+
+                SettingsInfoRow(
+                    title: "Dumped textures",
+                    value: dumpedPictureCount == 0
+                        ? L10n.tr("None yet")
+                        : (dumpedPictureCount == 1
+                           ? L10n.tr("1 PNG file")
+                           : L10n.format("%ld PNG files", dumpedPictureCount)),
+                    description: "Documents/dump/textures"
+                )
+                .accessibilityIdentifier("settings-dumped-textures")
+
+                SettingsInfoRow(
+                    title: "Custom textures",
+                    value: texturePackStatus.summary,
+                    description: "Pushed by the desktop launcher into the game's mods folder; the runtime reads it when the game loads."
+                )
+                .accessibilityIdentifier("settings-custom-textures")
+            } header: {
+                Text("Textures")
+            }
+
+            Section {
+                SettingsInfoRow(
+                    title: "Disk shader cache",
+                    value: cacheBytes == 0
+                        ? L10n.tr("Empty")
+                        : StorageFormat.size(cacheBytes),
+                    description: "Compiled pipelines are cached on disk, so later loads and first use of a scene skip the compiles."
+                )
+                .accessibilityIdentifier("settings-shader-cache")
+
+                SettingsActionRow(
+                    title: "Clear graphics pipeline cache",
+                    description: "Rebuilt next load (one slow load); saves untouched.",
+                    systemImage: "trash",
+                    identifier: "settings-clear-cache",
+                    isEnabled: !model.isRuntimeActive
+                ) {
+                    isClearCacheConfirmationPresented = true
+                }
+            } header: {
+                Text("Shader cache")
+            } footer: {
+                if model.isRuntimeActive {
+                    Text("Available when no game is running.")
+                }
             }
 
             Section {
@@ -1423,8 +1182,7 @@ struct GraphicsSettingsPage: View {
 
             // 0.2.2: the six renderer optimisations are their own section (not
             // an Advanced sub-page): all off, Experimental and next-launch. The
-            // order is the risk order from the R&D contract, lowest first, and
-            // comes from AdvancedGraphics.Toggle.allCases.
+            // order is the risk order from the R&D contract, lowest first.
             Section {
                 ForEach(AdvancedGraphics.Toggle.allCases) { toggle in
                     SettingsToggleRow(
@@ -1457,7 +1215,59 @@ struct GraphicsSettingsPage: View {
                 }
             }
         }
+        .onAppear(perform: refreshStatus)
+        .alert("Clear the graphics pipeline cache?", isPresented: $isClearCacheConfirmationPresented) {
+            Button("Clear", role: .destructive) {
+                clearPipelineCache()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Rebuilt next load (one slow load); saves untouched.")
+        }
     }
+
+    // MARK: - Status
+
+    private func refreshStatus() {
+        texturePackStatus = TexturePackStatus.inspect(
+            documents: StorageInspector.documentsURL,
+            titleID: model.currentGame?.titleID
+        )
+        dumpedPictureCount = TextureDump.dumpedPictureCount(
+            documents: StorageInspector.documentsURL
+        )
+        cacheBytes = StorageInspector.snapshot().cacheBytes
+    }
+
+    private func clearPipelineCache() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = StorageInspector.clearPipelineCache()
+            let bytes = StorageInspector.snapshot().cacheBytes
+            DispatchQueue.main.async {
+                self.cacheBytes = bytes
+            }
+        }
+    }
+
+    // MARK: - Resolution text
+
+    private func resolutionLabel(_ resolution: RenderResolution) -> String {
+        resolution.isVeryDemanding
+            ? resolution.title + " · " + L10n.tr("very heavy")
+            : resolution.title
+    }
+
+    private var resolutionHint: String? {
+        var parts: [String] = []
+        parts.append(settings.renderResolution.detail)
+        let scale = settings.effectiveRenderScale(
+            isLandscape: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
+        )
+        parts.append(L10n.format("Current load: %ldx.", scale))
+        return parts.joined(separator: " ")
+    }
+
+    // MARK: - Experimental renderer switches
 
     /// One of the six experimental renderer switches. The group is one Codable
     /// value: each toggle writes the whole group back through AppSettings and
@@ -1592,6 +1402,19 @@ struct DebugSettingsPage: View {
                 Text("Tools")
             }
 
+            // 0.5.0-beta1: the Debug page's log flush switch (the log writer
+            // checks it on every line; no restart needed).
+            Section {
+                SettingsToggleRow(
+                    title: "Flush log after every message",
+                    description: "Write each log line to the file at once, so a crash cannot lose the latest lines.",
+                    isOn: persistedBinding(settings, \.logFlush)
+                )
+                .accessibilityIdentifier("settings-log-flush")
+            } header: {
+                Text("Logging")
+            }
+
             // 0.3.4 M1-4: the diagnostics export for user reports (issue #1 asks
             // external testers to attach the app report). Export shares the .txt
             // and keeps a copy in Documents/Diagnostics; the two copy rows make
@@ -1704,20 +1527,11 @@ private func settingsPercentText(_ value: Double) -> String {
     L10n.format("%ld%%", Int((value * 100).rounded()))
 }
 
-/// The caption under the resolution control: the exact pixels the selected
-/// render factor produces. A resolution change takes effect from the next game
-/// load (the runtime builds its renderer then); the presented drawable resizes
-/// at once.
+/// The caption under the old resolution control, kept for any caller that still
+/// wants the pixel arithmetic (the 0.5.0 Graphics page builds its own labels).
 func resolutionCaption(for renderScale: Int) -> String {
     guard renderScale > 1 else {
         return L10n.tr("1x is the 3DS's native 400×240.")
     }
     return L10n.format("%ldx is %ld×%ld.", renderScale, 400 * renderScale, 240 * renderScale)
-}
-
-/// The resolution caption plus the effective-time note: the drawable resizes at
-/// once, but the internal 3D resolution is read when a system loads and has no
-/// run-time rebuild, so it needs the game to be restarted/reloaded.
-func resolutionHint(for renderScale: Int) -> String {
-    resolutionCaption(for: renderScale) + " · " + L10n.tr("Takes effect after restarting the game.")
 }

@@ -702,18 +702,23 @@ enum PerformanceOverlayPosition: String, CaseIterable, Identifiable, Codable {
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
+    /// The picture-aspect choice was removed in 0.5.0-beta1: the layouts are
+    /// presenter arrangements and a custom layout places its own rectangles, so
+    /// the stored value is ignored and the property stays at fit for the skin /
+    /// readback code that still consults it.
     @Published var screenAspect: ScreenAspect
     /// Turn the screens inside their area (see `ScreenRotation`).
     @Published var screenRotation: ScreenRotation
     /// Kept for compatibility with older archives/diagnostics: the display
-    /// settings no longer expose aspect or integer scaling (the presets are
-    /// presenter arrangements), so the values stay at their defaults.
+    /// settings no longer expose integer scaling (the presets are presenter
+    /// arrangements), so the value stays at its default.
     @Published var integerScale: Bool
-    /// 1 = the layout's own drawable (400x480 for the stacked console) through
-    /// 4 = four times that (1600x1920). The presenter's drawable is resized at
-    /// once; the runtime's internal 3D renderer reads the factor when a system
-    /// loads, so an already loaded game keeps its internal scale.
-    @Published var renderScale: Int
+    /// The internal 3D render resolution (0.5.0-beta1): automatic (screen size),
+    /// native (1x) or 2x...10x. The Metal drawable and the presenter geometry use
+    /// the resolved factor at once; the runtime's internal renderer reads it when
+    /// a system loads, so an already loaded game keeps its internal resolution
+    /// until the next load.
+    @Published var renderResolution: RenderResolution
     @Published var orientation: OrientationLock
 
     @Published var audioVolume: Double
@@ -849,6 +854,57 @@ final class AppSettings: ObservableObject {
     /// Per-game presentation overrides by upper-case title ID (0.2.0 MVP).
     @Published var perGameOverrides: [String: PerGameOverrides]
 
+    // MARK: Console identity and system clock (0.5.0-beta1)
+
+    /// The emulated console's region (zk_set_region). Automatic derives it from
+    /// the running game's SMDH product code, which the runtime already does.
+    @Published var region: SystemRegion
+    /// The console country code (zk_set_country): the console country table's
+    /// index, not an ISO number. Defaults to the runtime's own default (USA).
+    @Published var countryCode: Int
+    /// The console language (zk_set_language), one of the twelve console
+    /// languages.
+    @Published var consoleLanguage: SystemLanguage
+    /// Device clock or a fixed simulated clock (zk_set_clock).
+    @Published var clockType: SystemClockType
+    /// Milliseconds since 1900-01-01 for the simulated clock. Ignored while
+    /// clockType is .device.
+    @Published var simulatedClockMillis: Int64
+    /// The console birthday (zk_set_birthday): month 1-12, day 1-31.
+    @Published var birthdayMonth: Int
+    @Published var birthdayDay: Int
+
+    // MARK: Graphics (0.5.0-beta1)
+
+    /// Global texture sampler override (zk_set_texture_sampling).
+    @Published var textureSampling: TextureSampling
+    /// Render the left eye only (zk_set_disable_right_eye): the 3D stays off and
+    /// the right-eye render is skipped.
+    @Published var disableRightEye: Bool
+    /// Dump the runtime's texture PNGs and hash list to Documents/dump/textures.
+    /// The runtime reads the dump variables once, when it records its first
+    /// texture, so a change applies after the app is relaunched.
+    @Published var textureDumpEnabled: Bool
+
+    // MARK: Layout and in-game menu (0.5.0-beta1)
+
+    /// Where the small lower screen sits in the landscape "Large screen" layout.
+    @Published var smallScreenPosition: SmallScreenPosition
+    /// Block the left-edge swipe that opens the in-game menu.
+    @Published var lockSideMenu: Bool
+
+    // MARK: Camera (0.5.0-beta1)
+
+    /// The three emulated cameras' settings (0.5.0-beta1): each camera has its
+    /// own blank/still-picture source, its own picture in Documents/Camera and
+    /// its own flip. The runtime receives one decoded RGBA frame per camera.
+    @Published var cameraSettings: CameraSettings
+
+    // MARK: Debug (0.5.0-beta1)
+
+    /// Flush the in-app log file after every line (Settings -> Debug).
+    @Published var logFlush: Bool
+
     // MARK: Experimental renderer options (Debug page; next app launch)
 
     /// Shade vertices on the GPU ("ZAKURO_GPU_SHADERS=1") instead of on the CPU.
@@ -873,23 +929,33 @@ final class AppSettings: ObservableObject {
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
-        // Earlier builds stored "native" for the default aspect; it is "fit"
-        // now that 4:3 is a separate choice.
-        let storedAspect = defaults.string(forKey: Keys.screenAspect) ?? ""
-        screenAspect = ScreenAspect(rawValue: storedAspect == "native" ? "fit" : storedAspect) ?? .fit
+        // 0.5.0-beta1 removed the picture-aspect setting: the layouts are
+        // presenter arrangements and the custom layout places its own
+        // rectangles. The stored value is ignored; the property stays at fit for
+        // the skin and readback code that still consults it.
+        screenAspect = .fit
         screenRotation = ScreenRotation(
             rawValue: defaults.string(forKey: Keys.screenRotation) ?? ""
         ) ?? .upright
         integerScale = Self.bool(defaults, Keys.integerScale, fallback: false)
-        // Render resolution is 1...4 (UI.renderScale). Earlier builds stored
-        // only a "double resolution" switch (UI.renderScaleDoubleX): migrate it
-        // to 2x, or 1x when it was off or absent.
-        if defaults.object(forKey: Keys.renderScale) != nil {
-            renderScale = Self.clampRenderScale(defaults.integer(forKey: Keys.renderScale))
+        // Internal resolution (0.5.0-beta1): auto/native/2x...10x. Install for
+        // an older build stored a 1...4 factor (UI.renderScale), or, before
+        // that, only a "double resolution" switch; both migrate to the closest
+        // new choice. A fresh install starts on Auto (fit to the screen).
+        if let raw = defaults.string(forKey: Keys.renderResolution),
+           let stored = RenderResolution(rawValue: raw) {
+            renderResolution = stored
+        } else if defaults.object(forKey: Keys.renderScale) != nil {
+            switch defaults.integer(forKey: Keys.renderScale) {
+            case 2: renderResolution = .x2
+            case 3: renderResolution = .x3
+            case 4: renderResolution = .x4
+            default: renderResolution = .native
+            }
         } else if defaults.object(forKey: Keys.legacyRenderScaleDoubleX) != nil {
-            renderScale = defaults.bool(forKey: Keys.legacyRenderScaleDoubleX) ? 2 : 1
+            renderResolution = defaults.bool(forKey: Keys.legacyRenderScaleDoubleX) ? .x2 : .native
         } else {
-            renderScale = 1
+            renderResolution = .auto
         }
         orientation = OrientationLock(
             rawValue: defaults.string(forKey: Keys.orientation) ?? ""
@@ -1255,6 +1321,58 @@ final class AppSettings: ObservableObject {
             rawValue: defaults.string(forKey: Keys.appearance) ?? ""
         ) ?? .system
         checkForUpdates = Self.bool(defaults, Keys.checkForUpdates, fallback: true)
+
+        // 0.5.0-beta1: the console identity, system clock and birthday. The
+        // numeric values are the runtime's ABI values (see SystemSettingsModel);
+        // the defaults match the runtime's own defaults (auto region, USA
+        // country, English, device clock, birthday 1/1).
+        region = SystemRegion(rawValue: defaults.integer(forKey: Keys.region)) ?? .auto
+        let storedCountry = defaults.object(forKey: Keys.country) != nil
+            ? defaults.integer(forKey: Keys.country)
+            : SystemCountry.unitedStates.code
+        countryCode = SystemCountry.country(forCode: storedCountry) != nil
+            ? storedCountry
+            : SystemCountry.unitedStates.code
+        consoleLanguage = SystemLanguage(rawValue: defaults.integer(forKey: Keys.language)) ?? .english
+        clockType = SystemClockType(rawValue: defaults.string(forKey: Keys.clockType) ?? "")
+            ?? .device
+        simulatedClockMillis = defaults.object(forKey: Keys.simulatedClockMillis) != nil
+            ? defaults.object(forKey: Keys.simulatedClockMillis) as? Int64
+                ?? Int64(defaults.double(forKey: Keys.simulatedClockMillis))
+            : SystemClock.millisSince1900(from: SystemClock.defaultSimulatedDate)
+        let birthday = SystemBirthday.clamped(
+            month: defaults.object(forKey: Keys.birthdayMonth) != nil
+                ? defaults.integer(forKey: Keys.birthdayMonth) : 1,
+            day: defaults.object(forKey: Keys.birthdayDay) != nil
+                ? defaults.integer(forKey: Keys.birthdayDay) : 1
+        )
+        birthdayMonth = birthday.month
+        birthdayDay = birthday.day
+
+        // Graphics (0.5.0-beta1): sampler override, right-eye toggle and the
+        // texture dump switch. Defaults keep the runtime's own behaviour.
+        textureSampling = TextureSampling(rawValue: defaults.integer(forKey: Keys.textureSampling))
+            ?? .game
+        disableRightEye = Self.bool(defaults, Keys.disableRightEye, fallback: false)
+        textureDumpEnabled = Self.bool(defaults, Keys.textureDumpEnabled, fallback: false)
+
+        // Layout / in-game menu (0.5.0-beta1).
+        smallScreenPosition = SmallScreenPosition(
+            rawValue: defaults.string(forKey: Keys.smallScreenPosition) ?? ""
+        ) ?? .shippedDefault
+        lockSideMenu = Self.bool(defaults, Keys.lockSideMenu, fallback: false)
+
+        // Camera (0.5.0-beta1): no camera picture is the shipped default.
+        if let data = defaults.data(forKey: Keys.cameraSettings),
+           let decoded = try? JSONDecoder().decode(CameraSettings.self, from: data) {
+            cameraSettings = decoded
+        } else {
+            cameraSettings = .shippedDefault
+        }
+
+        // Debug: flush the log after every line (off by default).
+        logFlush = Self.bool(defaults, Keys.logFlush, fallback: false)
+
         if let data = defaults.data(forKey: Keys.perGameOverrides),
            let decoded = try? JSONDecoder().decode([String: PerGameOverrides].self, from: data) {
             perGameOverrides = decoded
@@ -1299,10 +1417,11 @@ final class AppSettings: ObservableObject {
 
     /// Stores the current values. Called by the settings UI after a change.
     func persist() {
-        defaults.set(screenAspect.rawValue, forKey: Keys.screenAspect)
+        // The aspect choice was removed in 0.5.0-beta1; the stored key is left
+        // alone (an older build may still read it) and the app always uses fit.
         defaults.set(screenRotation.rawValue, forKey: Keys.screenRotation)
         defaults.set(integerScale, forKey: Keys.integerScale)
-        defaults.set(renderScale, forKey: Keys.renderScale)
+        defaults.set(renderResolution.rawValue, forKey: Keys.renderResolution)
         defaults.set(orientation.rawValue, forKey: Keys.orientation)
         defaults.set(audioVolume, forKey: Keys.audioVolume)
         defaults.set(audioMuted, forKey: Keys.audioMuted)
@@ -1357,6 +1476,29 @@ final class AppSettings: ObservableObject {
         } else {
             defaults.removeObject(forKey: Keys.advancedGraphics)
         }
+        // 0.5.0-beta1: console identity, clock, birthday, graphics, layout,
+        // camera and the log flush switch.
+        defaults.set(region.rawValue, forKey: Keys.region)
+        defaults.set(countryCode, forKey: Keys.country)
+        defaults.set(consoleLanguage.rawValue, forKey: Keys.language)
+        defaults.set(clockType.rawValue, forKey: Keys.clockType)
+        defaults.set(simulatedClockMillis, forKey: Keys.simulatedClockMillis)
+        defaults.set(birthdayMonth, forKey: Keys.birthdayMonth)
+        defaults.set(birthdayDay, forKey: Keys.birthdayDay)
+        defaults.set(textureSampling.rawValue, forKey: Keys.textureSampling)
+        defaults.set(disableRightEye, forKey: Keys.disableRightEye)
+        defaults.set(textureDumpEnabled, forKey: Keys.textureDumpEnabled)
+        defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
+        defaults.set(lockSideMenu, forKey: Keys.lockSideMenu)
+        if let data = try? JSONEncoder().encode(cameraSettings) {
+            defaults.set(data, forKey: Keys.cameraSettings)
+        } else {
+            defaults.removeObject(forKey: Keys.cameraSettings)
+        }
+        defaults.set(logFlush, forKey: Keys.logFlush)
+        // The log flush switch applies at once: the log writer checks it on
+        // every line (Settings -> Debug).
+        AppLog.shared.setFlushEachMessage(logFlush)
         // Editable layouts (versioned Codable data; see the init).
         defaults.set(landscapeScreenLayout.rawValue, forKey: Keys.landscapeScreenLayout)
         defaults.set(portraitScreenLayout.rawValue, forKey: Keys.portraitScreenLayout)
@@ -1396,11 +1538,13 @@ final class AppSettings: ObservableObject {
 
     // MARK: - Derived values
 
-    /// Render scale clamped to the 1...4 the Metal view and the runtime accept.
-    var clampedRenderScale: Int { Self.clampRenderScale(renderScale) }
+    /// The internal render scale the current choice resolves to, for the
+    /// direction the device is in now (diagnostics and the launch path).
+    var clampedRenderScale: Int { Self.clampRenderScale(effectiveRenderScale(isLandscape: false)) }
 
-    /// Render scale as a factor the Metal view can use.
-    var renderScaleFactor: Double { Double(clampedRenderScale) }
+    /// "Auto (screen size)" / "Native (400×240)" / "2× (800×480)" for the
+    /// diagnostics report and the Settings rows.
+    var renderResolutionLabel: String { renderResolution.title }
 
     var audioVolumeFloat: Float { Float(audioVolume) }
 
@@ -1417,6 +1561,11 @@ final class AppSettings: ObservableObject {
             return .custom
         }
         if isLandscape {
+            // 0.5.0-beta1: the "Large screen" arrangement is drawn by the custom
+            // viewport path so the small lower screen can sit at the eight
+            // SmallScreenPosition places; the other presets keep their presenter
+            // arrangement.
+            if landscapeScreenLayout == .large { return .custom }
             return landscapeScreenLayout.presenterLayout ?? .largeTop
         }
         return portraitScreenLayout.presenterLayout ?? .stacked
@@ -1462,7 +1611,11 @@ final class AppSettings: ObservableObject {
     func usesCustomLayout(for orientation: ControlLayoutOrientation) -> Bool {
         if isSkinArtworkActive(for: orientation) { return true }
         switch orientation {
-        case .landscape: return landscapeScreenLayout == .custom
+        case .landscape:
+            // The Large screen preset is placed by the custom viewport path in
+            // 0.5.0-beta1 (small-screen position), so it is a custom placement
+            // too even though the user did not hand-place anything.
+            return landscapeScreenLayout == .custom || landscapeScreenLayout == .large
         case .portrait: return portraitScreenLayout == .custom
         }
     }
@@ -1527,6 +1680,14 @@ final class AppSettings: ObservableObject {
     /// direction has no skin artwork the user's stored custom layout is returned.
     func effectiveCustomScreenPlacement(for orientation: ControlLayoutOrientation,
                                         stage: CGSize) -> CustomScreenPlacement {
+        // 0.5.0-beta1: the landscape Large screen preset uses the custom viewport
+        // path to place the small lower screen at the chosen place. The custom
+        // rectangles still drive the hand-placed Custom layout below.
+        if orientation == .landscape, landscapeScreenLayout == .large,
+           !isSkinArtworkActive(for: .landscape) {
+            return CustomScreenPlacement.largeLandscape(stage: stage,
+                                                        smallScreen: smallScreenPosition)
+        }
         if isSkinArtworkActive(for: orientation),
            let identifier = storedSkinIdentifier(for: orientation),
            let placement = ControllerSkins.shared.screenPlacement(identifier: identifier,
@@ -1863,15 +2024,56 @@ final class AppSettings: ObservableObject {
         persist()
     }
 
+    // MARK: - Console identity / system clock snapshot (0.5.0-beta1)
+
+    /// The country selected by the stored console code, nil for an invalid code.
+    var country: SystemCountry? { SystemCountry.country(forCode: countryCode) }
+
+    /// The simulated clock as a Date, the value the picker shows.
+    var simulatedClockDate: Date {
+        get { SystemClock.date(fromMillisSince1900: simulatedClockMillis) }
+        set { simulatedClockMillis = SystemClock.millisSince1900(from: newValue) }
+    }
+
+    /// Everything the runtime needs from these settings for one load, built on
+    /// the caller's (main) thread.
+    var systemSettingsSnapshot: SystemSettingsSnapshot {
+        let birthday = SystemBirthday.clamped(month: birthdayMonth, day: birthdayDay)
+        return SystemSettingsSnapshot(
+            region: region,
+            countryCode: countryCode,
+            language: consoleLanguage,
+            clockMillis: clockType == .simulated
+                ? max(simulatedClockMillis, 0)
+                : SystemClock.deviceClockMillis,
+            birthdayMonth: birthday.month,
+            birthdayDay: birthday.day,
+            textureSampling: textureSampling,
+            disableRightEye: disableRightEye
+        )
+    }
+
+    /// The internal render scale this choice asks for on the current screen.
+    /// Kept here rather than in the Settings pages so the launch path and the
+    /// diagnostics read the same value.
+    func effectiveRenderScale(isLandscape: Bool) -> Int {
+        let pixels = SettingsScreenMetrics.screenPixels(isLandscape: isLandscape)
+        return renderResolution.effectiveScale(screenWidth: Int(pixels.width),
+                                               screenHeight: Int(pixels.height))
+    }
+
     // MARK: - Keys
 
     private enum Keys {
         static let screenAspect = "UI.screenAspect"
         static let screenRotation = "UI.screenRotation"
         static let integerScale = "UI.integerScale"
+        /// 0.5.0-beta1 internal resolution choice (RenderResolution raw value).
+        static let renderResolution = "UI.renderResolution"
+        /// The legacy 1...4 render scale, read once to migrate to renderResolution.
         static let renderScale = "UI.renderScale"
         // Earlier builds stored only this "double resolution" switch; read it
-        // once to migrate it to renderScale.
+        // once to migrate it to renderResolution.
         static let legacyRenderScaleDoubleX = "UI.renderScaleDoubleX"
         static let orientation = "UI.orientation"
         static let audioVolume = "UI.audioVolume"
@@ -1918,6 +2120,23 @@ final class AppSettings: ObservableObject {
         static let appearance = "UI.appearance"
         static let checkForUpdates = "UI.checkForUpdates"
         static let perGameOverrides = "UI.perGameOverrides"
+        // 0.5.0-beta1 console identity, system clock and birthday (SystemSettingsModel).
+        static let region = "UI.region"
+        static let country = "UI.country"
+        static let language = "UI.consoleLanguage"
+        static let clockType = "UI.clockType"
+        static let simulatedClockMillis = "UI.simulatedClockMillis"
+        static let birthdayMonth = "UI.birthdayMonth"
+        static let birthdayDay = "UI.birthdayDay"
+        // 0.5.0-beta1 graphics.
+        static let textureSampling = "UI.textureSampling"
+        static let disableRightEye = "UI.disableRightEye"
+        static let textureDumpEnabled = "UI.textureDumpEnabled"
+        // 0.5.0-beta1 layout / in-game menu / camera / debug.
+        static let smallScreenPosition = "UI.smallScreenPosition"
+        static let lockSideMenu = "UI.lockSideMenu"
+        static let cameraSettings = "UI.cameraSettings"
+        static let logFlush = "UI.logFlush"
         /// Debug page's experimental renderer options: read once by App.init,
         /// applied on the next app launch.
         static let gpuVertexShaders = "UI.experimental.gpuVertexShaders"
@@ -1971,10 +2190,10 @@ final class AppSettings: ObservableObject {
         return defaults.bool(forKey: key)
     }
 
-    /// Clamps a render scale to the 1...4 both the drawable and the runtime's
-    /// internal 3D renderer accept.
+    /// Clamps a render scale to the 1...10 both the drawable and the runtime's
+    /// internal 3D renderer accept since 0.5.0-beta1 (patch 0030).
     static func clampRenderScale(_ value: Int) -> Int {
-        min(max(value, 1), 4)
+        min(max(value, 1), 10)
     }
 
     // MARK: Layout decoding

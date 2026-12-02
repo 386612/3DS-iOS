@@ -623,3 +623,63 @@ enum ScreenKind: Hashable {
     case upper
     case lower
 }
+// MARK: - Large screen with the small screen at a chosen place (0.5.0-beta1)
+
+extension CustomScreenPlacement {
+    /// The landscape "Large screen" arrangement drawn through the custom
+    /// viewport path, with the small lower screen at one of the eight
+    /// SmallScreenPosition places.
+    ///
+    /// The big upper screen is 400x240 and the small lower screen keeps the
+    /// shipped Large-screen scale (1/2.25 of the upper screen: 142.22x106.67).
+    /// The two are laid out next to each other (right/left places), above or
+    /// below (top/bottom), and the whole arrangement is fitted into the stage
+    /// width and top-aligned, exactly like a presenter arrangement. The result
+    /// is normalised to the stage, which is the shape the custom presenter path
+    /// (ABI 8) and the readback fallback take.
+    static func largeLandscape(stage: CGSize,
+                               smallScreen: SmallScreenPosition) -> CustomScreenPlacement {
+        guard stage.width >= 1, stage.height >= 1 else {
+            return CustomScreenLayout.defaultPlacement(for: .landscape)
+        }
+        let large = CGSize(width: 400, height: 240)
+        let small = CGSize(width: 320 / 2.25, height: 240 / 2.25)
+        let largeRect = CGRect(origin: .zero, size: large)
+        let smallOrigin: CGPoint
+        switch smallScreen {
+        case .topRight:
+            smallOrigin = CGPoint(x: large.width, y: 0)
+        case .middleRight:
+            smallOrigin = CGPoint(x: large.width, y: (large.height - small.height) / 2)
+        case .bottomRight:
+            smallOrigin = CGPoint(x: large.width, y: large.height - small.height)
+        case .topLeft:
+            smallOrigin = CGPoint(x: -small.width, y: 0)
+        case .middleLeft:
+            smallOrigin = CGPoint(x: -small.width, y: (large.height - small.height) / 2)
+        case .bottomLeft:
+            smallOrigin = CGPoint(x: -small.width, y: large.height - small.height)
+        case .top:
+            smallOrigin = CGPoint(x: (large.width - small.width) / 2, y: -small.height)
+        case .bottom:
+            smallOrigin = CGPoint(x: (large.width - small.width) / 2, y: large.height)
+        }
+        let smallRect = CGRect(origin: smallOrigin, size: small)
+        let union = largeRect.union(smallRect)
+        let scale = min(stage.width / union.width, stage.height / union.height)
+        let offset = CGPoint(x: (stage.width - union.width * scale) / 2,
+                             y: 0)
+        func normalised(_ rect: CGRect) -> ScreenRect {
+            ScreenRect(
+                x: Double((offset.x + (rect.minX - union.minX) * scale) / stage.width),
+                y: Double((offset.y + (rect.minY - union.minY) * scale) / stage.height),
+                width: Double(rect.width * scale / stage.width),
+                height: Double(rect.height * scale / stage.height)
+            )
+        }
+        return CustomScreenPlacement(top: normalised(largeRect),
+                                     bottom: normalised(smallRect),
+                                     showsTop: true,
+                                     showsBottom: true)
+    }
+}

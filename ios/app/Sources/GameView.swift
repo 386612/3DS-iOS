@@ -163,9 +163,18 @@ struct GameView: View {
                         .zIndex(20)
                 }
             }
+            // 0.5.0-beta1: a swipe from the screen's left edge opens the
+            // in-game menu, like the reference side menu; Settings -> Layout ->
+            // "Lock side menu" turns the gesture off. A simultaneous gesture so
+            // it never takes a touch away from the game or the virtual controls.
+            .simultaneousGesture(edgeSwipeGesture)
             .onAppear {
                 model.onHotkey = { action in
                     handleHotkey(action)
+                }
+                // task-28: the mapping store's non-HotkeyAction hotkeys.
+                model.onMappingHotkey = { target, pressed in
+                    handleMappingHotkey(target, pressed: pressed)
                 }
                 syncPresentedLayout(isLandscape)
                 // Headless screenshot hooks; inert in normal launches.
@@ -198,6 +207,12 @@ struct GameView: View {
                 syncPresentedLayout(isLandscape)
             }
             .onChange(of: settings.customScreenLayout) { _ in
+                syncPresentedLayout(isLandscape)
+            }
+            .onChange(of: settings.smallScreenPosition) { _ in
+                // 0.5.0-beta1: the Large screen layout places its small screen
+                // through the custom viewport path, so a place change is a
+                // presentation change.
                 syncPresentedLayout(isLandscape)
             }
             .onChange(of: settings.playbackSpeed) { _ in
@@ -240,6 +255,7 @@ struct GameView: View {
             }
             .onDisappear {
                 model.onHotkey = nil
+                model.onMappingHotkey = nil
             }
         }
         .sheet(item: $sheet) { presentedSheet in
@@ -601,6 +617,26 @@ struct GameView: View {
         )
     }
 
+    // MARK: - Side-menu gesture (0.5.0-beta1)
+
+    /// A swipe from the screen's left edge opens the in-game menu. It only counts
+    /// when the touch starts within the left edge strip, the swipe is mostly
+    /// horizontal and the menu is not already open; the "Lock side menu" switch
+    /// disables the gesture entirely.
+    private var edgeSwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onEnded { value in
+                guard !settings.lockSideMenu,
+                      !isMenuPresented,
+                      !isEditingControls,
+                      isLoaded || isRuntimeStarting else { return }
+                guard value.startLocation.x <= 24,
+                      value.translation.width >= 60,
+                      abs(value.translation.height) <= 60 else { return }
+                openInGameMenu()
+            }
+    }
+
     // MARK: - Menu
 
     /// Opens the in-game menu: one slide-up spring for the card, and the runtime
@@ -708,6 +744,56 @@ struct GameView: View {
             rotateScreensClockwise()
         case .openMenu:
             openInGameMenu()
+        }
+    }
+
+    /// task-28: the mapping store's hotkeys that are not HotkeyAction cases.
+    /// Close game uses the same confirmation as the menu's close row, pause and
+    /// resume keep the in-game menu closed, and Turbo Hold applies the fast
+    /// forward speed while the mapped input is held.
+    private func handleMappingHotkey(_ target: ControllerHotkeyTarget, pressed: Bool) {
+        switch target {
+        case .closeGame:
+            guard pressed, !isPreviewingGame else { return }
+            requestConfirmation(.exit)
+        case .pauseResume:
+            guard pressed, !isMenuPresented, !isEditingControls, isLoaded else { return }
+            if model.isPaused {
+                model.resumeFromMenu()
+            } else {
+                model.pauseForMenu()
+            }
+        case .turboHold:
+            setTurboHoldActive(pressed)
+        default:
+            // The other targets are delivered through onHotkey as legacy
+            // HotkeyAction values; nothing left to route here.
+            break
+        }
+    }
+
+    /// Turbo Hold: hold the mapped input for fast forward, release to restore
+    /// the selected speed. A latched fast-forward (the HUD button) keeps its
+    /// speed when the hold ends.
+    private func setTurboHoldActive(_ active: Bool) {
+        guard settings.runSpeedLimit, isLoaded else { return }
+        if active {
+            if settings.turboLimit {
+                model.setTurboUnlimited(false)
+                model.setPlaybackSpeed(settings.turboSpeedValue)
+            } else {
+                model.setTurboUnlimited(true)
+            }
+        } else if fastForwardToggled {
+            if settings.turboLimit {
+                model.setTurboUnlimited(false)
+                model.setPlaybackSpeed(settings.turboSpeedValue)
+            } else {
+                model.setTurboUnlimited(true)
+            }
+        } else {
+            model.setTurboUnlimited(false)
+            model.setPlaybackSpeed(settings.playbackSpeedValue)
         }
     }
 
