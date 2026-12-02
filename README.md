@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-brightgreen" alt="Latest release: v0.4.1"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-brightgreen" alt="Latest release: v0.5.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub downloads"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI status"></a>
@@ -28,13 +28,13 @@
 ## Download
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download the Windows launcher"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download the macOS launcher"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download the Linux launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download the Windows launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download the macOS launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download the Linux launcher"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="All releases on GitHub"></a>
 </p>
 
-<p align="center"><sub><b>Latest stable release: v0.4.1</b> · Windows 10/11 launcher (verified path) · macOS 13+ launcher (developer preview, see <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>) · Linux x86_64 launcher (verified path; local AOT build included: bundled 3dsrecomp + LLVM/LLD 23.1.6) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
+<p align="center"><sub><b>Latest stable release: v0.5.0</b> · Windows 10/11 launcher (verified path) · macOS 13+ launcher (developer preview, see <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>) · Linux x86_64 launcher (verified path; local AOT build included: bundled 3dsrecomp + LLVM/LLD 23.1.6) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -45,7 +45,7 @@
 
 ## 30-second explainer
 
-3ds2apple is a native port pipeline for your own Nintendo 3DS games, not an emulator app. Import a decrypted ROM you dumped yourself into the Windows, macOS or Linux launcher: 3dsrecomp translates the 3DS code to C, a local LLVM or Apple clang toolchain (or the Linux launcher's bundled 3dsrecomp + LLVM/LLD 23.1.6) builds one ARM64 `GamePack` per title, and the launcher composes a ROM-free base IPA, signs and installs it with your own Apple ID, then pushes only the game data (`GameRom.cci` + `GameInfo.json`) into the app's Documents folder. On the phone, the Zakuro HLE runtime executes that native code directly and MoltenVK turns the PICA200 GPU calls into Metal. One app holds the whole library, and the pause menu covers screen layouts, controls, save states and diagnostics. No games, keys or BIOS are included — bring your own.
+3ds2apple is a native port pipeline for your own Nintendo 3DS games, not an emulator app. Import a decrypted ROM you dumped yourself into the Windows, macOS or Linux launcher: 3dsrecomp translates the 3DS code to C, a local LLVM or Apple clang toolchain (or the Linux launcher's bundled 3dsrecomp + LLVM/LLD 23.1.6) builds one ARM64 `GamePack` per title, and the launcher composes a ROM-free base IPA, signs and installs it with your own Apple ID, then pushes only the game data (`GameRom.cci` + `GameInfo.json`) into the app's Documents folder. On the phone, the Zakuro HLE runtime executes that native code directly and MoltenVK turns the PICA200 GPU calls into Metal. One app holds the whole library: the Settings menu covers the emulated console's profile, graphics, cameras and gamepad mapping, and the pause menu covers screen layouts, controls, save states and diagnostics. No games, keys or BIOS are included — bring your own.
 
 ## Demo
 
@@ -77,11 +77,17 @@
     <td align="center" width="25%">🔍<br><b>Texture pack coverage</b><br><sub>Every imported pack gets a coverage report — distinct pictures, duplicates, odd formats, mapping and flip issues, miss reasons and a hit-rate warning — expandable per game on the Library card. A runtime schema-1 coverage report can be parsed and merged into the same details, and the report never blocks an import.</sub></td>
     <td align="center" width="25%">📀<br><b>DLC, data-only</b><br><sub>Import a decrypted DLC CIA for a game you own, link it to its base title and push it with the game data; the app's new Game data page lists base, update and DLC with the runtime's attach status. DLC is loaded as data only — never executed, never interpreted.</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="25%">🎛️<br><b>Console profile and cameras</b><br><sub>The System page sets the region the game sees (Auto from its product code, or JPN/USA/EUR/AUS/CHN/KOR/TWN), a searchable country/region list, one of 12 languages, the birthday the console reports and a device or simulated clock. Each of the three cameras can show its own picture or a blank frame, and the log can flush after every message.</sub></td>
+    <td align="center" width="25%">🖼️<br><b>Graphics you control</b><br><sub>Internal resolution from Auto (screen size) and Native 400×240 up to 10x (5x–10x are very heavy), texture sampling by the game, nearest or linear, right-eye rendering off, a real texture dump to PNG plus a hash list, custom texture status and the disk shader cache.</sub></td>
+    <td align="center" width="25%">🧭<br><b>Layout and in-game menu</b><br><sub>The Large landscape layout can place the small screen in eight positions, portrait layouts are one tap from the in-game menu, clockwise rotation is a switch and Lock side menu disables the edge-swipe gesture. Screen aspect is gone; Integer scaling stays.</sub></td>
+    <td align="center" width="25%">🎮<br><b>Every input mapped</b><br><sub>Auto-Map applies the standard controller layout, or bind each button, Circle Pad, C-stick and D-pad direction yourself; record hotkeys for swap screens, close game, pause/resume, quick save/load and Turbo, and choose the buttons the Combo Button triggers.</sub></td>
+  </tr>
 </table>
 
 ## Screen layouts: six landscape, three portrait
 
-**Settings → Display → Screen layout** keeps the two directions independent.
+**Settings → Layout → Screen layout** keeps the two directions independent; the in-game menu opens the same page plus a dedicated **Portrait screen layout** page.
 
 - **Landscape screen layout (6):** Large screen · Single screen · Side by side · Hybrid · Original · Custom layout.
 - **Portrait screen layout (3):** Default · Original · Custom layout.
@@ -90,9 +96,11 @@
 
 In landscape the picture box is top-aligned: **Large screen**, **Side by side** and **Hybrid** sit flush to the top edge (the black band above the screens is gone), still horizontally centred with their aspect ratio and integer scaling unchanged.
 
+**Large screen** also takes a **Small screen position**: top right, middle right, bottom right (the shipped default), top left, middle left, bottom left, top or bottom. The large screen keeps its size and the small screen moves to that place, so the default looks like the old arrangement while the other seven free the corner for the picture. Only the Large landscape layout uses this place.
+
 All preset arrangements are drawn by the GPU presenter — the Metal path with zero per-frame screen readback. **Custom layout** places each screen at its own rectangle: edit X/Y/width/height percentages with a live preview under the fields, or drag the screens; custom layouts are drawn by the GPU presenter too (arbitrary rectangles, four-way rotation and top/bottom screen swap), so nothing falls back to a slower readback path. A custom layout still applies from the next game load.
 
-Screen rotation and interface orientation are kept. Render resolution (1x–4x) has two parts: the presented drawable resizes at once, while the host-GPU 3D renderer's internal scale is fixed when a system loads, so a running game keeps its old internal resolution until it is reloaded — both Resolution rows (Settings → Graphics and the in-game menu) carry a **Restart required** badge and the note **Takes effect after restarting the game**. Integer scaling and Screen aspect (Fit / 4:3 / Stretch) are separate Settings → Graphics options, and the renderer is selected automatically (the old read-only Renderer row is gone).
+Screen rotation and interface orientation are kept, and the in-game menu can rotate the picture clockwise with a switch instead of cycling through four states. **Internal resolution** (Settings → Graphics and the in-game menu) is Auto (screen size), Native (400×240) or 2x–10x; the 3D renderer's internal scale is fixed when a game loads, so a running game keeps its old internal resolution until it is reloaded — the rows carry a **Restart required** badge and the note **Takes effect after restarting the game**, and 5x–10x warn that they are very heavy on performance and memory. **Integer scaling** remains a Settings → Graphics option for preset layouts; the old **Screen aspect** (Fit / 4:3 / Stretch) setting is gone and the renderer is still chosen automatically.
 
 ## Renderer optimisations (experimental)
 
@@ -111,26 +119,26 @@ Separate from those six switches, **GPU vertex shading** (Settings → Graphics)
 
 ## Controls and the pause menu
 
-The on-screen pad is the complete New 3DS set: D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, a real analog Circle Pad and the New 3DS C-stick. The Circle Pad reports true analog values (-1 to 1 per axis, with a small dead zone so a resting finger reads exactly 0) instead of acting as a second D-pad, and the C-stick works the same way. Positions and sizes follow two Delta reference skins (geometry only): **ModernFS** in portrait and **ModernHybrid** in landscape. The skins' HOME slot is a single **Settings** button that opens the in-game menu (the full Settings page is the menu's Global Settings row); the skins' volume keys are intentionally not implemented. Portrait puts the console controls in the black band below the picture (shoulder row, then the main pad; the D-pad is drawn as a single cross — four direction zones, press and slide to change direction — instead of four separate buttons) and Quick save / Quick load in the top corners right under the notch (LOAD left, SAVE right); landscape keeps the previous control geometry with Quick save / Quick load on the left notch side, SAVE in the upper half and LOAD in the lower half, symmetric about the middle of the screen so the landscape Dynamic Island area stays clear. The five controls the skins do not draw — ZL, ZR, the C-stick, Fast-forward and Swap screens — start hidden in both orientations; after enabling them in **Toggle controls** they appear in one starting row across the top of the game (ZL, Fast-forward, C-stick, Swap screens, ZR from left to right) that you can drag anywhere in the edit-layout mode. The system status bar (clock, battery and signal) is hidden while a game runs. The in-game menu uses the same iOS grouped language as Settings, with a single slide-up sheet in portrait, a centred card in landscape, native push/pop sub-pages and the running game's name in the header.
+The on-screen pad is the complete New 3DS set: D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, a real analog Circle Pad and the New 3DS C-stick. The Circle Pad reports true analog values (-1 to 1 per axis, with a small dead zone so a resting finger reads exactly 0) instead of acting as a second D-pad, and the C-stick works the same way. Positions and sizes follow two Delta reference skins (geometry only): **ModernFS** in portrait and **ModernHybrid** in landscape. The skins' HOME slot is a single **Settings** button that opens the in-game menu (the full Settings page is the menu's Global Settings row); the skins' volume keys are intentionally not implemented. Portrait puts the console controls in the black band below the picture (shoulder row, then the main pad; the D-pad is drawn as a single cross — four direction zones, press and slide to change direction — instead of four separate buttons) and Quick save / Quick load in the top corners right under the notch (LOAD left, SAVE right); landscape keeps the previous control geometry with Quick save / Quick load on the left notch side, SAVE in the upper half and LOAD in the lower half, symmetric about the middle of the screen so the landscape Dynamic Island area stays clear. The five controls the skins do not draw — ZL, ZR, the C-stick, Fast-forward and Swap screens — start hidden in both orientations; after enabling them in **Hidden controls** they appear in one starting row across the top of the game (ZL, Fast-forward, C-stick, Swap screens, ZR from left to right) that you can drag anywhere in the edit-layout mode. The system status bar (clock, battery and signal) is hidden while a game runs. The in-game menu uses the same iOS grouped language as Settings, with a single slide-up sheet in portrait, a centred card in landscape, native push/pop sub-pages and the running game's name in the header; its **Screen layout** page keeps the landscape choices, **Portrait screen layout** opens the portrait page, **Rotate screen clockwise** is a switch, and **Lock side menu** disables the left-edge swipe that opens the menu in portrait.
 
-A hardware controller's left stick feeds the Circle Pad and its right stick feeds the C-stick; L2/R2 map to ZL/ZR, and several fingers can hold buttons and drag the sticks at the same time.
+A hardware controller's left stick feeds the Circle Pad and its right stick feeds the C-stick by default; the **Gamepad** page turns that into an **Auto-Map** switch or a per-input mapping — each button, Circle Pad and C-stick direction, D-pad direction and L/R/ZL/ZR — with a **Bind** sheet that reads *Press or move to make an input*, and **Clear** to unbind. Hotkeys can be bound to Hotkey Enable, swap screens, close game, pause/resume, quick save, quick load, Turbo (toggle), Turbo (hold) and a Combo Button whose triggered buttons are chosen separately. Several fingers can still hold buttons and drag the sticks at the same time.
 
-The paused game's **Virtual controls** card is where the pad is customised:
+The in-game menu's **Virtual control options** page is where the pad is customised:
 
-- **Show/hide the pad**, show the performance overlay, haptics. Turning the pad off hides every virtual control except the **Settings** button, which stays in its HOME-slot place and still opens the in-game menu.
+- **Show virtual controls**, **Overlay opacity** (0.15–1.0), **Haptics**, **Deadzone** and **Control appearance** (Standard or High contrast). Turning the pad off hides every virtual control except the **Settings** button, which stays in its HOME-slot place and still opens the in-game menu.
 - **On-screen buttons** — the always-shown Settings button (opens the in-game menu), a Fast-forward toggle (2x on/off), Quick save, Quick load and Swap screens; like the console controls the other buttons can be moved, resized and shown or hidden, while Settings can be moved and resized but never hidden.
 - **Edit layout** — drag the controls over the paused picture; the centred **Done** saves the current orientation and resumes.
-- **Toggle controls** — visibility is per orientation: ZL, ZR, the C-stick, Fast-forward and Swap screens start hidden in both; every control the default skins draw, including the portrait D-pad, starts visible. The Settings button is not listed because it can never be hidden (Adjust size still resizes it), and an older saved set that hid it is cleaned up automatically. An untouched 0.2.0, 0.2.1-beta1 or 0.2.1-beta2 default set migrates once; a customised set is kept.
+- **Hidden controls** — visibility is per orientation: ZL, ZR, the C-stick, Fast-forward and Swap screens start hidden in both; every control the default skins draw, including the portrait D-pad, starts visible. The Settings button is not listed because it can never be hidden (Adjust size still resizes it), and an older saved set that hid it is cleaned up automatically. An untouched 0.2.0, 0.2.1-beta1 or 0.2.1-beta2 default set migrates once; a customised set is kept.
 - **Adjust size** — 10%–200% per button or group, 100% default (global).
 - **Adjust opacity** and **Reset**.
 
-Visibility is per orientation (the Toggle controls sheet edits the current one); size and opacity are global, and portrait and landscape positions stay separate. The C-stick needs a game that uses the New 3DS nub, and a shell built with the current runtime (building `scripts/build-zakuro-ios.sh` from source includes it).
+Visibility is per orientation (the Hidden controls sheet edits the current one); size and opacity are global, and portrait and landscape positions stay separate. The C-stick needs a game that uses the New 3DS nub, and a shell built with the current runtime (building `scripts/build-zakuro-ios.sh` from source includes it).
 
 ## Controller skins
 
 **Settings → Layout → Controller skin** imports skins you supply yourself: tap **Import skin…** and pick a `.deltaskin` or `.manicskin` package from the Files app. You can also hand a package to the app with **Open in 3ds2apple** (Files, AirDrop or another app): it waits in the import queue, and opening **Settings → Layout → Controller skin** starts the import automatically. A skin can provide one orientation or both; the page lists installed skins with their identifier, source file, size, supported orientations and import notes, and lets you pick the skin used in portrait and landscape, verify its files or delete it. Each row shows a small preview of the skin with iPhone/iPad and portrait/landscape badges, and the detail page opens with a large read-only preview of its artwork and screen layout (no game picture).
 
-- **Control layout** — with a skin selected, its control positions and sizes become the pad for that direction, drawn with the app's own vector buttons (the shipped default layout was derived the same way). Controls the skin does not draw keep the built-in positions and the usual Toggle controls / Adjust size options; if you never changed which controls are shown, activating a skin for the first time also hides the controls that skin does not draw.
+- **Control layout** — with a skin selected, its control positions and sizes become the pad for that direction, drawn with the app's own vector buttons (the shipped default layout was derived the same way). Controls the skin does not draw keep the built-in positions and the usual Hidden controls / Adjust size options; if you never changed which controls are shown, activating a skin for the first time also hides the controls that skin does not draw.
 - **Skin artwork** — turn on **Use skin artwork** to draw the skin's background and button art on a full-bleed stage and to place both console screens where the skin draws them, with the artwork cut out over the screens. While it is on the picture follows the skin's rectangles: screen rotation and screen swapping are unavailable, screen aspect and integer scaling are ignored, and the virtual controls cannot be edited — the skin's own hit areas apply, and size scaling only affects controls the skin does not draw. Your screen layout settings are kept and apply again when the switch is off; the skin still supplies the control positions.
 - **Your own files, on your device** — the app includes no skins, downloads none and shares none. Imported packages stay in the app's data container (excluded from iCloud backup) and are validated on import (ZIP safety, `info.json` schema, a 64 MiB package / 128 MiB unpacked / 256-entry limit, and at most 50 installed skins). The list shows which devices a skin covers, a skin with no layout for a direction cannot be enabled for it, a skin item that covers a screen does not take touch input away from it, and unsupported or unknown skin inputs are ignored and listed in the import notes. Make sure you have the right to use any skin you import.
 
@@ -142,21 +150,28 @@ The launcher also reports the pack's **coverage**: how many pictures the pack ca
 
 ## Edit layout in-game
 
-Pause any game and open **Virtual controls → Edit layout**: every control has its own hit area, so you drag just the one you grabbed over the paused picture, and the centred **Done** saves the current orientation and resumes. The same card gives per-button visibility, 10%–200% size and opacity, and **Reset** restores the defaults. Portrait and landscape positions are stored separately.
+Pause any game and open **Virtual control options → Edit layout**: every control has its own hit area, so you drag just the one you grabbed over the paused picture, and the centred **Done** saves the current orientation and resumes. The same card gives per-button visibility, 10%–200% size and opacity, and **Reset** restores the defaults. Portrait and landscape positions are stored separately.
 
 <p align="center"><sub>Synthetic preview and current captures, no game data: iPhone game view with touch controls, the Windows/macOS/Linux launchers, grouped Settings and the Metal path.</sub></p>
 
 ## Settings, gamepad and updates
 
-The app's **Settings** page uses the iOS 26/27 inset-grouped language — General, System, Gamepad, Cheats, Graphics, Layout, Sound, Debug and Other — with two-line descriptions; the in-game menu is built the same way with native push/pop sub-pages.
+The app's **Settings** page uses the iOS 26/27 inset-grouped language — General, System, Camera, Gamepad, Cheats, Graphics, Layout, Sound, Debug and Other — with two-line descriptions; the in-game menu is built the same way with native push/pop sub-pages. The System, Camera and most Graphics/Layout rows are read when a game loads, and the pages say **Applies after the game is reloaded**.
 
 - **Run speed** — Default and Turbo speed are each 1×–4×, and switching off Run speed limit or Turbo limit removes the cap for true unlimited speed (the heat, battery and audio-muted warnings stay). Fast-forward is the separate 1× / 2× / 4× control.
 - **Update channels** — check GitHub on the Stable or Beta channel, manually or in the background (at most once every 24 hours), with a local notification when a new release appears.
-- **Gamepad layer** — physical-controller analog deadzone, button remapping, 2–4 button hotkeys, Standard / High contrast on-screen controls and per-app Gamepad profiles.
-- **Per-Application Settings** — per-title-ID overrides for screen rotation, screen swap, Integer scaling, Screen aspect, deadzone, control appearance and button mapping.
-- **Graphics** — Integer scaling and Screen aspect (Fit / 4:3 / Stretch) sit under Graphics next to the six experimental renderer optimisations; the renderer itself is chosen automatically.
+- **System** — the emulated console's own profile: **Region** (Auto from the game's SMDH product code, or JPN / USA / EUR / AUS / CHN / KOR / TWN), **Country / Region** from a searchable 3DS country list, one of 12 **languages**, the **birthday** the console reports (month and day), and the **system clock type** — the device clock, or a simulated clock with a fixed date and time.
+- **Camera** — the inner, outer-left and outer-right cameras each choose a **Camera image source** (blank or a picture from the photo library) and an **Image flip** (none, horizontal, vertical or both); the app decodes the picture and hands the runtime a copy at each game load, and no physical camera device is used yet.
+- **Graphics** — **Internal resolution** (Auto / Native 400×240 / 2x–10x; 5x–10x are very heavy on performance and memory), **Texture sampling** (by the game, or forced Nearest / Linear), **Disable right eye rendering** (3D stays off), **Texture dump** (PNG files plus a hash list under `Documents/dump/textures`, restart the app to apply), **Custom textures** status for the last loaded game, the **disk shader cache** with its clear action, **Integer scaling**, and the six experimental renderer switches.
+- **Gamepad** — **Auto-Map Controller** for the standard layout, or a **Bind** sheet per button, Circle Pad and C-stick direction, D-pad direction and L/R/ZL/ZR (press or move to record, Clear to unbind), a **Hotkey** for swap screens, close game, pause/resume, quick save, quick load, Turbo (toggle), Turbo (hold) and the **Combo Button**, plus the Combo Button's own button selection.
+- **Layout** — screen layout, portrait screen layout, the small-screen position, screen rotation and orientation lock, swap screens, and the in-game **Lock side menu** switch.
+- **Debug** — the AOT state, code coverage and interpreted/fallback counts as before, plus **Flush log after every message**, which writes each session-log line to disk as it is written; the diagnostics export carries the same AOT data, and a title the runtime would interpret is stopped with a red error instead of starting.
+- **Per-Application Settings** — per-title-ID overrides for screen rotation, screen swap, Integer scaling, deadzone, control appearance and button mapping.
 - **Save Manager and Storage** — the Save Manager covers every game in the library: export the selected game's battery saves as a ZIP, import a ZIP or single save files back, and delete individual files (import and delete are disabled while that game runs). The Storage page shows save-data, legacy game-file, log and pipeline-cache usage and can clear the graphics pipeline cache while no game is running.
-- **AOT verification** — Settings → Debug shows the AOT state, code coverage and interpreted/fallback counts, and the diagnostics export carries the same; a title the runtime would interpret is stopped with a red error instead of starting.
+
+## Camera pictures
+
+**Settings → Camera** has one group for each emulated camera — **Inner camera**, **Outer left camera** and **Outer right camera**. Every camera has its own **Camera image source** — **Blank** (a black frame) or **Picture** picked from the photo library — and its own **Image flip**: none, horizontal flip, vertical flip or both. The app decodes the picture and applies the flip, and the runtime gets that camera's copy when a game loads, so a change applies from the next load; a camera with no picture sees a blank frame. A real camera device is not supported yet. The pictures stay on your device — nothing is uploaded, bundled or pushed into the IPA.
 
 ## Cheat codes
 
@@ -311,6 +326,14 @@ Put your own Citra/Azahar `.txt` in `Documents/Cheats/<TITLEID>.txt` — through
 
 They may. The six switches under **Settings → Graphics → Renderer optimisations** ship off, need an app relaunch to take effect and only change the GPU (Vulkan/MoltenVK) path. Some games may render differently with one of them on; if a game misbehaves after enabling them, turn them off one by one (or use **Reset**) to find the culprit.
 
+### Can I change the console's region, language or clock?
+
+Yes — **Settings → System** sets the console profile the emulated 3DS reports: the region (Auto from the game's own product code, or a fixed JPN / USA / EUR / AUS / CHN / KOR / TWN), a country/region from a searchable list, one of 12 console languages, the birthday, and a device clock or a simulated fixed date and time. These are the emulated console's own values, so they apply after the game is reloaded.
+
+### Can I use my own pictures for the cameras?
+
+Yes. **Settings → Camera** gives the inner, outer-left and outer-right cameras their own picture from the photo library, each with a flip setting; a camera with no picture shows a blank frame. The pictures are decoded on the device and handed to the runtime when a game loads, and they stay local — nothing is uploaded. A real camera device is not supported yet.
+
 ## Legal and limits
 
 - **Bring your own games.** No ROMs, keys, BIOS, system files or game assets are provided or linked; there is no piracy support. Only use decrypted ROMs that you legally own and dump yourself.
@@ -318,6 +341,7 @@ They may. The six switches under **Settings → Graphics → Renderer optimisati
 - **No guarantees.** Compatibility and performance are per game: some titles may fail to boot or render incorrectly. Compatibility and performance are not guaranteed.
 - **macOS is a developer preview.** Its package is not self-contained and its real-device install is not yet verified by the maintainers (issue [#1](https://github.com/HFYKratos/3ds2apple/issues/1)); the Windows and Linux paths are verified.
 - **Custom screen layouts are on the GPU path since 0.1.6.** Arbitrary rectangles, four-way rotation and screen swap are drawn by the GPU presenter (0.1.5 and earlier used a slower readback path); a custom layout still applies from the next game load.
+- **The cameras show pictures, not a camera device.** The three emulated cameras can display a picture you supply, with a per-camera flip; a real camera device and video feed are not supported yet.
 - **No CPU JIT by design.** The shipping path is AOT code plus the Zakuro HLE runtime; there is no interpreter fallback.
 
 ## Project links
@@ -336,7 +360,7 @@ They may. The six switches under **Settings → Graphics → Renderer optimisati
 
 | Platform | Support |
 |---|---|
-| **iPhone / iPad** | iOS 16 and later. One app holds the library, the redesigned in-game menu, the full New 3DS control set with in-game layout editing, six landscape and three portrait screen layouts, save states, the performance overlay, per-app settings, your own cheat code files and six experimental renderer optimisations. |
+| **iPhone / iPad** | iOS 16 and later. One app holds the library, the redesigned in-game menu with the left-edge side menu, the full New 3DS control set with in-game layout editing and full gamepad mapping, six landscape and three portrait screen layouts with the eight small-screen positions, the expanded Settings pages (console region / country / language / clock / birthday, cameras, graphics up to 10x internal resolution, texture sampling and texture dump), save states, the performance overlay, per-app settings, your own cheat code files and six experimental renderer optimisations. |
 | **Windows** | Windows 10/11 x64. One self-contained launcher executable; builds, signs, installs and pushes without a Mac, exports portable `.32a` builds and unsigned self-contained single-game IPAs, and has the advanced AOT build settings in its Settings page. **Verified path.** |
 | **macOS** | macOS 13+ (Intel + Apple silicon). SwiftUI launcher using Xcode signing; the package is not self-contained yet and device install is not verified by the maintainers. **Developer preview.** |
 | **Linux** | Linux x86_64 desktop (X11 or Wayland). The same GUI launcher as Windows (shared Avalonia UI and engine): imports ROMs and `.32a` packages, **builds GamePacks locally** with the bundled 3dsrecomp + LLVM/LLD 23.1.6 toolchain (or reuses a matching package's build cache), signs and overwrite-installs with the bundled official plumesign-linux, and pushes game data through the bundled devpush build and usbmuxd. Verified end-to-end on the maintainer's CachyOS x86_64 machine, including a Linux-built GamePack exported as `.32a`. **Verified path.** |
@@ -372,7 +396,7 @@ They may. The six switches under **Settings → Graphics → Renderer optimisati
 
 - Game data lives in `Documents/Games/<TITLEID>/` (visible in the Files app); saves and save states live in the app container.
 - Texture packs live in `Documents/data/<TITLEID>/mods/<TITLEID>/textures`; a game update lives next to its game data as `Documents/Games/<BASE_TITLEID>/update.cia` and decrypted DLC as `Documents/Games/<BASE_TITLEID>/dlc/*.cia`. All are your own local data — never bundled into the app or an IPA — and a clean uninstall removes them.
-- The on-screen controls are edited in the pause menu's **Virtual controls → Edit layout** (drag on the paused picture, then **Done**); the screen layout is under **Settings → Display → Screen layout**. Presets apply immediately; a custom screen layout applies from the next game load.
+- The on-screen controls are edited in the in-game menu's **Virtual control options → Edit layout** (drag on the paused picture, then **Done**); the screen layout is under **Settings → Layout → Screen layout**. Presets apply immediately; a custom screen layout applies from the next game load.
 - A free Apple ID allows 3 apps per device and about 7 days of signing; on Windows use **Refresh signing** on the Deploy page to renew the last IPA in place (no rebuild, data kept), and on macOS use the same **Refresh signing** button (it re-signs the last IPA with your local Apple Development certificate). Apps from SideStore are refreshed by SideStore. A paid developer account removes those limits.
 - Uninstalling the app removes its data; your ROMs on the computer are never touched.
 
@@ -459,6 +483,7 @@ licenses/          third-party license texts (Impactor MIT, apple-codesign MPL-2
 - **The C-stick depends on the game.** It is reported through the New 3DS nub API; a title that never reads the nub ignores it, and a shell built from an older runtime does not provide it.
 - **A mainland-China iPhone can ask for "wireless data" on the first text input.** This is a known iOS quirk: when the system text input first appears (for example the in-game keyboard overlay), UIKit's own dictation/network path check is attributed to the app, so iOS shows its "allow wireless data" alert. 3ds2apple makes no network requests and its cellular data usage stays at 0 — choose *Don't Allow* or *Wi-Fi only* and everything keeps working (a reinstall can show the alert again). Details in [ios/app/README.md](ios/app/README.md).
 - **Older installs and older pushes keep working.** `GameInfo.json` only gained optional fields (schema version stays 1), so game data pushed by a 0.1.0 launcher still validates and plays — until you redeploy, the card has no publisher, no real SMDH icon and no size. An app updated from 0.1.0 keeps its library and saves.
+- **The cameras show pictures, not a camera device.** The inner, outer-left and outer-right cameras can display your own pictures with a per-camera flip; a real camera device is not supported yet.
 - **The macOS package is a developer preview.** It is not self-contained and its device install has not been verified by the maintainers yet — the real-device acceptance call is tracked in [#1](https://github.com/HFYKratos/3ds2apple/issues/1); the Windows and Linux packages are the verified paths.
 - **Renderer optimisations are experimental.** The six switches under Settings → Graphics ship off, need an app relaunch and only change the GPU path; if a title shows graphical differences, turn them off one by one.
 - **Cheat codes are yours to supply.** The app ships no cheat database and downloads none; codes are user text files that should only patch game data — codes that rewrite the game's code can slow an AOT build down — so back up your saves first.

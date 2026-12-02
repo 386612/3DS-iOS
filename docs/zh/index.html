@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3ds2apple — 在 iPhone 与 iPad 上原生运行你自有的 Nintendo 3DS 游戏</title>
-<meta name="description" content="3ds2apple 把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接跑在 iPhone 与 iPad 上：图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器，Apache-2.0，当前版本 0.4.1。">
+<meta name="description" content="3ds2apple 把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接跑在 iPhone 与 iPad 上：图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器，Apache-2.0，当前版本 0.5.0。">
 <meta name="keywords" content="3ds2apple, iPhone 运行 3DS, iPad 运行 3DS, 3DS 原生移植, AOT 重编译, ARM64, Metal, MoltenVK, 无 JIT, iOS 16, 开源, Apache-2.0, 自备游戏">
 <meta name="author" content="HFYKratos">
 <meta name="robots" content="index, follow">
@@ -20,7 +20,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="3ds2apple">
 <meta property="og:title" content="3ds2apple — 自有 3DS 游戏，原生运行在 iPhone 与 iPad">
-<meta property="og:description" content="把你自有的 Nintendo 3DS 游戏重编译为原生 ARM64，经 MoltenVK 走 Metal：没有 CPU JIT，也没有解释器兜底。自备游戏，v0.4.1，Apache-2.0。">
+<meta property="og:description" content="把你自有的 Nintendo 3DS 游戏重编译为原生 ARM64，经 MoltenVK 走 Metal：没有 CPU JIT，也没有解释器兜底。自备游戏，v0.5.0，Apache-2.0。">
 <meta property="og:url" content="https://hfykratos.github.io/3ds2apple/zh/">
 <meta property="og:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <meta property="og:image:type" content="image/png">
@@ -29,7 +29,7 @@
 <meta property="og:image:alt" content="3ds2apple：深色网格背景上的 iPhone 画面与 Windows、macOS、Linux 启动器。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="3ds2apple — 在 iPhone 与 iPad 上原生运行自有 3DS 游戏">
-<meta name="twitter:description" content="AOT ARM64 重编译，经 MoltenVK 走 Metal，没有 CPU JIT。自备游戏。版本 0.4.1，Apache-2.0。">
+<meta name="twitter:description" content="AOT ARM64 重编译，经 MoltenVK 走 Metal，没有 CPU JIT。自备游戏。版本 0.5.0，Apache-2.0。">
 <meta name="twitter:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <script type="application/ld+json">
 {
@@ -41,7 +41,7 @@
   "description": "把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，并在 iPhone 与 iPad 上通过 Metal（MoltenVK）运行，没有 CPU JIT，也没有解释器兜底。",
   "url": "https://hfykratos.github.io/3ds2apple/zh/",
   "downloadUrl": "https://github.com/HFYKratos/3ds2apple/releases",
-  "softwareVersion": "0.4.1",
+  "softwareVersion": "0.5.0",
   "datePublished": "2026-12-02",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "isAccessibleForFree": true,
@@ -63,7 +63,7 @@
         <path d="M16 44h32l4 8H12z" fill="#efe2ff" opacity=".92"/>
       </svg>
       <span class="brand-name">3ds2apple</span>
-      <span class="brand-ver">v0.4.1</span>
+      <span class="brand-ver">v0.5.0</span>
     </a>
     <nav class="site-nav" aria-label="主导航">
       <a href="#why">为何原生</a>
@@ -88,20 +88,20 @@
         <h1>你自有的 <span class="nb">3DS 游戏</span>，<span class="accent">原生</span>运行在 <span class="nb">iPhone 与 iPad 上</span>。</h1>
         <p class="lede">游戏代码会在电脑上被提前重编译为原生 ARM64，再直接运行在手机处理器上——图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 或 Linux 启动器负责编译、签名、安装与推送；Linux 版自带本地 AOT 工具链（3dsrecomp + LLVM/LLD 23.1.6）。一个 App 装下整个游戏库。</p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-windows-x64.zip">
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-windows-x64.zip">
             <svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 4.55 11 3.4v8.05H3V4.55Zm9-1.3 9-1.25v9.45h-9V3.25ZM3 12.45h8v8.05L3 19.4v-6.95Zm9 0h9v9.45l-9-1.25v-8.2Z"/></svg>
-            下载 Windows 版 <span class="meta">154.6 MB · zip</span>
+            下载 Windows 版 <span class="meta">TBD(release) · zip</span>
           </a>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-macos-universal.zip">
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-macos-universal.zip">
             <svg class="os" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
-            下载 macOS 版 <span class="meta">6.42 MB · zip</span>
+            下载 macOS 版 <span class="meta">TBD(release) · zip</span>
           </a>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-linux-x86_64.tar.gz">
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-linux-x86_64.tar.gz">
             <svg class="os" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3c-3 0-5 2-5 5 0 1.5.5 2 0 3-1 2-2 3-2 5 0 2 2 4 4 4 1 0 2-.5 3-.5s2 .5 3 .5c2 0 4-2 4-4 0-2-1-3-2-5-.5-1 0-1.5 0-3 0-3-2-5-5-5Z"/></svg>
-            下载 Linux 版 <span class="meta">205.3 MB · tar.gz</span>
+            下载 Linux 版 <span class="meta">TBD(release) · tar.gz</span>
           </a>
         </div>
-        <p class="cta-note">v0.4.1 · 发布于 2026-12-02 · Apache-2.0 · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">全部版本</a> · <a href="#download">文件大小与 SHA-256</a></p>
+        <p class="cta-note">v0.5.0 · 发布于 2026-12-02 · Apache-2.0 · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">全部版本</a> · <a href="#download">文件大小与 SHA-256</a></p>
         <ul class="hero-facts">
           <li>iOS 16 及以上</li>
           <li>Windows 10/11</li>
@@ -122,7 +122,7 @@
   <section class="section dl-section" id="download">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">下载 · v0.4.1</p>
+        <p class="eyebrow">下载 · v0.5.0</p>
         <h2>三个平台包，发布在 GitHub Releases。</h2>
         <p>Windows/macOS 的 zip 在根目录带 <code>LICENSE</code>、<code>NOTICE</code> 与 <code>THIRD_PARTY.md</code>，Linux 的 tar 则把同样三份文本放在启动器目录内；Release 从不附带游戏数据。</p>
       </div>
@@ -133,14 +133,14 @@
             <h3>Windows 启动器</h3>
             <span class="tag tag-gpu">已验证路径</span>
           </div>
-          <p class="dl-file">3ds2apple-0.4.1-windows-x64.zip</p>
-          <p class="dl-meta"><span>版本 <b>0.4.1</b></span><span>大小 <b>154,570,560 B</b>（154.6 MB）</span><span>Windows 10/11 x64</span></p>
+          <p class="dl-file">3ds2apple-0.5.0-windows-x64.zip</p>
+          <p class="dl-meta"><span>版本 <b>0.5.0</b></span><span>大小 <b>TBD(release)</b></span><span>Windows 10/11 x64</span></p>
           <p class="fine" style="margin:0">单个自包含的 <code>3ds2apple-launcher.exe</code>，无需 Mac 即可编译、签名、安装并推送。exe 未做代码签名：请先核对下方摘要，再选择「更多信息 → 仍要运行」。</p>
           <details>
             <summary>SHA-256 摘要</summary>
-            <code>1f3146d54fe53c280a48092ac211a329dc14fcdf34ce871f8366c1796a8f3ef8</code>
+            <code>TBD(release)</code>
           </details>
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-windows-x64.zip">下载 Windows 版</a>
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-windows-x64.zip">下载 Windows 版</a>
         </article>
         <article class="dl-card">
           <div class="dl-head">
@@ -148,14 +148,14 @@
             <h3>macOS 启动器</h3>
             <span class="tag tag-readback">开发者预览</span>
           </div>
-          <p class="dl-file">3ds2apple-0.4.1-macos-universal.zip</p>
-          <p class="dl-meta"><span>版本 <b>0.4.1</b></span><span>大小 <b>6,418,250 B</b>（6.42 MB）</span><span>macOS 13+，Intel + Apple 芯片</span></p>
+          <p class="dl-file">3ds2apple-0.5.0-macos-universal.zip</p>
+          <p class="dl-meta"><span>版本 <b>0.5.0</b></span><span>大小 <b>TBD(release)</b></span><span>macOS 13+，Intel + Apple 芯片</span></p>
           <p class="fine" style="margin:0">未公证：首次启动请右键 →「打开」。安装包<strong>尚未自包含</strong>（需要 Xcode、仓库检出与已构建工具），真机安装也尚未经维护者验证——见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>。</p>
           <details>
             <summary>SHA-256 摘要</summary>
-            <code>9fecf15ce18c274eb3c29fe340a06382685cfb46ecdbb3f2650ca8d8be17e087</code>
+            <code>TBD(release)</code>
           </details>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-macos-universal.zip">下载 macOS 版</a>
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-macos-universal.zip">下载 macOS 版</a>
         </article>
         <article class="dl-card">
           <div class="dl-head">
@@ -163,27 +163,27 @@
             <h3>Linux 启动器</h3>
             <span class="tag tag-gpu">已验证路径</span>
           </div>
-          <p class="dl-file">3ds2apple-0.4.1-linux-x86_64.tar.gz</p>
-          <p class="dl-meta"><span>版本 <b>0.4.1</b></span><span>大小 <b>205,275,492 B</b>（205.3 MB）</span><span>x86_64 Linux</span></p>
+          <p class="dl-file">3ds2apple-0.5.0-linux-x86_64.tar.gz</p>
+          <p class="dl-meta"><span>版本 <b>0.5.0</b></span><span>大小 <b>TBD(release)</b></span><span>x86_64 Linux</span></p>
           <p class="fine" style="margin:0">与 Windows 启动器共用界面与引擎。载荷内置<strong>本地 AOT 工具链</strong>（3dsrecomp + clang/LLD 23.1.6），Linux 可自行构建 GamePack；也可导入 <code>.32a</code> 构建包并复用其构建缓存。签名/安装使用内置官方 plumesign-linux，通过 USB 与 <code>usbmuxd</code> 完成。</p>
           <details style="margin:10px 0">
             <summary>SHA-256 摘要</summary>
-            <code>ac10f0992c57651f41758eceacda33791e1cf5847975729319081d769c6840e6</code>
+            <code>TBD(release)</code>
           </details>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-linux-x86_64.tar.gz">下载 Linux 版</a>
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-linux-x86_64.tar.gz">下载 Linux 版</a>
         </article>
       </div>
       <details class="verify">
         <summary>核对下载文件的 SHA-256</summary>
         <p class="muted">GitHub 也会在 Release 页面显示每个资产的 SHA-256。可在本地计算后比对：</p>
         <pre class="code-block"><code># Windows（PowerShell）
-Get-FileHash .\3ds2apple-0.4.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\3ds2apple-0.5.0-windows-x64.zip -Algorithm SHA256
 
 # macOS
-shasum -a 256 3ds2apple-0.4.1-macos-universal.zip
+shasum -a 256 3ds2apple-0.5.0-macos-universal.zip
 
 # Linux
-sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
+sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
       </details>
     </div>
   </section>
@@ -214,7 +214,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">功能</p>
         <h2>完整功能。</h2>
-        <p>全屏游玩、完整的 New 3DS 键位、GPU 绘制的屏幕布局、自备金手指、纹理包与 DLC、完整手柄层，以及包办整条流水线并保持自身更新的启动器。</p>
+        <p>全屏游玩、完整的 New 3DS 键位与完整手柄映射、GPU 绘制的屏幕布局、扩充后的主机设置（区域、摄像头图片、最高 10 倍内部分辨率与纹理工具）、自备金手指、纹理包与 DLC，以及包办整条流水线并保持自身更新的启动器。</p>
       </div>
       <div class="features">
         <article class="feature">
@@ -235,7 +235,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18.5 13.5h.01"/></svg>
           <h3>完整 New 3DS 键位</h3>
-          <p>十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量 Circle Pad 与 New 3DS C 杆，并支持手柄映射；默认布局取竖屏 ModernFS / 横屏 ModernHybrid 两套 Delta 参考皮肤，其 HOME 槽是始终显示的设置按钮。手柄层还支持模拟死区、物理按键重映射、2–4 键 hotkey、Standard / High contrast 控件外观与按游戏 profile。</p>
+          <p>十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量 Circle Pad 与 New 3DS C 杆；默认布局取竖屏 ModernFS / 横屏 ModernHybrid 两套 Delta 参考皮肤，其 HOME 槽是始终显示的设置按钮。物理手柄可用 <b>自动映射</b>，也可逐项绑定每个按键、方向摇杆与 C 摇杆方向、十字方向键方向与双肩按键，并录制热键——交换上下屏、关闭游戏、暂停/继续、快速保存/快速加载、Turbo（切换/按住）与组合键——以及按游戏 profile。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8v8l9 5 9-5V8l-9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
@@ -285,12 +285,22 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
           <h3>分组设置与游戏内菜单</h3>
-          <p>设置页采用 iOS 26/27 inset-grouped 分组——General、System、Gamepad、Cheats、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，子页为原生 push/pop。</p>
+          <p>设置页采用 iOS 26/27 inset-grouped 分组——General、System、Camera、Gamepad、Cheats、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，子页为原生 push/pop。系统页管理模拟主机自身的资料（区域、可搜索的国家/地区、12 种语言、生日、设备或模拟系统时钟），调试页可开启「每条消息都刷新日志输出」。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="9" rx="4"/><path d="M8 11v3M6.5 12.5h3M16 11.5h.01M18 14h.01"/></svg>
-          <h3>手柄层与按游戏设置</h3>
-          <p>物理手柄支持模拟死区、按键重映射、2–4 键 hotkey、Standard / High contrast 屏幕按键与按游戏 Gamepad profile；按游戏设置可覆盖屏幕旋转与交换、Integer scaling、Screen aspect、死区、控件外观与按键映射。</p>
+          <h3>主机系统设置与摄像头</h3>
+          <p><b>系统</b>页设置模拟 3DS 对外报告的资料——区域（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日（月与日）与系统时钟（设备时钟，或可编辑日期的模拟时钟）——页面会说明重新加载游戏后生效。<b>摄像头</b>页为内置、外置左、外置右三路摄像头分别设置<b>摄像头图像来源</b>（空白，或从相册选择图片）与<b>图像翻转</b>（无、水平翻转、垂直翻转、双向翻转）；未设置图片的摄像头显示黑色画面，实体摄像头暂不支持。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/><path d="m4 3 16 18"/></svg>
+          <h3>图形由你掌控</h3>
+          <p><b>内部分辨率</b>从自动（屏幕大小）、原生 400×240 到 2x–10x，5x–10x 会标注「非常耗性能与内存」。<b>纹理采样</b>可保持由游戏控制，或强制最近邻/线性过滤；<b>禁用右眼渲染</b>让 3D 保持关闭；<b>纹理转储</b>会把真实 PNG 与 hash 清单写到 <code>Documents/dump/textures</code>（重启 App 后生效），并显示已转储文件数；<b>自定义纹理</b>显示上一款游戏加载的纹理包；<b>磁盘着色器缓存</b>有独立状态与清除操作；<b>整数缩放</b>与六个实验性渲染器开关仍在同一页。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="9" rx="4"/><path d="M8 11v3M6.5 12.5h3M16 11.5h.01M18 14h.01"/><path d="M12 2v3"/></svg>
+          <h3>完整手柄映射与按游戏设置</h3>
+          <p><b>自动映射手柄</b>会为所有按键和轴应用标准布局；也可逐项绑定每个按键、方向摇杆与 C 摇杆方向、十字方向键方向以及 L/R/ZL/ZR：<b>绑定</b>面板等待输入（<em>按下或移动以进行输入。</em>），<b>清除</b>解除绑定；记录映射会自动关闭自动映射。可绑定的热键有热键启用键、交换上下屏、关闭游戏、暂停/继续、快速保存、快速加载、Turbo（切换）、Turbo（按住）与组合键，组合键触发的按键在<b>配置组合键</b>中选择。按游戏设置可覆盖屏幕旋转与交换、整数缩放、死区、控件外观与按键映射。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="m7 9 2 2-2 2M12 9h4M12 13h4"/></svg>
@@ -336,7 +346,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">屏幕布局</p>
         <h2>横向六种，纵向三种。</h2>
-        <p><strong>设置 → 显示 → 屏幕布局</strong> 里横竖各自独立。所有排列——预设与自定义矩形——都由 GPU presenter 绘制，并支持屏幕旋转与交换。</p>
+        <p><strong>设置 → 布局 → 屏幕布局</strong> 里横竖各自独立；游戏内菜单也会打开同一组页面（含纵向屏幕布局与 8 档小屏幕位置）。所有排列——预设与自定义矩形——都由 GPU presenter 绘制，并支持屏幕旋转与交换。</p>
       </div>
 
       <div class="layout-block">
@@ -362,7 +372,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
         <h3>纵向 <span class="count">3 种预设</span></h3>
         <p>纵向时整组虚拟按键位于画面下方的空白带，不会遮挡屏幕；默认纵向画面与 HOME 槽设置按钮见上方虚拟按键一节。</p>
       </div>
-      <p class="fine">屏幕旋转与方向保留，自定义布局现在也随 GPU presenter 旋转与交换；若无法创建 GPU presenter，会回退到屏幕回读路径。渲染分辨率（1x–4x）仍在下次加载游戏时生效；设置 → 图形 下提供 Integer scaling 与 Screen aspect（适应 / 4:3 / 拉伸），渲染器自动选择（不再显示旧的只读 Renderer 行）。</p>
+      <p class="fine">屏幕旋转与方向保留，自定义布局现在也随 GPU presenter 旋转与交换；若无法创建 GPU presenter，会回退到屏幕回读路径。<b>内部分辨率</b>（自动 / 原生 400×240 / 2x–10x；5x–10x 非常耗性能与内存）从下次加载游戏起生效；<b>整数缩放</b>位于 设置 → 图形，旧的「画面比例」设置已移除，渲染器自动选择。横屏「大屏幕」布局新增<b>小屏幕位置</b>，可在 8 个位置中放置小屏幕，默认保持出厂的右下位置。游戏内菜单的旋转控件改为开关，<b>锁定侧滑菜单</b>可禁用竖屏时从屏幕左缘打开菜单的手势。</p>
     </div>
   </section>
 
@@ -371,7 +381,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">虚拟按键</p>
         <h2>完整的 3DS 虚拟按键。</h2>
-        <p>屏幕上的按键是完整的 New 3DS 键位，带真模拟量摇杆，并可在暂停菜单里逐项自定义。默认布局基于两套 Delta 参考皮肤（竖屏 ModernFS、横屏 ModernHybrid），关闭虚拟按键后设置按钮仍常显；快进、快速保存、快速读取、交换屏幕是可编辑的屏幕按钮。也可以在 设置 → 布局 → 控制器皮肤 导入自备的 DeltaSkin/ManicSkin 包：选中后皮肤提供按键几何，打开 <b>使用皮肤美术</b> 后还会绘制皮肤美术并决定两块屏幕的矩形。</p>
+        <p>屏幕上的按键是完整的 New 3DS 键位，带真模拟量摇杆，并可在游戏内菜单的<b>虚拟按键选项</b>页逐项自定义。默认布局基于两套 Delta 参考皮肤（竖屏 ModernFS、横屏 ModernHybrid），关闭虚拟按键后设置按钮仍常显；快进、快速保存、快速加载、交换上下屏是可编辑的屏幕按钮。也可以在 设置 → 布局 → 控制器皮肤 导入自备的 DeltaSkin/ManicSkin 包：选中后皮肤提供按键几何，打开 <b>使用皮肤美术</b> 后还会绘制皮肤美术并决定两块屏幕的矩形。</p>
       </div>
       <div class="controls-grid">
         <div class="two-shots">
@@ -388,15 +398,15 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
           <h3>完整的 New 3DS 键位</h3>
           <ul class="control-list">
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg><div><b>真模拟量 Circle Pad</b><span>每轴输出 −1…1，带小死区，手指静止时精确为 0——不是第二套十字键。</span></div></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><div><b>New 3DS C 杆</b><span>与 Circle Pad 同理；需要游戏本身读取 New 3DS 摇杆，且壳必须用当前运行库构建。默认隐藏——在「切换控制」里为读取摇杆的游戏开启。</span></div></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><div><b>New 3DS C 杆</b><span>与 Circle Pad 同理；需要游戏本身读取 New 3DS 摇杆，且壳必须用当前运行库构建。默认隐藏——在「隐藏的按键」里为读取摇杆的游戏开启。</span></div></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v16M4 12h16M12 4l-3 3M12 4l3 3M12 20l-3-3M12 20l3-3M4 12l3-3M4 12l3 3M20 12l-3-3M20 12l-3 3"/></svg><div><b>单个十字键</b><span>一个十字形控件：四个方向按压区，按住可滑动换向，按下时有触感反馈。</span></div></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="4"/><path d="M7 11v2M6 12h2M15 11.5h.01M17.5 13.5h.01"/></svg><div><b>全部按键</b><span>A/B/X/Y、L/R、ZL/ZR、Start/Select。手柄左摇杆映射 Circle Pad、右摇杆映射 C 杆，L2/R2 映射 ZL/ZR；模拟死区、物理按键重映射、2–4 键 hotkey、Standard / High contrast 屏幕控件外观与按游戏 Gamepad profile 均可配置。</span></div></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="4"/><path d="M7 11v2M6 12h2M15 11.5h.01M17.5 13.5h.01"/></svg><div><b>全部按键</b><span>A/B/X/Y、L/R、ZL/ZR、Start/Select。物理手柄的左摇杆默认映射 Circle Pad、右摇杆默认映射 C 杆；<b>游戏手柄</b>页可开启<b>自动映射手柄</b>，或逐项绑定每个按键、方向摇杆与 C 摇杆方向、十字方向键方向以及 L/R/ZL/ZR（绑定面板等待输入，清除解除绑定），并设置 9 个热键（含 Turbo 切换/按住）与组合键、按游戏 profile。Standard / High contrast 控件外观、模拟死区与逐键布局仍在游戏内「虚拟按键选项」页。</span></div></li>
             <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="4" y="11" width="16" height="10" rx="2"/></svg><div><b>多点触控 + 触感</b><span>多根手指可同时按按键、拖摇杆；触感反馈可开关。</span></div></li>
-            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><div><b>动作按钮</b><span>快进（2× 切换）、快速保存、快速读取与交换屏幕，都会出现在「切换控制」与「调整大小」里。</span></div></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><div><b>动作按钮</b><span>快进（2× 切换）、快速保存、快速加载与交换上下屏，都会出现在「隐藏的按键」与「调整大小」里。</span></div></li>
           </ul>
           <div class="vc-card">
             <h3>暂停菜单 → 虚拟按键选项</h3>
-            <p>显示/隐藏虚拟按键、开关性能覆盖层、游戏内编辑布局、逐键切换、把每个按钮或组调整为 10%–200%、调整透明度、重置为默认。关闭虚拟按键后，除始终显示的设置按钮外所有虚拟控件都会隐藏；设置按钮仍打开游戏内菜单。「切换控制」不再列出设置按钮，「调整大小」仍可改其尺寸；默认隐藏集为 ZL、ZR、C 杆、快进与交换屏幕。</p>
+            <p><b>显示虚拟按键</b>、打开<b>隐藏的按键</b>、设置<b>覆盖层透明度</b>、开关<b>触感反馈</b>、调整摇杆<b>死区</b>、选择<b>控件外观</b>（Standard 或 High contrast）并打开控制器皮肤设置（含使用皮肤美术）；<b>编辑布局</b>可在暂停画面上拖动每个控件，大小与透明度范围 10%–200% 并支持重置。关闭虚拟按键后，除始终显示的设置按钮外所有虚拟控件都会隐藏；设置按钮仍打开游戏内菜单，默认隐藏集为 ZL、ZR、C 杆、快进与交换上下屏。竖屏时从屏幕左缘侧滑也可打开游戏内菜单，开启<b>锁定侧滑菜单</b>后禁用该手势。</p>
             <div class="vc-shots">
               <figure><img src="../assets/screenshots/controls-visibility.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成切换控制页面：列表中不再出现设置按钮。"><figcaption>切换控制 · 不含设置</figcaption></figure>
               <figure><img src="../assets/screenshots/controls-size.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成调整大小页面：列表末尾仍保留设置按钮。"><figcaption>调整大小 · 含设置</figcaption></figure>
@@ -479,7 +489,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
             <span class="status">已验证路径</span>
           </div>
           <ol class="steps">
-            <li>从 Release 下载 <code>3ds2apple-0.4.1-linux-x86_64.tar.gz</code>，解压到可写目录（x86_64 Linux，X11 或 Wayland，并安装 <code>usbmuxd</code>）。载荷包含本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.6）。</li>
+            <li>从 Release 下载 <code>3ds2apple-0.5.0-linux-x86_64.tar.gz</code>，解压到可写目录（x86_64 Linux，X11 或 Wayland，并安装 <code>usbmuxd</code>）。载荷包含本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.6）。</li>
             <li><b>导入</b>你自有的已解密 ROM，用内置工具链在本地构建 GamePack；也可导入准备好的<b>已完成构建包</b>（<code>.32a</code>）并复用其 GamePack/构建缓存。用 USB 连接手机、解锁并信任电脑。</li>
             <li>在 <b>设置 → Sign in with plumesign</b> 中登录（Apple ID 与 2FA 只留在该终端），然后按 <b>部署</b>：启动器编译 GamePack、合成 IPA，用内置 plumesign-linux 签名并覆盖安装，再通过 devpush 推送游戏数据。<b>续签</b> 可在不重新构建的情况下续 7 天签名。</li>
           </ol>
@@ -524,6 +534,14 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
         <details>
           <summary>可以玩游戏更新和 DLC 吗？</summary>
           <div class="a"><p>可以，仅限你自己导出的解密内容。解密的游戏更新 CIA 会关联到已有游戏，并在启用前重新构建进该游戏的 AOT GamePack——未构建或构建失败会被拒绝，绝不会退回解释器执行。解密的 DLC CIA 会关联到基础游戏并随游戏数据推送；App 启动时发现它，并在游戏内<b>游戏数据</b>页显示运行时实际挂载了什么。DLC 只作为数据、永不执行，加密更新与加密 DLC 会被拒绝——启动器不做解密。</p></div>
+        </details>
+        <details>
+          <summary>可以修改主机的区域、语言或时钟吗？</summary>
+          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日，以及设备时钟或可编辑日期的模拟时钟。运行中的游戏在重新加载后生效。</p></div>
+        </details>
+        <details>
+          <summary>摄像头可以使用自己的图片吗？</summary>
+          <div class="a"><p>可以。设置 → 摄像头 为内置、外置左、外置右三路摄像头分别选择相册图片并设置图像翻转；未设置图片的摄像头显示黑色画面。图片在设备上解码，游戏加载时交给运行时，且只留存在本机。实体摄像头暂不支持。</p></div>
         </details>
         <details>
           <summary>为什么没有 CPU JIT？</summary>
@@ -571,9 +589,9 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
       <div class="limits">
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>macOS 仍是开发者预览</h3><p>macOS 启动器尚未自包含，真机安装尚未验证——<a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>。Windows 与 Linux 是已验证路径。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Linux 启动器更新一些</h3><p>它用内置 3dsrecomp + LLVM/LLD 23.1.6 本地构建 GamePack，用 plumesign-linux 签名/安装，并通过 usbmuxd/devpush 推送；导入的 <code>.32a</code> 包会复用其构建缓存。真机使用量比 Windows 路径少——遇到问题请到 issue 反馈。</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「切换控制」里开启。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「隐藏的按键」里开启。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。README 里的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、amiibo、麦克风、摄像头与网络/在线功能暂不包含——这些需要模拟器核心工作；控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、amiibo、麦克风、实体摄像头与网络/在线功能暂不包含——这些需要模拟器核心工作（三路模拟摄像头可显示你自备的图片）；控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
         <article class="limit legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>法律边界</h3><p>不提供 ROM、密钥、BIOS、系统文件或游戏资源，也不提供盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 无任何隶属关系。</p></div></article>
       </div>
     </div>
@@ -587,7 +605,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
           <p>3ds2apple 现已提供 Windows、macOS 与 Linux 版本。完整指南、诊断流程与全部已知限制都在 README 里。</p>
         </div>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1" rel="noopener">获取 v0.4.1</a>
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.0" rel="noopener">获取 v0.5.0</a>
           <a class="btn btn-ghost" href="https://github.com/HFYKratos/3ds2apple/blob/main/README.zh-CN.md" rel="noopener">阅读 README</a>
           <a class="btn btn-ghost" href="../press/">媒体资料</a>
         </div>
@@ -641,7 +659,7 @@ sha256sum 3ds2apple-0.4.1-linux-x86_64.tar.gz</code></pre>
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · 维护者 HFYKratos</span>
-      <span>v0.4.1 · 2026-12-02 · <a href="https://github.com/HFYKratos/3ds2apple" rel="noopener">GitHub</a></span>
+      <span>v0.5.0 · 2026-12-02 · <a href="https://github.com/HFYKratos/3ds2apple" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>
