@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/release-v0.4.0-brightgreen" alt="最新版本：v0.4.0"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-brightgreen" alt="最新版本：v0.4.1"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.4.0</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.4.1</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -69,7 +69,13 @@
     <td align="center" width="25%">✏️<br><b>游戏内编辑按键布局</b><br><sub>暂停后在画面上拖动按键，点中央「完成」保存；支持逐键显隐、10%–200% 大小与透明度。</sub></td>
     <td align="center" width="25%">💾<br><b>存档与即时存档</b><br><sub>电池存档保存在 App 容器内，每款游戏三个即时存档槽，存档管理器可导出与导入存档，以及按代码逐条开关的自备 Citra/Azahar 金手指文件。</sub></td>
     <td align="center" width="25%">⏩<br><b>快进、性能覆盖与 HUD</b><br><sub>2x 快进切换按钮、可编辑的快速存档与快速读档、可选的性能参数覆盖（位于画面顶端，显示帧率、帧生成时间、速度、应用内存与可用内存，六种位置、可开关的行与可选背景）、系统 Metal HUD（默认关闭），以及一键导出诊断。</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.6 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；高级 AOT 构建选项位于设置页。</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.6 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；高级 AOT 构建选项位于设置页。</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">🛡️<br><b>安全的启动器更新</b><br><sub>三个启动器都可从 Stable 或 Prerelease 通道检查 GitHub Releases、比较版本并按需跳过某个版本；确认更新后会下载对应平台的包，先校验声明的大小与 SHA-256，再交给独立的助手在重启时应用——从不覆盖正在运行的二进制，并保留上一版本用于回滚。离线、被限流或校验失败都会给出明确提示，不会阻塞启动器。</sub></td>
+    <td align="center" width="25%">🧩<br><b>游戏更新依然只走 AOT</b><br><sub>解密的游戏更新会按基础游戏重新构建 AOT 代码；AOT 构建缺失或失败时启动器拒绝启用该更新，构建失败会恢复上一份 GamePack，并在游戏卡片上显示 AOT 状态，手机端永远不会退回解释器。</sub></td>
+    <td align="center" width="25%">🔍<br><b>纹理包覆盖率</b><br><sub>每个导入的纹理包都会生成覆盖率报告：不同图片数、重复文件、将被忽略的 DDS/KTX 等格式、映射与翻转问题、未命中原因与命中率警告，可在游戏卡片上展开每款游戏的详情。运行时的 schema-1 覆盖率报告也能被解析并合并进同一份详情，且覆盖率报告从不会阻止导入。</sub></td>
+    <td align="center" width="25%">📀<br><b>数据型 DLC</b><br><sub>为你自有的游戏导入解密的 DLC CIA，关联到基础游戏并随游戏数据推送；App 新增的游戏数据页会列出基础游戏、更新与 DLC，以及运行时的挂载状态。DLC 只作为数据加载——从不执行，也从不经过解释器。</sub></td>
   </tr>
 </table>
 
@@ -132,6 +138,8 @@
 
 每张游戏卡片都可以导入用户自备的 Citra/Azahar PNG 纹理包（文件夹或 `.zip`）：启动器会校验、按游戏保存并随游戏数据推送，卡片上提供 **导入纹理文件夹**、**导入纹理 .zip**、**移除纹理包** 与 **重推纹理**。App 默认加载纹理包，只支持颜色 PNG（DDS/KTX 与 normal map 会被忽略）；HD 放大图会下采样到原纹理尺寸以控制内存，且只有哈希真正匹配的纹理会被替换。纹理包是自己的本地数据：不内置、不下载、不会进入签名 IPA，请只使用你有权使用的纹理包。
 
+启动器还会报告纹理包的**覆盖率**：包内有多少张不同图片、重复文件、会被忽略的 DDS/KTX 等格式、超长文件名与 `pack.json` 映射/翻转问题，并在游戏卡片上显示每款游戏的命中率行（`覆盖率：需要关注 · 2 张图片…` 或 `… 85.5% 命中`）。展开**覆盖率详情**可以查看健康状态、图片/重复/翻转计数、运行时的匹配与查找数、未命中原因、包问题与问题代码。运行时的 schema-1 覆盖率报告也能被解析并合并进这些数字。覆盖率仅供诊断：不会拒绝导入，也不会改变哪些纹理会替换；现有回退策略、HD A4/字体策略与 GameInfo 纹理包字段都保持不变。
+
 ## 游戏内编辑布局
 
 暂停任意游戏后打开 **虚拟按键选项 → 编辑布局**：每个控件都有自己的命中区，你拖动的就是抓住的那一个；中央 **完成** 保存当前方向并继续游戏。同一张卡里还有逐键显隐、10%–200% 大小与透明度，以及 **重置**。竖屏与横屏的位置分开保存。
@@ -174,10 +182,15 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 - **重复构建（macOS）**——macOS 启动器把本地 AOT 对象缓存到 `build/aot-cache/<game>`：热构建从约 5 分钟降到约 45 秒（编译时间约减少 90%），冷构建只增加约 3–4%；设置 `THREEDS2APPLE_CC_CACHE=0` 可关闭，缓存异常时自动回退真实编译。
 - **卡片操作**——每张卡片有 **立即构建**、**导出** 与红色 destructive 样式的 **移除**（保留确认弹窗）；窗口缩到最小宽度时按钮行会换行而不溢出。
 - **续签**——两个启动器的 Deploy 页都提供 **续签** 按钮：对最近一次部署合成或单游戏导出的 IPA 原地重签并覆盖安装，续上免费 Apple ID 的 7 天签名。Windows 使用内置 Impactor/plumesign；macOS 复用本机 Apple Development 证书与已保存的 entitlements/描述文件，并通过 `devicectl` 覆盖安装，因此是更新同一个 App 而不是替换。它不会重新编译、重新合成、新增游戏或更新 GamePack（这些请用部署），已安装 App 的游戏数据与存档都会保留。没有可用 IPA 时按钮禁用（请先部署或导出一次）；macOS 还需要上次签名用的 shell App，缺失时会提示先部署一次。
+- **启动器更新**——三个启动器的 **设置 → 启动器更新** 都会从 GitHub Releases 的 **Stable** 或 **Prerelease** 通道检查更新，显示发布状态，提供 **跳过此版本**（以及取消跳过），既支持手动 **立即检查**，也有不阻塞启动的后台检查。发现更新后会下载当前平台的包，先校验声明的大小与 SHA-256，再暂存并重新计算哈希；**重启并安装** 会启动一个独立助手，等启动器退出后把暂存目录换入并重新启动，因此运行中的二进制不会被替换。上一版本保留在 `launcher-updates/backup/<版本>` 下，**回滚** 会通过同一助手还原。离线、触发 GitHub 匿名 API 限流（每小时 60 次）或校验失败都会显示明确状态而不会影响启动器，应用失败会自动回滚；检查匿名使用 GitHub 公开 API，不需要账号或 token。
 
-## 解密 CIA 与游戏更新
+## 解密 CIA、游戏更新与 DLC
 
-除了 ROM 与 `.32a` 构建包，启动器还支持导入**解密的 CIA 基础游戏**（`.cia`），并可为已有游戏关联**解密的游戏更新 CIA**：启动器会检查更新，在 Windows 与 Linux 上用更新内容构建本地 AOT GamePack，并把更新作为 `Documents/Games/<BASE_TITLEID>/update.cia` 推送到基础游戏旁；App 下次启动会自动发现并加载。更新不会成为独立游戏，也不会改变基础游戏数据。加密 CIA 与加密更新会被明确拒绝——启动器不做解密。
+除了 ROM 与 `.32a` 构建包，启动器还支持导入**解密的 CIA 基础游戏**（`.cia`），并可为已有游戏关联**解密的游戏更新 CIA** 与**解密的 DLC CIA**；启动器本身不做任何解密。
+
+- **游戏更新会被重新构建，绝不解释执行**——启动器会检查更新，在 Windows、macOS 与 Linux 上按基础游戏构建本地 AOT GamePack，并把更新作为 `Documents/Games/<BASE_TITLEID>/update.cia` 推送到基础游戏旁；App 下次启动会自动发现并加载。更新属于可执行代码，因此只有 AOT 构建成功时才会启用：构建缺失或失败时启动器拒绝该更新（没有解释器兜底），重新构建前会备份上一份 GamePack 并在失败时恢复，游戏卡片会显示更新的 AOT 状态。更新不会成为独立游戏，也不会改变基础游戏数据。
+- **DLC 只作为数据**——为你自有的游戏导入的解密 DLC CIA 需要关联到基础游戏（DLC title ID 必须与基础游戏匹配），随后推送到 `Documents/Games/<BASE_TITLEID>/dlc/<DLC_TITLEID>.cia`；`GameInfo.json` 新增可选的 DLC 字段，让 App 知道预期内容。App 会在启动游戏前发现这些文件并交给运行时；新增的**游戏数据**页（游戏卡片的按住菜单项，有 DLC 时也会出现在游戏内菜单）会列出基础游戏、更新与 DLC 的 title ID、版本、大小、content 数量，以及运行时的挂载状态或拒绝原因；被拒绝的 DLC 不会阻塞基础游戏。DLC 只作为数据加载、永不执行，因此不会引入解释器路径，也不会在手机上运行代码。
+- **只接受解密内容**——加密 CIA、加密更新与加密 DLC 都会被明确拒绝；只接受你自行解密的内容，不内置也不下载任何内容，DLC 变更会随下一次部署的游戏数据一起推送。
 
 ## 截图
 
@@ -276,11 +289,15 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### 可以使用自己的纹理包吗？
 
-可以，前提是你有权使用它。在游戏卡片上导入 Citra/Azahar 颜色 PNG 纹理包（文件夹或 zip），启动器会校验并推送，App 默认加载。DDS/KTX 与 normal map 会被忽略；HD 图会下采样到原纹理尺寸，只有哈希真正匹配的纹理会替换。不内置也不下载任何纹理包。
+可以，前提是你有权使用它。在游戏卡片上导入 Citra/Azahar 颜色 PNG 纹理包（文件夹或 zip），启动器会校验并推送，App 默认加载。DDS/KTX 与 normal map 会被忽略；HD 图会下采样到原纹理尺寸，只有哈希真正匹配的纹理会替换。启动器还会报告纹理包覆盖率——不同图片、重复文件、异种格式、映射/翻转问题与命中率——但绝不会因此拒绝导入。不内置也不下载任何纹理包。
 
 ### 可以安装游戏更新吗？
 
-可以，仅限解密更新。在启动器里为已有游戏关联解密 update CIA（Windows/Linux 为「导入更新」，macOS 为「游戏更新」）并部署：更新会被推送到基础游戏旁，App 自动加载；Windows/Linux 的本地 AOT 构建会使用更新内容。加密更新会被拒绝，启动器不做解密。
+可以，仅限解密更新。在启动器里为已有游戏关联解密 update CIA（Windows/Linux 为「导入更新」，macOS 为「游戏更新」）并部署：启动器会把更新构建成本地 AOT GamePack、推送到基础游戏旁，App 自动加载。只有 AOT 构建成功时更新才会启用——未构建或构建失败会被拒绝，绝不退回解释器。加密更新会被拒绝，启动器不做解密。
+
+### 可以安装自己的 DLC 吗？
+
+可以，仅限你自己导出的解密 DLC。启动器会把解密 DLC CIA 关联到基础游戏并随游戏数据推送；App 在启动时发现它，并在游戏内**游戏数据**页显示运行时实际挂载的内容。DLC 只作为数据——永不执行、永不经过解释器——加密 DLC 会被拒绝。不内置也不下载任何 DLC。
 
 ### 多大的游戏能跑？
 
@@ -356,7 +373,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 ### 手机数据、存档与限制
 
 - 游戏数据位于 `Documents/Games/<TITLEID>/`（可在「文件」App 查看）；存档与即时存档保存在 App 容器内。
-- 纹理包位于 `Documents/data/<TITLEID>/mods/<TITLEID>/textures`；游戏更新位于游戏数据旁的 `Documents/Games/<BASE_TITLEID>/update.cia`。两者都是你自己的本地数据——不会被打进 App 或 IPA——干净卸载会一并移除。
+- 纹理包位于 `Documents/data/<TITLEID>/mods/<TITLEID>/textures`；游戏更新位于游戏数据旁的 `Documents/Games/<BASE_TITLEID>/update.cia`，解密 DLC 位于 `Documents/Games/<BASE_TITLEID>/dlc/*.cia`。这些都是你自己的本地数据——不会被打进 App 或 IPA——干净卸载会一并移除。
 - 虚拟按键在暂停菜单的 **虚拟按键选项 → 编辑布局** 里编辑（在暂停画面上拖动，再点 **完成**）；屏幕布局在 **设置 → 显示 → 屏幕布局** 里编辑。预设立即生效，自定义屏幕布局从下一次加载游戏起生效。
 - 免费 Apple ID 每台设备限 3 个 App、签名约 7 天；到期用 Deploy 页的 **续签** 续签（无需重新构建），macOS 也用同一个按钮（以本机证书重签最近的 IPA）。付费开发者账号没有这些限制。
 - 卸载 App 会删除其数据；你电脑上的 ROM 不受影响。
