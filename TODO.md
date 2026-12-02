@@ -75,7 +75,8 @@
 - [x] **RT3+UI3 合并**（main 184c261）：patch 0032 系统资料（用户名/MAC/设备 ID/游戏币/步数）、patch 0033 已解密 amiibo dump、patch 0034 shared-font env；UI 系统页 + Amiibo keys UX。
 - [x] AR 日文 ? 根因（iOS 无日文字体）；OFL 日文字体子集已生成 4,290,364 B / 60186f09… → ios-ui task-45 打包+setenv、docs task-46 OFL 法务。
 - [x] **日文字体/OFL/UI4 合并**（main `5af61e3`）：App 内嵌 OFL 子集字体 + OFL 文本、App.init setenv、诊断 shared_font；NOTICE/THIRD_PARTY/licenses 已补。
-- [ ] gpu 重建最终 shell（task-47，源 5af61e3）→ launcher 三平台资产 → qa（AR 相机/日文字体/系统项；decrypted amiibo 待 dump）→ docs 再刷资产数据 → tag/Release（需用户批准）。
+- [x] **含日文字体的最终 0.5.0 shell 构建并 pin**（main `2bc2c4c`）：IPA 11,478,319 B / `183f1cdb…`，内含 OFL 字体（4,290,364 B / `60186f09…`）+ OFL 文本；binary 含 5 系统资料 FFI + amiibo/new3ds；72/72 检查 PASS。
+- [ ] launcher 三平台最终资产 + 发布门（task-35，源 2bc2c4c）→ qa（AR 相机/日文字体/系统项；decrypted amiibo 待 dump）→ docs 再刷资产数据 → tag/Release（需用户批准）。
 - [ ] qa 最终冒烟（相机/amiibo 页 UI + New3DS + 回归；实体相机画面/amiibo 读取待用户素材→N/A）→ docs 公开文案补齐实体摄像头/Amiibo/New3DS（task-41，进行中）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
 
 ### 0.4.1 发布后清理（2026-12-02）
