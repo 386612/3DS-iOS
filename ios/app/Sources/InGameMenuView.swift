@@ -53,6 +53,10 @@ struct InGameMenuView: View {
     let dlcReport: DLCLoadReport?
     /// A warning from the DLC launch path, nil when the list applied cleanly.
     let dlcWarning: String?
+    /// 0.5.0 final Amiibo page: applies one picked .bin to the runtime (returns a
+    /// user-facing error), and removes the loaded amiibo.
+    let onLoadAmiibo: (URL) -> String?
+    let onRemoveAmiibo: () -> String?
     let orientation: ControlLayoutOrientation
     @ObservedObject var settings: AppSettings
     @ObservedObject var saveStates: SaveStateSupport
@@ -76,6 +80,8 @@ struct InGameMenuView: View {
         /// 0.5.0-beta1: the portrait layout choices, one of the in-game menu's
         /// root rows (the landscape choices stay on the Screen layout page).
         case portraitLayout
+        /// 0.5.0 final: load/remove an amiibo dump while the game runs.
+        case amiibo
     }
 
     /// NavigationStack path: [] = root, one element = a sub-page. Native
@@ -288,6 +294,7 @@ struct InGameMenuView: View {
         case .cheats: return L10n.tr("Cheats")
         case .gameData: return L10n.tr("Game data")
         case .portraitLayout: return L10n.tr("Portrait screen layout")
+        case .amiibo: return L10n.tr("Amiibo")
         }
     }
 
@@ -387,6 +394,8 @@ struct InGameMenuView: View {
             if game?.hasDLC == true { gameDataContent }
         case .portraitLayout:
             portraitLayoutContent
+        case .amiibo:
+            AmiiboPageView(onLoad: onLoadAmiibo, onRemove: onRemoveAmiibo)
         }
     }
 
@@ -405,6 +414,14 @@ struct InGameMenuView: View {
                           tint: tintPurple,
                           identifier: "menu-virtual-controls") {
                     pushPage(.virtualControls)
+                }
+                rowDivider
+                // 0.5.0 final: load/remove an amiibo while the game runs.
+                actionRow(L10n.tr("Amiibo"),
+                          systemImage: "dot.radiowaves.left.and.right",
+                          tint: tintPink,
+                          identifier: "menu-amiibo") {
+                    pushPage(.amiibo)
                 }
             }
             rowGroup {

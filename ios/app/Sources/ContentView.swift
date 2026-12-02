@@ -171,6 +171,11 @@ struct ContentView: View {
                 layoutSheet = .customPage(orientation)
             }
         }
+        .onChange(of: settings.cameraSettings) { _ in
+            // 0.5.0 final: a live-camera source/device/flip change restarts the
+            // capture to match; still pictures apply on the next game load.
+            model.cameraSettingsDidChange()
+        }
         .onChange(of: settings.renderResolution) { _ in
             model.applyRenderScale(CGFloat(SettingsScreenMetrics.currentRenderScale(
                 for: settings.renderResolution)))
@@ -201,6 +206,10 @@ struct ContentView: View {
                 // Returned from a scene transition or from the background:
                 // continue the same session with its running statistics kept.
                 model.resumeAfterInactiveScene()
+                // 0.5.0 final: the live camera was stopped when the app went to
+                // the background; restart it for the loaded game now (the
+                // resume path has a few early returns, so ask directly).
+                model.cameraSettingsDidChange()
                 // The launcher (or the Files app) can add or replace games while
                 // the app is not in front: rescan Documents/Games on return.
                 library.refresh()

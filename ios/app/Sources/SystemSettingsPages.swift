@@ -33,6 +33,18 @@ struct SystemSettingsPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: "System") {
+            // 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS.
+            Section {
+                SettingsToggleRow(
+                    title: "New 3DS mode",
+                    description: "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after the game is reloaded.",
+                    isOn: persistedBinding(settings, \.new3DSMode)
+                )
+                .accessibilityIdentifier("settings-new3ds-mode")
+            } header: {
+                Text("Emulation")
+            }
+
             Section {
                 SettingsChoiceRow(
                     title: "Region",
@@ -179,21 +191,29 @@ struct CountryPickerPage: View {
 
 // MARK: - Camera
 
-/// Settings -> Camera (0.5.0-beta1): the emulated cameras' picture source. Each
-/// of the three cameras (inner, outer left, outer right) has its own picture and
-/// its own flip; a camera can also stay blank. The picture is copied into
-/// Documents/Camera/<camera>.png, decoded to RGBA before a load, flipped by the
-/// app and handed to the runtime for that camera. A real camera device is not
-/// implemented in this version.
+/// Settings -> Camera (0.5.0): the emulated cameras' picture source. Each of the
+/// three cameras (inner, outer left, outer right) has its own source (blank, a
+/// still picture or this device's real camera), its own picture/device and its
+/// own flip. Still pictures live in Documents/Camera and are handed over before
+/// a load; the real camera is captured live while the game runs.
 struct CameraSettingsPage: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: ROMSession
 
     var body: some View {
         SettingsPageScaffold(title: "Camera") {
-            CameraSlotSection(settings: settings, slot: .inner, showsFooter: false)
-            CameraSlotSection(settings: settings, slot: .outerLeft, showsFooter: false)
-            CameraSlotSection(settings: settings, slot: .outerRight, showsFooter: true)
+            CameraSlotSection(settings: settings,
+                              slot: .inner,
+                              captureNote: model.cameraCaptureNote,
+                              showsFooter: false)
+            CameraSlotSection(settings: settings,
+                              slot: .outerLeft,
+                              captureNote: model.cameraCaptureNote,
+                              showsFooter: false)
+            CameraSlotSection(settings: settings,
+                              slot: .outerRight,
+                              captureNote: model.cameraCaptureNote,
+                              showsFooter: true)
         }
     }
 }
@@ -203,6 +223,9 @@ struct CameraSettingsPage: View {
 private struct CameraSlotSection: View {
     @ObservedObject var settings: AppSettings
     let slot: CameraSlot
+    /// Why the live camera is not running (permission, no device), from the
+    /// session; nil when it is running or no camera source is selected.
+    let captureNote: String?
     let showsFooter: Bool
 
     @State private var pickerItem: PhotosPickerItem?
@@ -237,6 +260,23 @@ private struct CameraSlotSection: View {
         )
     }
 
+    private var deviceBinding: Binding<CameraDevicePreference> {
+        Binding(
+            get: { slotSettings.device },
+            set: { newValue in
+                var camera = settings.cameraSettings
+                camera[slot].device = newValue
+                settings.cameraSettings = camera
+                settings.persist()
+            }
+        )
+    }
+
+    private var cameraAccessDenied: Bool {
+        let status = CameraCaptureService.authorizationStatus
+        return status == .denied || status == .restricted
+    }
+
     var body: some View {
         Section {
             SettingsChoiceRow(
@@ -258,6 +298,39 @@ private struct CameraSlotSection: View {
                 label: { $0.title }
             )
             .accessibilityIdentifier("settings-camera-flip-\(slot.rawValue)")
+
+            if slotSettings.source == .device {
+                // 0.5.0 final: which physical camera this slot captures.
+                SettingsChoiceRow(
+                    title: "Camera device",
+                    description: "Which physical camera this camera uses.",
+                    hint: liveCameraHint,
+                    choices: CameraCaptureService.availablePreferences(),
+                    selection: deviceBinding,
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-camera-device-\(slot.rawValue)")
+
+                SettingsInfoRow(
+                    title: "Camera access",
+                    value: CameraCaptureService.authorizationText,
+                    description: captureNote.map { LocalizedStringKey($0) }
+                )
+                .accessibilityIdentifier("settings-camera-access-\(slot.rawValue)")
+
+                if cameraAccessDenied {
+                    SettingsActionRow(
+                        title: "Open Settings",
+                        description: "Allow camera access for 3ds2apple in the system Settings app.",
+                        systemImage: "gearshape",
+                        identifier: "settings-camera-open-settings-\(slot.rawValue)"
+                    ) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                }
+            }
 
             if slotSettings.source == .picture {
                 if hasPicture, let preview {
@@ -339,7 +412,7 @@ private struct CameraSlotSection: View {
             Text(slot.title)
         } footer: {
             if showsFooter {
-                Text("Each camera can show its own picture; a real camera device is supported in a later version. A picture applies after the game is reloaded, and a camera with no picture sees a blank frame.")
+                Text("Each camera can show its own picture, this device's camera live, or a blank frame. A picture applies after the game is reloaded; the live camera starts with the game and stops when it closes. This device captures one physical camera at a time, so when both the inner and an outer camera use the live camera the back camera wins.")
             }
         }
         .onAppear(perform: refresh)
@@ -347,6 +420,23 @@ private struct CameraSlotSection: View {
             guard let item else { return }
             importPicture(item)
         }
+        .onChange(of: slotSettings.source) { source in
+            guard source == .device else { return }
+            // First use shows the system camera permission prompt (the
+            // Info.plist NSCameraUsageDescription); a denial is explained by
+            // the access row, which then offers the Settings shortcut.
+            CameraCaptureService.requestAccess { _ in }
+        }
+    }
+
+    /// The live camera note under the device picker: the chosen physical
+    /// camera's name, and the one-camera-at-a-time limit.
+    private var liveCameraHint: String? {
+        let role = slotSettings.device.resolved(for: slot)
+        guard let name = CameraCaptureService.deviceName(for: role) else {
+            return L10n.tr("This device does not have that camera; the default camera is used.")
+        }
+        return L10n.format("Using %@ while the game runs.", name)
     }
 
     private func refresh() {
