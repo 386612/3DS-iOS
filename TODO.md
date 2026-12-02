@@ -57,7 +57,8 @@
 - [x] **task-28 ios-controls（手柄页/虚拟按键页/映射 store）**：已合并 main `5329e0a`（Gamepad 页、VirtualControlsOptionsPage、ControllerMappingStore、GameControllerInput 新路径；旧路径兼容）。待 ios-ui 接线（3 处）。
 - [x] **task-27 gpu（runtime patch 0030 + per-camera FFI + 10x + 纹理转储文档）**：已合并 main `4e59cc2`。
 - [x] **task-29 ios-ui（系统/图形/布局页重做 + 三路摄像头 + 游戏内菜单 + 本地化）**：已合并 main `3092fe9`（150+ 新 key，en/zh 齐全）。
-- [ ] 0.5.0-beta1 shell 构建（gpu，VM 中）→ Lead pin → qa 真机验收 → 三平台 beta 资产 → 正式 0.5.0 发布门。
+- [x] **0.5.0-beta1 shell 构建 + pin**（main `425df1b`）：7,758,623 B / sha256 a9c13dea…，manifest 0.5.0/build1，patches 0001–0030 strict 29/29，xcodebuild BUILD SUCCEEDED，候选检查 46/46 PASS。
+- [ ] launcher 三平台 0.5.0-beta1 资产 + 发布门预演（task-30）→ qa 真机验收（task-31）→ docs（task-32）→ 正式 0.5.0 发布门。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
