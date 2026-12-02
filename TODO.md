@@ -61,7 +61,9 @@
 - [x] **自检断言对齐 0.5.0 UI**（commit `81ce288`）：perf-selfcheck 528/0、library-selfcheck 121/0；15 项旧断言更新 + 文案/本地化修正。
 - [x] **task-30 三平台 0.5.0-beta1 资产 + 发布门预演 PASS**：`out/release/v0.5.0-beta1/`（366,659,489 B，三资产 sha256 已记录），verify 34/0/0，Windows 原生 self-test 47/0/0，macOS 281/281，Linux 41 PASS；Windows shell staging 修复已提交。
 - [x] **Edit layout 回归修复**（commit `2338fce` → main `560fb5c`）：游戏内「虚拟按键选项」恢复 Edit layout 行（`menu-edit-controls`），接线 `onEditControls`。
-- [ ] 重建 shell（gpu，进行中）→ 重建三平台 beta 资产（launcher）→ qa 复验 Edit layout + 冒烟 → docs 定稿 → 正式 0.5.0 发布门。
+- [x] **CI flaky 修复**（`456ce79` → main `c589e9f`）：aot-cc-cache 自检确定选对象；CI run 46871714016 success。
+- [x] **Edit layout 修复后 shell 重建并 pin**（main `ff19af7`）：7,760,217 B / sha256 7c962db8…，manifest 0.5.0/build1，`menu-edit-controls` 已进 bin。
+- [ ] launcher 重建三平台 beta 资产（task-30，源 ff19af7）→ qa 复验 Edit layout + 冒烟 → docs 定稿（README 徽章/资产 size+sha）→ 正式 0.5.0 发布门。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
