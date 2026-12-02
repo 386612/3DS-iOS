@@ -1,0 +1,144 @@
+diff --git a/crates/zakuro-core/src/loader.rs b/crates/zakuro-core/src/loader.rs
+index 734d58e..55a917b 100644
+--- a/crates/zakuro-core/src/loader.rs
++++ b/crates/zakuro-core/src/loader.rs
+@@ -16,7 +16,13 @@ pub enum LoadError {
+ }
+ 
+ /// is a title id the same game's, its update's or its DLC's (they share the low half)
+-fn same_game(title_id: u64, program_id: u64) -> bool {
++///
++/// A game's title id, its update's and its DLC's keep the base game's low 32
++/// bits and only change the high half (0x00040000 for the game, 0x0004000E for
++/// its update, 0x0004008C for its DLC). `program_id` is the loaded title's
++/// program id, so a caller offering an update or DLC path can check it belongs
++/// before handing it to the loader.
++pub fn same_game(title_id: u64, program_id: u64) -> bool {
+     title_id & 0xFFFF_FFFF == program_id & 0xFFFF_FFFF
+ }
+ 
+@@ -40,16 +46,37 @@ pub fn attach_update(title: &mut Title, path: &std::path::Path) -> bool {
+ }
+ 
+ /// the DLC at paths that belongs to the title
++///
++/// Every file's title, version and content indexes are logged, so a device log
++/// says which of the app's DLC files were matched and what each holds.
+ fn load_dlc(title: &Title, paths: &[std::path::PathBuf]) -> Vec<zakuro_fs::Dlc> {
+     let mut found = Vec::new();
++    let program_id = title.program_id();
+     for path in paths {
+         match zakuro_fs::Dlc::load(path) {
+-            Ok(dlc) if same_game(dlc.title_id, title.program_id()) => {
+-                let held = dlc.contents.iter().filter(|content| content.offset.is_some()).count();
+-                log::info!("DLC v{} from {}, {held} of its {} contents", zakuro_fs::version_name(dlc.version), path.display(), dlc.contents.len());
++            Ok(dlc) if same_game(dlc.title_id, program_id) => {
++                let held: Vec<u16> = dlc.contents.iter().filter(|content| content.offset.is_some()).map(|content| content.index).collect();
++                let missing: Vec<u16> = dlc.contents.iter().filter(|content| content.offset.is_none()).map(|content| content.index).collect();
++                log::info!(
++                    "DLC {:016X} v{} from {}, {} of its {} contents held, indexes {:?}, left out indexes {:?}",
++                    dlc.title_id,
++                    zakuro_fs::version_name(dlc.version),
++                    path.display(),
++                    held.len(),
++                    dlc.contents.len(),
++                    held,
++                    missing,
++                );
+                 found.push(dlc);
+             }
+-            Ok(dlc) => log::warn!("{} is DLC of {:016X}, not this game, it is left out", path.display(), dlc.title_id),
++            Ok(dlc) => log::warn!(
++                "{} is DLC of {:016X} (low half {:08X}), not this game {:016X} (low half {:08X}), it is left out",
++                path.display(),
++                dlc.title_id,
++                dlc.title_id & 0xFFFF_FFFF,
++                program_id,
++                program_id & 0xFFFF_FFFF,
++            ),
+             Err(error) => log::warn!("the DLC {} can't be read, {error}, playing without it", path.display()),
+         }
+     }
+@@ -511,6 +538,16 @@ mod tests {
+         std::fs::remove_file(rom).unwrap();
+     }
+ 
++    /// the low half of a title id is what makes an update or DLC this game's, whatever the high half says
++    #[test]
++    fn the_low_half_of_a_title_id_matches_an_addon() {
++        let game = 0x0004_0000_00AB_CD00u64;
++        assert!(same_game(0x0004_000E_00AB_CD00, game), "an update matches the game it updates");
++        assert!(same_game(0x0004_008C_00AB_CD00, game), "DLC matches the game it is for");
++        assert!(!same_game(0x0004_008C_00AB_CD01, game), "another game's DLC does not match");
++        assert!(!same_game(0x0004_0000_00AB_CD01, game), "another game does not match");
++    }
++
+     /// a game given its update runs the update's code and has its DLC, an update or DLC of another game gets left out
+     #[test]
+     fn a_game_runs_with_its_update_and_dlc() {
+diff --git a/crates/zakuro-fs/src/lib.rs b/crates/zakuro-fs/src/lib.rs
+index ca3d3c8..4e4e5a1 100644
+--- a/crates/zakuro-fs/src/lib.rs
++++ b/crates/zakuro-fs/src/lib.rs
+@@ -514,6 +514,35 @@ impl Title {
+     }
+ }
+ 
++/// the program id of a game's ROM, read from its executable NCCH header only: a
++/// cartridge (NCSD), a game's CIA or a bare CXI.
++///
++/// This is the same executable NCCH `Title::load` runs, without parsing the
++/// ExHeader or the filesystems, so a caller can check a title id against a ROM
++/// before loading it (the app's DLC preflight matches DLC title ids against
++/// this). A ROM with no readable executable partition is an error, and so is an
++/// encrypted one: an offered update or DLC should be checked against the game
++/// it will run with, and an encrypted game can not be run either.
++pub fn rom_program_id(path: impl AsRef<Path>) -> Result<u64, FsError> {
++    let image = RomImage::open(path)?;
++    let data = image.data();
++    let ncch_offset = if Ncsd::detect(data) {
++        Ncsd::parse(data)?.executable_partition()?.offset
++    } else if Cia::detect(data) {
++        Cia::parse(data)?.executable().ok_or(FsError::NoExecutablePartition)?.0
++    } else if NcchHeader::detect(data) {
++        0
++    } else {
++        return Err(FsError::UnknownFormat);
++    };
++    let ncch_data = data.get(ncch_offset as usize..).ok_or(FsError::NoExecutablePartition)?;
++    let ncch = NcchHeader::parse(ncch_data)?;
++    if !ncch.is_decrypted() && ncch.crypto_method() != 0 {
++        return Err(FsError::Encrypted(ncch.crypto_method()));
++    }
++    Ok(ncch.program_id)
++}
++
+ #[cfg(test)]
+ mod addon_tests {
+     use super::*;
+@@ -566,6 +595,25 @@ mod addon_tests {
+         std::fs::remove_file(path).unwrap();
+     }
+ 
++    /// a game's program id reads from its executable NCCH, for a cartridge, an installed CIA or a bare CXI;
++    /// an update's or a DLC's CIA is not a game and is refused
++    #[test]
++    fn a_roms_program_id_comes_from_its_executable_ncch() {
++        let cxi = write("program-id", "game.cxi", &ncch(GAME, Some(&[1; 8]), &[]));
++        assert_eq!(rom_program_id(&cxi).unwrap(), GAME);
++        let game_cia = write("program-id", "game.cia", &cia(GAME, 0, &[(0, Some(&ncch(GAME, Some(&[1; 8]), &[])))]));
++        assert_eq!(rom_program_id(&game_cia).unwrap(), GAME);
++        let update = write("program-id", "update.cia", &cia(UPDATE, 0x10, &[(0, Some(&ncch(UPDATE, Some(&[2; 8]), &[])))]));
++        assert!(matches!(rom_program_id(&update), Err(FsError::NotAGame(_))));
++        let dlc = write("program-id", "dlc.cia", &cia(DLC, 1, &[(0, Some(&ncch(DLC, None, &[])))]));
++        assert!(matches!(rom_program_id(&dlc), Err(FsError::NotAGame(_))));
++        let junk = write("program-id", "junk.bin", b"not a rom");
++        assert!(matches!(rom_program_id(&junk), Err(FsError::UnknownFormat)));
++        for path in [cxi, game_cia, update, dlc, junk] {
++            std::fs::remove_file(path).unwrap();
++        }
++    }
++
+ 
+ 
+ #[cfg(test)]

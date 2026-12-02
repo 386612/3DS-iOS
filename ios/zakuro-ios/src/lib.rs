@@ -8,8 +8,9 @@
 //!
 //! ## Error reporting
 //!
-//! `zk_create`, the saved-state calls in [`savestate`] and the hardware and
-//! presenter calls record a human-readable, thread-local message on failure;
+//! `zk_create`, the saved-state calls in [`savestate`], the hardware and
+//! presenter calls and [`zk_set_dlc_paths`] record a human-readable,
+//! thread-local message on failure;
 //! [`zk_last_error`] returns it. A successful `zk_create`, state measurement,
 //! state copy or state load clears the message. Calls that only read
 //! diagnostics never touch it.
@@ -112,6 +113,22 @@
 //! directory, and the build carries no bundled code database (see
 //! `patches/0011-remove-enhancements-data.patch`).
 //!
+//! ## Downloadable content (DLC)
+//!
+//! A title's DLC are data packs it opens by content index; they come as
+//! decrypted CIAs and the launcher pushes them beside the game's data. The app
+//! discovers them (its own folder layout) and hands their paths to
+//! [`zk_set_dlc_paths`] before [`zk_create`] / [`presenter::zk_create_presented`];
+//! the load checks every file before the loader reads it: a decrypted DLC CIA
+//! whose title id **low half** matches the base game's (the loader's own
+//! `same_game` rule), holding readable RomFS contents. Encrypted files, a base
+//! game or update CIA (those carry executable code), DLC of another game and
+//! incomplete files are refused and logged, never attached: the base game still
+//! runs, [`zk_dlc_status`] says what attached and why the rest did not, and the
+//! AOT-only path is unchanged because DLC bytes are only read through their
+//! RomFS and never executed. `ios/zakuro-ios/docs/dlc.md` has the data contract
+//! and the app-facing signature.
+//!
 //! Zakuro's own `log` records (the loader's linked-code warnings, GPU warnings)
 //! are forwarded to stderr by [`zk_create`], because an iOS app installs no
 //! logger and they would otherwise be dropped.
@@ -131,6 +148,7 @@ use zakuro_core::{Config, FrameOutcome, System};
 use zakuro_gpu::SharedDevice;
 
 mod cheats;
+mod dlc;
 mod gamepack;
 mod perf;
 mod presenter;
@@ -831,6 +849,20 @@ fn recompiled_status_text(system: *mut c_void) -> String {
     }
 }
 
+/// The text [`zk_dlc_status`] returns: what the load attached and what it left
+/// out, kept per handle by the `dlc` module.
+fn dlc_status_text(system: *mut c_void) -> String {
+    // SAFETY: `system` is either NULL or a live handle from `zk_create`; only
+    // read here, on the caller's serial queue.
+    let Some(system) = (unsafe { (system as *mut System).as_ref() }) else {
+        return "no system: zk_dlc_status needs a handle returned by zk_create".to_owned();
+    };
+    match dlc::report_for(system as *const System as usize) {
+        Some(report) => report,
+        None => "no DLC: no DLC paths were set for the load that made this system".to_owned(),
+    }
+}
+
 /// Logs whether the loaded system will run the code linked into this build, so a
 /// device run shows the answer even when the app does not display
 /// [`zk_recompiled_status`].
@@ -887,8 +919,9 @@ fn log_linked_outcome(system: &System) {
 /// `zk_create`, the saved-state calls (`zk_save_state_size`,
 /// `zk_save_state_copy`, `zk_load_state`), the cheat calls (`zk_cheats_load`,
 /// `zk_cheats_save`, `zk_cheats_set_enabled`), the hardware switches and the
-/// presenter calls record their failures here; a successful `zk_create`,
-/// state measurement/copy/load or cheat load/save/enable clears the message.
+/// presenter calls, and `zk_set_dlc_paths` record their failures here; a
+/// successful `zk_create`, state measurement/copy/load or cheat
+/// load/save/enable clears the message.
 ///
 /// The returned pointer is owned by this library and remains valid until the
 /// next call that records or clears an error on **the same thread**. Copy the
@@ -946,8 +979,10 @@ pub extern "C" fn zk_linked_program_id() -> u64 {
 ///
 /// This is also where the diagnostics start: it installs the stderr logger that
 /// forwards Zakuro's own records, logs whether the code linked into this build
-/// (if any) is running, and resets the frame-time window reported by
-/// [`zk_last_frame_micros`] and the periodic `zk_perf` line.
+/// (if any) is running, checks the DLC paths [`zk_set_dlc_paths`] stored
+/// against the base game before the loader reads them, and resets the
+/// frame-time window reported by [`zk_last_frame_micros`] and the periodic
+/// `zk_perf` line.
 #[no_mangle]
 pub extern "C" fn zk_create(rom: *const c_char, data_dir: *const c_char) -> *mut c_void {
     create_system(rom, data_dir, None, false)
@@ -1007,6 +1042,32 @@ pub(crate) fn create_system(
         } else {
             eprintln!("zk_create: update path {} does not exist; loading the base game", update.display());
         }
+    }
+    // DLC the app offered for this load. Every file is checked against the base
+    // game (its title id low half, decryption and readable contents) before the
+    // loader reads it, so a refused file never reaches Config.dlc; the reasons
+    // are logged here and reported by zk_dlc_status. DLC is data-only: it is
+    // read through its RomFS and never executed, so the AOT-only path stands.
+    let dlc_paths = dlc::pending_paths();
+    let mut dlc_rejections: Vec<String> = Vec::new();
+    let mut dlc_notes: Vec<String> = Vec::new();
+    if !dlc_paths.is_empty() {
+        let preflight = dlc::preflight(&rom, &dlc_paths);
+        config.dlc = preflight.accepted;
+        dlc_rejections = preflight.rejected;
+        dlc_notes = preflight.noted;
+        for line in &dlc_rejections {
+            eprintln!("zk_create: DLC left out: {line}");
+        }
+        for line in &dlc_notes {
+            eprintln!("zk_create: DLC note: {line}");
+        }
+        eprintln!(
+            "zk_create: {} of {} DLC file(s) passed the preflight; DLC is data-only (read \
+             through its RomFS, never executed), so the AOT-only path is unchanged",
+            config.dlc.len(),
+            dlc_paths.len()
+        );
     }
     // A presented load draws on the presenter's device and always asks for the
     // GPU renderer (the app shows the screens through its Metal layer). A plain
@@ -1130,7 +1191,20 @@ pub(crate) fn create_system(
             log_hardware_outcome(&system);
             log_presentation_outcome(&system, presented);
             log_texture_pack_outcome(&system);
-            Box::into_raw(Box::new(system)) as *mut c_void
+            // The DLC report for this load, kept with the handle so
+            // zk_dlc_status answers for it even after the pending paths change.
+            let dlc_report = if dlc_paths.is_empty() {
+                None
+            } else {
+                let report = dlc::report(&system, &dlc_rejections, &dlc_notes);
+                eprintln!("zk_create: {report}");
+                Some(report)
+            };
+            let handle = Box::into_raw(Box::new(system)) as *mut c_void;
+            if let Some(report) = dlc_report {
+                dlc::remember_report(handle as usize, report);
+            }
+            handle
         }
         Err(error) => {
             let message = format!("zk_create: failed to load {}: {error}", rom.display());
@@ -1283,6 +1357,26 @@ pub extern "C" fn zk_recompiled(system: *mut c_void) -> i32 {
 #[no_mangle]
 pub extern "C" fn zk_recompiled_status(system: *mut c_void) -> *const c_char {
     set_status_text(recompiled_status_text(system))
+}
+
+/// What the runtime did with the DLC paths set for this system's load, in one
+/// line: every CIA it attached (title id, version, path and the content indexes
+/// it holds) and every file it left out with the reason (encrypted, a base game
+/// or update CIA, another game's DLC, incomplete).
+///
+/// A refused file never fails the load: the base game runs without it, and this
+/// line tells the app which files to show as unavailable and why. The pointer is
+/// owned by this library and remains valid until the next status call on the
+/// same thread; copy it (`String(cString:)` in Swift), do not free it. A NULL
+/// handle gets a readable line instead of an error, like
+/// [`zk_recompiled_status`]. Call it on the runtime's serial queue.
+///
+/// The report belongs to the load that made the handle: changing
+/// [`zk_set_dlc_paths`] afterwards does not change it, and a new
+/// `zk_create` is needed for new DLC to attach.
+#[no_mangle]
+pub extern "C" fn zk_dlc_status(system: *mut c_void) -> *const c_char {
+    set_status_text(dlc_status_text(system))
 }
 
 /// Starts the guest-PC sampling profiler for this `System`.
@@ -1443,6 +1537,83 @@ pub extern "C" fn zk_set_update_path(path: *const c_char) -> i32 {
             }
         }
     }
+    0
+}
+
+/// Sets the decrypted DLC CIAs the next zk_create/zk_create_presented loads
+/// with, or clears them.
+///
+/// `paths` is `count` NUL-terminated UTF-8 paths to the title's decrypted DLC
+/// CIAs, in the order the app found them. The launcher pushes them to
+/// Documents/Games/<BASE_TITLE_ID>/dlc/ and the app owns that layout: it
+/// discovers the files and passes their paths here. `paths` NULL or `count` 0
+/// clears the setting, so the next load runs the base game without DLC.
+///
+/// The paths are only stored here; the next load checks every file before the
+/// loader reads it, against the base game's title id **low half** (a game and
+/// its DLC differ only in the title id's high half, the loader's own
+/// `same_game` rule) and for a readable, decrypted RomFS. An encrypted file, a
+/// base game or update CIA (which carries executable code), another game's DLC
+/// and a file holding none of its contents are refused and logged, never
+/// attached; the base game still loads, so a refused file is a status
+/// ([zk_dlc_status]) rather than a failed create. DLC is data-only: its bytes
+/// are read through the RomFS and never executed, so the AOT-only path stands.
+///
+/// The setting is process-wide and applies to the next load; a loaded system
+/// keeps the DLC it started with. It is like zk_set_update_path in that it is
+/// read by the load and never touches a system already running.
+///
+/// Returns 0 on success; -1 for a NULL path array with a non-zero count, a
+/// NULL, non-UTF-8 or empty path, or more files than a title may attach (64).
+/// The setting is then left unchanged and the reason is in [zk_last_error] on
+/// the calling thread.
+#[no_mangle]
+pub extern "C" fn zk_set_dlc_paths(paths: *const *const c_char, count: u32) -> i32 {
+    let count = count as usize;
+    if count == 0 {
+        dlc::store_paths(Vec::new());
+        eprintln!("zk_set_dlc_paths: no DLC for the next load");
+        return 0;
+    }
+    if paths.is_null() {
+        let message = "zk_set_dlc_paths: the path array is NULL but the count is not zero";
+        eprintln!("{message}");
+        set_last_error(message);
+        return -1;
+    }
+    if count > dlc::MAX_DLC_FILES {
+        let message = format!(
+            "zk_set_dlc_paths: {count} files is more than the {} a title may attach",
+            dlc::MAX_DLC_FILES
+        );
+        eprintln!("{message}");
+        set_last_error(message);
+        return -1;
+    }
+    let mut next = Vec::with_capacity(count);
+    for index in 0..count {
+        // SAFETY: the caller passes an array of `count` NUL-terminated string
+        // pointers that stays valid for the duration of this call. The pointer
+        // is read, not retained.
+        let pointer = unsafe { *paths.add(index) };
+        let Some(path) = read_c_string(pointer) else {
+            let message = format!("zk_set_dlc_paths: path {index} is NULL or not valid UTF-8");
+            eprintln!("{message}");
+            set_last_error(message);
+            return -1;
+        };
+        if path.is_empty() {
+            let message = format!("zk_set_dlc_paths: path {index} is empty");
+            eprintln!("{message}");
+            set_last_error(message);
+            return -1;
+        }
+        next.push(PathBuf::from(path));
+    }
+    eprintln!(
+        "zk_set_dlc_paths: the next load checks {count} DLC file(s) against the base game"
+    );
+    dlc::store_paths(next);
     0
 }
 
@@ -1818,6 +1989,9 @@ pub extern "C" fn zk_destroy(system: *mut c_void) {
         // The handle's measured saved state is owned by this library, not by the
         // `System`; release it before the pointer can be handed to a new system.
         savestate::forget(system);
+        // Drop the DLC report kept for this handle, so a freed address can not
+        // answer for a later system.
+        dlc::forget_report(system as usize);
         // SAFETY: `system` is a pointer produced by `zk_create` (a `Box<System>`
         // leaked through `Box::into_raw`) and is freed exactly once here. The C
         // ABI requires the caller to stop using the handle afterwards.
@@ -1836,12 +2010,13 @@ mod tests {
     use zakuro_core::{Config, System};
 
     use super::{
-        clear_last_error, keyboard_request_json, render_scale, set_last_error, store_render_scale,
-        zk_answer_keyboard, zk_create, zk_hardware_status, zk_keyboard_pending,
-        zk_keyboard_request_json, zk_last_audio_take_micros, zk_last_error,
-        zk_last_frame_gpu_busy_micros, zk_last_frame_micros,
-        zk_last_screen_read_micros, zk_linked_code, zk_linked_program_id, zk_profiler_hot_spots,
-        zk_profiler_start, zk_recompiled, zk_recompiled_status, zk_set_hardware_option,
+        clear_last_error, dlc, keyboard_request_json, render_scale, set_last_error,
+        store_render_scale, zk_answer_keyboard, zk_create, zk_destroy, zk_dlc_status,
+        zk_hardware_status, zk_keyboard_pending, zk_keyboard_request_json,
+        zk_last_audio_take_micros, zk_last_error,
+        zk_last_frame_gpu_busy_micros, zk_last_frame_micros, zk_last_screen_read_micros,
+        zk_linked_code, zk_linked_program_id, zk_profiler_hot_spots, zk_profiler_start,
+        zk_recompiled, zk_recompiled_status, zk_set_dlc_paths, zk_set_hardware_option,
         zk_set_hardware_renderer, zk_set_render_scale, zk_set_texture_packs,
         zk_set_vulkan_library, texture_packs_enabled, DEFAULT_RENDER_SCALE,
         KEYBOARD_JSON_MAX_BYTES, MAX_RENDER_SCALE, MIN_RENDER_SCALE, RENDER_SCALE,
@@ -2413,4 +2588,203 @@ mod tests {
         assert_eq!(zk_set_texture_packs(1), 0);
         assert!(texture_packs_enabled());
     }
+
+    // -- Downloadable content (DLC) ------------------------------------------
+
+    /// The synthetic DLC integration tests' game title id; no real game has it.
+    const DLC_TEST_GAME: u64 = 0x0004_0000_0FF3_DE21;
+    /// The fixture game's DLC title id: the same low half, the DLC high half.
+    const DLC_TEST_DLC: u64 = 0x0004_008C_0FF3_DE21;
+
+    /// Calls `zk_set_dlc_paths` with these paths, keeping their strings alive
+    /// for the call. An empty slice clears the setting.
+    fn set_dlc_paths(paths: &[std::path::PathBuf]) -> i32 {
+        let owned: Vec<std::ffi::CString> = paths
+            .iter()
+            .map(|path| {
+                std::ffi::CString::new(path.to_string_lossy().as_bytes())
+                    .expect("test paths have no NUL")
+            })
+            .collect();
+        let pointers: Vec<*const c_char> = owned.iter().map(|path| path.as_ptr()).collect();
+        let (array, count) = if pointers.is_empty() {
+            (ptr::null(), 0)
+        } else {
+            (pointers.as_ptr(), pointers.len() as u32)
+        };
+        zk_set_dlc_paths(array, count)
+    }
+
+    /// Copies the text `zk_dlc_status` just wrote for `system`.
+    fn dlc_status(system: *mut c_void) -> String {
+        let pointer = zk_dlc_status(system);
+        assert!(!pointer.is_null(), "DLC status text is never NULL");
+        // SAFETY: pointer owned by the library and valid until the next status
+        // call on this thread; read immediately.
+        unsafe { CStr::from_ptr(pointer) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// A synthetic decrypted base game (CXI) of the DLC fixture title.
+    fn synthetic_game_rom() -> std::path::PathBuf {
+        zakuro_fs::testing::write(
+            "dlc-create",
+            "game.cxi",
+            &zakuro_fs::testing::ncch(DLC_TEST_GAME, Some(&[1; 8]), &[]),
+        )
+    }
+
+    /// A synthetic decrypted DLC CIA of `title` holding one content with a RomFS.
+    fn synthetic_dlc(title: u64, name: &str) -> std::path::PathBuf {
+        let content = zakuro_fs::testing::ncch(title, None, &[("d.bin", b"y")]);
+        let data = zakuro_fs::testing::cia(title, 0x0410, &[(0, Some(content.as_slice()))]);
+        zakuro_fs::testing::write("dlc-create", name, &data)
+    }
+
+    /// `zk_set_dlc_paths` refuses bad arguments, leaves the setting unchanged on
+    /// failure and clears it with NULL/0.
+    #[test]
+    fn dlc_paths_arguments_are_checked() {
+        let _guard = dlc::test_lock();
+
+        // A NULL array with a non-zero count is an argument error, not a clear.
+        clear_last_error();
+        assert_eq!(zk_set_dlc_paths(ptr::null(), 1), -1);
+        assert!(last_error_text()
+            .unwrap_or_default()
+            .contains("path array is NULL"));
+
+        // A non-UTF-8 path is refused and the previous setting is kept.
+        let before = dlc::pending_paths();
+        let bad = b"bad\xFFpath\0";
+        let pointers = [bad.as_ptr() as *const c_char];
+        clear_last_error();
+        assert_eq!(zk_set_dlc_paths(pointers.as_ptr(), 1), -1);
+        assert!(last_error_text()
+            .unwrap_or_default()
+            .contains("not valid UTF-8"));
+        assert_eq!(
+            dlc::pending_paths(),
+            before,
+            "a failed call leaves the setting unchanged"
+        );
+
+        // A NULL element and an empty path are refused too.
+        let pointers = [ptr::null()];
+        clear_last_error();
+        assert_eq!(zk_set_dlc_paths(pointers.as_ptr(), 1), -1);
+        assert!(last_error_text()
+            .unwrap_or_default()
+            .contains("NULL or not valid UTF-8"));
+        let empty = b"\0";
+        let pointers = [empty.as_ptr() as *const c_char];
+        clear_last_error();
+        assert_eq!(zk_set_dlc_paths(pointers.as_ptr(), 1), -1);
+        assert!(last_error_text().unwrap_or_default().contains("empty"));
+
+        // More files than a title may attach is an argument error as well.
+        let path = std::ffi::CString::new("/tmp/too-many.cia").expect("no NUL");
+        let pointers = vec![path.as_ptr(); dlc::MAX_DLC_FILES + 1];
+        clear_last_error();
+        assert_eq!(
+            zk_set_dlc_paths(pointers.as_ptr(), pointers.len() as u32),
+            -1
+        );
+        assert!(last_error_text().unwrap_or_default().contains("more than"));
+
+        // NULL and a zero count both clear the setting.
+        assert_eq!(zk_set_dlc_paths(ptr::null(), 0), 0);
+        assert!(dlc::pending_paths().is_empty());
+        assert_eq!(set_dlc_paths(&[]), 0);
+        assert!(dlc::pending_paths().is_empty());
+    }
+
+    /// The setter stores the paths for the next load, in order, until replaced.
+    #[test]
+    fn dlc_paths_are_stored_for_the_next_load() {
+        let _guard = dlc::test_lock();
+        let paths = [
+            std::path::PathBuf::from("/tmp/one.cia"),
+            std::path::PathBuf::from("/tmp/two.cia"),
+        ];
+        assert_eq!(set_dlc_paths(&paths), 0);
+        assert_eq!(dlc::pending_paths(), paths);
+        assert_eq!(set_dlc_paths(&[]), 0);
+        assert!(dlc::pending_paths().is_empty());
+    }
+
+    /// `zk_dlc_status` answers for a handle, and a NULL handle gets a readable line.
+    #[test]
+    fn dlc_status_needs_a_system() {
+        let text = dlc_status(ptr::null_mut());
+        assert!(text.contains("no system"), "unexpected: {text}");
+    }
+
+    /// A valid decrypted DLC of the game is attached by the next zk_create, and
+    /// the status reports its title, version and contents.
+    #[test]
+    fn a_valid_dlc_attaches_to_the_synthetic_game() {
+        let _guard = dlc::test_lock();
+        let game = synthetic_game_rom();
+        let dlc_path = synthetic_dlc(DLC_TEST_DLC, "valid.cia");
+        assert_eq!(set_dlc_paths(&[dlc_path.clone()]), 0);
+        let game_path = std::ffi::CString::new(game.to_string_lossy().as_bytes()).expect("no NUL");
+
+        let system = zk_create(game_path.as_ptr(), ptr::null());
+        assert!(!system.is_null(), "a synthetic game with a valid DLC must load");
+        // SAFETY: a live handle from zk_create, read on this (test) thread
+        // before it is destroyed.
+        let loaded = unsafe { &*(system as *const System) };
+        assert_eq!(
+            loaded
+                .dlc
+                .iter()
+                .map(|dlc| dlc.title_id)
+                .collect::<Vec<_>>(),
+            vec![DLC_TEST_DLC]
+        );
+        let status = dlc_status(system);
+        assert!(status.contains("1 DLC attached"), "unexpected: {status}");
+        assert!(status.contains("0004008C0FF3DE21"), "unexpected: {status}");
+        assert!(status.contains("v1.1.0"), "unexpected: {status}");
+        assert!(status.contains("indexes [0]"), "unexpected: {status}");
+        assert!(!status.contains("left out"), "unexpected: {status}");
+
+        zk_destroy(system);
+        assert_eq!(set_dlc_paths(&[]), 0);
+        std::fs::remove_file(game).unwrap();
+        std::fs::remove_file(dlc_path).unwrap();
+    }
+
+    /// A refused DLC does not fail the load: the base game runs without it and
+    /// the status says which file was left out and why.
+    #[test]
+    fn a_refused_dlc_does_not_fail_the_load() {
+        let _guard = dlc::test_lock();
+        let game = synthetic_game_rom();
+        // DLC of another game: same high half, a different low half.
+        let other = 0x0004_008C_0FF3_DE22u64;
+        let dlc_path = synthetic_dlc(other, "other-game.cia");
+        assert_eq!(set_dlc_paths(&[dlc_path.clone()]), 0);
+        let game_path = std::ffi::CString::new(game.to_string_lossy().as_bytes()).expect("no NUL");
+
+        let system = zk_create(game_path.as_ptr(), ptr::null());
+        assert!(!system.is_null(), "the base game must load without the refused DLC");
+        // SAFETY: a live handle from zk_create, read before it is destroyed.
+        let loaded = unsafe { &*(system as *const System) };
+        assert!(loaded.dlc.is_empty(), "a refused DLC must not attach");
+        let status = dlc_status(system);
+        assert!(status.contains("no DLC attached"), "unexpected: {status}");
+        assert!(status.contains("left out"), "unexpected: {status}");
+        assert!(status.contains("low half"), "unexpected: {status}");
+
+        zk_destroy(system);
+        // The report goes with the handle.
+        assert!(dlc::report_for(system as usize).is_none());
+        assert_eq!(set_dlc_paths(&[]), 0);
+        std::fs::remove_file(game).unwrap();
+        std::fs::remove_file(dlc_path).unwrap();
+    }
 }
+
