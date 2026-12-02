@@ -63,7 +63,8 @@
 - [x] **Edit layout 回归修复**（commit `2338fce` → main `560fb5c`）：游戏内「虚拟按键选项」恢复 Edit layout 行（`menu-edit-controls`），接线 `onEditControls`。
 - [x] **CI flaky 修复**（`456ce79` → main `c589e9f`）：aot-cc-cache 自检确定选对象；CI run 46871714016 success。
 - [x] **Edit layout 修复后 shell 重建并 pin**（main `ff19af7`）：7,760,217 B / sha256 7c962db8…，manifest 0.5.0/build1，`menu-edit-controls` 已进 bin。
-- [ ] launcher 重建三平台 beta 资产（task-30，源 ff19af7）→ qa 复验 Edit layout + 冒烟 → docs 定稿（README 徽章/资产 size+sha）→ 正式 0.5.0 发布门。
+- [x] **beta 资产用新 shell 重建**（launcher 源 ff19af7）：Windows 154,774,814 / macOS 6,418,236 / Linux 205,480,618 B，verify 34/0/0；qa 重装复验 Edit layout。
+- [ ] **正式 0.5.0 阶段**：包标签 0.5.0（main `03cb1c5`）→ gpu 重建最终 shell（task-34）→ Lead pin → launcher 最终三资产 + 完整发布门（task-35）→ qa 最终冒烟 → docs 填最终资产/README 徽章 → tag/Release（需用户批准）。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
