@@ -1,7 +1,18 @@
 # TODO — 3ds2apple
 
-> 2026-12-01 · v0.3.5 已发布；0.3.6 功能已实现（未发布）；0.4.0 大版本规划中。
+> 2026-12-02 · 0.4.0 已发布（GitHub Latest）；0.3.6 内容已随 0.4.0 发布；下一轮 0.5.0 规划中。
 > 当前状态、发布数据和实验结论见 `.internal/PROJECT_HANDOFF.md`；历史版本条目已压缩归档。
+
+## 0.5.0 — planning（0.4.0 已发布）
+
+> 详见 .internal/0.5.0-iteration-plan.md；优先级待用户确认。
+
+- [ ] **启动器版本检查与更新（P0）**：三平台 launcher 查询 GitHub Releases、semver 比较、提示/引导更新；资产 SHA256/平台/架构校验，不在运行中自替换；支持离线/限流/预发布降级。验收：最新/落后/离线/限流/预发布五状态 + 三平台构建。
+- [ ] **游戏更新完整性（P1）**：补齐 macOS 本地 AOT update 构建与更新 UI；多 title update 验证；保持 Windows/Linux 现有能力。
+- [ ] **兼容性/性能矩阵（P1）**：更多大型游戏真机验收（用户自有 ROM），记录内存/首启/帧率/AOT fallback；不承诺未验证作品。
+- [ ] **DLC MVP（P1/P2，范围待定）**：decrypted DLC CIA 导入/关联/推送/加载；runtime Config.dlc 已有，需 launcher+iOS+GameInfo+per-title 验证。
+- [ ] **纹理包工具/覆盖率（P2）**：更多 pack 格式/覆盖率诊断；可选 HD font atlas 转换；不降低 0023–0026 安全回退。
+- [ ] **Emulator core 大项（P3，独立评估）**：Amiibo、麦克风、摄像头、网络等，暂不塞进 0.5.0。
 
 ## 0.3.6 — in progress（依赖已升级；功能开发中）
 
