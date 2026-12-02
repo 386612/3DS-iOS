@@ -66,7 +66,8 @@
 - [x] **beta 资产用新 shell 重建**（launcher 源 ff19af7）：Windows 154,774,814 / macOS 6,418,236 / Linux 205,480,618 B，verify 34/0/0；qa 重装复验 Edit layout。
 - [x] **最终 0.5.0 shell 构建并 pin**（main `90f1d34`）：7,760,211 B / sha256 `521cfe64…`，manifest 0.5.0/build1，Info.plist 0.5.0/build1/package 0.5.0，`menu-edit-controls`+`onEditLayout` 在包内。
 - [ ] **用户新增（2026-12-02）**：正式 0.5.0 必须包含实体摄像头（真实手机摄像头）、amiibo 读取/加载、New 3DS 模式等全部“评估可实现”功能 → 当前 final 资产作废；gpu task-37 / ios-ui task-38 进行中，待用户提供 amiibo `.bin` dump 与确认附加系统项。
-- [ ] 功能完成后：重建 shell → 重建三平台资产（launcher）→ qa 复验（实体摄像头/amiibo）→ docs 定稿 → tag/Release（需用户批准）。
+- [x] **实体摄像头/amiibo/New3DS 功能实现并合并**（main `24e99b8`）：gpu patch 0031（amiibo nfc:u + crypto；无 key 时无 tag）、camera live、New3DS FFI；ios-ui AVFoundation 采集/权限、游戏内 Amiibo 页、New3DS 开关。
+- [ ] gpu 重建最终 shell（task-39）→ launcher 三平台资产 → qa 复验（需用户提供相机/amiibo 游戏 ROM + amiibo .bin/key）→ docs → tag/Release。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
