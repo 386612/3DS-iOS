@@ -68,7 +68,8 @@
 - [ ] **用户新增（2026-12-02）**：正式 0.5.0 必须包含实体摄像头（真实手机摄像头）、amiibo 读取/加载、New 3DS 模式等全部“评估可实现”功能 → 当前 final 资产作废；gpu task-37 / ios-ui task-38 进行中，待用户提供 amiibo `.bin` dump 与确认附加系统项。
 - [x] **实体摄像头/amiibo/New3DS 功能实现并合并**（main `24e99b8`）：gpu patch 0031（amiibo nfc:u + crypto；无 key 时无 tag）、camera live、New3DS FFI；ios-ui AVFoundation 采集/权限、游戏内 Amiibo 页、New3DS 开关。
 - [x] **amiitool（MIT）法务归属**：NOTICE + THIRD_PARTY.md 已补补版权/MIT 全文（commit `209aed9` → main `02118b7`），发布包自动携带。
-- [ ] gpu 重建最终 shell（task-39，进行中）→ launcher 三平台资产 → qa 复验（需用户提供相机/amiibo 游戏 ROM + amiibo .bin/key）→ docs → tag/Release。
+- [x] **最终 0.5.0 shell（实体摄像头/amiibo/New3DS）构建并 pin**（main `cc70a48`，7,856,687 B / `3b003a7b…`，55/55 检查含 NSCameraUsageDescription/新 FFI）。
+- [ ] launcher 三平台最终资产 + 发布门（task-35，源 cc70a48）→ qa 复验（需用户提供相机/amiibo 游戏 ROM + amiibo .bin/key）→ docs → tag/Release。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
