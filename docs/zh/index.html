@@ -214,7 +214,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">功能</p>
         <h2>完整功能。</h2>
-        <p>全屏游玩、完整的 New 3DS 键位与完整手柄映射、GPU 绘制的屏幕布局、扩充后的主机设置（区域、摄像头图片、最高 10 倍内部分辨率与纹理工具）、自备金手指、纹理包与 DLC，以及包办整条流水线并保持自身更新的启动器。</p>
+        <p>全屏游玩、完整的 New 3DS 键位与完整手柄映射、GPU 绘制的屏幕布局、扩充后的主机设置（区域、摄像头图片与实体摄像头实时画面、amiibo 加载、New 3DS 模式、最高 10 倍内部分辨率与纹理工具）、自备金手指、纹理包与 DLC，以及包办整条流水线并保持自身更新的启动器。</p>
       </div>
       <div class="features">
         <article class="feature">
@@ -285,12 +285,17 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
           <h3>分组设置与游戏内菜单</h3>
-          <p>设置页采用 iOS 26/27 inset-grouped 分组——General、System、Camera、Gamepad、Cheats、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，子页为原生 push/pop。系统页管理模拟主机自身的资料（区域、可搜索的国家/地区、12 种语言、生日、设备或模拟系统时钟），调试页可开启「每条消息都刷新日志输出」。</p>
+          <p>设置页采用 iOS 26/27 inset-grouped 分组——General、System、Camera、Gamepad、Cheats、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，子页为原生 push/pop。系统页管理模拟主机自身的资料（区域、可搜索的国家/地区、12 种语言、生日、设备或模拟系统时钟、New 3DS 模式），调试页可开启「每条消息都刷新日志输出」，游戏内菜单的 Amiibo 页可加载你自备的标签。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="9" rx="4"/><path d="M8 11v3M6.5 12.5h3M16 11.5h.01M18 14h.01"/></svg>
           <h3>主机系统设置与摄像头</h3>
-          <p><b>系统</b>页设置模拟 3DS 对外报告的资料——区域（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日（月与日）与系统时钟（设备时钟，或可编辑日期的模拟时钟）——页面会说明重新加载游戏后生效。<b>摄像头</b>页为内置、外置左、外置右三路摄像头分别设置<b>摄像头图像来源</b>（空白，或从相册选择图片）与<b>图像翻转</b>（无、水平翻转、垂直翻转、双向翻转）；未设置图片的摄像头显示黑色画面，实体摄像头暂不支持。</p>
+          <p><b>系统</b>页设置模拟 3DS 对外报告的资料——区域（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日（月与日）、系统时钟（设备时钟，或可编辑日期的模拟时钟）与 <b>New 3DS 模式</b>开关——页面会说明重新加载游戏后生效。<b>摄像头</b>页为内置、外置左、外置右三路摄像头分别设置<b>摄像头图像来源</b>——空白、从相册选择的图片，或<b>本设备摄像头的实时画面</b>——<b>图像翻转</b>（无、水平翻转、垂直翻转、双向翻转），实时摄像头还可选择实体<b>摄像头设备</b>（前置、后置、后置超广角、后置长焦）。实时摄像头会请求相机权限，随游戏启动，以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此内置与某个外置摄像头都使用实时摄像头时以后置为准。图片类来源从下次加载游戏起生效。</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 5v2M12 17v2M5 12h2M17 12h2"/><circle cx="12" cy="12" r="2.5"/></svg>
+          <h3>自备转储与密钥的 Amiibo</h3>
+          <p>游戏内菜单的 <b>Amiibo</b> 页可从「文件」App 把你自有的 540 字节 <code>.bin</code> 标签转储加载到 <code>Documents/Amiibo</code>；把自己的 <code>keys.bin</code> 放在同一目录后，运行时会在游戏运行期间通过 3DS nfc:u 提供该标签，并读写其应用数据。加载与移除立即生效、无需重新加载，游戏写入只留在会话内存，转储文件不会被修改。App 与发布包不附带、不下载也绝不解密任何 amiibo 密钥、转储或标签数据；标签密码学是 MIT 许可的 amiitool 算法的 Rust 移植，版权见 <code>NOTICE</code> 与 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY.md" rel="noopener">THIRD_PARTY.md</a>。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/><path d="m4 3 16 18"/></svg>
@@ -537,11 +542,19 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>可以修改主机的区域、语言或时钟吗？</summary>
-          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日，以及设备时钟或可编辑日期的模拟时钟。运行中的游戏在重新加载后生效。</p></div>
+          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日、设备时钟或可编辑日期的模拟时钟，以及 <b>New 3DS 模式</b>开关。运行中的游戏在重新加载后生效，诊断导出也会记录 New 3DS 状态。</p></div>
         </details>
         <details>
           <summary>摄像头可以使用自己的图片吗？</summary>
-          <div class="a"><p>可以。设置 → 摄像头 为内置、外置左、外置右三路摄像头分别选择相册图片并设置图像翻转；未设置图片的摄像头显示黑色画面。图片在设备上解码，游戏加载时交给运行时，且只留存在本机。实体摄像头暂不支持。</p></div>
+          <div class="a"><p>可以。设置 → 摄像头 为内置、外置左、外置右三路摄像头分别选择<b>摄像头图像来源</b>：相册图片、本设备摄像头的实时画面或空白画面，并支持逐路翻转与实时摄像头的实体镜头选择。图片在下次加载游戏时生效；实时摄像头会请求相机权限、随游戏启动、以约 12fps 推帧，并在游戏关闭时停止。本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准。所有内容都不会上传。</p></div>
+        </details>
+        <details>
+          <summary>可以使用自己的 amiibo 吗？</summary>
+          <div class="a"><p>可以，前提是你自己转储了标签。游戏内菜单的 <b>Amiibo</b> 页会从「文件」App 加载 540 字节的 <code>.bin</code> 转储到 <code>Documents/Amiibo</code>；把自己的 <code>keys.bin</code> 放在同一目录后，运行时会在游戏运行期间通过 3DS nfc:u 提供该标签。加载与移除立即生效，游戏写入只留在内存，转储文件不会被修改。App 与发布包不附带、也不下载任何 amiibo 密钥、转储或标签数据。标签密码学是 MIT 许可的 amiitool 算法的 Rust 移植——见 <code>NOTICE</code> 与 <a href="https://github.com/HFYKratos/3ds2apple/blob/main/THIRD_PARTY.md" rel="noopener">THIRD_PARTY.md</a>。</p></div>
+        </details>
+        <details>
+          <summary>New 3DS 模式是什么？</summary>
+          <div class="a"><p>设置 → 系统 → 模拟 分组里有一个 <b>New 3DS 模式</b>开关：开启后，模拟主机会向游戏报告自己是 New 3DS。开关在重新加载游戏后生效，诊断导出也会记录该状态。</p></div>
         </details>
         <details>
           <summary>为什么没有 CPU JIT？</summary>
@@ -591,7 +604,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Linux 启动器更新一些</h3><p>它用内置 3dsrecomp + LLVM/LLD 23.1.6 本地构建 GamePack，用 plumesign-linux 签名/安装，并通过 usbmuxd/devpush 推送；导入的 <code>.32a</code> 包会复用其构建缓存。真机使用量比 Windows 路径少——遇到问题请到 issue 反馈。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「隐藏的按键」里开启。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。README 里的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、amiibo、麦克风、实体摄像头与网络/在线功能暂不包含——这些需要模拟器核心工作（三路模拟摄像头可显示你自备的图片）；控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、麦克风、实体 amiibo 读取器（游戏内页提供你自备的转储）与网络/在线功能暂不包含——这些需要模拟器核心工作；摄像头可显示图片或本设备摄像头的实时画面，且 App 与发布包不附带任何 amiibo 密钥、转储或摄像头录制。控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
         <article class="limit legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>法律边界</h3><p>不提供 ROM、密钥、BIOS、系统文件或游戏资源，也不提供盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 无任何隶属关系。</p></div></article>
       </div>
     </div>
