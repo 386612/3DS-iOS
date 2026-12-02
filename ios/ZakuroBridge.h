@@ -733,8 +733,9 @@ int32_t zk_present_custom_touch_map(uint32_t width, uint32_t height,
 
 /**
  * Sets the internal resolution the 3D renderer draws at: 1 is the 3DS's own
- * 400x240 (the default) and 4 is 1600x960. Values in between are the same
- * multiple of both screens.
+ * 400x240 (the default) and 10 is 4000x2400. Values in between are the same
+ * multiple of both screens. High scales cost GPU time and memory; the app
+ * labels them as such.
  *
  * The loader builds the renderer while it loads a system, so a new scale takes
  * effect on the next zk_create()/zk_create_presented() call. A system that is
@@ -747,8 +748,8 @@ int32_t zk_present_custom_touch_map(uint32_t width, uint32_t height,
  * Call it on the runtime serial queue before a load, or from the main queue
  * while no load is running.
  *
- * @param scale Internal render scale, 1 through 4.
- * @return 0 on success; -1 when scale is outside 1..4 (the setting is left
+ * @param scale Internal render scale, 1 through 10.
+ * @return 0 on success; -1 when scale is outside 1..10 (the setting is left
  *         unchanged and the reason is in zk_last_error() on the calling
  *         thread).
  */
@@ -844,6 +845,110 @@ const char *zk_hardware_status(zk_system_t system);
  * Returns 0.
  */
 int32_t zk_set_hardware_renderer(int32_t enabled);
+
+
+/* ------------------------------------------------------ console settings -- */
+
+/*
+ * The Settings pages' console values, all process-wide and read by the next
+ * zk_create()/zk_create_presented(): a system already loaded keeps what it
+ * started with. Defaults are the console's own and change nothing the app does
+ * not set. Every call returns 0 on success, or -1 for an argument out of range
+ * (the setting is left unchanged and zk_last_error() has the reason on the
+ * calling thread). Values are the 3DS's own; ios/zakuro-ios/docs/system-settings.md
+ * has the tables and what each one changes in a title.
+ */
+
+/**
+ * Sets the console region the next load reports: 0 automatic (the region the
+ * title's product code gives), 1 Japan, 2 America, 3 Europe, 4 Australia,
+ * 5 China, 6 Korea, 7 Taiwan. An explicit region beats the product code; it is
+ * applied after the loader read it, so titles and services take the value the
+ * app picked. @return 0, or -1 for a value outside 0..=7.
+ */
+int32_t zk_set_region(int32_t region);
+
+/**
+ * Sets the country code cfg reports to titles: 0 automatic (49 United States
+ * when the region is America, else 110 United Kingdom), or the 3DS country
+ * code (the list is the app's; for example 49 United States, 110 United
+ * Kingdom). @return 0, or -1 for a value outside 0..=255.
+ */
+int32_t zk_set_country(int32_t country);
+
+/**
+ * Sets the console language the next load reports: 0 Japanese, 1 English,
+ * 2 French, 3 German, 4 Italian, 5 Spanish, 6 Chinese (simplified), 7 Korean,
+ * 8 Dutch, 9 Portuguese, 10 Russian, 11 Chinese (traditional). @return 0, or
+ * -1 for a value outside 0..=11.
+ */
+int32_t zk_set_language(int32_t language);
+
+/**
+ * Sets the console clock the next load starts at, in milliseconds since 1900:
+ * negative values use the device's clock (the default), zero or more pins it,
+ * so a run can repeat exactly. @return 0.
+ */
+int32_t zk_set_clock(int64_t millis_since_1900);
+
+/**
+ * Sets the birthday cfg reports: month 1..=12 and day 1..=31 (the default is
+ * 1/1; the day is not checked against the month). @return 0, or -1 for a value
+ * out of range.
+ */
+int32_t zk_set_birthday(int32_t month, int32_t day);
+
+/**
+ * Sets how the host GPU samples the title's textures: 0 as the game's texture
+ * parameters ask (the default), 1 nearest (point sampling), 2 linear (bilinear
+ * filtering). The game's wrapping modes and mip levels stay; a texture pack's
+ * own pictures keep their own filtering (the 0.4.1 texture-pack behaviour is
+ * unchanged). @return 0, or -1 for a mode outside 0..=2.
+ */
+int32_t zk_set_texture_sampling(int32_t mode);
+
+/**
+ * Keeps the right eye out of the next load and forces 3D off as the title sees
+ * it: the GSP top screen's right-eye buffer is never scanned out, the stereo
+ * bits of its framebuffer format are cleared, the 3D slider the guest reads is
+ * 0 and the presenter stays on its StereoMode::Off path, so only the left eye
+ * shows. A title that ignores the slider and draws a second eye still has its
+ * draw commands run (the emulator does not skip individual right-eye draws),
+ * but its picture is never read or shown. 0 (the default) leaves the title's
+ * own 3D alone. @return 0.
+ */
+int32_t zk_set_disable_right_eye(int32_t enabled);
+
+/**
+ * Sets one camera's picture for the next load's titles: RGBA8 pixels, width by
+ * height, copied inside this call (the app's buffer only has to live for the
+ * call). It is fitted to the frame a title asks for (centre cropped) and stays
+ * that camera's picture until replaced or cleared; a camera the app sets none
+ * for gives black frames, and with none set at all every camera does (the
+ * "no camera" default). There is no physical-camera source.
+ *
+ * The camera index is the app's: 0 inner, 1 outer left, 2 outer right. The
+ * console's own camera order is outer right, inner, outer left; the runtime
+ * maps the index (0 -> console 1, 1 -> console 2, 2 -> console 0), so a title
+ * capturing from the inner camera gets the app's camera 0 picture and so on.
+ *
+ * @param camera 0 inner, 1 outer left, 2 outer right.
+ * @param rgba width*height RGBA8 pixels, top row first; NULL clears this camera.
+ * @param width  picture width, 1..=4096.
+ * @param height picture height, 1..=4096; width*height*4 at most 32 MiB.
+ * @return 0, or -1 for a camera index outside 0..=2 or a zero-sized,
+ *         over 4096-side or over 32 MiB frame (the previous picture stays and
+ *         zk_last_error() has the reason).
+ */
+int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width, uint32_t height);
+
+/**
+ * Clears one camera's picture (the next load's titles get black frames from
+ * that camera), or all of them with camera = -1. A cleared camera is the "no
+ * camera" source for that camera only. @param camera 0 inner, 1 outer left,
+ * 2 outer right, or -1 for all. @return 0, or -1 for an index outside -1..=2.
+ */
+int32_t zk_clear_camera_frame(int32_t camera);
 
 /* ------------------------------------------------------ frame diagnostics -- */
 
