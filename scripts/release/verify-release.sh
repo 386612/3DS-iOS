@@ -297,6 +297,9 @@ check_windows_exe_version() {
 # FAIL, never a skip: a release must not claim the Windows self-test passed.
 check_win_selftest_log() {
   local log="$1" expected="$2" problems="" pass_lines fail_lines warn_lines version_line
+  # Exact native PASS count: 0.4.0 baseline was 35; newer launchers add checks.
+  # Set WIN_SELFTEST_EXPECT_PASS to the version's baseline (release gate).
+  local expected_pass_lines="${WIN_SELFTEST_EXPECT_PASS:-35}"
   if [ ! -f "$log" ]; then
     fail "windows zip: --win-selftest-log file not found: $log"
     return
@@ -304,8 +307,8 @@ check_win_selftest_log() {
   pass_lines="$(tr -d '\r' < "$log" 2>/dev/null | LC_ALL=C grep -a -c '^\[PASS\]' || true)"
   fail_lines="$(tr -d '\r' < "$log" 2>/dev/null | LC_ALL=C grep -a -c '^\[FAIL\]' || true)"
   warn_lines="$(tr -d '\r' < "$log" 2>/dev/null | LC_ALL=C grep -a -c '^\[WARN\]' || true)"
-  if [ "$pass_lines" -ne 35 ]; then
-    problems="$problems 35 PASS lines expected, found $pass_lines;"
+  if [ "$pass_lines" -ne "$expected_pass_lines" ]; then
+    problems="$problems $expected_pass_lines PASS lines expected, found $pass_lines;"
   fi
   if [ "$fail_lines" -ne 0 ]; then
     problems="$problems $fail_lines FAIL lines;"
@@ -333,9 +336,9 @@ check_win_selftest_log() {
   fi
   if [ -z "$problems" ]; then
     if [ -n "$expected" ]; then
-      pass "windows zip: --win-selftest-log: 35 PASS / 0 FAIL / 0 WARN, SELF-TEST OK, exit code 0, 3ds2apple-launcher-windows/$expected ($log)"
+      pass "windows zip: --win-selftest-log: $expected_pass_lines PASS / 0 FAIL / 0 WARN, SELF-TEST OK, exit code 0, 3ds2apple-launcher-windows/$expected ($log)"
     else
-      pass "windows zip: --win-selftest-log: 35 PASS / 0 FAIL / 0 WARN, SELF-TEST OK, exit code 0 ($log)"
+      pass "windows zip: --win-selftest-log: $expected_pass_lines PASS / 0 FAIL / 0 WARN, SELF-TEST OK, exit code 0 ($log)"
     fi
   else
     fail "windows zip: --win-selftest-log does not prove a clean native self-test:$problems ($log)"
