@@ -904,6 +904,13 @@ final class AppSettings: ObservableObject {
     /// reloaded for it).
     @Published var new3DSMode: Bool
 
+    /// 0.5.0 final: the character set of the bundled shared font the console's
+    /// own text uses (Japanese JIS X 0208 or Simplified Chinese GB2312). App.init
+    /// turns it into ZAKURO_SHARED_FONT_LANG before a game loads; the runtime
+    /// reads the shared font once per app launch, so the row says a change
+    /// applies after the app is restarted.
+    @Published var sharedFontLanguage: SharedFontLanguage
+
     /// 0.5.0 final console profile (System page): user name, MAC address, play
     /// coins and hourly steps. All are applied by the next load; the device ID
     /// is read-only and comes from the runtime (zk_console_id).
@@ -1382,6 +1389,8 @@ final class AppSettings: ObservableObject {
             cameraSettings = .shippedDefault
         }
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
+        sharedFontLanguage = SharedFontLanguage(rawValue: defaults.string(forKey: Keys.sharedFontLanguage) ?? "")
+            ?? .japanese
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
         playCoins = SystemProfile.clampedPlayCoins(defaults.object(forKey: Keys.playCoins) as? Int
@@ -1515,6 +1524,7 @@ final class AppSettings: ObservableObject {
             defaults.removeObject(forKey: Keys.cameraSettings)
         }
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
+        defaults.set(sharedFontLanguage.rawValue, forKey: Keys.sharedFontLanguage)
         defaults.set(SystemProfile.sanitizedUsername(username), forKey: Keys.username)
         defaults.set(macAddress, forKey: Keys.macAddress)
         defaults.set(SystemProfile.clampedPlayCoins(playCoins), forKey: Keys.playCoins)
@@ -2167,6 +2177,8 @@ final class AppSettings: ObservableObject {
         static let cameraSettings = "UI.cameraSettings"
         /// 0.5.0 final: New 3DS emulation mode (next game load).
         static let new3DSMode = "UI.new3DSMode"
+        /// 0.5.0 final: shared font language (jp/sc) for the console text.
+        static let sharedFontLanguage = "UI.sharedFontLanguage"
         /// 0.5.0 final console profile (next game load).
         static let username = "UI.username"
         static let macAddress = "UI.macAddress"

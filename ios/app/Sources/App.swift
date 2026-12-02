@@ -19,12 +19,16 @@ struct ThreeDS2AppleApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        // The persisted settings are needed first: the shared font language is
+        // one of them and its environment must be set before any load.
+        let launchSettings = AppSettings.shared
         // 0.5.0 final: point the runtime's shared-font loader at the bundled OFL
-        // Japanese font before anything can load a game (patch 0034 reads
-        // ZAKURO_SHARED_FONT once, before the first load). A missing resource
-        // keeps the runtime's ASCII fallback and only logs a warning: the app
-        // never crashes for a missing font.
-        let sharedFontPath = SharedFontSupport.configure()
+        // fonts before anything can load a game (patch 0035 reads
+        // ZAKURO_SHARED_FONT / ZAKURO_SHARED_FONT_CJK / ZAKURO_SHARED_FONT_LANG
+        // before the first load). The Settings language picks jp or sc; a
+        // missing font warns and keeps the ASCII fallback (missing SC falls back
+        // to JP). The app never crashes for a missing font.
+        let sharedFont = SharedFontSupport.configure(language: launchSettings.sharedFontLanguage)
         // Experimental renderer options from Settings (the Debug page). The
         // renderer reads both switches once, while it makes the Vulkan device
         // inside a game load, and this init is the only place the persisted
@@ -33,7 +37,6 @@ struct ThreeDS2AppleApp: App {
         // already built (the Debug page says so). Set them before
         // MoltenVKTuning.applyFromEnvironment() so the release renderer
         // defaults below cannot replace the precise-shading choice.
-        let launchSettings = AppSettings.shared
         var experimentalEnvironment: [String] = []
         if launchSettings.gpuVertexShaders {
             // Shade vertices on the GPU instead of on the CPU.
@@ -103,14 +106,14 @@ struct ThreeDS2AppleApp: App {
             AppLog.log("[3ds2apple] texture dump (change requires an app relaunch): %@",
                        textureDumpEnvironment.joined(separator: ","))
         }
-        // 0.5.0 final: the shared font the runtime will read for Japanese
-        // titles. On a build whose Resources did not make it into the bundle the
-        // path is nil and the runtime keeps its ASCII fallback (Japanese text
-        // would show "?"); the diagnostics report says which case a build is in.
-        if let sharedFontPath {
-            AppLog.log("[3ds2apple] shared font: %@", sharedFontPath)
-        } else {
-            AppLog.log("[3ds2apple] shared font: the bundled Japanese font is missing; the runtime will use the ASCII fallback")
+        // 0.5.0 final: the shared font the runtime will read for the console's
+        // own text (Japanese or Simplified Chinese). The Settings language picks
+        // the character set; a missing SC font falls back to JP. The diagnostics
+        // report carries the same facts for QA.
+        AppLog.log("[3ds2apple] shared font: %@",
+                   SharedFontSupport.diagnosticsLine(language: launchSettings.sharedFontLanguage))
+        for warning in sharedFont.warnings {
+            AppLog.log("[3ds2apple] shared font: %@", warning)
         }
         // One line that answers "why is the HUD not showing?" on device:
         // setting, environment variable and the Info.plist build gate.
