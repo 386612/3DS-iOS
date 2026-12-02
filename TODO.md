@@ -69,7 +69,8 @@
 - [x] **实体摄像头/amiibo/New3DS 功能实现并合并**（main `24e99b8`）：gpu patch 0031（amiibo nfc:u + crypto；无 key 时无 tag）、camera live、New3DS FFI；ios-ui AVFoundation 采集/权限、游戏内 Amiibo 页、New3DS 开关。
 - [x] **amiitool（MIT）法务归属**：NOTICE + THIRD_PARTY.md 已补补版权/MIT 全文（commit `209aed9` → main `02118b7`），发布包自动携带。
 - [x] **最终 0.5.0 shell（实体摄像头/amiibo/New3DS）构建并 pin**（main `cc70a48`，7,856,687 B / `3b003a7b…`，55/55 检查含 NSCameraUsageDescription/新 FFI）。
-- [ ] launcher 三平台最终资产 + 发布门（task-35，源 cc70a48）→ qa 复验（需用户提供相机/amiibo 游戏 ROM + amiibo .bin/key）→ docs → tag/Release。
+- [x] **最终 0.5.0 三平台资产 + 完整发布门 PASS**（task-35，源 cc70a48）：366,866,559 B（Win 154,871,789 / `6575df75…`、mac 6,419,267 / `afd7befb…`、Linux 205,575,503 / `22d08a77…`），verify 34/0/0，包内 NOTICE/THIRD_PARTY 字节一致。
+- [ ] qa 最终冒烟（相机/amiibo 页 UI + New3DS + 回归；实体相机画面/amiibo 读取待用户素材→N/A）→ docs 填最终资产数据 → **tag v0.5.0 + Release + 上传（需用户批准）**。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
