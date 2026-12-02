@@ -64,7 +64,8 @@
 - [x] **CI flaky 修复**（`456ce79` → main `c589e9f`）：aot-cc-cache 自检确定选对象；CI run 46871714016 success。
 - [x] **Edit layout 修复后 shell 重建并 pin**（main `ff19af7`）：7,760,217 B / sha256 7c962db8…，manifest 0.5.0/build1，`menu-edit-controls` 已进 bin。
 - [x] **beta 资产用新 shell 重建**（launcher 源 ff19af7）：Windows 154,774,814 / macOS 6,418,236 / Linux 205,480,618 B，verify 34/0/0；qa 重装复验 Edit layout。
-- [ ] **正式 0.5.0 阶段**：包标签 0.5.0（main `03cb1c5`）→ gpu 重建最终 shell（task-34）→ Lead pin → launcher 最终三资产 + 完整发布门（task-35）→ qa 最终冒烟 → docs 填最终资产/README 徽章 → tag/Release（需用户批准）。
+- [x] **最终 0.5.0 shell 构建并 pin**（main `90f1d34`）：7,760,211 B / sha256 `521cfe64…`，manifest 0.5.0/build1，Info.plist 0.5.0/build1/package 0.5.0，`menu-edit-controls`+`onEditLayout` 在包内。
+- [ ] launcher 最终三资产 + 完整发布门（task-35，源 90f1d34）→ qa 最终冒烟 → docs 填 `TBD(release)` 资产 size/SHA + README 徽章核对 → tag/Release（需用户批准）。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
