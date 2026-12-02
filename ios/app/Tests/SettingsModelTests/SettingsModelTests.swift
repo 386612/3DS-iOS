@@ -26,6 +26,7 @@ func runSettingsModelTests() {
     runAmiiboStoreTests()
     runAmiiboKeysTests()
     runSystemProfileTests()
+    runSharedFontTests()
     runSnapshotTests()
     runTextureDumpTests()
     runTexturePackStatusTests()
@@ -599,6 +600,42 @@ func runSystemProfileTests() {
         tests.expectEqual(snapshot.macAddress, "40:F4:07:00:00:01")
         tests.expectEqual(snapshot.playCoins, 42)
         tests.expectEqual(snapshot.stepsPerHour, 0)
+    }
+}
+
+// MARK: - Shared font (0.5.0 final)
+
+func runSharedFontTests() {
+    tests.test("the shared font env and resource names are stable") {
+        tests.expectEqual(SharedFontSupport.environmentKey, "ZAKURO_SHARED_FONT")
+        tests.expectEqual(SharedFontSupport.resourceName, "NotoSansJP-Regular-subset")
+        tests.expectEqual(SharedFontSupport.resourceExtension, "otf")
+    }
+
+    tests.test("diagnostics report a missing font as the ASCII fallback") {
+        let line = SharedFontSupport.diagnosticsLine(bundledPath: nil, environmentPath: nil)
+        tests.expect(line.contains("missing"), line)
+        tests.expect(line.contains("NotoSansJP-Regular-subset.otf"), line)
+    }
+
+    tests.test("diagnostics report the applied path and environment value") {
+        let line = SharedFontSupport.diagnosticsLine(bundledPath: "/app/Font.otf",
+                                                     environmentPath: "/app/Font.otf")
+        tests.expect(line.contains("applied"), line)
+        tests.expect(line.contains("/app/Font.otf"), line)
+    }
+
+    tests.test("diagnostics tell a bundled but not applied font apart") {
+        let line = SharedFontSupport.diagnosticsLine(bundledPath: "/app/Font.otf",
+                                                     environmentPath: nil)
+        tests.expect(line.contains("not applied"), line)
+    }
+
+    tests.test("a build without the font resource keeps the fallback and does not crash") {
+        // The host test executable has no Resources: the lookup is nil and
+        // configure() only returns nil instead of failing.
+        tests.expectNil(SharedFontSupport.bundledFontPath(bundle: .main))
+        tests.expectNil(SharedFontSupport.configure(bundle: .main))
     }
 }
 
