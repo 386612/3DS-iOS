@@ -471,6 +471,56 @@ base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
 or pushed as a separate game. The update archive is user-supplied local data and
 is never bundled into the IPA or committed to git.
 
+## Launcher self-update (0.4.1 A)
+
+The Windows/Linux launcher checks the public GitHub Releases for a newer launcher
+and can download, verify and stage it without ever replacing the binary of the
+running process:
+
+- **Check**: Settings -> Launcher updates shows the current/latest version and a
+  manual **Check for updates** button. A throttled automatic check (24 h default,
+  set by THREEDS2APPLE_UPDATE_INTERVAL_HOURS, 0 disables it) runs after startup
+  and is fire-and-forget: offline, GitHub rate limits (HTTP 403/429 with
+  x-ratelimit-remaining: 0) or any non-200 answer only produce an inline
+  "could not check" message.
+- **Channels**: stable (final releases only) and prerelease (also release
+  candidates; the highest semantic version wins). The selection survives restarts.
+- **Skip**: "Skip this version" persists the skipped version; manual checks still
+  offer it and "Do not skip" clears the flag.
+- **Assets**: the canonical release names are selected per platform/arch
+  (3ds2apple-<ver>-windows-x64.zip, 3ds2apple-<ver>-linux-x86_64.tar.gz);
+  checksum/signature sidecars are never chosen.
+- **Download + verify**: the package is streamed into
+  <portable data root>/launcher-updates/cache/<version>/, then checked against
+  the release API digest (SHA-256) when present and the asset size; without an
+  API digest the SHA-256 is computed and recorded. A mismatch deletes the file and
+  the UI never offers an install.
+- **Restart-to-install**: the verified package is extracted to
+  launcher-updates/staging/<version>/, validated (launcher executable + licence
+  texts) and re-hashed. The app then starts a detached helper script
+  (launcher-updates/update-apply-<version>.sh), which waits for the launcher PID
+  to exit, renames the install folder to launcher-updates/backup/<previous
+  version>/, moves the staged tree in, writes apply-result.json and relaunches.
+  On a failed swap the previous install is restored and the failure is reported
+  on the next start. The previous version is kept until the next update, so
+  **Roll back to <version>** (and --rollback-update) can restore it with the same
+  helper.
+- **Headless commands** (QA/automation; never required by the GUI):
+  --check-updates [--channel stable|prerelease] [--json], --download-update,
+  --update-status [--json], --apply-update [--restart] [--install-root DIR],
+  --rollback-update [--restart], --skip-version <ver>, --clear-skip.
+  Optional --data-root DIR keeps a sandbox; --api-url URL points the check at a
+  fixture server. The GitHub API URL can also be overridden with
+  THREEDS2APPLE_UPDATE_API and checks disabled with
+  THREEDS2APPLE_UPDATE_DISABLE=1 (self-tests/mock runs).
+- **Tests**: launcher/windows/tests/ThreeDsTwoApple.Launcher.Core.Tests/Updates/
+  covers the seven states (newest/behind/offline/rate-limited/prerelease/
+  checksum-failure/skipped), the throttle, semver/asset selection, verified
+  download and a real Linux apply+rollback helper run. --self-test covers the
+  same matrix offline, and
+  /mnt/data/3ds2apple/verification-0.4.1/launcher-update/run-acceptance.sh drives
+  the whole flow against local fixtures. macOS has the same feature with a Swift
+  implementation (LauncherUpdateService.swift); see launcher/macos/README.md.
 ## Requirements
 
 End user (Windows): Windows 10 22H2/11 x86_64; Apple Devices (or iTunes) for the

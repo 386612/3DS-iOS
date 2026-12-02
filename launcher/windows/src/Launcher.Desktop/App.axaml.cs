@@ -19,6 +19,9 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var viewModel = new MainViewModel();
+            // Self-update: the helper script waits for this process to exit, so the view
+            // model asks the app to close instead of ever replacing a running binary.
+            viewModel.ShutdownRequested += () => desktop.Shutdown(0);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             // Startup readiness self-check runs automatically; the status bar light turns green/red.
             var initialize = viewModel.InitializeAsync();
@@ -56,6 +59,13 @@ public partial class App : Application
                 }
                 // Headless smoke run (CI/Xvfb): build the whole visual tree, render a few
                 // frames, report and exit. Never used by the shipped launcher.
+                // Dev-only knob: give a slow (local fixture / first-run) update check time to
+                // finish before the screenshot is rendered. Defaults to the historical 2 s.
+                var smokeDelay = 2000;
+                if (int.TryParse(Environment.GetEnvironmentVariable("THREEDS2APPLE_UI_SMOKE_DELAY_MS"), out var overrideDelay) && overrideDelay >= 100)
+                {
+                    smokeDelay = overrideDelay;
+                }
                 DispatcherTimer.RunOnce(
                     async () =>
                     {
@@ -119,7 +129,7 @@ public partial class App : Application
                         Console.Out.Flush();
                         desktop.Shutdown(0);
                     },
-                    TimeSpan.FromMilliseconds(2000));
+                    TimeSpan.FromMilliseconds(smokeDelay));
             }
         }
         base.OnFrameworkInitializationCompleted();

@@ -18,6 +18,10 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (ThreeDsTwoApple.Launcher.Core.Updates.UpdateCli.IsUpdateCommand(args))
+        {
+            return ThreeDsTwoApple.Launcher.Core.Updates.UpdateCli.Run(args, Console.Out, Console.Error);
+        }
         if (Array.Exists(args, a => a == "--self-test"))
         {
             return SelfTest.Run(Console.Out, Console.Error);

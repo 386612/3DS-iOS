@@ -306,6 +306,38 @@ struct LauncherStrings {
     var aboutLicense: String
     var aboutIconCaption: String
     var aboutVersionFormat: String
+
+    // Launcher self-update (0.4.1 A)
+    var updateTitle: String
+    var updateBody: String
+    var updateCurrentFormat: String
+    var updateChannel: String
+    var updateChannelStable: String
+    var updateChannelPrerelease: String
+    var updateChannelHint: String
+    var updateCheck: String
+    var updateDownload: String
+    var updateInstall: String
+    var updateSkip: String
+    var updateUnskip: String
+    var updateRollbackFormat: String
+    var updateManual: String
+    var updateNeverChecked: String
+    var updateLastCheckedFormat: String
+    var updateUpToDate: String
+    var updateAvailableFormat: String
+    var updateAvailableSkippedFormat: String
+    var updateUnavailableFormat: String
+    var updateRateLimited: String
+    var updateOffline: String
+    var updateSkippedFormat: String
+    var updateVerifiedFormat: String
+    var updateVerificationFormat: String
+    var updateVerifyFailed: String
+    var updateReadyFormat: String
+    var updatePreparing: String
+    var updateLaunchFailed: String
+    var updateRestartHint: String
     var diagnosticsChecksFormat: String
     var diagnosticsToolchainTitle: String
 
@@ -613,6 +645,41 @@ struct LauncherStrings {
         aboutLicense = t("License: Apache-2.0. No ROMs, keys or game data are included.", "许可证：Apache-2.0。不包含 ROM、密钥或游戏数据。")
         aboutIconCaption = t("Same icon as the iPhone/iPad shell app", "与 iPhone/iPad 外壳 App 使用同一图标")
         aboutVersionFormat = t("Version %@ (%@)", "版本 %@ (%@)")
+
+        // Launcher self-update (0.4.1 A)
+        updateTitle = t("Launcher updates", "启动器更新")
+        updateBody = t(
+            "Checks the public GitHub releases for a newer launcher. A verified package is downloaded into the launcher data folder; the running app is replaced only after it quits, and the previous version is kept for rollback. Offline or rate-limited checks never block the launcher.",
+            "检查 GitHub 公开 Release 是否有更新启动器。校验通过的安装包会下载到启动器数据目录；只有在启动器退出后才会替换正在运行的 App，并保留旧版本用于回滚。离线或限流时不会阻塞启动器。"
+        )
+        updateCurrentFormat = t("Current version: %@", "当前版本：%@")
+        updateChannel = t("Channel", "更新通道")
+        updateChannelStable = t("Stable", "稳定版")
+        updateChannelPrerelease = t("Pre-release", "预发布版")
+        updateChannelHint = t("The pre-release channel also offers release candidates.", "预发布通道也会提供候选版本（RC）。")
+        updateCheck = t("Check for updates", "检查更新")
+        updateDownload = t("Download update", "下载更新")
+        updateInstall = t("Restart & install", "重启并安装")
+        updateSkip = t("Skip this version", "跳过此版本")
+        updateUnskip = t("Do not skip", "不再跳过")
+        updateRollbackFormat = t("Roll back to %@", "回滚到 %@")
+        updateManual = t("Download from the releases page", "打开发布页面手动下载")
+        updateNeverChecked = t("Not checked yet.", "尚未检查。")
+        updateLastCheckedFormat = t("Last checked: %@", "上次检查：%@")
+        updateUpToDate = t("You are up to date.", "已是最新版本。")
+        updateAvailableFormat = t("Version %@ is available.", "有新版本 %@ 可用。")
+        updateAvailableSkippedFormat = t("Version %@ is available (previously skipped).", "有新版本 %@ 可用（此前已跳过）。")
+        updateUnavailableFormat = t("Could not check for updates: %@", "无法检查更新：%@")
+        updateRateLimited = t("GitHub rate limit reached. Try again later; the launcher keeps working normally.", "已触发 GitHub 接口限流。请稍后再试；启动器可正常使用。")
+        updateOffline = t("No network connection. The launcher keeps working normally.", "网络不可用。启动器可正常使用。")
+        updateSkippedFormat = t("Version %@ is skipped.", "已跳过版本 %@。")
+        updateVerifiedFormat = t("Version %@ downloaded and verified.", "版本 %@ 已下载并通过校验。")
+        updateVerificationFormat = t("SHA-256: %@", "SHA-256：%@")
+        updateVerifyFailed = t("The download failed verification and was deleted. Nothing was installed.", "下载未通过校验，已删除，未安装任何内容。")
+        updateReadyFormat = t("Version %@ is ready. Restart the launcher to finish the update.", "版本 %@ 已就绪。重启启动器即可完成更新。")
+        updatePreparing = t("Preparing the update helper…", "正在准备更新助手…")
+        updateLaunchFailed = t("The update helper could not be started. Nothing was changed.", "无法启动更新助手，未做任何更改。")
+        updateRestartHint = t("The launcher closes and reopens automatically to finish the update.", "启动器将自动关闭并重新打开以完成更新。")
         diagnosticsChecksFormat = t("%d/%d checks passed", "%d/%d 项检查通过")
         diagnosticsToolchainTitle = t("Toolchain", "工具链")
 
@@ -808,6 +875,48 @@ struct LauncherStrings {
         case .chinese:
             return self.language == .chinese ? "始终使用简体中文界面" : "Always use the Simplified Chinese interface"
         }
+    }
+
+    // MARK: - Launcher self-update helpers
+
+    func updateChannelLabel(_ channel: LauncherUpdateChannel) -> String {
+        channel == .prerelease ? updateChannelPrerelease : updateChannelStable
+    }
+
+    func updateLastChecked(_ date: Date?) -> String {
+        guard let date else { return updateNeverChecked }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return String(format: updateLastCheckedFormat, formatter.string(from: date))
+    }
+
+    func updateRollback(_ version: String) -> String {
+        String(format: updateRollbackFormat, version)
+    }
+
+    func updateCurrent(_ version: String) -> String {
+        String(format: updateCurrentFormat, version)
+    }
+
+    func updateAvailable(_ version: String, skipped: Bool) -> String {
+        String(format: skipped ? updateAvailableSkippedFormat : updateAvailableFormat, version)
+    }
+
+    func updateUnavailable(_ detail: String) -> String {
+        String(format: updateUnavailableFormat, detail)
+    }
+
+    func updateSkipped(_ version: String) -> String {
+        String(format: updateSkippedFormat, version)
+    }
+
+    func updateVerified(_ version: String) -> String {
+        String(format: updateVerifiedFormat, version)
+    }
+
+    func updateReady(_ version: String) -> String {
+        String(format: updateReadyFormat, version)
     }
 
     // MARK: - Self-check helper

@@ -10,6 +10,7 @@ using ThreeDsTwoApple.Launcher.Core.Portable;
 using ThreeDsTwoApple.Launcher.Core.Platform;
 using ThreeDsTwoApple.Launcher.Core.Signing;
 using ThreeDsTwoApple.Launcher.Core.Tools;
+using ThreeDsTwoApple.Launcher.Core.Updates;
 using ThreeDsTwoApple.Launcher.Core.Util;
 
 namespace ThreeDsTwoApple.Launcher.Core;
@@ -216,6 +217,10 @@ public static class SelfTest
                                && GameInfoWriter.GameRomFileNameForPath("Example Game.cia") == GameInfoWriter.GameRomCiaFileName
                                && GameInfoWriter.GameRomFileNameForPath("Example Game.cci") == GameInfoWriter.GameRomFileName;
             Line(ciaSelfCheck ? "PASS" : "FAIL", "decrypted CIA container mapping", "GameRom.cia / picker extension");
+
+            // 1h. Launcher self-update (offline): semver, channels, asset selection, the
+            //     seven check states, verified download, staging/rollback helper contract.
+            UpdateSelfCheck.Run(Line, Path.Combine(temporaryRoot, "update-selfcheck"));
 
             // 2. Pinned Impactor digests must be exactly the official v2.7.3 assets.
             var pinsOk =

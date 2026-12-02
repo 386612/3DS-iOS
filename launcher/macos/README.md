@@ -268,6 +268,45 @@ base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
 or pushed as a separate game. The update archive is user-supplied local data and
 is never bundled into the IPA or committed to git.
 
+## Launcher self-update (0.4.1 A)
+
+The macOS launcher now has the same version check / safe update feature as the
+Windows/Linux launcher (parity on the user-visible behaviour, Swift implementation):
+
+- **Settings -> Launcher updates** shows the current/latest version, a stable /
+  prerelease channel picker, a manual **Check for updates** button and the last
+  check time. A throttled automatic check (24 h default,
+  THREEDS2APPLE_UPDATE_INTERVAL_HOURS; 0 disables) runs after the startup readiness
+  check and is fire-and-forget: offline / GitHub rate limit (HTTP 403/429 with
+  x-ratelimit-remaining: 0) / non-200 only show an inline message.
+- **Skip this version** persists in UserDefaults (key zl.updateSkippedVersion);
+  **Do not skip** clears it. Channel persists as zl.updateChannel.
+- **Assets**: the release asset is selected by the canonical name
+  (3ds2apple-<ver>-macos-universal.zip; checksum sidecars rejected) and the
+  download is checked against the release API digest (SHA-256) when present and
+  the asset size; without a digest the SHA-256 is computed and recorded. A
+  mismatch deletes the package and never offers an install.
+- **Restart-to-install**: the verified .zip is extracted with ditto into
+  <portable data root>/launcher-updates/staging/<version>/, the staged
+  3ds2apple-launcher.app is validated (bundle id com.kratos.3ds2apple.launcher +
+  CFBundleShortVersionString + launcher executable) and re-hashed. A detached
+  POSIX helper waits for the launcher PID to exit, renames the running .app to
+  launcher-updates/backup/<previous version>/, moves the staged bundle in, writes
+  apply-result.json and `open`s the new app. The running app is never replaced by
+  itself; a failed swap restores the previous bundle and the result is reported on
+  the next start. **Roll back to <version>** restores the kept bundle through the
+  same helper.
+- **Headless self-check**: --selfcheck now includes the update matrix (semver,
+  release parsing, macOS asset selection, newest/behind/offline/rate-limited/
+  prerelease/checksum-failure/skipped, throttle, verified download, staging, and a
+  real apply+rollback helper run with fake .app bundles under /tmp). No network
+  and no ROM data are needed.
+- **Environment overrides** for QA: THREEDS2APPLE_UPDATE_API=<releases URL> points
+  the check at a fixture server, THREEDS2APPLE_UPDATE_DISABLE=1 disables checks.
+- **Evidence** (0.4.1): /mnt/data/3ds2apple/verification-0.4.1/launcher-update/
+  (the host acceptance run and screenshots are produced by the shared Windows/Linux
+  launcher; the macOS selfcheck is run by the VM build script
+  launcher/macos/scripts/vm-build.sh).
 ## Layout
 
     Sources/

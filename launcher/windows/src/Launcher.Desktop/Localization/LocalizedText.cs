@@ -196,6 +196,22 @@ public sealed class LocalizedText
     public string ReadinessStatusChecking => Loc.T("readiness.status.checking");
     public string ReadinessRetryHint => Loc.T("readiness.status.retryHint");
 
+    // Launcher self-update (0.4.1 A): current/latest version, channel, download/restart state.
+    public string UpdateTitle => Loc.T("update.title");
+    public string UpdateBody => Loc.T("update.body");
+    public string UpdateCurrent => Loc.T("update.current", LauncherInfo.Version);
+    public string UpdateChannel => Loc.T("update.channel");
+    public string UpdateChannelStable => Loc.T("update.channelStable");
+    public string UpdateChannelPrerelease => Loc.T("update.channelPrerelease");
+    public string UpdateChannelHint => Loc.T("update.channelHint");
+    public string UpdateCheck => Loc.T("update.check");
+    public string UpdateDownload => Loc.T("update.download");
+    public string UpdateInstall => Loc.T("update.install");
+    public string UpdateSkip => Loc.T("update.skip");
+    public string UpdateUnskip => Loc.T("update.unskip");
+    public string UpdateManual => Loc.T("update.manual");
+    public string UpdateNeverChecked => Loc.T("update.neverChecked");
+
     // Common
     public string CommonBrowse => Loc.T("common.browse");
     public string CommonClose => Loc.T("common.close");

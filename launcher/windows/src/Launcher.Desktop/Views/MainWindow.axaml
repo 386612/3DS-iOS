@@ -366,6 +366,40 @@
             </StackPanel>
 
             <StackPanel Grid.Column="2" Spacing="12">
+              <!-- Launcher self-update (0.4.1 A): current/latest version, channel, verified
+                   download and restart-to-install. Failures are shown inline and never block. -->
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="{Binding L.UpdateTitle}" Classes="h2" />
+                  <TextBlock Text="{Binding L.UpdateBody}" Classes="muted" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding UpdateCurrentLine}" Classes="caption" />
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{Binding L.UpdateChannel}" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding UpdateChannelOptions}" SelectedItem="{Binding SelectedUpdateChannel}" Width="130">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="{Binding L.UpdateCheck}" Command="{Binding CheckForUpdatesCommand}" Classes="ghost" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding L.UpdateChannelHint}" Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding UpdateLastCheckedLine}" Classes="caption" />
+                  <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding UpdateProgress}" IsVisible="{Binding IsUpdateDownloading}" />
+                  <TextBlock Text="{Binding UpdateStatusLine}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding HasUpdateStatus}" />
+                  <TextBlock Text="{Binding UpdateStatusLine}" Classes="caption" TextWrapping="Wrap"
+                             Foreground="{DynamicResource AppErrorBrush}" IsVisible="{Binding UpdateHasError}" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="{Binding L.UpdateDownload}" Command="{Binding DownloadUpdateCommand}" Classes="primary" IsVisible="{Binding CanDownloadUpdate}" />
+                    <Button Content="{Binding L.UpdateInstall}" Command="{Binding InstallUpdateCommand}" Classes="primary" IsVisible="{Binding CanInstallUpdate}" />
+                    <Button Content="{Binding L.UpdateSkip}" Command="{Binding SkipUpdateCommand}" Classes="ghost" IsVisible="{Binding CanSkipUpdate}" />
+                    <Button Content="{Binding L.UpdateUnskip}" Command="{Binding UnskipUpdateCommand}" Classes="ghost" IsVisible="{Binding CanUnskipUpdate}" />
+                    <Button Content="{Binding RollbackUpdateLabel}" Command="{Binding RollbackUpdateCommand}" Classes="ghost" IsVisible="{Binding CanRollbackUpdate}" />
+                  </StackPanel>
+                  <Button Content="{Binding L.UpdateManual}" Command="{Binding OpenReleasesPageCommand}" Classes="ghost" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
               <Border Classes="card">
                 <StackPanel Spacing="8">
                   <TextBlock Text="{Binding L.SettingsLanguageTitle}" Classes="h2" />
