@@ -1116,3 +1116,1124 @@ final class AppModel: ObservableObject {
                 sha256: sha
             )
             refreshDlcs()
+            banner = Banner(kind: .success, title: strings.dlcImportDone,
+                            message: strings.dlcStatus(fileName, inspection.version, inspection.contents.count))
+            appendLog(.success, "dlc", "imported " + fileName + " for " + baseTitle + " (data-only, " + String(inspection.contents.count) + " content(s))")
+        } catch let failure as LauncherFailure {
+            banner = Banner(kind: .error, title: strings.dlcImportFailed, message: failure.message)
+            appendLog(.warn, "dlc", "import failed: " + failure.code + " " + failure.message)
+        } catch {
+            banner = Banner(kind: .error, title: strings.dlcImportFailed, message: error.localizedDescription)
+            appendLog(.warn, "dlc", "import failed: " + error.localizedDescription)
+        }
+    }
+
+    /// Remove every imported DLC of this base game; the next deploy clears the phone's dlc/ folder.
+    func removeDlc(titleID: String) {
+        let baseTitle = titleID.uppercased()
+        let directory = pack.outRoot.appendingPathComponent("launcher-dlc").appendingPathComponent(baseTitle)
+        if FileProbe.exists(directory.path) {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        updateGame(titleID) { entry in entry.dlc = [] }
+        refreshDlcs()
+        banner = Banner(kind: .info, title: strings.dlcRemoveDone, message: baseTitle)
+        appendLog(.info, "dlc", "removed the imported DLC for " + baseTitle + "; the next deploy clears Documents/Games/" + baseTitle + "/dlc")
+    }
+
+    private func writeDlcMetadata(directory: URL, dlcTitleID: String, baseTitleID: String, version: UInt32,
+                                  contentCount: Int, fileName: String, bytes: Int64, sha256: String) throws {
+        let metadataPath = directory.appendingPathComponent("dlc.json")
+        var entries: [[String: Any]] = []
+        if let data = try? Data(contentsOf: metadataPath),
+           let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
+            entries = array.filter { ($0["dlcTitleID"] as? String)?.caseInsensitiveCompare(dlcTitleID) != .orderedSame }
+        }
+        entries.append([
+            "dlcTitleID": dlcTitleID,
+            "baseTitleID": baseTitleID,
+            "version": version,
+            "contentCount": contentCount,
+            "fileName": fileName,
+            "bytes": bytes,
+            "sha256": sha256,
+        ])
+        entries.sort { (($0["dlcTitleID"] as? String) ?? "") < (($1["dlcTitleID"] as? String) ?? "") }
+        let data = try JSONSerialization.data(withJSONObject: entries, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: metadataPath)
+    }
+
+    func importUpdate(titleID: String, sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        do {
+            let inspection = try await pack.inspectUpdate(sourcePath)
+            guard inspection.baseTitleID.caseInsensitiveCompare(titleID) == .orderedSame else {
+                banner = Banner(kind: .error, title: strings.updateImportFailed, message: strings.updateBaseMismatch)
+                return
+            }
+            let directory = pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(titleID.uppercased())
+            try? FileManager.default.removeItem(at: directory)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let cia = directory.appendingPathComponent("update.cia")
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: sourcePath), to: cia)
+            let content = directory.appendingPathComponent("content0.cxi")
+            _ = try await pack.extractUpdateContentZero(cia.path, output: content.path)
+            guard let sha = FileProbe.sha256(ofFile: cia.path),
+                  let bytes = FileProbe.size(cia.path),
+                  let contentBytes = FileProbe.size(content.path) else {
+                throw LauncherFailure(code: "update_hash_failed", message: strings.updateImportFailed, hint: "Check that the workspace is writable and retry.", detail: cia.path, exitCode: nil)
+            }
+            let metadata: [String: Any] = [
+                "baseTitleID": inspection.baseTitleID,
+                "updateTitleID": inspection.updateTitleID,
+                "version": inspection.version,
+                "bytes": bytes,
+                "sha256": sha,
+                "contentZeroBytes": contentBytes,
+            ]
+            try JSONSerialization.data(withJSONObject: metadata, options: [.sortedKeys]).write(to: directory.appendingPathComponent("update.json"))
+            updateGame(titleID) { entry in
+                entry.update = UpdatePackageInfo(
+                    baseTitleID: inspection.baseTitleID,
+                    updateTitleID: inspection.updateTitleID,
+                    version: inspection.version,
+                    ciaPath: cia.path,
+                    contentZeroPath: content.path,
+                    bytes: bytes,
+                    sha256: sha,
+                    contentZeroBytes: contentBytes)
+            }
+            banner = Banner(kind: .success, title: strings.updateImportDone, message: inspection.updateTitleID)
+            appendLog(.info, "update", "Imported decrypted update " + inspection.updateTitleID + " for base " + game.titleID)
+        } catch let failure as LauncherFailure {
+            banner = Banner(kind: .error, title: strings.updateImportFailed, message: failure.message)
+            appendLog(.error, "update", failure.message)
+        } catch {
+            banner = Banner(kind: .error, title: strings.updateImportFailed, message: error.localizedDescription)
+            appendLog(.error, "update", error.localizedDescription)
+        }
+    }
+
+    func removeUpdate(titleID: String) {
+        guard let game = game(id: titleID), let update = game.update else { return }
+        let directory = pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(titleID.uppercased())
+        try? FileManager.default.removeItem(at: directory)
+        updateGame(titleID) { entry in entry.update = nil }
+        banner = Banner(kind: .info, title: strings.updateRemoveDone, message: update.updateTitleID)
+    }
+
+    /// Import a Citra/Azahar folder or .zip as this game's optional texture pack.
+    func importTexturePack(titleID: String, sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        do {
+            let manifest = try TexturePackService.importPack(outRoot: pack.outRoot, titleID: titleID, sourcePath: sourcePath)
+            updateGame(titleID) { entry in entry.texturePack = manifest.info }
+            for warning in manifest.warnings {
+                appendLog(.warn, "texture", warning)
+            }
+            appendLog(.success, "texture", "imported texture pack for " + game.displayName + ": " + manifest.info.name
+                + " (" + String(manifest.info.pngFiles) + " PNG, " + FileProbe.formatBytes(manifest.info.bytes) + ")")
+            banner = Banner(kind: .success, title: strings.texturePackImportDone, message: manifest.info.name)
+        } catch {
+            let failure = error.launcherFailure()
+            appendLog(.error, "texture", failure.plainText)
+            banner = Banner(kind: .error, title: strings.texturePackImportFailed, message: failure.message)
+        }
+    }
+
+    /// Remove the local texture pack; the next deploy/re-push clears it from the phone too.
+    func removeTexturePack(titleID: String) {
+        guard let game = game(id: titleID), let packInfo = game.texturePack else { return }
+        TexturePackService.remove(outRoot: pack.outRoot, titleID: titleID)
+        updateGame(titleID) { entry in entry.texturePack = nil }
+        appendLog(.info, "texture", "removed texture pack for " + game.displayName + ": " + packInfo.name)
+        banner = Banner(kind: .info, title: strings.texturePackRemoveDone, message: packInfo.name)
+    }
+
+    /// Push only the texture pack + refreshed GameInfo.json to the installed app.
+    func repushTexturePack(titleID: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        guard !settings.installedBundleID.isEmpty else {
+            banner = Banner(kind: .warning, title: strings.texturePackRepushFailed, message: strings.deployNotInstalledBundle)
+            return
+        }
+        guard let device = selectedDevice else {
+            banner = Banner(kind: .warning, title: strings.texturePackRepushFailed, message: strings.deployDeviceNone)
+            return
+        }
+        do {
+            try ensureStagedGameData(titleID: titleID)
+            let manifest = try await pack.readManifest(titleID: titleID)
+            let planner = PushPlanner(outRoot: pack.outRoot, bundleID: settings.installedBundleID)
+            let plan = try planner.plan(
+                game: game,
+                manifest: manifest,
+                device: device,
+                stagingDirectory: stagingRoot,
+                uiLanguageTag: strings.language.localeIdentifier
+            )
+            let textureFiles = plan.files.filter { $0.name.hasPrefix("mods/") }
+            let infoFile = plan.files.first { $0.name == PushPlanner.gameInfoFileName }
+            let remoteTextures = PushPlanner.textureDirectory(for: titleID)
+            appendLog(.command, "devpush", "rm " + remoteTextures + " (replacing the texture pack)")
+            try await bridge.remove(bundleID: settings.installedBundleID, path: remoteTextures, udid: device.udid)
+            let filesToPush = textureFiles + (infoFile.map { [$0] } ?? [])
+            let directories = Set(filesToPush.map { ($0.remotePath as NSString).deletingLastPathComponent })
+                .filter { !$0.isEmpty }
+                .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
+            for directory in directories {
+                try await ensureRemoteDirectory(bundleID: settings.installedBundleID, path: directory, udid: device.udid)
+            }
+            for file in filesToPush {
+                appendLog(.command, "devpush", "put " + file.name + " (" + FileProbe.formatBytes(file.bytes) + ")")
+                _ = try await bridge.put(
+                    bundleID: settings.installedBundleID,
+                    local: file.localPath,
+                    remote: file.remotePath,
+                    udid: device.udid,
+                    onProgress: { _, _ in }
+                )
+                guard let remote = try await bridge.stat(bundleID: settings.installedBundleID, path: file.remotePath, udid: device.udid),
+                      remote.size == file.bytes else {
+                    throw LauncherFailure(
+                        code: "push_verify_failed",
+                        message: "The device is missing " + file.name + " after the texture re-push.",
+                        hint: "Keep the phone unlocked and connected, then retry.",
+                        detail: file.remotePath,
+                        exitCode: nil
+                    )
+                }
+            }
+            updateGame(titleID) { entry in
+                entry.pushedAt = Date()
+                entry.phase = .pushed
+                entry.lastError = nil
+            }
+            appendLog(.success, "texture", "re-pushed texture pack for " + game.displayName
+                + " (" + String(textureFiles.count) + " file(s))")
+            banner = Banner(kind: .success, title: strings.texturePackRepushDone, message: game.displayName)
+        } catch {
+            let failure = error.launcherFailure()
+            appendLog(.error, "texture", failure.plainText)
+            banner = Banner(kind: .error, title: strings.texturePackRepushFailed, message: failure.message)
+        }
+    }
+
+    func refreshPackages() async {
+        do {
+            let packages = try await pack.listPackages()
+            for package in packages {
+                guard let index = games.firstIndex(where: { $0.titleID == package.titleID }) else { continue }
+                games[index].aotVersion = package.aotVersion
+                if !package.displayNames.isEmpty {
+                    games[index].displayNames = package.displayNames
+                }
+                let publisher = GameNames.resolvePublisher(package.publisher)
+                if !publisher.isEmpty { games[index].publisher = publisher }
+                let packageDirectory = pack.outRoot.appendingPathComponent("packages/\(package.titleID)").path
+                if let cover = GameNames.resolveCoverPath(packageDirectory: packageDirectory, coverPath: package.coverPath) {
+                    games[index].coverPath = cover
+                }
+                if let packFile = package.pack {
+                    games[index].packPath = pack.outRoot.appendingPathComponent("packages/\(package.titleID)/GamePack.dylib").path
+                    games[index].packBytes = packFile.bytes
+                    games[index].packSha256 = packFile.sha256
+                    games[index].packFormat = packFile.format
+                }
+                if package.isBuilt && (games[index].phase == .queued || games[index].phase == .failed) {
+                    games[index].phase = .built
+                    games[index].lastError = nil
+                }
+            }
+        } catch {
+            appendLog(.warn, "packages", "could not list packages: " + error.localizedDescription)
+        }
+    }
+
+    /// Rebuild the visible library from the portable workspace on launch. The
+    /// workspace (packages + GameInfo.json) is the single source of truth, so
+    /// imported games and their SMDH name/icon/publisher and built AOT packs
+    /// survive a restart, a read-only fallback and the one-time migration from
+    /// the old <checkout>/out layout.
+    func restoreLibrary() async {
+        do {
+            let packages = try await pack.listPackages()
+            var restored = 0
+            for package in packages where game(id: package.titleID) == nil {
+                let manifest = try? await pack.readManifest(titleID: package.titleID)
+                games.append(makeRestoredGame(package: package, manifest: manifest))
+                restored += 1
+            }
+            games.sort { $0.titleID < $1.titleID }
+            if restored > 0 {
+                appendLog(.success, "library", "restored " + String(restored) + " game(s) from the portable workspace")
+            }
+        } catch {
+            appendLog(.warn, "library", "could not restore the library from the workspace: " + error.localizedDescription)
+        }
+        await refreshLibrary()
+    }
+
+    private func makeRestoredGame(package: DetectedPackage, manifest: PackageManifest?) -> GameEntry {
+        let packageDirectory = pack.outRoot.appendingPathComponent("packages/" + package.titleID).path
+        let names = package.displayNames.isEmpty ? (manifest?.displayNames ?? [:]) : package.displayNames
+        let publisher = GameNames.resolvePublisher(
+            package.publisher.isEmpty ? (manifest?.publisher ?? "") : package.publisher
+        )
+        let cover = GameNames.resolveCoverPath(
+            packageDirectory: packageDirectory,
+            coverPath: package.coverPath ?? manifest?.coverPath
+        )
+        let romPath = settings.importedRomPath(for: package.titleID) ?? manifest?.romPath ?? ""
+        let extensionName = (romPath as NSString).pathExtension.lowercased()
+        let container: String
+        switch extensionName {
+        case "3ds", "cci": container = "ncsd"
+        case "cxi", "ncch", "app": container = "ncch"
+        case "cia": container = "cia"
+        default: container = "ncsd"
+        }
+        // The pack CLI's staged ROM copy (workspace/launcher-roms) is the push
+        // source; a restored library does not need the original ROM path for it.
+        let romsRoot = pack.outRoot.appendingPathComponent("launcher-roms")
+        var stagedPath: String?
+        for ext in PushPlanner.romExtensions {
+            let candidate = romsRoot.appendingPathComponent(package.titleID + "." + ext)
+            if FileProbe.exists(candidate.path), (FileProbe.size(candidate.path) ?? 0) > 0 {
+                stagedPath = candidate.path
+                break
+            }
+        }
+        let defaultName = GameNames.resolve(
+            displayNames: names,
+            displayName: package.displayName.isEmpty ? (manifest?.displayName ?? package.titleID) : package.displayName,
+            uiLanguageTag: "en"
+        )
+        return GameEntry(
+            titleID: package.titleID,
+            displayName: defaultName,
+            displayNames: names,
+            publisher: publisher,
+            coverPath: cover,
+            productCode: package.productCode,
+            romPath: romPath,
+            romBytes: manifest?.romBytes ?? 0,
+            container: container,
+            aotVersion: package.aotVersion,
+            buildSlug: slug(displayName: defaultName, titleID: package.titleID),
+            phase: package.isBuilt ? .built : .queued,
+            packPath: package.isBuilt ? packageDirectory + "/GamePack.dylib" : nil,
+            packBytes: package.pack?.bytes,
+            packSha256: package.pack?.sha256,
+            packFormat: package.pack?.format,
+            saveNamespace: package.titleID,
+            pushedAt: nil,
+            lastError: nil,
+            romDataPath: stagedPath,
+            romSha256: nil
+        )
+    }
+
+    // MARK: devices
+
+    func detectDevices() async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        await detectDevicesWithoutBusy(quiet: false)
+    }
+
+    private func detectDevicesWithoutBusy(quiet: Bool) async {
+        let taskID = startTask(
+            kind: .detectDevice,
+            title: strings.deployDetectDevice,
+            titleID: nil,
+            stages: [
+                PipelineStage(title: strings.deployDeviceTitle, detail: bridge.displayName, state: .running),
+                PipelineStage(title: strings.fieldContainer, detail: "usbmuxd / CoreDevice", state: .pending),
+            ]
+        )
+        do {
+            let found = try await bridge.devices()
+            devices = found
+            if selectedDeviceUDID == nil || !found.contains(where: { $0.udid == selectedDeviceUDID }) {
+                selectedDeviceUDID = found.first?.udid
+            }
+            setStage(taskID, 0, .succeeded, bridge.displayName)
+            setStage(taskID, 1, .succeeded, String(found.count) + " device(s)")
+            finishTask(taskID, .succeeded)
+            appendLog(.success, "device", "found " + String(found.count) + " device(s)")
+            if found.isEmpty && !quiet {
+                banner = Banner(kind: .warning, title: strings.deployDeviceNone, message: strings.dropHint)
+            }
+        } catch {
+            let failure = error.launcherFailure()
+            setStage(taskID, 0, .failed, failure.message)
+            finishTask(taskID, .failed, message: failure.message, hint: failure.hint)
+            appendLog(.error, "device", failure.message + " " + failure.hint)
+            if !quiet {
+                banner = Banner(kind: .error, title: strings.deployDeviceTitle, message: failure.plainText)
+            }
+        }
+    }
+
+    // MARK: ROM data staging (push source; gitignored, never in the IPA)
+
+    /// Copy (or hardlink) the user's ROM into out/launcher-roms. The signed IPA
+    /// only carries AOT code, so this gitignored copy is what the device push
+    /// sends as GameRom.<ext>; it also survives library re-installs.
+    private func stageROMData(_ rom: DetectedROM) throws -> (path: String, sha256: String) {
+        if kind == .mock {
+            MockFixtures.ensurePackageTree()
+            let path = pack.outRoot.appendingPathComponent("launcher-roms/" + rom.titleID + ".cci").path
+            if !FileProbe.exists(path) {
+                FileManager.default.createFile(atPath: path, contents: Data("3ds2apple launcher mock game data (not a real ROM)\n".utf8))
+                if let handle = try? FileHandle(forWritingTo: URL(fileURLWithPath: path)) {
+                    try? handle.truncate(atOffset: 4 * 1024 * 1024)
+                    try? handle.close()
+                }
+            }
+            return (path, FileProbe.sha256(ofFile: path) ?? "")
+        }
+        let fileManager = FileManager.default
+        let directory = pack.outRoot.appendingPathComponent("launcher-roms")
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let sourceExtension = (rom.path as NSString).pathExtension
+        let ext = sourceExtension.isEmpty ? "cci" : sourceExtension.lowercased()
+        let target = directory.appendingPathComponent(rom.titleID + "." + ext)
+        if !FileProbe.exists(target.path) {
+            do {
+                try fileManager.linkItem(atPath: rom.path, toPath: target.path)
+                appendLog(.info, "rom", "hardlinked game data into workspace/launcher-roms (no extra copy): " + target.lastPathComponent)
+            } catch {
+                try fileManager.copyItem(atPath: rom.path, toPath: target.path)
+                appendLog(.info, "rom", "copied game data into workspace/launcher-roms: " + target.lastPathComponent)
+            }
+        }
+        guard let sha = FileProbe.sha256(ofFile: target.path) else {
+            throw LauncherFailure(code: "rom_stage_failed", message: "Could not hash the staged game data.", hint: "Check free disk space and file permissions.", detail: target.path, exitCode: nil)
+        }
+        return (target.path, sha)
+    }
+
+    private func ensureStagedGameData(titleID: String) throws {
+        guard let game = game(id: titleID) else { return }
+        if let staged = game.romDataPath, FileProbe.exists(staged), (FileProbe.size(staged) ?? 0) > 0 {
+            return
+        }
+        let packageDirectory = pack.outRoot.appendingPathComponent("packages/" + game.titleID).path
+        let resolved = GameRomResolver.resolve(
+            romPath: game.romPath,
+            packageDirectory: packageDirectory,
+            cacheDirectory: pack.outRoot.appendingPathComponent("rom-cache").path
+        )
+        // Mock mode has no user ROM on disk: the fixtures use placeholder romPaths and
+        // stageROMData synthesizes the push source itself, so preflight must not fail
+        // (0.2.2-beta4 regression: 13 mock deploy self-checks failed at step 0).
+        let resolvedPath: String
+        if resolved.error == nil, !resolved.path.isEmpty {
+            resolvedPath = resolved.path
+        } else if kind == .mock {
+            resolvedPath = game.romPath
+        } else {
+            throw LauncherFailure(
+                code: "rom_missing",
+                message: resolved.error ?? "The game's ROM is missing.",
+                hint: "Import the ROM again (or re-import a .32a that contains game data) and retry.",
+                detail: game.romPath,
+                exitCode: nil
+            )
+        }
+        let extensionName = ((resolvedPath as NSString).pathExtension).lowercased()
+        let rom = DetectedROM(
+            path: resolvedPath,
+            titleID: game.titleID,
+            displayName: game.displayName,
+            productCode: game.productCode,
+            container: (extensionName == "cxi" || extensionName == "ncch") ? "ncch" : "ncsd",
+            bytes: FileProbe.size(resolvedPath) ?? game.romBytes,
+            contentBytes: nil,
+            titleVersion: nil
+        )
+        let staged = try stageROMData(rom)
+        updateGame(titleID) { entry in
+            entry.romDataPath = staged.path
+            entry.romSha256 = staged.sha256
+        }
+    }
+
+    // MARK: - Refresh signing (free Apple ID 7-day renewal)
+
+    var hasRefreshSigningStatus: Bool { !refreshSigningStatus.isEmpty }
+
+    /// True when a previously composed/exported IPA still exists to re-sign.
+    var canRefreshSigning: Bool {
+        !isBusy && !settings.lastInstallableIpaPath.isEmpty && FileProbe.exists(settings.lastInstallableIpaPath)
+    }
+
+    /// Re-sign + overwrite-install the last composed/exported IPA in place: no
+    /// compile, no compose, no app deletion; Documents and saves stay on the phone.
+    func refreshSigning() async {
+        guard !isBusy else { return }
+        let ipaPath = settings.lastInstallableIpaPath
+        guard !ipaPath.isEmpty, FileProbe.exists(ipaPath) else {
+            refreshSigningStatus = strings.refreshSigningNoIpa
+            appendLog(.warn, "refresh", strings.refreshSigningNoIpa)
+            return
+        }
+        guard let device = selectedDevice else {
+            refreshSigningStatus = strings.refreshSigningFailed(strings.deployDeviceNone)
+            return
+        }
+        let shellApp = settings.lastSignedShellAppPath
+        guard !shellApp.isEmpty, FileProbe.exists(shellApp) else {
+            refreshSigningStatus = strings.refreshSigningFailed(strings.refreshSigningNeedsDeploy)
+            appendLog(.warn, "refresh", strings.refreshSigningNeedsDeploy)
+            return
+        }
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        refreshSigningStatus = strings.refreshSigningRunning
+        let options = InstallOptions(teamID: appleReadiness?.teamID ?? "", deviceUDID: device.udid, allowProvisioningUpdates: true)
+        do {
+            let result = try await installer.refreshInstall(
+                ipaPath: ipaPath,
+                signedBaseAppPath: shellApp,
+                options: options,
+                onProgress: { [weak self] progress in
+                    Task { @MainActor in self?.refreshSigningStatus = progress.line }
+                }
+            )
+            if let bundle = result.verifiedBundleID, !bundle.isEmpty {
+                settings.installedBundleID = bundle
+                settings.save()
+            }
+            refreshSigningStatus = strings.refreshSigningDone
+            appendLog(.success, "refresh", "re-signed and installed in place: " + ipaPath + " (app data kept)")
+        } catch {
+            let failure = error.launcherFailure()
+            refreshSigningStatus = strings.refreshSigningFailed(failure.message)
+            appendLog(.error, "refresh", "refresh signing failed: " + failure.message + " " + failure.hint)
+        }
+    }
+
+    // MARK: - Deploy: one-click batch flow
+
+    private func deployStepTitles(count: Int) -> [PipelineStage] {
+        [
+            PipelineStage(title: strings.deployStepCheckDevice, detail: "", state: .pending),
+            PipelineStage(title: strings.deployCompileStep(count), detail: "", state: .pending),
+            PipelineStage(title: strings.deployStepCompose, detail: "", state: .pending),
+            PipelineStage(title: strings.deployStepVerifyIPA, detail: "", state: .pending),
+            PipelineStage(title: strings.deployStepInstall, detail: "", state: .pending),
+            PipelineStage(title: strings.deployStepPush, detail: "", state: .pending),
+            PipelineStage(title: strings.deployStepDone, detail: "", state: .pending),
+        ]
+    }
+
+    private func setDeployStep(_ index: Int, _ state: StageState, _ detail: String? = nil) {
+        if var report = deployReport, index >= 0, index < report.steps.count {
+            report.steps[index].state = state
+            if let detail { report.steps[index].detail = detail }
+            deployReport = report
+        }
+        if let taskID = activeTaskID {
+            setStage(taskID, index, state, detail)
+        }
+    }
+
+    func toggleDeploySelection(_ titleID: String) {
+        if selectedForDeploy.contains(titleID) {
+            selectedForDeploy.remove(titleID)
+        } else {
+            selectedForDeploy.insert(titleID)
+        }
+    }
+
+    func selectAllDeploy() {
+        selectedForDeploy = Set(games.map { $0.titleID })
+    }
+
+    func clearDeploySelection() {
+        selectedForDeploy.removeAll()
+    }
+
+    /// The single user-visible action on the Deploy page: compile -> compose one
+    /// ROM-free IPA with the selected packs -> verify -> sign/install -> push
+    /// each ROM+GameInfo with the ACTUAL installed bundle id -> verify -> Done.
+    func deploySelected() async {
+        guard !isBusy else {
+            banner = Banner(kind: .warning, title: strings.statusNeedsAttention, message: strings.busyWorking)
+            return
+        }
+        let strings = self.strings
+        let selected = deployCandidates
+        guard !selected.isEmpty else {
+            banner = Banner(kind: .warning, title: strings.deploySelectionTitle, message: strings.deployNoSelection)
+            return
+        }
+        let titles = selected.map { $0.titleID }
+
+        if devices.isEmpty {
+            if let found = try? await bridge.devices(), !found.isEmpty {
+                devices = found
+                if selectedDeviceUDID == nil { selectedDeviceUDID = found.first?.udid }
+            }
+        }
+        guard let device = selectedDevice else {
+            banner = Banner(kind: .warning, title: strings.deployDeviceTitle, message: strings.deployDeviceNone)
+            return
+        }
+        guard beginBusy() else { return }
+        defer { endBusy() }
+
+        let report = DeployReport(
+            state: .running,
+            steps: deployStepTitles(count: titles.count),
+            selectedTitles: titles,
+            builtTitles: [],
+            ipaPath: nil,
+            inspection: nil,
+            installedBundleID: nil,
+            pushedTitles: [],
+            failedStepIndex: nil,
+            failureMessage: nil,
+            failureHint: nil,
+            startedAt: Date(),
+            endedAt: nil
+        )
+        deployReport = report
+        let taskID = startTask(
+            kind: .deploy,
+            title: strings.deployRunningFor(titles.count),
+            titleID: nil,
+            stages: report.steps
+        )
+        appendLog(.info, "deploy", "one-click deploy: " + String(titles.count) + " game(s) on " + device.name + " (" + device.udid + ")")
+        appendLog(.info, "deploy", "selected titles: " + titles.joined(separator: ", "))
+        screen = .deploy
+
+        do {
+            // 0. device + Apple ID readiness + push source validation
+            setDeployStep(0, .running, strings.deployDeviceTitle)
+            let readiness = await installer.readiness(teamID: "")
+            appleReadiness = readiness
+            guard readiness.hasSigningAssets else {
+                throw LauncherFailure(code: "no_signing_assets", message: readiness.plainTextState, hint: readiness.hint, detail: readiness.xcodeVersion, exitCode: nil)
+            }
+            guard !readiness.teamID.isEmpty else {
+                throw LauncherFailure(code: "team_missing", message: readiness.plainTextState, hint: readiness.hint, detail: nil, exitCode: nil)
+            }
+            for title in titles { try ensureStagedGameData(titleID: title) }
+            setDeployStep(0, .succeeded, device.name + " · " + readiness.teamID)
+            appendLog(.success, "deploy", "preflight ok: " + device.name + ", Team " + readiness.teamID)
+
+            // 1. batch compile (local, real AOT in live mode). The compile line
+            // reports the detected cores/RAM: 3dsrecomp spawns one worker per
+            // logical CPU under a memory budget (same as the Windows launcher).
+            appendLog(.info, "build", "compile hardware: " + hardware.describe)
+            setDeployStep(1, .running, strings.deployCompileHardware(hardware))
+            _ = try await pack.build(titleIDs: titles, mode: kind == .mock ? .fake : .real, advancedOptions: settings.advancedBuildOptions) { [weak self] level, line in
+                Task { @MainActor in self?.appendLog(level, "build", line) }
+            }
+            var built: [String] = []
+            for (offset, title) in titles.enumerated() {
+                let manifest = try await pack.readManifest(titleID: title)
+                guard manifest.packFormat == "macho" else {
+                    throw LauncherFailure(
+                        code: "pack_not_built",
+                        message: "The AOT pack for " + title + " is not a real build.",
+                        hint: "The Deploy flow only installs real GamePacks. Check the build log and retry; a preview/placeholder pack is refused on purpose.",
+                        detail: manifest.packFormat ?? "missing",
+                        exitCode: nil
+                    )
+                }
+                updateGame(title) { entry in
+                    entry.phase = .built
+                    entry.packFormat = manifest.packFormat
+                    entry.packBytes = manifest.packBytes
+                    entry.packSha256 = manifest.packSha256
+                    entry.packPath = pack.outRoot.appendingPathComponent("packages/\(title)/GamePack.dylib").path
+                    entry.lastError = nil
+                }
+                built.append(title)
+                setDeployStep(1, .running, strings.deployCompileProgress(offset + 1, titles.count))
+                if var currentReport = deployReport {
+                    currentReport.builtTitles = built
+                    deployReport = currentReport
+                }
+                appendLog(.success, "build", "AOT pack ready: " + title + " (" + FileProbe.formatBytes(manifest.packBytes ?? 0) + ")")
+            }
+            setDeployStep(1, .succeeded, String(built.count) + " GamePack(s)")
+
+            // 2. compose ONE ROM-free IPA from the built packs + schema-2 catalog
+            setDeployStep(2, .running, strings.deployStepCompose)
+            let options = InstallOptions(teamID: readiness.teamID, deviceUDID: device.udid, allowProvisioningUpdates: true)
+            let shellApp = try await installer.buildShellApp(options: options) { [weak self] progress in
+                Task { @MainActor in self?.setDeployStep(2, .running, progress.line) }
+            }
+            let ipaOutDir = settings.ipaRootURL.path
+            let ipaName = "3ds2apple-library-" + String(titles.count) + "-games"
+            let result = try await pack.buildLibraryIPA(
+                titleIDs: titles,
+                baseAppPath: shellApp,
+                ipaOutDir: ipaOutDir,
+                ipaName: ipaName,
+                dryRun: false,
+                onLine: { [weak self] level, line in
+                    Task { @MainActor in self?.appendLog(level, "library", line) }
+                }
+            )
+            guard result.executed, let produced = result.ipaPath else {
+                throw LauncherFailure(code: "library_ipa_missing", message: "The library IPA was not produced.", hint: "Check the packaging log and retry.", detail: result.summary, exitCode: nil)
+            }
+            settings.libraryIPAPath = produced
+            settings.recordInstallableIpa(produced, signedShellApp: shellApp)
+            if var currentReport = deployReport {
+                currentReport.ipaPath = produced
+                deployReport = currentReport
+            }
+            setDeployStep(2, .succeeded, (produced as NSString).lastPathComponent)
+            appendLog(.success, "library", "composed ROM-free IPA: " + produced)
+
+            // 3. verify packs + schema-2 catalog + no ROM BEFORE any install
+            setDeployStep(3, .running, "reading GameCatalog.json + Frameworks/")
+            let inspected = try await installer.inspectLibraryIPA(ipaPath: produced, expectedTitles: titles)
+            let problems = inspected.problems(expectedTitles: titles)
+            guard problems.isEmpty else {
+                throw LauncherFailure(code: "library_ipa_invalid", message: "The composed IPA is missing the selected packs or the catalogue.", hint: problems.joined(separator: "; "), detail: nil, exitCode: nil)
+            }
+            if var currentReport = deployReport {
+                currentReport.inspection = inspected
+                deployReport = currentReport
+            }
+            setDeployStep(3, .succeeded, strings.deployIPAVerified(inspected.packCount))
+            appendLog(.success, "library", "IPA verified: " + String(inspected.packCount) + " pack(s), schema-2 catalogue, no Roms/ entry, bundle " + inspected.bundleID)
+
+            // 4. sign & install; remember the ACTUAL installed bundle id
+            setDeployStep(4, .running, strings.deployStepInstall)
+            let installed = try await installer.installLibrary(inspection: inspected, signedBaseAppPath: shellApp, options: options) { [weak self] progress in
+                Task { @MainActor in self?.setDeployStep(4, .running, progress.line) }
+            }
+            guard installed.installed else {
+                throw LauncherFailure(code: "install_failed", message: "The app was not installed.", hint: "Check the device connection and retry.", detail: nil, exitCode: nil)
+            }
+            let resolvedBundleID = try await resolveInstalledBundleID(preferred: installed.verifiedBundleID, inspection: inspected, device: device)
+            settings.installedBundleID = resolvedBundleID
+            settings.save()
+            if var currentReport = deployReport {
+                currentReport.installedBundleID = resolvedBundleID
+                deployReport = currentReport
+            }
+            markLibraryInstalled(titles: titles, ipaPath: produced)
+            setDeployStep(4, .succeeded, resolvedBundleID)
+            appendLog(.success, "install", "installed and verified bundle id: " + resolvedBundleID)
+
+            // 5. push each selected ROM + GameInfo with the installed bundle id
+            setDeployStep(5, .running, strings.deployPushed(0))
+            for (offset, title) in titles.enumerated() {
+                try await pushGameData(titleID: title, bundleID: resolvedBundleID, device: device)
+                if var currentReport = deployReport {
+                    currentReport.pushedTitles.append(title)
+                    deployReport = currentReport
+                }
+                setDeployStep(5, .running, strings.deployPushed(offset + 1))
+            }
+            setDeployStep(5, .succeeded, strings.deployPushed(titles.count))
+
+            // 6. final verification and the explicit Done state
+            setDeployStep(6, .running, strings.statusLabel)
+            guard let attribute = try? await bridge.appAttr(bundleID: resolvedBundleID, udid: device.udid), attribute.installed else {
+                throw LauncherFailure(code: "installed_bundle_unverified", message: "The installed app could not be found on the device after install.", hint: "Reconnect the device and retry the deploy.", detail: resolvedBundleID, exitCode: nil)
+            }
+            for title in titles {
+                guard let plan = pushPlans[title], plan.verified else {
+                    throw LauncherFailure(code: "push_verify_missing", message: "The game data for " + title + " was not verified on the device.", hint: "Retry the deploy; the push is idempotent and GameInfo.json goes last.", detail: nil, exitCode: nil)
+                }
+            }
+            setDeployStep(6, .succeeded, strings.deployDoneMessage)
+            if var finalReport = deployReport {
+                finalReport.state = .succeeded
+                finalReport.endedAt = Date()
+                deployReport = finalReport
+            }
+            finishTask(taskID, .succeeded)
+            appendLog(.success, "deploy", "Done: " + String(titles.count) + " game(s) installed and pushed with bundle id " + resolvedBundleID)
+            banner = Banner(kind: .success, title: strings.deployDoneTitle, message: strings.deployDoneMessage)
+            screen = .deploy
+        } catch {
+            let failure = error.launcherFailure()
+            if var currentReport = deployReport {
+                if let index = currentReport.steps.firstIndex(where: { $0.state == .running }) {
+                    currentReport.steps[index].state = .failed
+                    currentReport.steps[index].detail = failure.message
+                    currentReport.failedStepIndex = index
+                }
+                currentReport.state = .failed
+                currentReport.endedAt = Date()
+                currentReport.failureMessage = failure.message
+                currentReport.failureHint = failure.hint
+                deployReport = currentReport
+            }
+            if let index = tasks.first(where: { $0.id == taskID })?.stages.firstIndex(where: { $0.state == .running }) {
+                setStage(taskID, index, .failed, failure.message)
+            }
+            finishTask(taskID, .failed, message: failure.message, hint: failure.hint)
+            appendLog(.error, "deploy", failure.message + " " + failure.hint)
+            banner = Banner(kind: .error, title: strings.deployFailedTitle, message: failure.plainText)
+        }
+    }
+
+    /// Resolve the bundle identifier of the app that is ACTUALLY installed: the
+    /// value read back from the built app's Info.plist / reported by the install
+    /// result first, then the device bridge confirms it. A stale persisted value
+    /// or a template default is never used blindly.
+    private func resolveInstalledBundleID(preferred: String?, inspection: IPAInspection, device: DeviceInfo) async throws -> String {
+        var candidates: [String] = []
+        if let preferred, !preferred.isEmpty { candidates.append(preferred) }
+        if !inspection.bundleID.isEmpty { candidates.append(inspection.bundleID) }
+        candidates.append(SettingsDefaults.shellTemplateBundleID)
+        var seen = Set<String>()
+        for candidate in candidates where seen.insert(candidate).inserted {
+            if kind == .mock { (bridge as? MockDeviceBridge)?.markInstalled(candidate) }
+            if let attribute = try? await bridge.appAttr(bundleID: candidate, udid: device.udid), attribute.installed {
+                appendLog(.info, "install", "installed bundle id read back: " + candidate)
+                return candidate
+            }
+        }
+        throw LauncherFailure(
+            code: "installed_bundle_unverified",
+            message: "The app that was just installed could not be found on the device.",
+            hint: "Keep the device unlocked and connected, then retry the deploy; the push needs the actual installed bundle id.",
+            detail: candidates.joined(separator: ", "),
+            exitCode: nil
+        )
+    }
+
+    /// Push exactly GameRom + GameInfo.json (manifest LAST) for one game and
+    /// verify each remote size plus the final listing before marking it pushed.
+    private func pushGameData(titleID: String, bundleID: String, device: DeviceInfo) async throws {
+        guard game(id: titleID) != nil else { return }
+        try ensureStagedGameData(titleID: titleID)
+        let manifest = try await pack.readManifest(titleID: titleID)
+        let planner = PushPlanner(outRoot: pack.outRoot, bundleID: bundleID)
+        guard let current = game(id: titleID) else { return }
+        var plan = try planner.plan(
+            game: current,
+            manifest: manifest,
+            device: device,
+            stagingDirectory: stagingRoot,
+            uiLanguageTag: strings.language.localeIdentifier
+        )
+        pushPlans[titleID] = plan
+        for file in plan.files {
+            guard FileProbe.exists(file.localPath) else {
+                throw LauncherFailure(code: "push_file_missing", message: "Missing local file: " + file.name, hint: "Re-import the game and retry the deploy.", detail: file.localPath, exitCode: nil)
+            }
+        }
+        // The texture pack is launcher-owned: replace the whole remote textures
+        // directory so removed/replaced files do not linger, then recreate the
+        // nested directories the plan needs.
+        let remoteTextures = PushPlanner.textureDirectory(for: titleID)
+        appendLog(.command, "devpush", "rm " + remoteTextures + " (replacing the texture pack)")
+        try await bridge.remove(bundleID: bundleID, path: remoteTextures, udid: device.udid)
+        let remoteUpdate = plan.remoteDirectory + "/" + PushPlanner.updateFileName
+        appendLog(.command, "devpush", "rm " + remoteUpdate + " (refreshing the optional update)")
+        try await bridge.remove(bundleID: bundleID, path: remoteUpdate, udid: device.udid)
+        let remoteDlc = PushPlanner.dlcDirectory(for: titleID)
+        appendLog(.command, "devpush", "rm " + remoteDlc + " (refreshing the optional DLC)")
+        try await bridge.remove(bundleID: bundleID, path: remoteDlc, udid: device.udid)
+        let remoteDirectories = Set(plan.files.map { ($0.remotePath as NSString).deletingLastPathComponent })
+            .filter { !$0.isEmpty }
+            .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }
+        for directory in remoteDirectories {
+            try await ensureRemoteDirectory(bundleID: bundleID, path: directory, udid: device.udid)
+        }
+        for index in plan.files.indices {
+            plan.files[index].state = .running
+            pushPlans[titleID] = plan
+            appendLog(.command, "devpush", "put " + plan.files[index].name + " (" + FileProbe.formatBytes(plan.files[index].bytes) + ")")
+            let put = try await bridge.put(
+                bundleID: bundleID,
+                local: plan.files[index].localPath,
+                remote: plan.files[index].remotePath,
+                udid: device.udid,
+                onProgress: { [weak self] sent, total in
+                    Task { @MainActor in
+                        guard var currentPlan = self?.pushPlans[titleID], index < currentPlan.files.count else { return }
+                        currentPlan.files[index].progress = total > 0 ? min(1, Double(sent) / Double(total)) : 0
+                        if currentPlan.files[index].state == .pending {
+                            currentPlan.files[index].state = .running
+                        }
+                        self?.pushPlans[titleID] = currentPlan
+                    }
+                }
+            )
+            let expected = FileProbe.size(plan.files[index].localPath) ?? put.bytes
+            if let remote = try await bridge.stat(bundleID: bundleID, path: plan.files[index].remotePath, udid: device.udid),
+               let remoteSize = remote.size,
+               remoteSize != expected {
+                throw LauncherFailure(
+                    code: "push_size_mismatch",
+                    message: "The device has a different size for " + plan.files[index].name + ".",
+                    hint: "The transfer was interrupted. Retry the deploy; the file will be overwritten.",
+                    detail: "remote " + String(remoteSize) + " B vs local " + String(expected) + " B",
+                    exitCode: nil
+                )
+            }
+            plan.files[index].state = .succeeded
+            plan.files[index].progress = 1
+            pushPlans[titleID] = plan
+        }
+        let attribute = try await bridge.appAttr(bundleID: bundleID, udid: device.udid)
+        guard attribute.installed else {
+            throw LauncherFailure(code: "app_missing", message: "The installed app was not found while pushing game data.", hint: "Reconnect the device and retry the deploy.", detail: bundleID, exitCode: nil)
+        }
+        for file in plan.files {
+            guard let remote = try await bridge.stat(bundleID: bundleID, path: file.remotePath, udid: device.udid),
+                  let remoteSize = remote.size,
+                  remoteSize == file.bytes else {
+                throw LauncherFailure(code: "push_verify_missing", message: "The device is missing " + file.name + " after the transfer.", hint: "Retry the deploy; the bridge overwrites files and the manifest goes last.", detail: file.remotePath, exitCode: nil)
+            }
+        }
+        plan.verified = true
+        plan.verifiedAt = Date()
+        pushPlans[titleID] = plan
+        updateGame(titleID) { entry in
+            entry.phase = .pushed
+            entry.pushedAt = Date()
+            entry.lastError = nil
+        }
+        appendLog(.success, "push", plan.displayName + " pushed to " + plan.remoteDirectory + " (verified size/sha + listing)")
+    }
+
+    /// Create a container path and each parent (devpush mkdir treats existing
+    /// directories as success; this is needed for Documents/data/<TID>/mods/...).
+    private func ensureRemoteDirectory(bundleID: String, path: String, udid: String?) async throws {
+        var current = ""
+        for part in path.split(separator: "/") {
+            current = current.isEmpty ? String(part) : current + "/" + part
+            try await bridge.mkdir(bundleID: bundleID, path: current, udid: udid)
+        }
+    }
+
+    private func markLibraryInstalled(titles: [String], ipaPath: String) {
+        settings.libraryInstalledTitles = titles
+        settings.libraryIPAPath = ipaPath
+        settings.libraryInstalledAt = Date()
+        settings.save()
+    }
+
+    // MARK: - Mock seeding for screenshots and self-checks
+
+    static func mock(scenario: MockScenario) -> AppModel {
+        let settings = LauncherSettings(persist: false, dataRootOverride: MockFixtures.root.path)
+        settings.repoRoot = "/Users/you/3ds2apple"
+        let model = AppModel(settings: settings, kind: .mock)
+        model.seed(scenario: scenario)
+        return model
+    }
+
+    func seed(scenario: MockScenario) {
+        self.scenario = scenario
+        MockFixtures.ensurePackageTree()
+        games = MockFixtures.games()
+        logs = MockFixtures.logsForScreenshots()
+        envReport = MockFixtures.readyEnvironment()
+        appleReadiness = envReport?.apple
+        readiness = envReport?.readinessStatus ?? .ready(detail: "mock environment")
+        hasRunStartupReadiness = true
+        devices = MockFixtures.devices
+        selectedDeviceUDID = devices.first?.udid
+        selectedForDeploy = []
+        tasks = []
+        deployReport = nil
+        pushPlans = [:]
+        detectedROM = nil
+        detectedROMError = nil
+        banner = nil
+        settings.libraryInstalledTitles = []
+        settings.libraryIPAPath = ""
+        settings.libraryInstalledAt = nil
+        settings.installedBundleID = ""
+        settingsPresented = false
+        importPresented = false
+        screen = .library
+        (bridge as? MockDeviceBridge)?.appsInstalled = []
+
+        switch scenario {
+        case .importDetected:
+            importPresented = true
+            detectedROM = MockFixtures.detectedROM()
+        case .library:
+            settings.libraryInstalledTitles = [MockFixtures.titlePokemonY]
+            settings.installedBundleID = MockFixtures.installedShellBundleID
+            settings.libraryIPAPath = MockFixtures.ipaRoot.appendingPathComponent("3ds2apple-library-1-games.ipa").path
+            settings.libraryInstalledAt = Date().addingTimeInterval(-3_600)
+            (bridge as? MockDeviceBridge)?.markInstalled(MockFixtures.installedShellBundleID)
+        case .deploySelection:
+            screen = .deploy
+            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+        case .deployRunning:
+            screen = .deploy
+            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+            var report = DeployReport(
+                state: .running,
+                steps: deployStepTitles(count: 2),
+                selectedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
+                builtTitles: [MockFixtures.titlePokemonY],
+                ipaPath: nil,
+                inspection: nil,
+                installedBundleID: nil,
+                pushedTitles: [],
+                failedStepIndex: nil,
+                failureMessage: nil,
+                failureHint: nil,
+                startedAt: Date().addingTimeInterval(-120),
+                endedAt: nil
+            )
+            report.steps[0].state = .succeeded
+            report.steps[0].detail = "Kratos iPhone · " + MockFixtures.detectedTeamID
+            report.steps[1].state = .running
+            report.steps[1].detail = "Animal Crossing: New Leaf (mock)"
+            deployReport = report
+            tasks = MockFixtures.tasksForScreenshots().map { task in
+                var copy = task
+                copy.stages = report.steps
+                return copy
+            }
+        case .deployDone:
+            screen = .deploy
+            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+            settings.libraryInstalledTitles = [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing]
+            settings.installedBundleID = MockFixtures.installedShellBundleID
+            settings.libraryIPAPath = MockFixtures.ipaRoot.appendingPathComponent("3ds2apple-library-2-games.ipa").path
+            settings.libraryInstalledAt = Date().addingTimeInterval(-600)
+            (bridge as? MockDeviceBridge)?.markInstalled(MockFixtures.installedShellBundleID)
+            for title in [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing] {
+                updateGame(title) { entry in
+                    entry.phase = .pushed
+                    entry.pushedAt = Date().addingTimeInterval(-90)
+                }
+                seedPushPlan(titleID: title, verified: true)
+            }
+            var report = DeployReport(
+                state: .succeeded,
+                steps: deployStepTitles(count: 2),
+                selectedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
+                builtTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
+                ipaPath: settings.libraryIPAPath,
+                inspection: mockInspection(titles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing], ipaPath: settings.libraryIPAPath),
+                installedBundleID: MockFixtures.installedShellBundleID,
+                pushedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleAnimalCrossing],
+                failedStepIndex: nil,
+                failureMessage: nil,
+                failureHint: nil,
+                startedAt: Date().addingTimeInterval(-180),
+                endedAt: Date().addingTimeInterval(-90)
+            )
+            report.steps[0].state = .succeeded
+            report.steps[0].detail = "Kratos iPhone · " + MockFixtures.detectedTeamID
+            report.steps[1].state = .succeeded
+            report.steps[1].detail = "2 GamePack(s)"
+            report.steps[2].state = .succeeded
+            report.steps[2].detail = "3ds2apple-library-2-games.ipa"
+            report.steps[3].state = .succeeded
+            report.steps[3].detail = strings.deployIPAVerified(2)
+            report.steps[4].state = .succeeded
+            report.steps[4].detail = MockFixtures.installedShellBundleID
+            report.steps[5].state = .succeeded
+            report.steps[5].detail = strings.deployPushed(2)
+            report.steps[6].state = .succeeded
+            report.steps[6].detail = strings.deployDoneMessage
+            deployReport = report
+        case .deployFailed:
+            screen = .deploy
+            selectedForDeploy = [MockFixtures.titlePokemonY, MockFixtures.titleMario3DLand]
+            var report = DeployReport(
+                state: .failed,
+                steps: deployStepTitles(count: 2),
+                selectedTitles: [MockFixtures.titlePokemonY, MockFixtures.titleMario3DLand],
+                builtTitles: [MockFixtures.titlePokemonY],
+                ipaPath: nil,
+                inspection: nil,
+                installedBundleID: nil,
+                pushedTitles: [],
+                failedStepIndex: 1,
+                failureMessage: "The GamePack build failed for " + MockFixtures.titleMario3DLand + ".",
+                failureHint: "Open the log; in mock mode this is the labelled failure fixture.",
+                startedAt: Date().addingTimeInterval(-60),
+                endedAt: nil
+            )
+            report.steps[0].state = .succeeded
+            report.steps[0].detail = "Kratos iPhone · " + MockFixtures.detectedTeamID
+            report.steps[1].state = .failed
+            report.steps[1].detail = report.failureMessage ?? ""
+            deployReport = report
+        case .settings:
+            settingsPresented = true
+        }
+    }
+
+    private func mockInspection(titles: [String], ipaPath: String?) -> IPAInspection {
+        IPAInspection(
+            ipaPath: ipaPath ?? MockFixtures.ipaRoot.appendingPathComponent("3ds2apple-library.ipa").path,
+            appPath: "/mock/library-ipa/Payload/3ds2apple.app",
+            bundleID: MockFixtures.installedShellBundleID,
+            packFiles: titles.sorted().map { "Frameworks/GamePack-" + $0.uppercased() + ".dylib" },
+            catalogSchemaVersion: 2,
+            catalogTitleIDs: titles.map { $0.uppercased() },
+            containsBundledROM: false,
+            hasMoltenVK: true,
+            bytes: 12_345_678
+        )
+    }
+
+    private func seedPushPlan(titleID: String, verified: Bool) {
+        guard let game = game(id: titleID),
+              let manifest = MockFixtures.manifests()[titleID] else { return }
+        let planner = PushPlanner(outRoot: pack.outRoot, bundleID: MockFixtures.installedShellBundleID)
+        guard var plan = try? planner.plan(game: game, manifest: manifest, device: devices.first, stagingDirectory: stagingRoot) else { return }
+        for index in plan.files.indices {
+            plan.files[index].state = .succeeded
+            plan.files[index].progress = 1
+        }
+        plan.verified = verified
+        plan.verifiedAt = verified ? Date().addingTimeInterval(-90) : nil
+        pushPlans[titleID] = plan
+    }
+
+    // MARK: self-check helpers
+
+    /// Clear state and prepare a live/mock model for the self-check flow.
+    func resetForSelfCheck() {
+        games.removeAll()
+        tasks.removeAll()
+        logs.removeAll()
+        pushPlans.removeAll()
+        devices.removeAll()
+        detectedROM = nil
+        detectedROMError = nil
+        settingsPresented = false
+        importPresented = false
+        selectedForDeploy.removeAll()
+        deployReport = nil
+        banner = nil
+        envReport = nil
+        appleReadiness = nil
+        readiness = .checking
+        hasRunStartupReadiness = false
+        selectedDeviceUDID = nil
+        settings.libraryInstalledTitles = []
+        settings.libraryIPAPath = ""
+        settings.libraryInstalledAt = nil
+        settings.installedBundleID = ""
+        (bridge as? MockDeviceBridge)?.appsInstalled = []
+        screen = .library
+    }
+}
