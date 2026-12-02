@@ -1,30 +1,32 @@
 # TODO — 3ds2apple
 
-> 2026-12-02 · 0.4.0 已发布（GitHub Latest）；**0.4.1 迭代进行中**（版本 0.4.1：A 启动器版本检查与更新 / B 游戏更新完整性 / D 纹理包工具 / DLC MVP）。
+> 2026-12-02 · **0.4.1 已发布（GitHub Latest）**——tag `v0.4.1`，三资产 + 四语文档/Pages/press 已上线；0.5.0 planning 待用户确认范围。
 > 当前状态、发布数据和实验结论见 `.internal/PROJECT_HANDOFF.md`；历史版本条目已压缩归档。
 
-## 0.4.1 — in progress（2026-12-02 用户确认）
+## 0.4.1 — released（2026-12-02）
 
-> 执行计划与任务板：`.internal/0.4.1-iteration-plan.md`；范围 A+B+D+DLC。
+> 已发布 tag `v0.4.1`：https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1；发布提交 `13e5f55`。执行记录：`.internal/0.4.1-iteration-plan.md`。
 
-- [ ] **A 启动器版本检查与更新（三平台）**：GitHub Releases、semver、稳定/预发布、离线/限流/无 token 降级、资产 SHA256/平台校验、下载落盘、重启更新/回滚、不运行中自替换。
-- [ ] **B 游戏更新完整性**：macOS 本地 AOT update 构建 + 三平台 update UX；AOT-only 拒绝解释器 fallback；多 title 验证。
-- [ ] **D 纹理包工具/覆盖率**：runtime 覆盖率诊断（patch 0029）+ launcher 报告/UI 工具。
-- [ ] **DLC MVP（数据型）**：runtime FFI/Config.dlc（patch 0028）+ launcher 导入/关联/推送/GameInfo + iOS App 发现/UI + per-title 真机验证。
-- [ ] **QA0**：ROM 解压/解密/转格式与命名规范（base/update/dlc；英文名+base/update/dlc）。
-- [ ] **QA1/QA2**：桌面启动器更新验收、真机 B/DLC/D 验收。
-- [ ] **DOCS**：四语 README/docs/press/release notes 文案。
-- [ ] **RELEASE**：版本 0.4.1 构建/发布门（tag/Release/上传需用户明确同意）。
+- [x] **A 启动器版本检查与更新（三平台）**：GitHub Releases、semver、稳定/预发布、离线/限流/无 token 降级、资产 SHA256/平台校验、下载落盘、重启更新/回滚、不运行中自替换。
+- [x] **B 游戏更新完整性**：macOS 本地 AOT update 构建 + 三平台 update UX；AOT-only 拒绝解释器 fallback；多 title 验证。
+- [x] **D 纹理包工具/覆盖率**：runtime 覆盖率诊断（patch 0029）+ launcher 报告/UI 工具。
+- [x] **DLC MVP（数据型）**：runtime FFI/Config.dlc（patch 0028）+ launcher 导入/关联/推送/GameInfo + iOS App 发现/UI + per-title 真机验证。
+- [x] **QA0**：ROM 解压/解密/转格式与命名规范（base/update/dlc；英文名+base/update/dlc）。
+- [x] **QA1/QA2**：桌面启动器更新验收、真机 B/DLC/D 验收。
+- [x] **DOCS**：四语 README/docs/press/release notes 文案。
+- [x] **RELEASE**：版本 0.4.1 构建/发布门（tag/Release/上传需用户明确同意）。
 
-## 0.5.0 — planning（0.4.1 之后）
+## 0.5.0 — planning（0.4.1 之后，待用户确认）
 
 > 详见 .internal/0.5.0-iteration-plan.md；优先级待用户确认。
 
-- [ ] **启动器版本检查与更新（P0）**：三平台 launcher 查询 GitHub Releases、semver 比较、提示/引导更新；资产 SHA256/平台/架构校验，不在运行中自替换；支持离线/限流/预发布降级。验收：最新/落后/离线/限流/预发布五状态 + 三平台构建。
-- [ ] **游戏更新完整性（P1）**：补齐 macOS 本地 AOT update 构建与更新 UI；多 title update 验证；保持 Windows/Linux 现有能力。
+- [x] ~~启动器版本检查与更新~~（已在 0.4.1 发布）
+- [x] ~~游戏更新完整性~~（已在 0.4.1 发布）
+- [x] ~~DLC MVP（数据型）~~（已在 0.4.1 发布）
+- [x] ~~纹理包覆盖率诊断~~（已在 0.4.1 发布）
 - [ ] **兼容性/性能矩阵（P1）**：更多大型游戏真机验收（用户自有 ROM），记录内存/首启/帧率/AOT fallback；不承诺未验证作品。
-- [ ] **DLC MVP（P1/P2，范围待定）**：decrypted DLC CIA 导入/关联/推送/加载；runtime Config.dlc 已有，需 launcher+iOS+GameInfo+per-title 验证。
-- [ ] **纹理包工具/覆盖率（P2）**：更多 pack 格式/覆盖率诊断；可选 HD font atlas 转换；不降低 0023–0026 安全回退。
+- [ ] **gpu 0.4.1 后候选**：`zk_perf`/`zk_recompiled_status` 拆分 fallbacks/uncovered/declined；iOS GamePack 路径 hints 收集 + `3dsrecomp hints` 重建 pack；docs/QA interpreted% 语义说明。
+- [ ] **纹理包工具后续（P2）**：更多 pack 格式/HD font atlas；不降低 0023–0026 安全回退。
 - [ ] **Emulator core 大项（P3，独立评估）**：Amiibo、麦克风、摄像头、网络等，暂不塞进 0.5.0。
 
 ## 0.3.6 — done（内容已随 0.4.0 发布；以下保留为历史记录）
