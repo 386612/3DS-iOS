@@ -16,9 +16,10 @@
 - [x] **DOCS**：四语 README/docs/press/release notes 文案。
 - [x] **RELEASE**：版本 0.4.1 构建/发布门（tag/Release/上传需用户明确同意）。
 
-## 0.5.0 — planning（0.4.1 之后，待用户确认）
+## 0.5.0-beta1 — in progress（2026-12-02 用户确认）
 
-> 详见 `.internal/0.5.0-iteration-plan.md`；优先级待用户确认。
+> 版本：开发期 0.5.0-beta1，功能完成后正式发布 0.5.0。计划与任务板：`.internal/0.5.0-iteration-plan.md`。
+> 主题：iOS 设置菜单扩充（参照 Azahar 功能面，UI 沿用现有风格）；排除项见计划文件。
 
 - [x] ~~启动器版本检查与更新~~（已在 0.4.1 发布）
 - [x] ~~游戏更新完整性~~（已在 0.4.1 发布）
