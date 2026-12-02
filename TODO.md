@@ -33,6 +33,17 @@
 - [ ] **纹理包工具后续（P2）**：更多 pack 格式支持/覆盖率诊断增强、可选 HD font atlas 转换；不降低 0023–0026 安全回退语义；launcher 覆盖率详情与 runtime schema 保持对齐。
 - [ ] **Emulator core 大项（P3，独立评估）**：Amiibo、麦克风、摄像头、网络等，暂不塞进 0.5.0。
 
+### 设置菜单扩充（参照 Azahar 功能面；2026-12-02 用户提出）
+
+> 参考截图：本地 `setting_layout/`（gitignore，含游戏封面等素材，不入库；实现完成后可删）。
+> **明确排除**：Network/在线功能、Cardboard VR、Artic Base 服务、LLE 模块、CPU JIT / 解释器兜底（AOT-only 硬规则）、
+> 布局菜单中的「大屏幕占比」与「屏幕间隔」、3DS 图片相册（Android-only，已从 TODO 删除）。
+> 要求：增加功能面，但 UI 必须沿用现有 iOS 分组设置风格；Amiibo 入口放游戏内菜单。
+
+- [ ] **阶段 1 盘点与设计**：按截图逐项对照现有设置，产出「已存在 / 仅需 UI / 需 runtime FFI / 需 emulator-core / 排除」映射与子菜单截图清单。
+- [ ] **阶段 2 App 侧设置扩充**：布局（小屏幕位置、宽高比、自定义布局不透明度、背景色、Layouts to Cycle、纵向布局、副屏布局开关）、图形（整数缩放已有/线性过滤、纹理工具、立体 3D 侧并排选项、高级项）、系统（资料/时钟显示项）、游戏手柄（自动映射、按钮/热键/组合键子页）、调试（日志刷新、AOT/性能项归并）、游戏内菜单（Amiibo 入口、锁定侧滑菜单、快捷切换）。
+- [ ] **阶段 3 runtime/FFI 支持**：系统资料（区域/国家/语言/用户名/生日/游戏币/计步器/设备 ID/MAC/时钟类型与模拟时钟）、New 3DS 模式、异步文件系统、CIA 压缩、图形采样/滤镜/立体 3D、摄像头图像源、Amiibo NFC 服务——按 gpu 评估后分批排期。
+
 ### 0.4.1 发布后清理（2026-12-02）
 
 - [x] 仓库清理：删除可重建构建产物/缓存约 7.5 GiB（`out/launchers` staging、`builder/target`、`tools/devpush/target`、`launcher/windows/src|tests` 的 bin/obj、`out/shell-040`、`out/media-kit-040-work`、旧 0.4.0 构建输出）。
@@ -95,7 +106,6 @@
       reference emulator feature, not a small UI change.
 - [ ] AirPlay external-display layout options: iOS owns external display presentation; the app does
       not expose a custom external-screen UI.
-- [ ] Hide 3DS images from the Android gallery: Android-only; no iOS equivalent.
 
 ## Optional / future UI polish
 

@@ -108,3 +108,6 @@ node_modules/
 
 # --- macOS build VM (local only: disk/OpenCore/install media) ---------------
 /macOS/
+
+# --- Settings-layout reference screenshots (user-supplied, may contain game artwork) ---
+/setting_layout/
