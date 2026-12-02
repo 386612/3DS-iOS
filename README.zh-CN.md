@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-brightgreen" alt="最新版本：v0.4.1"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-brightgreen" alt="最新版本：v0.5.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.4.1</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.5.0</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -45,7 +45,7 @@
 
 ## 30 秒说明
 
-3ds2apple 是面向自有 Nintendo 3DS 游戏的原生移植流水线，而不是模拟器 App。把你自行导出的已解密 ROM 导入 Windows、macOS 或 Linux 启动器：3dsrecomp 把 3DS 代码翻译成 C，本机的 LLVM、Apple clang 或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.6 工具链为每款游戏编译出一个 ARM64 `GamePack`，启动器再合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装，最后只把游戏数据（`GameRom.cci` + `GameInfo.json`）推送到 App 的 Documents 目录。手机端由 Zakuro HLE 运行时直接执行这些原生代码，PICA200 GPU 调用经 MoltenVK 转成 Metal。一个 App 装下整个游戏库，暂停菜单里就能处理屏幕布局、虚拟按键、即时存档与诊断。不包含任何游戏、密钥或 BIOS——请自备游戏。
+3ds2apple 是面向自有 Nintendo 3DS 游戏的原生移植流水线，而不是模拟器 App。把你自行导出的已解密 ROM 导入 Windows、macOS 或 Linux 启动器：3dsrecomp 把 3DS 代码翻译成 C，本机的 LLVM、Apple clang 或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.6 工具链为每款游戏编译出一个 ARM64 `GamePack`，启动器再合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装，最后只把游戏数据（`GameRom.cci` + `GameInfo.json`）推送到 App 的 Documents 目录。手机端由 Zakuro HLE 运行时直接执行这些原生代码，PICA200 GPU 调用经 MoltenVK 转成 Metal。一个 App 装下整个游戏库：设置菜单覆盖模拟主机的资料、图形、摄像头与手柄映射，暂停菜单里就能处理屏幕布局、虚拟按键、即时存档与诊断。不包含任何游戏、密钥或 BIOS——请自备游戏。
 
 ## 演示
 
@@ -62,13 +62,13 @@
   <tr>
     <td align="center" width="25%">⚡<br><b>原生 AOT，不是模拟</b><br><sub>每款游戏在运行前都被重新编译成 ARM64；正式路径上既没有 CPU JIT，也没有解释器兜底。</sub></td>
     <td align="center" width="25%">📚<br><b>一个 App，整个游戏库</b><br><sub>勾选的每款游戏都是同一個已签名 App 里的 GamePack；推送的游戏数据在更新后仍然保留，数 GB 的 ROM 通过分窗口缓存按需读取，不再整块映射。</sub></td>
-    <td align="center" width="25%">🎮<br><b>完整 New 3DS 按键</b><br><sub>十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量 Circle Pad 与 C 杆；默认布局取竖屏 ModernFS / 横屏 ModernHybrid 两套 Delta 参考皮肤，设置按钮始终显示在皮肤 HOME 槽；可导入用户自备的 .deltaskin / .manicskin 包来驱动虚拟按键，并可选使用皮肤美术与屏幕布局；可编辑的快进、快速存档、快速读档与交换屏幕按钮；支持 MFi、Xbox、DualSense 手柄。</sub></td>
+    <td align="center" width="25%">🎮<br><b>完整 New 3DS 按键</b><br><sub>十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量 Circle Pad 与 C 杆；默认布局取竖屏 ModernFS / 横屏 ModernHybrid 两套 Delta 参考皮肤，设置按钮始终显示在皮肤 HOME 槽；可导入用户自备的 .deltaskin / .manicskin 包来驱动虚拟按键，并可选使用皮肤美术与屏幕布局；可编辑的快进、快速保存、快速加载与交换上下屏按钮；支持 MFi、Xbox、DualSense 手柄。</sub></td>
     <td align="center" width="25%">🧭<br><b>横屏 6 种 + 竖屏 3 种布局，全部走 GPU</b><br><sub>横屏 6 种、竖屏 3 种预设，加上任意自定义矩形——全部由 GPU presenter 绘制、每帧零回读；含四向旋转与上下屏交换，外加六个实验性渲染器优化开关。</sub></td>
   </tr>
   <tr>
     <td align="center" width="25%">✏️<br><b>游戏内编辑按键布局</b><br><sub>暂停后在画面上拖动按键，点中央「完成」保存；支持逐键显隐、10%–200% 大小与透明度。</sub></td>
     <td align="center" width="25%">💾<br><b>存档与即时存档</b><br><sub>电池存档保存在 App 容器内，每款游戏三个即时存档槽，存档管理器可导出与导入存档，以及按代码逐条开关的自备 Citra/Azahar 金手指文件。</sub></td>
-    <td align="center" width="25%">⏩<br><b>快进、性能覆盖与 HUD</b><br><sub>2x 快进切换按钮、可编辑的快速存档与快速读档、可选的性能参数覆盖（位于画面顶端，显示帧率、帧生成时间、速度、应用内存与可用内存，六种位置、可开关的行与可选背景）、系统 Metal HUD（默认关闭），以及一键导出诊断。</sub></td>
+    <td align="center" width="25%">⏩<br><b>快进、性能覆盖与 HUD</b><br><sub>2x 快进切换按钮、可编辑的快速保存与快速加载、可选的性能参数覆盖（位于画面顶端，显示帧率、帧生成时间、速度、应用内存与可用内存，六种位置、可开关的行与可选背景）、系统 Metal HUD（默认关闭），以及一键导出诊断。</sub></td>
     <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.6 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；高级 AOT 构建选项位于设置页。</sub></td>
   </tr>
   <tr>
@@ -77,11 +77,17 @@
     <td align="center" width="25%">🔍<br><b>纹理包覆盖率</b><br><sub>每个导入的纹理包都会生成覆盖率报告：不同图片数、重复文件、将被忽略的 DDS/KTX 等格式、映射与翻转问题、未命中原因与命中率警告，可在游戏卡片上展开每款游戏的详情。运行时的 schema-1 覆盖率报告也能被解析并合并进同一份详情，且覆盖率报告从不会阻止导入。</sub></td>
     <td align="center" width="25%">📀<br><b>数据型 DLC</b><br><sub>为你自有的游戏导入解密的 DLC CIA，关联到基础游戏并随游戏数据推送；App 新增的游戏数据页会列出基础游戏、更新与 DLC，以及运行时的挂载状态。DLC 只作为数据加载——从不执行，也从不经过解释器。</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="25%">🎛️<br><b>主机资料与摄像头</b><br><sub>系统页设置游戏看到的区域（自动取产品代码，或 JPN/USA/EUR/AUS/CHN/KOR/TWN）、可搜索的国家/地区列表、12 种语言、主机报告的生日，以及设备时钟或模拟时钟。三路摄像头可各自显示自己的图片或空白画面，日志也可设为每条消息都刷新。</sub></td>
+    <td align="center" width="25%">🖼️<br><b>图形由你掌控</b><br><sub>内部分辨率从自动（屏幕大小）、原生 400×240 到 10x（5x–10x 非常耗性能），纹理采样可由游戏控制、最近邻或线性过滤，可禁用右眼渲染，纹理转储会写出真实 PNG 与 hash 清单，并显示自定义纹理状态与磁盘着色器缓存。</sub></td>
+    <td align="center" width="25%">🧭<br><b>布局与游戏内菜单</b><br><sub>横屏「大屏幕」布局可把小屏幕放到 8 个位置，纵向屏幕布局在游戏内菜单里一键直达，顺时针旋转改成开关，锁定侧滑菜单可禁用边缘侧滑手势。画面比例设置已移除，整数缩放保留。</sub></td>
+    <td align="center" width="25%">🎮<br><b>每个输入都可映射</b><br><sub>自动映射会应用标准手柄布局，也可以逐项绑定每个按键、方向摇杆、C 摇杆与十字方向键方向；可录制交换上下屏、关闭游戏、暂停/继续、快速保存/加载与 Turbo 热键，并选择组合键触发的按键。</sub></td>
+  </tr>
 </table>
 
 ## 屏幕布局：横屏 6 种、竖屏 3 种
 
-**设置 → 显示 → 屏幕布局** 里横竖各自独立。
+**设置 → 布局 → 屏幕布局** 里横竖各自独立；游戏内菜单也会打开同一页，并多一个独立的**纵向屏幕布局**页。
 
 - **横向屏幕布局（6 种）**：大屏幕 · 单个屏幕 · 并排屏幕 · 混合式屏幕 · 原始 · 自定义布局。
 - **纵向屏幕布局（3 种）**：默认 · 原始 · 自定义布局。
@@ -90,9 +96,11 @@
 
 横屏的画面整体贴顶：**大屏幕**、**并排屏幕**与**混合式屏幕**三种布局紧贴屏幕顶部（上方黑边消失），水平居中、画面比例与整数缩放不变。
 
+**大屏幕**布局还支持**小屏幕位置**：右上、右中、右下（出厂默认）、左上、左中、左下、上方或下方。大屏幕尺寸不变，小屏幕移到该位置，因此默认效果与旧排列一致，其余七个位置把角落让给画面。该位置只用于横屏「大屏幕」布局。
+
 所有预设排列都由 GPU presenter 绘制——走 Metal 路径，每帧零屏幕回读。**自定义布局**把两块屏幕放在任意矩形：可以在数值页按百分比编辑 X/Y/宽/高（下方实时预览），也可以拖动屏幕；自定义布局同样由 GPU presenter 绘制（任意矩形、四向旋转与上下屏交换），不再退回较慢的回读路径。自定义布局仍从下一次加载游戏起生效。
 
-屏幕旋转与界面方向保留。渲染分辨率（1x–4x）分两部分：呈现用的 drawable 会立即改变，而宿主 GPU 3D 渲染器的内部倍率在系统载入时固定，因此正在运行的游戏要重新载入后才会用新的内部分辨率——Settings → Graphics 与游戏内菜单的两个 Resolution 行都带「**需要重启 App**」徽标和「**重启游戏后生效**」提示。Integer scaling 与 Screen aspect（Fit / 4:3 / Stretch）是 Settings → Graphics 里的独立选项，渲染器为自动选择（旧的只读 Renderer 行已移除）。
+屏幕旋转与界面方向保留，游戏内菜单的顺时针旋转改为开关，不再循环四个状态。**内部分辨率**（设置 → 图形与游戏内菜单）为自动（屏幕大小）、原生（400×240）或 2x–10x；3D 渲染器的内部倍率在游戏加载时固定，因此正在运行的游戏要重新加载后才会用新的内部分辨率——对应行都带「**需要重启 App**」徽标和「**重启游戏后生效**」提示，5x–10x 会标注非常耗性能与内存。**整数缩放**仍是设置 → 图形里的选项（用于预设布局）；旧的 **画面比例**（适应 / 4:3 / 拉伸）设置已移除，渲染器仍自动选择。
 
 ## 渲染器优化（实验性）
 
@@ -111,27 +119,27 @@
 
 ## 虚拟按键与暂停菜单
 
-虚拟按键是完整的 New 3DS 键位：十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量的 Circle Pad 和 New 3DS C 杆。Circle Pad 输出真正的模拟量（每轴 -1…1，带小死区，手指静止时精确为 0），不是第二套十字键；C 杆同理。默认位置与尺寸取两套 Delta 参考皮肤（只读几何数字，不含美术资源）：竖屏用 **ModernFS**，横屏用 **ModernHybrid**。皮肤的 HOME 槽位是一个 **设置** 按钮，打开游戏内菜单（完整设置页在菜单的「全局设置」一行）；皮肤的音量键不实现。竖屏的主机按键落在画面下方的黑区（先肩键一行，再主按键组；D-pad 画成单个十字键——四个方向按压区，按住可滑动换向——不再是四个独立按键），快速存档 / 快速读档在刘海正下方的左右上角（左 LOAD、右 SAVE）；横屏控制键几何与之前相同，快速存档 / 快速读档在左侧刘海旁——SAVE 在上半、LOAD 在下半，关于画面中心对称，避开横屏的 Dynamic Island 区域。两套皮肤都没画的五个控件——ZL、ZR、C 杆、快进与交换屏幕——两个方向都默认隐藏；在 **切换控制** 里启用后，它们出现在游戏画面顶部的一行起始位置（从左到右 ZL、快进、C 杆、交换屏幕、ZR），在编辑布局模式里可以拖到任意位置。游戏运行时隐藏系统状态栏（时间、电量、信号）。游戏内菜单沿用与设置页相同的 iOS 分组语言：竖屏单次上滑、横屏居中卡片、原生 push/pop 子页，标题显示当前游戏名。
+虚拟按键是完整的 New 3DS 键位：十字键、A/B/X/Y、L/R、ZL/ZR、Start/Select、真模拟量的 Circle Pad 和 New 3DS C 杆。Circle Pad 输出真正的模拟量（每轴 -1…1，带小死区，手指静止时精确为 0），不是第二套十字键；C 杆同理。默认位置与尺寸取两套 Delta 参考皮肤（只读几何数字，不含美术资源）：竖屏用 **ModernFS**，横屏用 **ModernHybrid**。皮肤的 HOME 槽位是一个 **设置** 按钮，打开游戏内菜单（完整设置页在菜单的「全局设置」一行）；皮肤的音量键不实现。竖屏的主机按键落在画面下方的黑区（先肩键一行，再主按键组；D-pad 画成单个十字键——四个方向按压区，按住可滑动换向——不再是四个独立按键），快速保存 / 快速加载在刘海正下方的左右上角（左 LOAD、右 SAVE）；横屏控制键几何与之前相同，快速保存 / 快速加载在左侧刘海旁——SAVE 在上半、LOAD 在下半，关于画面中心对称，避开横屏的 Dynamic Island 区域。两套皮肤都没画的五个控件——ZL、ZR、C 杆、快进与交换上下屏——两个方向都默认隐藏；在 **隐藏的按键** 里启用后，它们出现在游戏画面顶部的一行起始位置（从左到右 ZL、快进、C 杆、交换上下屏、ZR），在编辑布局模式里可以拖到任意位置。游戏运行时隐藏系统状态栏（时间、电量、信号）。游戏内菜单沿用与设置页相同的 iOS 分组语言：竖屏单次上滑、横屏居中卡片、原生 push/pop 子页，标题显示当前游戏名；菜单的**屏幕布局**页保留横屏选项，**纵向屏幕布局**直接打开纵向页，**顺时针旋转屏幕**是开关，**锁定侧滑菜单**可禁用竖屏时从屏幕左缘打开菜单的侧滑手势。
 
-手柄左摇杆映射 Circle Pad、右摇杆映射 C 杆，L2/R2 映射 ZL/ZR，多根手指可以同时按按键、拖摇杆。
+物理手柄的左摇杆默认映射 Circle Pad、右摇杆默认映射 C 杆；**游戏手柄**页可开启 **自动映射**，或逐项绑定每个按键、方向摇杆与 C 摇杆方向、十字方向键方向以及 L/R/ZL/ZR——**绑定**面板显示「按下或移动以进行输入。」，**清除**解除绑定。热键可绑定热键启用键、交换上下屏、关闭游戏、暂停/继续、快速保存、快速加载、Turbo（切换）、Turbo（按住）与组合键，组合键触发的按键可另行选择。多根手指仍可同时按按键、拖摇杆。
 
-暂停游戏后的 **虚拟按键选项** 卡负责自定义：
+游戏内菜单的 **虚拟按键选项** 页负责自定义：
 
-- **显示/隐藏虚拟按键**、显示性能参数覆盖、触摸反馈。关闭虚拟按键后，除 **设置** 按钮外的所有虚拟控件都会隐藏；设置按钮留在 HOME 槽原位，仍可打开游戏内菜单。
-- **屏幕按键**——始终显示的设置按钮（打开游戏内菜单）、快进切换按钮（2x 开/关），以及快速存档、快速读档与交换屏幕按钮；其余按钮和主机按键一样可以移动、调整大小、显示或隐藏，设置按钮只能移动和调整大小、不能隐藏。
+- **显示虚拟按键**、**覆盖层透明度**（0.15–1.0）、**触感反馈**、**死区**与**控件外观**（Standard 或 High contrast）。关闭虚拟按键后，除 **设置** 按钮外的所有虚拟控件都会隐藏；设置按钮留在 HOME 槽原位，仍可打开游戏内菜单。
+- **屏幕按键**——始终显示的设置按钮（打开游戏内菜单）、快进切换按钮（2x 开/关），以及快速保存、快速加载与交换上下屏按钮；其余按钮和主机按键一样可以移动、调整大小、显示或隐藏，设置按钮只能移动和调整大小、不能隐藏。
 - **编辑布局**——在暂停画面上直接拖动按键；中央 **完成** 保存当前方向并继续游戏。
-- **切换控制**——按当前方向分别设置显隐：ZL、ZR、C 杆、快进与交换屏幕两个方向都默认隐藏；默认皮肤画出的其余控件（包括竖屏十字键）默认可见。设置按钮不在列表里——它永远不能隐藏（仍可在「调整大小」里改尺寸），旧存档里把它隐藏的设置会被自动清除。未改动过的 0.2.0、0.2.1-beta1 或 0.2.1-beta2 默认显隐集会被一次性迁移到新默认，用户自定义的显隐保留。
+- **隐藏的按键**——按当前方向分别设置显隐：ZL、ZR、C 杆、快进与交换上下屏两个方向都默认隐藏；默认皮肤画出的其余控件（包括竖屏十字键）默认可见。设置按钮不在列表里——它永远不能隐藏（仍可在「调整大小」里改尺寸），旧存档里把它隐藏的设置会被自动清除。未改动过的 0.2.0、0.2.1-beta1 或 0.2.1-beta2 默认显隐集会被一次性迁移到新默认，用户自定义的显隐保留。
 - **调整大小**——每个按钮或组 10%–200%，默认 100%（全局）。
 - **调整透明度** 与 **重置**。
 
-显隐按横竖方向分别设置（「切换控制」编辑当前方向）；大小与透明度是全局设置，横竖屏位置各自独立。C 杆需要游戏本身读取 New 3DS 摇杆，且壳必须用当前运行库构建（用 `scripts/build-zakuro-ios.sh` 从源码构建的壳已包含）。
+显隐按横竖方向分别设置（「隐藏的按键」编辑当前方向）；大小与透明度是全局设置，横竖屏位置各自独立。C 杆需要游戏本身读取 New 3DS 摇杆，且壳必须用当前运行库构建（用 `scripts/build-zakuro-ios.sh` 从源码构建的壳已包含）。
 
 ## 控制器皮肤
 
 **设置 → 布局 → 控制器皮肤** 可导入你自备的皮肤：点 **导入皮肤…**，从「文件」App 选择 `.deltaskin` 或 `.manicskin` 包。也可以在「文件」、AirDrop 或其他 App 里选择「用 3ds2apple 打开」把包交给 App：它会进入导入队列，之后打开 设置 → 布局 → 控制器皮肤 就会自动开始导入。一个皮肤可以只为竖屏或横屏之一提供布局，也可以两者都有；页面会列出已安装皮肤的标识、来源文件、大小、支持的方向与导入说明，并可为竖屏、横屏分别选择皮肤、校验文件或删除。每一行都显示皮肤的小预览图与 iPhone/iPad、竖屏/横屏徽标；详情页顶部是只读的大预览（皮肤美术与屏幕布局，不含游戏画面）。
 
-- **按键布局**——选中皮肤后，该方向的虚拟按键位置与尺寸改用皮肤几何，App 仍在这些位置绘制自己的矢量按钮（当前出厂默认布局也是用同样方式换算的）。皮肤没画的控件保留内置位置与原有的「切换控制」「调整大小」选项；若你从未改动过显隐设置，首次启用皮肤时，该皮肤没画的那些控件会一并隐藏。
-- **皮肤美术**——打开 **使用皮肤美术** 后，皮肤背景与按键美术会铺在整屏舞台上，两块游戏屏幕放到皮肤绘制的矩形里，美术在屏幕处挖空。开启期间画面跟随皮肤矩形：屏幕旋转与上下屏交换不可用，Screen aspect 与整数缩放被忽略，虚拟按键不可编辑——改用皮肤自带的命中区，大小缩放只作用于皮肤没画的控件。你自己的屏幕布局设置会保留，关闭开关后重新生效；此时皮肤仍只提供按键位置。
+- **按键布局**——选中皮肤后，该方向的虚拟按键位置与尺寸改用皮肤几何，App 仍在这些位置绘制自己的矢量按钮（当前出厂默认布局也是用同样方式换算的）。皮肤没画的控件保留内置位置与原有的「隐藏的按键」「调整大小」选项；若你从未改动过显隐设置，首次启用皮肤时，该皮肤没画的那些控件会一并隐藏。
+- **皮肤美术**——打开 **使用皮肤美术** 后，皮肤背景与按键美术会铺在整屏舞台上，两块游戏屏幕放到皮肤绘制的矩形里，美术在屏幕处挖空。开启期间画面跟随皮肤矩形：屏幕旋转与上下屏交换不可用，画面比例适配与整数缩放被忽略，虚拟按键不可编辑——改用皮肤自带的命中区，大小缩放只作用于皮肤没画的控件。你自己的屏幕布局设置会保留，关闭开关后重新生效；此时皮肤仍只提供按键位置。
 - **自备文件、只留在本机**——App 不内置、不下载也不分发任何皮肤。导入的包保存在 App 自己的数据容器内（不参与 iCloud 备份），导入时会完整校验（ZIP 安全性、`info.json` schema、单包 64 MiB / 解压后 128 MiB / 256 个条目的上限，最多安装 50 个皮肤）。列表会标明皮肤覆盖 iPhone / iPad 中的哪些设备；没有对应方向布局的皮肤无法在该方向启用；覆盖在下屏上的皮肤条目不会抢走触屏；不支持或未知的皮肤输入会被忽略并写进导入说明。请确保你拥有所导入皮肤的使用权。
 
 ## 纹理包
@@ -144,19 +152,26 @@
 
 暂停任意游戏后打开 **虚拟按键选项 → 编辑布局**：每个控件都有自己的命中区，你拖动的就是抓住的那一个；中央 **完成** 保存当前方向并继续游戏。同一张卡里还有逐键显隐、10%–200% 大小与透明度，以及 **重置**。竖屏与横屏的位置分开保存。
 
-屏幕布局在 **设置 → 显示 → 屏幕布局** 里单独编辑：按百分比填 X/Y/宽/高并提供实时预览，或使用全屏拖拽编辑器（拖动移动、双指缩放；预览跟手、松手才提交，布局不再抖动）。编辑横向自定义布局时会强制横屏。预设立即生效；自定义屏幕布局从下一次加载游戏起生效。
+屏幕布局在 **设置 → 布局 → 屏幕布局** 里单独编辑：按百分比填 X/Y/宽/高并提供实时预览，或使用全屏拖拽编辑器（拖动移动、双指缩放；预览跟手、松手才提交，布局不再抖动）。编辑横向自定义布局时会强制横屏。预设立即生效；自定义屏幕布局从下一次加载游戏起生效。
 
 ## 设置、手柄与更新
 
-App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General、System、Gamepad、Cheats、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，并支持原生 push/pop 子页。
+App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General、System、Camera、Gamepad、Cheats、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，并支持原生 push/pop 子页。System、Camera 与多数 Graphics/Layout 项都在游戏加载时读取，页面会标明「**重新加载游戏后生效**」。
 
 - **运行速度**——Default 与 Turbo 速度各为 1×–4×；关闭 Run speed limit 或 Turbo limit 即可去掉上限、实现真正无限制速度（过热、电量与静音警告仍会保留）。快进是独立的 1× / 2× / 4× 控件。
 - **更新通道**——按 Stable 或 Beta 通道检查 GitHub 更新，可手动或后台检查（每 24 小时最多一次），有新版本时发送本地通知。
-- **手柄层**——物理手柄模拟死区、按键重映射、2–4 键组合热键、Standard / High contrast 屏幕按键样式，以及按游戏保存的 Gamepad 配置。
-- **按游戏设置（Per-Application Settings）**——按 title ID 覆盖屏幕旋转、上下屏交换、Integer scaling、Screen aspect、死区、按键外观与按键映射。
-- **图形**——Settings → Graphics 下有 Integer scaling 与 Screen aspect（Fit / 4:3 / Stretch），旁边是六项实验性渲染器优化；渲染器本身自动选择。
+- **系统**——模拟主机自身的资料：**区域**（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、**国家/地区**（可搜索的 3DS 国家列表）、12 种**语言**、主机报告的**生日**（月与日），以及**系统时钟类型**——设备时钟，或带固定日期时间的模拟时钟。
+- **摄像头**——内置、外置左、外置右三路摄像头各自选择**摄像头图像来源**（空白，或从相册选择图片）与**图像翻转**（无、水平、垂直、双向）；App 在设备上解码图片，游戏加载时把该路副本交给运行时，实体摄像头暂不支持。
+- **图形**——**内部分辨率**（自动 / 原生 400×240 / 2x–10x；5x–10x 非常耗性能与内存）、**纹理采样**（由游戏控制，或强制最近邻/线性过滤）、**禁用右眼渲染**（3D 保持关闭）、**纹理转储**（PNG 与 hash 清单写到 `Documents/dump/textures`，重启 App 后生效）、最近加载游戏的**自定义纹理**状态、**磁盘着色器缓存**及其清除操作、**整数缩放**，以及六个实验性渲染器开关。
+- **游戏手柄**——**自动映射手柄**应用标准布局；也可通过**绑定**面板逐项录制每个按键、方向摇杆与 C 摇杆方向、十字方向键方向与 L/R/ZL/ZR（按下或移动以进行输入，清除解除绑定），热键覆盖交换上下屏、关闭游戏、暂停/继续、快速保存、快速加载、Turbo（切换/按住）与**组合键**，组合键触发的按键在「配置组合键」中选择。
+- **布局**——屏幕布局、纵向屏幕布局、小屏幕位置、屏幕旋转与方向锁定、交换上下屏，以及游戏内**锁定侧滑菜单**开关。
+- **调试**——AOT 状态、代码覆盖率与解释执行/回退计数，新增**每条消息都刷新日志输出**（每条会话日志即时落盘）；诊断导出包含同样的 AOT 数据，只能解释运行的游戏会以红色错误拒绝启动。
+- **按游戏设置（Per-Application Settings）**——按 title ID 覆盖屏幕旋转、上下屏交换、整数缩放、死区、控件外观与按键映射。
 - **存档管理器与存储**——Save Manager 覆盖游戏库中的每款游戏：把所选游戏的电池存档导出为 ZIP、导入 ZIP 或单个存档文件、删除单个文件（游戏运行期间禁用导入与删除）。Storage 页显示存档数据、旧版游戏文件、日志与管线缓存占用，并可在没有游戏运行时清空图形管线缓存。
-- **AOT 验证**——设置 → 调试页显示 AOT 状态、代码覆盖率与解释执行/回退计数，诊断导出也包含同样内容；运行时若只能解释某款游戏，会以红色错误拒绝启动，而不是进入解释器。
+
+## 摄像头图片
+
+**设置 → 摄像头** 为三路模拟摄像头各提供一组——**内置摄像头**、**外置左摄像头**、**外置右摄像头**。每路都有各自的**摄像头图像来源**（**空白**，即黑色画面，或从相册选择的**图片**）与**图像翻转**（无、水平翻转、垂直翻转、双向翻转）。App 会解码图片并应用翻转，游戏加载时把该路副本交给运行时，因此改动从下次加载起生效；未设置图片的摄像头显示黑色画面。实体摄像头暂不支持。图片只留在你的设备上——不会上传、打包或进入 IPA。
 
 ## 金手指
 
@@ -311,11 +326,20 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 可能有用。**设置 → 图形 → 渲染器优化** 里的六个开关默认关闭，需要重新启动 App 才生效，且只影响 GPU（Vulkan/MoltenVK）路径。个别游戏在开启某个开关后可能出现画面差异；如果游戏出现异常，就逐项关闭（或点**重置**）来定位。
 
+### 可以修改主机的区域、语言或时钟吗？
+
+可以——**设置 → 系统** 设置模拟 3DS 对外报告的主机资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日，以及设备时钟或可编辑日期的模拟时钟。这些是模拟主机自身的值，重新加载游戏后生效。
+
+### 摄像头可以使用自己的图片吗？
+
+可以。**设置 → 摄像头** 为内置、外置左、外置右三路摄像头分别选择相册图片并设置翻转；未设置图片的摄像头显示黑色画面。图片在设备上解码，游戏加载时交给运行时，且只留存在本机——不会上传。实体摄像头暂不支持。
+
 ## 法律与限制
 
 - **自备游戏。** 不提供也不链接任何 ROM、密钥、BIOS、系统文件或游戏资源；不提供盗版支持。请只使用你合法拥有并自行导出的已解密 ROM。
 - **无关联、无背书。** 3ds2apple 与 Nintendo、Apple 均无关联、未获赞助或背书，也不通过 App Store 分发；请用你自己的 Apple ID 签名并安装。
 - **不做保证。** 兼容性与性能因游戏而异：部分游戏可能无法启动或渲染异常。不提供兼容性或性能保证。
+- **摄像头显示的是图片，不是实体摄像头。** 三路模拟摄像头可显示你自备的图片并逐路设置翻转；实体摄像头和视频输入暂不支持。
 - **macOS 是开发者预览。** 分发包尚不自包含，真机安装也还未由维护者验证（issue [#1](https://github.com/HFYKratos/3ds2apple/issues/1)）；Windows 与 Linux 是已验证路径。
 - **渲染器优化是实验性的。** 设置 → 图形 里的六个开关默认关闭、需要重新启动 App，且只影响 GPU 路径；如果某款游戏出现画面差异，请逐项关闭。
 - **金手指需自备。** App 不内置也不下载任何金手指代码库；代码是你自备的文本文件，只应修改游戏数据——改写游戏代码的代码在 AOT 下可能变慢——使用前请先备份存档。
@@ -338,7 +362,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 | 平台 | 支持情况 |
 |---|---|
-| **iPhone / iPad** | iOS 16 及以上。一个 App 承载游戏库、重做的游戏内菜单、完整 New 3DS 虚拟按键与游戏内布局编辑、横屏 6 种/竖屏 3 种屏幕布局、即时存档、性能参数覆盖、按游戏设置、自备金手指文件与六项实验性渲染器优化。 |
+| **iPhone / iPad** | iOS 16 及以上。一个 App 承载游戏库、重做的游戏内菜单（含左缘侧滑菜单）、完整 New 3DS 虚拟按键与游戏内布局编辑和完整手柄映射、横屏 6 种/竖屏 3 种屏幕布局（含 8 档小屏幕位置）、扩充后的设置页（主机区域 / 国家 / 语言 / 时钟 / 生日、摄像头、最高 10 倍内部分辨率、纹理采样与纹理转储）、即时存档、性能参数覆盖、按游戏设置、自备金手指文件与六项实验性渲染器优化。 |
 | **Windows** | Windows 10/11 x64。单文件自包含启动器；无需 Mac 即可编译、签名、安装、推送，支持导出便携 `.32a` 构建包与未签名、自包含的单游戏 IPA，并在设置页提供高级 AOT 构建设置。**已验证路径。** |
 | **macOS** | macOS 13+（Intel + Apple 芯片）。SwiftUI 启动器，使用 Xcode 签名；分发包尚不自包含，真机安装尚未由维护者验证。**开发者预览。** |
 | **Linux** | Linux x86_64 桌面（X11 或 Wayland）。与 Windows 共用 Avalonia 界面与引擎的图形启动器：可导入 ROM 与 `.32a` 构建包、复用匹配包的构建缓存、用内置官方 plumesign-linux 签名并覆盖安装，通过内置 devpush 与 usbmuxd 推送游戏数据。**内置本地 AOT 工具链**（3dsrecomp + LLVM/LLD 23.1.6），可直接编译 GamePack，也可导入 `.32a` 包并复用其构建缓存。已在维护者的 CachyOS x86_64 机器上完成端到端验证。**已验证路径。** |
@@ -374,7 +398,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 - 游戏数据位于 `Documents/Games/<TITLEID>/`（可在「文件」App 查看）；存档与即时存档保存在 App 容器内。
 - 纹理包位于 `Documents/data/<TITLEID>/mods/<TITLEID>/textures`；游戏更新位于游戏数据旁的 `Documents/Games/<BASE_TITLEID>/update.cia`，解密 DLC 位于 `Documents/Games/<BASE_TITLEID>/dlc/*.cia`。这些都是你自己的本地数据——不会被打进 App 或 IPA——干净卸载会一并移除。
-- 虚拟按键在暂停菜单的 **虚拟按键选项 → 编辑布局** 里编辑（在暂停画面上拖动，再点 **完成**）；屏幕布局在 **设置 → 显示 → 屏幕布局** 里编辑。预设立即生效，自定义屏幕布局从下一次加载游戏起生效。
+- 虚拟按键在暂停菜单的 **虚拟按键选项 → 编辑布局** 里编辑（在暂停画面上拖动，再点 **完成**）；屏幕布局在 **设置 → 布局 → 屏幕布局** 里编辑。预设立即生效，自定义屏幕布局从下一次加载游戏起生效。
 - 免费 Apple ID 每台设备限 3 个 App、签名约 7 天；到期用 Deploy 页的 **续签** 续签（无需重新构建），macOS 也用同一个按钮（以本机证书重签最近的 IPA）。付费开发者账号没有这些限制。
 - 卸载 App 会删除其数据；你电脑上的 ROM 不受影响。
 
@@ -461,6 +485,7 @@ licenses/          第三方许可文本（Impactor MIT、apple-codesign MPL-2.0
 - **C 杆依赖游戏支持。** 它通过 New 3DS 摇杆 API 上报；不读取该摇杆的游戏会忽略它，用旧运行库构建的壳也不提供它。
 - **国行 iPhone 首次弹出键盘时可能询问「无线数据」。** 这是 iOS 的已知系统问题：系统文本输入首次出现时（例如游戏内键盘覆盖层），UIKit 内部的听写/网络路径自检会被系统归因到 App，于是弹出「允许使用无线数据」。本应用不发起任何网络请求、蜂窝数据用量为 0，选*不允许*或*仅限无线局域网*即可，功能不受影响（重装后可能再次出现）。详见 [ios/app/README.md](ios/app/README.md)。
 - **旧安装与旧推送仍然兼容。** `GameInfo.json` 只新增了可选字段（schema 版本仍为 1），0.1.0 启动器推送的数据仍能校验并运行；在重新部署之前，卡片没有发行商、没有真实 SMDH 图标、也没有大小。从 0.1.0 升级上来的 App 会保留游戏库与存档。
+- **摄像头显示的是图片，不是实体摄像头。** 内置、外置左、外置右三路摄像头可显示你自备的图片并逐路设置翻转；实体摄像头暂不支持。
 - **macOS 包是开发者预览。** 尚不自包含，真机安装也还未由维护者验证——真机验收征集见 [#1](https://github.com/HFYKratos/3ds2apple/issues/1)；Windows 与 Linux 包是已验证路径。
 - **纹理包由用户自备，且只支持颜色 PNG。** HD 细节会下采样到原纹理尺寸，只有哈希匹配的纹理会替换——DDS/KTX 与 normal map 会被忽略。
 - **只支持解密内容。** 加密 CIA 与加密游戏更新会被拒绝；启动器不做解密。
