@@ -1184,13 +1184,14 @@
 "1 PNG file" = "1 个 PNG 文件";
 "%ld PNG files" = "%ld 个 PNG 文件";
 "Custom textures" = "自定义纹理";
-"Pushed by the desktop launcher into the game's mods folder; the runtime reads it when the game loads." = "由桌面启动器推送到游戏的 mods 目录；运行时在加载游戏时读取。";
+"Loaded from the game's mods folder when the game starts." = "由桌面启动器推送到游戏的 mods 目录，游戏启动时读取。";
+"Documents/dump/textures" = "Documents/dump/textures";
 "No game has been loaded yet." = "尚未加载任何游戏。";
 "No custom texture pack for %@." = "%@ 没有自定义纹理包。";
 "1 picture for %@." = "%@ 有 1 张图片。";
 "%ld pictures for %@." = "%@ 有 %ld 张图片。";
 "Disk shader cache" = "磁盘着色器缓存";
-"Compiled pipelines are cached on disk, so later loads and first use of a scene skip the compiles." = "编译好的管道会缓存到磁盘，之后加载或场景首次使用时无需重新编译。";
+"Compiled pipelines are cached on disk, so later loads and first uses skip the compiles." = "编译好的管道会缓存到磁盘，之后加载或场景首次使用时无需重新编译。";
 "Shader cache" = "着色器缓存";
 "Middle right" = "右中";
 "Bottom right (default)" = "右下（默认）";

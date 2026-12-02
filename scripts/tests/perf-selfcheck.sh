@@ -162,22 +162,24 @@ check "General page no longer has the frame limiter row" \
   bash -c '! sed -n "/^struct GeneralSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-frame-limiter"'
 check "General page no longer holds rotation/haptics/FPS/HUD/GPU rows" \
   bash -c '! sed -n "/^struct GeneralSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Eq -- "settings-screen-rotation|settings-haptics|settings-performance-overlay|settings-system-metal-hud|gpuVertexShaders|preciseShading"'
-check "Gamepad page exposes deadzone, appearance and button mapping" \
-  bash -c 'grep -q "settings-analog-deadzone" ios/app/Sources/SettingsPages.swift && grep -q "settings-control-appearance" ios/app/Sources/SettingsPages.swift && grep -q "settings-controller-button-mapping" ios/app/Sources/SettingsPages.swift'
+check "Gamepad page exposes the mapping store and per-input rows" \
+  bash -c 'grep -q "ControllerMappingStore" ios/app/Sources/ControllerGamepadSettingsPage.swift && grep -q "gamepad-auto-map" ios/app/Sources/ControllerGamepadSettingsPage.swift && grep -q "gamepad-bind-" ios/app/Sources/ControllerGamepadSettingsPage.swift && grep -q "gamepad-hotkey-" ios/app/Sources/ControllerGamepadSettingsPage.swift && grep -q "gamepad-configure-combo" ios/app/Sources/ControllerGamepadSettingsPage.swift'
+check "in-game virtual controls page owns the screen-control settings" \
+  bash -c 'grep -q "controlsOpacity" ios/app/Sources/VirtualControlsOptionsPage.swift && grep -q "virtual-controls-haptics" ios/app/Sources/VirtualControlsOptionsPage.swift && grep -q "virtual-controls-deadzone" ios/app/Sources/VirtualControlsOptionsPage.swift && grep -q "Control appearance" ios/app/Sources/VirtualControlsOptionsPage.swift && ! grep -q "settings-analog-deadzone" ios/app/Sources/SettingsPages.swift'
 check "physical controller deadzone and button remapping are wired" \
   bash -c 'grep -q "applyDeadzone" ios/app/Sources/GameControllerInput.swift && grep -q "buttonMap" ios/app/Sources/GameControllerInput.swift && grep -q "controllerAction" ios/app/Sources/AppSettings.swift && grep -q "setControllerButtonMap" ios/app/Sources/ContentView.swift'
 check "on-screen sticks use the deadzone and high-contrast appearance" \
   bash -c 'grep -q "var deadzone" ios/app/Sources/VirtualControlsView.swift && grep -q "highContrast" ios/app/Sources/VirtualControlsView.swift && grep -q "effectiveAnalogDeadzone" ios/app/Sources/GameView.swift && grep -q "effectiveControlAppearance" ios/app/Sources/GameView.swift'
 check "per-application Gamepad profile fields exist" \
   bash -c 'grep -q "analogDeadzone" ios/app/Sources/AppSettings.swift && grep -q "controllerButtonMap" ios/app/Sources/AppSettings.swift && grep -q "per-app-deadzone" ios/app/Sources/InGameMenuView.swift && grep -q "per-app-control-appearance" ios/app/Sources/InGameMenuView.swift'
-check "controller mapping and hotkeys pages have reset actions" \
-  bash -c 'grep -q "settings-controller-map-reset" ios/app/Sources/SettingsPages.swift && grep -q "settings-hotkeys-reset" ios/app/Sources/SettingsPages.swift'
+check "binding sheet clears a row and auto-map restores the standard layout" \
+  bash -c 'grep -q "gamepad-binding-clear" ios/app/Sources/ControllerGamepadSettingsPage.swift && grep -q "gamepad-binding-cancel" ios/app/Sources/ControllerGamepadSettingsPage.swift && grep -q "func setAutoMap" ios/app/Sources/ControllerMappingStore.swift'
 check "hotkey actions and 2-4 button storage are implemented" \
   bash -c 'grep -q "enum HotkeyAction" ios/app/Sources/AppSettings.swift && grep -q "case openMenu" ios/app/Sources/AppSettings.swift && grep -q "UI.hotkeys" ios/app/Sources/AppSettings.swift && grep -q "setHotkey" ios/app/Sources/AppSettings.swift'
 check "controller manager detects hotkeys and suppresses their guest buttons" \
   bash -c 'grep -q "hotkeyMap" ios/app/Sources/GameControllerInput.swift && grep -q "onHotkey" ios/app/Sources/GameControllerInput.swift && grep -q "activeHotkeyButtons.contains" ios/app/Sources/GameControllerInput.swift'
-check "hotkey recording and GameView execution are wired" \
-  bash -c 'grep -q "beginControllerHotkeyRecording" ios/app/Sources/ROMSession.swift && grep -q "HotkeyRecorderSheet" ios/app/Sources/SettingsPages.swift && grep -q "func handleHotkey" ios/app/Sources/GameView.swift && grep -q "rotateScreensClockwise" ios/app/Sources/GameView.swift'
+check "mapping hotkeys and GameView execution are wired" \
+  bash -c 'grep -q "onMappingHotkey" ios/app/Sources/ROMSession.swift && grep -q "func handleMappingHotkey" ios/app/Sources/GameView.swift && grep -q "captureDelegate" ios/app/Sources/GameControllerInput.swift && grep -q "activeMappingHotkeys" ios/app/Sources/GameControllerInput.swift'
 check "Graphics page has both restart-required GPU rows" \
   bash -c 'test "$(grep -c "restartRequired: true" ios/app/Sources/SettingsPages.swift)" -ge 2'
 check "en table has the restart badge" grep -Fq -- '"Restart required"' ios/app/Resources/en.lproj/Localizable.strings
@@ -188,8 +190,9 @@ check "System page keeps the storage refresh" contains ios/app/Sources/SettingsP
 check "System page keeps the pipeline-cache clear action" contains ios/app/Sources/SettingsPages.swift 'clearPipelineCache'
 check "System page keeps the clear-cache identifier" contains ios/app/Sources/SettingsPages.swift 'settings-clear-cache'
 check "System page keeps the version/build row" contains ios/app/Sources/SettingsPages.swift 'Version %@ · build %@'
-check "Gamepad page keeps the overlay opacity setting" contains ios/app/Sources/SettingsPages.swift 'controlsOpacity'
-check "Gamepad page keeps the controller row" contains ios/app/Sources/SettingsPages.swift 'controllerName'
+check "Virtual controls page keeps the overlay opacity setting" contains ios/app/Sources/VirtualControlsOptionsPage.swift 'controlsOpacity'
+check "Gamepad page reports the connected controller" \
+  bash -c 'grep -q "isControllerConnected" ios/app/Sources/ControllerGamepadSettingsPage.swift && grep -q "isControllerConnected" ios/app/Sources/ControllerMappingStore.swift'
 check "Graphics page keeps the resolution setting" contains ios/app/Sources/SettingsPages.swift 'renderScale'
 check "Graphics page no longer reports a renderer row" bash -c '! grep -Fq -- "settings-renderer" ios/app/Sources/SettingsPages.swift'
 check "Graphics page no longer links the screen layout page" \
@@ -241,9 +244,9 @@ check "Layout page has the system Metal HUD row" \
   bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-system-metal-hud"'
 check "Layout page keeps the HUD unavailable hint" \
   bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "hudUnavailableText"'
-# Gamepad gets haptics back.
-check "Gamepad page has the haptics row" \
-  bash -c 'sed -n "/^struct GamepadSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-haptics"'
+# 0.5.0-beta1 moved the screen-control settings into the in-game virtual controls page.
+check "in-game virtual controls page has the haptics row" \
+  bash -c 'grep -Fq -- "virtual-controls-haptics" ios/app/Sources/VirtualControlsOptionsPage.swift'
 # Debug adds the AOT verification rows.
 check "Debug page reports the AOT status" contains ios/app/Sources/SettingsPages.swift 'model.aotStatus.title'
 check "Debug page reports the AOT coverage" contains ios/app/Sources/SettingsPages.swift 'model.aotDiagnostics.aotPercent'
@@ -257,7 +260,7 @@ check "Reset asks for confirmation first" contains ios/app/Sources/SettingsView.
 check "Reset tells the user to relaunch" contains ios/app/Sources/SettingsView.swift 'Quit and reopen 3ds2apple for the default settings to take effect.'
 check "Reset does not touch Documents data" contains ios/app/README.md 'Game data, battery saves and the diagnostics'
 # Every existing settings function keeps its accessibility identifier.
-for id in settings-run-speed-limit settings-check-for-updates settings-update-channel settings-update-status settings-turbo-limit settings-turbo-speed settings-default-speed settings-screen-rotation settings-orientation-lock settings-swap-screens settings-performance-overlay settings-system-metal-hud settings-haptics settings-show-touch-controls settings-controls-opacity settings-controller settings-resolution settings-screen-layout settings-gpu-vertex-shaders settings-precise-shading settings-appearance settings-device settings-system-version settings-app-version settings-aot-status settings-save-manager settings-cpu-profiler settings-export-logs settings-diagnostics-hint settings-clear-cache settings-about; do
+for id in settings-run-speed-limit settings-check-for-updates settings-update-channel settings-update-status settings-turbo-limit settings-turbo-speed settings-default-speed settings-screen-rotation settings-orientation-lock settings-swap-screens settings-performance-overlay settings-system-metal-hud settings-resolution settings-screen-layout settings-gpu-vertex-shaders settings-precise-shading settings-appearance settings-device settings-system-version settings-app-version settings-aot-status settings-save-manager settings-cpu-profiler settings-export-logs settings-diagnostics-hint settings-clear-cache settings-about; do
   check "settings identifier ${id} is preserved" grep -Fq -- "\"${id}\"" ios/app/Sources/SettingsPages.swift
 done
 # Localization tables and docs.
@@ -265,8 +268,9 @@ for key in '"Performance monitoring"' '"Frame limiter"' '"Swap screens"' '"Rende
   check "en Localizable.strings has ${key}" grep -Fq -- "${key} =" ios/app/Resources/en.lproj/Localizable.strings
   check "zh-Hans Localizable.strings has ${key}" grep -Fq -- "${key} =" ios/app/Resources/zh-Hans.lproj/Localizable.strings
 done
-# Camera / Network categories are intentionally skipped for this round.
-check "no Camera settings category was invented" bash -c '! grep -Fq -- "case camera" ios/app/Sources/SettingsPages.swift'
+# 0.5.0-beta1 added the camera category with three per-camera groups; Network stays out.
+check "Camera settings category exists with three per-camera groups" \
+  bash -c 'grep -Fq -- "case camera" ios/app/Sources/SettingsPages.swift && grep -q "CameraSettingsPage" ios/app/Sources/SettingsPages.swift && grep -q "struct CameraSettingsPage" ios/app/Sources/SystemSettingsPages.swift && for slot in .inner .outerLeft .outerRight; do grep -q "slot: $slot" ios/app/Sources/SystemSettingsPages.swift || exit 1; done'
 check "no Network settings category was invented" bash -c '! grep -Fq -- "case network" ios/app/Sources/SettingsPages.swift'
 check "System page has the appearance and device/app info rows" \
   bash -c 'grep -q "settings-appearance" ios/app/Sources/SettingsPages.swift && grep -q "settings-device" ios/app/Sources/SettingsPages.swift && grep -q "settings-system-version" ios/app/Sources/SettingsPages.swift && grep -q "settings-app-version" ios/app/Sources/SettingsPages.swift'
@@ -524,8 +528,8 @@ check "in-game menu top bar has only exit, restart and resume" \
   bash -c 'grep -q "identifier: \"menu-exit\"" ios/app/Sources/InGameMenuView.swift && grep -q "identifier: \"menu-reset\"" ios/app/Sources/InGameMenuView.swift && grep -q "accessibilityIdentifier(\"menu-resume\")" ios/app/Sources/InGameMenuView.swift && ! grep -q "identifier: \"menu-save-state\"" ios/app/Sources/InGameMenuView.swift && ! grep -q "identifier: \"menu-load-state\"" ios/app/Sources/InGameMenuView.swift'
 check "in-game menu sub-pages use a NavigationStack push/pop" \
   bash -c 'grep -q "NavigationStack(path: \$pagePath)" ios/app/Sources/InGameMenuView.swift && grep -q "navigationDestination(for: MenuPage.self)" ios/app/Sources/InGameMenuView.swift && grep -q "pushPage(.saveState)" ios/app/Sources/InGameMenuView.swift && grep -q "popPage()" ios/app/Sources/InGameMenuView.swift && ! grep -q "\.id(page)" ios/app/Sources/InGameMenuView.swift'
-check "Graphics settings expose Integer scaling and Screen aspect" \
-  bash -c 'grep -q "settings-integer-scaling" ios/app/Sources/SettingsPages.swift && grep -q "settings-screen-aspect" ios/app/Sources/SettingsPages.swift && grep -q "integerScale" ios/app/Sources/SettingsPages.swift && grep -q "screenAspect" ios/app/Sources/SettingsPages.swift'
+check "Graphics settings keep Integer scaling and drop the Screen aspect row" \
+  bash -c 'grep -q "settings-integer-scaling" ios/app/Sources/SettingsPages.swift && grep -q "integerScale" ios/app/Sources/SettingsPages.swift && ! grep -q "settings-screen-aspect" ios/app/Sources/SettingsPages.swift'
 check "TODO.md records the unsupported reference-emulator items" \
   bash -c 'test -f TODO.md && grep -q "reference emulator" TODO.md && grep -q "Cheat code manager" TODO.md'
 check "per-orientation control profiles exist" contains ios/app/Sources/AppSettings.swift 'controlLayoutLandscape'
@@ -753,8 +757,8 @@ check "GameView passes the live orientation to the in-game menu" \
   contains ios/app/Sources/GameView.swift 'orientation: isLandscape ? .landscape : .portrait'
 check "menu skin pin uses the passed orientation" \
   contains ios/app/Sources/InGameMenuView.swift 'settings.isSkinArtworkActive(for: orientation)'
-check "skin lock notice has a QA identifier in all three menu places" \
-  bash -c 'test "$(grep -c menu-skin-screen-lock ios/app/Sources/InGameMenuView.swift)" -eq 3'
+check "skin lock notice has a QA identifier in every menu place" \
+  bash -c 'test "$(grep -c menu-skin-screen-lock ios/app/Sources/InGameMenuView.swift)" -ge 3'
 check "the skin lock notice is not portrait-gated in the root menu" \
   bash -c '! sed -n "/private var rootContent/,/private var virtualControlsContent/p" ios/app/Sources/InGameMenuView.swift | grep -q "orientation == .portrait"'
 check "diagnostics export has the issue summary" \

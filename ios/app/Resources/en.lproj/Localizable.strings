@@ -1182,13 +1182,14 @@
 "1 PNG file" = "1 PNG file";
 "%ld PNG files" = "%ld PNG files";
 "Custom textures" = "Custom textures";
-"Pushed by the desktop launcher into the game's mods folder; the runtime reads it when the game loads." = "Pushed by the desktop launcher into the game's mods folder; the runtime reads it when the game loads.";
+"Loaded from the game's mods folder when the game starts." = "Loaded from the game's mods folder when the game starts.";
+"Documents/dump/textures" = "Documents/dump/textures";
 "No game has been loaded yet." = "No game has been loaded yet.";
 "No custom texture pack for %@." = "No custom texture pack for %@.";
 "1 picture for %@." = "1 picture for %@.";
 "%ld pictures for %@." = "%ld pictures for %@.";
 "Disk shader cache" = "Disk shader cache";
-"Compiled pipelines are cached on disk, so later loads and first use of a scene skip the compiles." = "Compiled pipelines are cached on disk, so later loads and first use of a scene skip the compiles.";
+"Compiled pipelines are cached on disk, so later loads and first uses skip the compiles." = "Compiled pipelines are cached on disk, so later loads and first uses skip the compiles.";
 "Shader cache" = "Shader cache";
 "Middle right" = "Middle right";
 "Bottom right (default)" = "Bottom right (default)";

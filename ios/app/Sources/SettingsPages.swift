@@ -1134,7 +1134,7 @@ struct GraphicsSettingsPage: View {
                 SettingsInfoRow(
                     title: "Custom textures",
                     value: texturePackStatus.summary,
-                    description: "Pushed by the desktop launcher into the game's mods folder; the runtime reads it when the game loads."
+                    description: "Loaded from the game's mods folder when the game starts."
                 )
                 .accessibilityIdentifier("settings-custom-textures")
             } header: {
@@ -1147,7 +1147,7 @@ struct GraphicsSettingsPage: View {
                     value: cacheBytes == 0
                         ? L10n.tr("Empty")
                         : StorageFormat.size(cacheBytes),
-                    description: "Compiled pipelines are cached on disk, so later loads and first use of a scene skip the compiles."
+                    description: "Compiled pipelines are cached on disk, so later loads and first uses skip the compiles."
                 )
                 .accessibilityIdentifier("settings-shader-cache")
 
