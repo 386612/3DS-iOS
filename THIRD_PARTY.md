@@ -10,6 +10,7 @@ is not vendored here.
 |---|---|---|
 | [Zakuro](https://github.com/fearkov/zakuro) | MIT | 3DS HLE runtime that runs AOT code without a CPU JIT; pinned at commit `fdf67b2` (2026-11-19) by `scripts/build-zakuro-ios.sh`, which also syncs the `recomp-abi` lock entry to the 3dsrecomp pin below |
 | [3dsrecomp](https://github.com/fearkov/3dsrecomp) | MIT (declared in Cargo.toml; no LICENSE file upstream — build tool only, never vendored) | ARM / Thumb / VFP → C static recompiler; pinned at commit `4b6de5d` (2026-11-19, interface ABI 8 / generation 6; generated code of ABI 4 and 5 still runs) |
+| [amiitool](https://github.com/socram8888/amiitool) | MIT (Copyright (c) 2015-2017 Marcos Del Sol Vives; (c) 2016 javiMaD; (c) 2016 Michael Armbruster) | Amiibo tag crypto reference: the Rust implementation in crates/zakuro-core/src/amiibo.rs (Zakuro patch 0031) ports its tag layout, AES-CTR, SHA256-HMAC and keygen HMAC-DRBG algorithms; source not vendored, algorithm reference only |
 | [Pocket Native](https://github.com/whovian64/pocket-native) v0.6.1 | MIT | Zakuro + 3dsrecomp AOT fork, reference only (not vendored, linked or redistributed): static Linked integration, GLES rendering and per-game profile reference for the iOS port |
 | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) 1.4.2 | Apache-2.0 | Vulkan → Metal compatibility layer for the PICA200 renderer. The pinned ios-arm64 dynamic framework (SHA-256 pinned in the shell template and the macOS launcher) is embedded in the iOS shell template and in the macOS launcher; a build/packaging input, not committed to git. 1.4.2 is the latest release (checked 2026-11-19); no upgrade is needed |
 | [idevice](https://github.com/jkcoxson/idevice) | MIT | Rust usbmuxd/lockdownd/AFC/installation_proxy client used by tools/devpush (pinned to commit d32c8189c51c2789496b0768039419c3705498c3, the v0.1.68 release, 2026-11-19) |
@@ -56,6 +57,40 @@ is unchanged; the three project texts sit next to it at the zip root.
 The GPL-2.0 and GPL-3.0 projects in the next table are read as architecture
 references only; no GPL code or text is copied into this repository or shipped in
 the packages.
+
+## License texts of pinned upstream components
+
+### amiitool
+
+Copyright (c) 2015-2017 Marcos Del Sol Vives
+Copyright (c) 2016 javiMaD
+Copyright (c) 2016 Michael Armbruster
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The amiibo tag cryptography in `crates/zakuro-core/src/amiibo.rs` (Zakuro patch
+0031, the iOS runtime) is a Rust port of amiitool's algorithms and data layout.
+amiitool (<https://github.com/socram8888/amiitool>) is used as an algorithm
+reference only: its source is not vendored in this repository, and the port
+contains no amiibo keys or tag dumps.
 
 ## Reference only (not linked into this project)
 

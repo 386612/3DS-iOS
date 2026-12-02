@@ -70,3 +70,5 @@ contribute no code or text to the packages. No Nintendo ROMs, decryption keys,
 BIOS or firmware, generated C, per-game GamePack dylibs or composed game IPAs are
 published, and the release policy/checks are documented in
 CONTRIBUTING.md#release-policy.
+
+The amiibo tag cryptography in crates/zakuro-core/src/amiibo.rs (Zakuro patch 0031, the iOS runtime) is a Rust port of the algorithms and data layout of amiitool, Copyright (c) 2015-2017 Marcos Del Sol Vives, (c) 2016 javiMaD, (c) 2016 Michael Armbruster, licensed under the MIT License (https://github.com/socram8888/amiitool). amiitool is used as an algorithm reference only: its source is not vendored in this repository, and the port contains no amiibo keys or tag dumps. The MIT license text is reproduced in THIRD_PARTY.md.
