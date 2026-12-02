@@ -414,6 +414,73 @@ enum SystemBirthday {
     }
 }
 
+// MARK: - Console profile (0.5.0 final)
+
+/// The console identity the System page edits: the user name, the MAC address,
+/// the play coins and the step counter. The device ID is read-only (it comes
+/// from the runtime with zk_console_id) and therefore has no stored value here.
+///
+/// The values are the console's own: the name is the UTF-16 name a cfg block
+/// reports (at most 10 characters), the MAC is the address the shared config
+/// page reports, the play coins are 0...300 and the step counter is the hourly
+/// steps value 0...65535. Each applies to the next game load.
+enum SystemProfile {
+    static let usernameDefault = "Zakuro"
+    static let usernameMaximumUTF16 = 10
+    /// The current core default: the shared page writes 40:F4:07:00:00:01.
+    static let macDefault = "40:F4:07:00:00:01"
+    static let playCoinsDefault = 42
+    static let playCoinsRange = 0...300
+    static let stepsPerHourDefault = 0
+    static let stepsPerHourRange = 0...65535
+
+    /// The console user name: control characters are dropped and the value is
+    /// truncated to the console's 10 UTF-16 units (an emoji counts as two).
+    static func sanitizedUsername(_ raw: String) -> String {
+        let scalars = raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+        var result = String(String.UnicodeScalarView(scalars))
+        while result.utf16.count > usernameMaximumUTF16, !result.isEmpty {
+            result.removeLast()
+        }
+        return result
+    }
+
+    /// Canonical upper-case colon form (AA:BB:CC:DD:EE:FF), or nil when the
+    /// text is not exactly six hex bytes; ":" "-" and spaces are accepted as
+    /// separators.
+    static func normalizedMAC(_ raw: String) -> String? {
+        let separators: Set<Character> = [":", "-", " ", "\t"]
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed.allSatisfy({ $0.isHexDigit || separators.contains($0) }) else {
+            return nil
+        }
+        let hex = Array(trimmed.filter { $0.isHexDigit }.uppercased())
+        guard hex.count == 12 else { return nil }
+        var pairs: [String] = []
+        pairs.reserveCapacity(6)
+        var index = 0
+        while index < 12 {
+            pairs.append(String(hex[index]) + String(hex[index + 1]))
+            index += 2
+        }
+        return pairs.joined(separator: ":")
+    }
+
+    /// The read-only device ID the runtime reports, as the System row shows it.
+    static func formattedConsoleID(_ value: UInt64) -> String {
+        String(format: "0x%016llX", value)
+    }
+
+    static func clampedPlayCoins(_ value: Int) -> Int {
+        min(max(value, playCoinsRange.lowerBound), playCoinsRange.upperBound)
+    }
+
+    static func clampedStepsPerHour(_ value: Int) -> Int {
+        min(max(value, stepsPerHourRange.lowerBound), stepsPerHourRange.upperBound)
+    }
+}
+
 // MARK: - Texture sampling
 
 /// The global texture sampler override, the value zk_set_texture_sampling()
@@ -799,6 +866,14 @@ struct SystemSettingsSnapshot: Equatable {
     /// 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS
     /// (zk_set_new3ds; read by the next zk_create).
     var new3DS: Bool
+    /// 0.5.0 final console profile: the user name the cfg block reports
+    /// (zk_set_username), the MAC address the shared page reports (zk_set_mac),
+    /// the play coins and the step counter (zk_set_play_coins /
+    /// zk_set_steps_per_hour). All read by the next load.
+    var username: String
+    var macAddress: String
+    var playCoins: Int
+    var stepsPerHour: Int
 
     static let shippedDefault = SystemSettingsSnapshot(
         region: .auto,
@@ -809,7 +884,11 @@ struct SystemSettingsSnapshot: Equatable {
         birthdayDay: 1,
         textureSampling: .game,
         disableRightEye: false,
-        new3DS: false
+        new3DS: false,
+        username: SystemProfile.usernameDefault,
+        macAddress: SystemProfile.macDefault,
+        playCoins: SystemProfile.playCoinsDefault,
+        stepsPerHour: SystemProfile.stepsPerHourDefault
     )
 }
 

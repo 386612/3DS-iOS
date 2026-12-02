@@ -78,6 +78,65 @@ struct SystemSettingsPage: View {
                 Text("These are the emulated console's own settings. They apply after the game is reloaded.")
             }
 
+            // 0.5.0 final console profile: the cfg user name, the MAC address the
+            // shared config page reports and the read-only device ID.
+            Section {
+                SystemTextEntryRow(
+                    title: "User name",
+                    hint: L10n.tr("Up to 10 characters, like the console's own user name. Applies after the game is reloaded."),
+                    placeholder: SystemProfile.usernameDefault,
+                    text: usernameBinding,
+                    keyboardType: .default,
+                    capitalization: .sentences,
+                    identifier: "settings-system-username"
+                )
+
+                SystemTextEntryRow(
+                    title: "MAC address",
+                    hint: macHint,
+                    placeholder: SystemProfile.macDefault,
+                    text: macBinding,
+                    keyboardType: .asciiCapable,
+                    capitalization: .characters,
+                    identifier: "settings-system-mac"
+                )
+
+                SettingsInfoRow(
+                    title: "Device ID",
+                    value: consoleIDText,
+                    description: "Read-only: the console's own 64-bit device ID."
+                )
+                .accessibilityIdentifier("settings-system-device-id")
+            } header: {
+                Text("Console profile")
+            } footer: {
+                Text("The user name and MAC address the emulated console reports, and its read-only device ID. Changes apply after the game is reloaded.")
+            }
+
+            // 0.5.0 final play coins / step counter: written into the shared
+            // extdata and returned by ptm; both apply to the next load.
+            Section {
+                SystemNumberEntryRow(
+                    title: "Play coins",
+                    description: L10n.tr("0 to 300 coins, the console's own limit. Applies after the game is reloaded."),
+                    value: playCoinsBinding,
+                    range: SystemProfile.playCoinsRange,
+                    identifier: "settings-system-play-coins"
+                )
+
+                SystemNumberEntryRow(
+                    title: "Steps per hour",
+                    description: L10n.tr("0 to 65535 steps per hour, the value the console's step counter reports. Applies after the game is reloaded."),
+                    value: stepsPerHourBinding,
+                    range: SystemProfile.stepsPerHourRange,
+                    identifier: "settings-system-steps-per-hour"
+                )
+            } header: {
+                Text("Play coins & step counter")
+            } footer: {
+                Text("The console writes the play coins into gamecoin.dat and reports the step counter through ptm. Both apply after the game is reloaded; a running game keeps the values it started with.")
+            }
+
             Section {
                 SettingsChoiceRow(
                     title: "Month",
@@ -127,6 +186,11 @@ struct SystemSettingsPage: View {
                 Text("The console reads the clock when a game loads; a running game keeps the time it started with.")
             }
         }
+        .onAppear {
+            // The device ID is read from the runtime (zk_console_id), never
+            // stored: it is a fact about the configured console.
+            consoleIDState = SystemSettingsBridge.consoleIDText()
+        }
     }
 
     private var simulatedClockBinding: Binding<Date> {
@@ -138,6 +202,64 @@ struct SystemSettingsPage: View {
             }
         )
     }
+
+    // MARK: - Console profile (0.5.0 final)
+
+    /// The user name is stored already clamped to the console's 10 UTF-16 units.
+    private var usernameBinding: Binding<String> {
+        Binding(
+            get: { settings.username },
+            set: { newValue in
+                settings.username = SystemProfile.sanitizedUsername(newValue)
+                settings.persist()
+            }
+        )
+    }
+
+    private var macBinding: Binding<String> {
+        Binding(
+            get: { settings.macAddress },
+            set: { newValue in
+                settings.macAddress = newValue
+                settings.persist()
+            }
+        )
+    }
+
+    private var playCoinsBinding: Binding<Int> {
+        Binding(
+            get: { settings.playCoins },
+            set: { newValue in
+                settings.playCoins = SystemProfile.clampedPlayCoins(newValue)
+                settings.persist()
+            }
+        )
+    }
+
+    private var stepsPerHourBinding: Binding<Int> {
+        Binding(
+            get: { settings.stepsPerHour },
+            set: { newValue in
+                settings.stepsPerHour = SystemProfile.clampedStepsPerHour(newValue)
+                settings.persist()
+            }
+        )
+    }
+
+    /// Explains an invalid MAC while it is being edited; the runtime only gets
+    /// the canonical value (an invalid stored value falls back to the default).
+    private var macHint: String {
+        let trimmed = settings.macAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty, SystemProfile.normalizedMAC(settings.macAddress) == nil {
+            return L10n.tr("Enter six hex bytes, like 40:F4:07:00:00:01. The runtime keeps the previous address until this is valid.")
+        }
+        return L10n.tr("Six hex bytes, like 40:F4:07:00:00:01. Applies after the game is reloaded.")
+    }
+
+    /// The read-only device ID (zk_console_id), refreshed when the page opens.
+    private var consoleIDText: String { consoleIDState }
+
+    @State private var consoleIDState = SystemProfile.formattedConsoleID(0)
 }
 
 /// The console country table as a searchable radio list (133 entries).
@@ -473,6 +595,103 @@ private struct CameraSlotSection: View {
                 }
             } catch {
                 errorMessage = error.localizedDescription
+            }
+        }
+    }
+}
+
+// MARK: - System profile rows (0.5.0 final)
+
+/// A text-entry row in the System page's console profile card (user name, MAC
+/// address): the label on the left, the text field on the right and a footnote
+/// under it. The caller owns validation and persistence through the binding.
+private struct SystemTextEntryRow: View {
+    let title: LocalizedStringKey
+    let hint: String?
+    let placeholder: String
+    @Binding var text: String
+    var keyboardType: UIKeyboardType = .default
+    var capitalization: TextInputAutocapitalization = .sentences
+    let identifier: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                TextField(placeholder, text: $text)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(keyboardType)
+                    .textInputAutocapitalization(capitalization)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier(identifier)
+            }
+            if let hint {
+                Text(verbatim: hint)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// A numeric-entry row in the System page's play-coins / step-counter card. The
+/// text field only accepts digits and the value is clamped to the console's own
+/// range while typing; the binding persists it.
+private struct SystemNumberEntryRow: View {
+    let title: LocalizedStringKey
+    let description: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let identifier: String
+
+    @State private var text: String = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                TextField("0", text: $text)
+                    .multilineTextAlignment(.trailing)
+                    .keyboardType(.numberPad)
+                    .frame(minWidth: 72, maxWidth: 140)
+                    .accessibilityIdentifier(identifier)
+                    .onChange(of: text) { newValue in
+                        let digits = newValue.filter { $0.isNumber }
+                        if digits.isEmpty {
+                            value = range.lowerBound
+                            if newValue != String(range.lowerBound) {
+                                text = String(range.lowerBound)
+                            }
+                            return
+                        }
+                        let parsed = Int(digits) ?? range.lowerBound
+                        let clamped = min(max(parsed, range.lowerBound), range.upperBound)
+                        value = clamped
+                        if text != String(clamped) {
+                            text = String(clamped)
+                        }
+                    }
+            }
+            Text(verbatim: description)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, 2)
+        .onAppear {
+            text = String(value)
+        }
+        .onChange(of: value) { newValue in
+            if text != String(newValue) {
+                text = String(newValue)
             }
         }
     }
