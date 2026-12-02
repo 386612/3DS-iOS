@@ -368,7 +368,7 @@ enum LauncherUpdateSettings {
     }
 
     static func shouldAutoCheck(_ defaults: UserDefaults, now: Date, intervalHours: Int? = nil) -> Bool {
-        let hours = intervalHours ?? intervalHours()
+        let hours = intervalHours ?? LauncherUpdateSettings.intervalHours()
         guard hours > 0 else { return false }
         guard let last = lastCheck(defaults) else { return true }
         return now.timeIntervalSince(last) >= Double(hours) * 3600

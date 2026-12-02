@@ -112,7 +112,7 @@ enum SelfCheckUpdates {
         await downloadService.check(manual: true)
         await downloadService.download()
         let metadata = downloadService.downloadMetadata
-        let packagePath = metadata.map { downloadService.updateRoot.appendingPathComponent("cache", isDirectory: true)
+        let packagePath = metadata.map { _ in downloadService.updateRoot.appendingPathComponent("cache", isDirectory: true)
             .appendingPathComponent("0.4.1", isDirectory: true)
             .appendingPathComponent(LauncherUpdateService.sanitizeFileName("3ds2apple-0.4.1-macos-universal.zip")) }
         expect("update: download is verified and cached",
@@ -173,6 +173,14 @@ enum SelfCheckUpdates {
         let installMarkerBefore = readMarker(at: installRoot.appendingPathComponent(LauncherUpdateService.appBundleName))
         expect("update: preparing never touches the running app", installMarkerBefore == "old-version",
                "marker=\(installMarkerBefore ?? "nil")")
+        // A throttled automatic check must not replace the prepared state with "checking"
+        // and must not touch the network (QA1 D2 on macOS).
+        LauncherUpdateSettings.recordCheck(fixedNow, stagingDefaults)
+        let fetchBefore = applyTransport.fetchCount
+        await applyService.check(manual: false)
+        expect("update: throttled auto check keeps the prepared state",
+               applyService.phase == .prepared && applyTransport.fetchCount == fetchBefore,
+               "phase=\(applyService.phase) fetches=\(applyTransport.fetchCount - fetchBefore)")
         expect("update: helper script waits for the launcher PID before the swap",
                preparation.scriptPath.map { script in
                    guard let text = try? String(contentsOfFile: script, encoding: .utf8) else { return false }
@@ -201,7 +209,7 @@ enum SelfCheckUpdates {
             expect("update: helper applies the staged app after the launcher exits", applied?.status == "applied", applied?.describe ?? "no result")
             expect("update: new app bundle installed",
                    readMarker(at: installRoot.appendingPathComponent(LauncherUpdateService.appBundleName)) == "new-version")
-            let backupBundle = applyRoot.appendingPathComponent("backup", isDirectory: true)
+            let backupBundle = applyService.updateRoot.appendingPathComponent("backup", isDirectory: true)
                 .appendingPathComponent("0.4.0", isDirectory: true)
                 .appendingPathComponent(LauncherUpdateService.appBundleName)
             expect("update: previous app bundle kept for rollback",
@@ -280,8 +288,11 @@ enum SelfCheckUpdates {
         let contents = url.appendingPathComponent("Contents", isDirectory: true)
         let macOS = contents.appendingPathComponent("MacOS", isDirectory: true)
         try? FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        // The installed version marker exists from creation; the executable only records a
+        // relaunch so the "old/new app installed" assertions cannot race the relaunch.
+        try? marker.write(to: url.appendingPathComponent("marker.txt"), atomically: true, encoding: .utf8)
         let executable = macOS.appendingPathComponent("3ds2apple-launcher")
-        try? ("#!/bin/sh\nprintf '" + marker + "' > \"" + url.appendingPathComponent("marker.txt").path + "\"\n")
+        try? ("#!/bin/sh\nprintf 'relaunched' > \"" + url.appendingPathComponent("relaunched.txt").path + "\"\n")
             .write(to: executable, atomically: true, encoding: .utf8)
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
         let plist = """

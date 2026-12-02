@@ -60,6 +60,10 @@
       <Setter Property="Foreground" Value="{DynamicResource AppCaptionBrush}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- Single update status line: errors use the error colour via this class (QA1 D1). -->
+    <Style Selector="TextBlock.updateError">
+      <Setter Property="Foreground" Value="{DynamicResource AppErrorBrush}" />
+    </Style>
     <Style Selector="Border.card">
       <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />

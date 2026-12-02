@@ -23,9 +23,9 @@ public sealed partial class MainViewModel
     private bool _updateDownloading;
     private bool _updateReady;
     private double _updateProgress;
+    /// <summary>Status line as data; rendered with the active language whenever it is shown.</summary>
+    private LauncherUpdateStatus _updateStatus = new();
     private string _updateStatusText = string.Empty;
-    private bool _hasUpdateStatus;
-    private bool _updateHasError;
     private UpdateApplyResult? _lastApplyResult;
 
     /// <summary>Raised after an update/rollback helper was started; the view closes the app so the swap can run.</summary>
@@ -55,9 +55,9 @@ public sealed partial class MainViewModel
 
     public string UpdateStatusLine => _updateStatusText;
 
-    public bool HasUpdateStatus => _hasUpdateStatus;
+    public bool HasUpdateStatus => _updateStatus.HasStatus && !string.IsNullOrWhiteSpace(_updateStatusText);
 
-    public bool UpdateHasError => _updateHasError;
+    public bool UpdateHasError => _updateStatus.IsError;
 
     public bool IsUpdateChecking => _updateChecking;
 
@@ -108,11 +108,18 @@ public sealed partial class MainViewModel
         _updateReady = _updates.PendingPlan is not null;
         if (_lastApplyResult is { } result)
         {
-            SetUpdateStatus(result.Ok ? Loc.T("update.applied", result.Version ?? LauncherInfo.Version) : Loc.T("update.applyFailed", _updates.UpdateRoot), !result.Ok);
+            if (result.Ok)
+            {
+                _updateStatus.SetApplied(result.Version ?? LauncherInfo.Version);
+            }
+            else
+            {
+                _updateStatus.SetApplyFailed(result.Version is null ? _updates.UpdateRoot : "(" + _updates.UpdateRoot + ")");
+            }
         }
         else if (_updateReady)
         {
-            SetUpdateStatus(Loc.T("update.pending"), false);
+            _updateStatus.SetPending(_updates.PendingPlan?.Version);
         }
         CheckForUpdatesCommand = new AsyncRelayCommand(() => CheckForUpdatesAsync(manual: true), () => CanCheckUpdates, exception => Log("update check failed: " + exception.Message));
         DownloadUpdateCommand = new AsyncRelayCommand(DownloadUpdateAsync, () => CanDownloadUpdate, exception => Log("update download failed: " + exception.Message));
@@ -163,69 +170,48 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(UpdateLastCheckedLine));
         OnPropertyChanged(nameof(RollbackUpdateLabel));
         OnPropertyChanged(nameof(RollbackVersion));
-        // Re-describe the last check so a language switch also translates the status line
-        // (a downloaded/ready message keeps its own text until the next action).
-        if (_updateCheck is not null && !_updateReady && !_updateDownloading && !_updateChecking)
-        {
-            SetUpdateStatus(DescribeCheck(_updateCheck), _updateCheck.Status == UpdateCheckStatus.Unavailable);
-        }
+        // The status line is stored as data and re-rendered here, so a language switch
+        // immediately translates whatever state is current (checking, terminal, or error).
+        RefreshUpdateStatusText();
     }
 
-    /// <summary>Version check; automatic checks are throttled by the update settings.</summary>
+    /// <summary>
+    /// Version check; automatic checks are throttled by the update settings. The status
+    /// line is data (LauncherUpdateStatus): "checking" exists only while the request runs,
+    /// a throttled (NotDue) check restores the previous text, and a pending/downloaded/
+    /// applied outcome is never replaced by an automatic check (QA1 D2).
+    /// </summary>
     private async Task CheckForUpdatesAsync(bool manual)
     {
         if (_updateChecking || _isBusy)
         {
             return;
         }
+        var previous = _updateStatus.Clone();
         _updateChecking = true;
-        SetUpdateStatus(Loc.T("update.checking"), false);
+        _updateStatus.BeginCheck(previous, manual);
+        RefreshUpdateStatusText();
         RaiseUpdateCommandStates();
         try
         {
             _updateCheck = await _updates.CheckAsync(manual);
             Log("launcher update check: " + _updateCheck.Describe());
-            SetUpdateStatus(DescribeCheck(_updateCheck), _updateCheck.Status == UpdateCheckStatus.Unavailable);
+            _updateStatus.ApplyCheckOutcome(_updateCheck, previous, _updates.Platform, ReleaseAssetSelector.CurrentArchitecture);
+            RefreshUpdateStatusText();
             OnPropertyChanged(nameof(UpdateLastCheckedLine));
         }
         catch (Exception exception)
         {
             Log("launcher update check failed: " + exception.Message);
-            SetUpdateStatus(Loc.T("update.unavailable", exception.Message), true);
+            // A failed automatic check must not downgrade a ready/pending/applied state.
+            _updateStatus.CopyFrom(previous);
+            RefreshUpdateStatusText();
         }
         finally
         {
             _updateChecking = false;
+            RefreshUpdateStatusText();
             RaiseUpdateCommandStates();
-        }
-    }
-
-    private string DescribeCheck(UpdateCheckResult result)
-    {
-        switch (result.Status)
-        {
-            case UpdateCheckStatus.NotDue:
-                return _hasUpdateStatus ? _updateStatusText : string.Empty;
-            case UpdateCheckStatus.Unavailable:
-                return result.Failure switch
-                {
-                    UpdateFailure.RateLimited => Loc.T("update.rateLimited"),
-                    UpdateFailure.Offline => Loc.T("update.offline"),
-                    UpdateFailure.Disabled => string.Empty,
-                    _ => Loc.T("update.unavailable", result.Error ?? result.Failure.ToString()),
-                };
-            case UpdateCheckStatus.UpToDate:
-                return Loc.T("update.upToDate");
-            default:
-                var latest = result.LatestVersion?.ToString() ?? "?";
-                var message = result.Skipped
-                    ? Loc.T("update.availableSkipped", latest)
-                    : Loc.T("update.available", latest);
-                if (!result.HasAsset)
-                {
-                    message += " " + Loc.T("update.noAsset", _updates.Platform, ReleaseAssetSelector.CurrentArchitecture);
-                }
-                return message;
         }
     }
 
@@ -238,7 +224,8 @@ public sealed partial class MainViewModel
         }
         _updateDownloading = true;
         _updateProgress = 0;
-        SetUpdateStatus(Loc.T("update.downloading"), false);
+        _updateStatus.SetDownloading();
+        RefreshUpdateStatusText();
         RaiseUpdateCommandStates();
         try
         {
@@ -251,23 +238,22 @@ public sealed partial class MainViewModel
             if (_updateDownload.Ok)
             {
                 _updateReady = true;
-                var verification = _updateDownload.Metadata?.DigestVerified == true
-                    ? Loc.T("update.verification")
-                    : Loc.T("update.verificationComputed");
-                SetUpdateStatus(Loc.T("update.ready", check.LatestVersion?.ToString() ?? "?") + " " + verification, false);
+                _updateStatus.SetDownloaded(check.LatestVersion?.ToString() ?? "?", _updateDownload.Metadata?.DigestVerified == true);
                 Log("launcher update downloaded and verified: " + _updateDownload.PackagePath
                      + " (sha256 " + _updateDownload.Metadata?.Sha256 + ")");
             }
             else
             {
-                SetUpdateStatus(Loc.T("update.verifyFailed") + " " + (_updateDownload.Error ?? string.Empty), true);
+                _updateStatus.SetVerifyFailed(_updateDownload.Error);
                 Log("launcher update download failed: " + _updateDownload.Describe());
             }
+            RefreshUpdateStatusText();
         }
         catch (Exception exception)
         {
             Log("launcher update download failed: " + exception.Message);
-            SetUpdateStatus(Loc.T("update.unavailable", exception.Message), true);
+            _updateStatus.SetVerifyFailed(exception.Message);
+            RefreshUpdateStatusText();
         }
         finally
         {
@@ -284,21 +270,23 @@ public sealed partial class MainViewModel
         {
             return;
         }
-        SetUpdateStatus(Loc.T("update.preparing"), false);
         var preparation = _updates.PrepareApply();
         if (!preparation.Ok)
         {
-            SetUpdateStatus(Loc.T("update.applyFailed", preparation.Error ?? preparation.ErrorCode ?? "?"), true);
+            _updateStatus.SetApplyFailed(preparation.Error ?? preparation.ErrorCode);
+            RefreshUpdateStatusText();
             Log("launcher update apply failed: " + preparation.Describe());
             return;
         }
         if (!_updates.Launch(preparation))
         {
-            SetUpdateStatus(Loc.T("update.launchFailed"), true);
+            _updateStatus.SetApplyFailed(_updates.UpdateRoot);
+            RefreshUpdateStatusText();
             Log("launcher update helper could not be started");
             return;
         }
-        SetUpdateStatus(Loc.T("update.ready", preparation.Plan!.Version) + " " + Loc.T("update.restartHint"), false);
+        _updateStatus.SetReady(preparation.Plan!.Version);
+        RefreshUpdateStatusText();
         Log("launcher update " + preparation.Plan.Version + " helper started; closing the launcher to finish the update (previous version kept at " + preparation.Plan.BackupRoot + ")");
         ShutdownRequested?.Invoke();
     }
@@ -309,15 +297,19 @@ public sealed partial class MainViewModel
         var preparation = _updates.PrepareRollback();
         if (!preparation.Ok)
         {
-            SetUpdateStatus(Loc.T("update.applyFailed", preparation.Error ?? preparation.ErrorCode ?? "?"), true);
+            _updateStatus.SetApplyFailed(preparation.Error ?? preparation.ErrorCode);
+            RefreshUpdateStatusText();
             Log("launcher rollback failed: " + preparation.Describe());
             return;
         }
         if (!_updates.Launch(preparation))
         {
-            SetUpdateStatus(Loc.T("update.launchFailed"), true);
+            _updateStatus.SetApplyFailed(_updates.UpdateRoot);
+            RefreshUpdateStatusText();
             return;
         }
+        _updateStatus.SetReady(preparation.Plan!.Version);
+        RefreshUpdateStatusText();
         Log("launcher rollback to " + preparation.Plan!.Version + " started; closing the launcher to finish");
         ShutdownRequested?.Invoke();
     }
@@ -328,7 +320,8 @@ public sealed partial class MainViewModel
         if (_updateCheck is { LatestVersion: { } version })
         {
             _updateCheck = _updateCheck with { Skipped = true };
-            SetUpdateStatus(Loc.T("update.skipped", version.ToString()), false);
+            _updateStatus.SetSkipped(version.ToString());
+            RefreshUpdateStatusText();
             Log("launcher update skipped: " + version);
         }
         RaiseUpdateCommandStates();
@@ -340,7 +333,8 @@ public sealed partial class MainViewModel
         if (_updateCheck is not null)
         {
             _updateCheck = _updateCheck with { Skipped = false };
-            SetUpdateStatus(DescribeCheck(_updateCheck), false);
+            _updateStatus.SetFromCheckResult(_updateCheck, _updates.Platform, ReleaseAssetSelector.CurrentArchitecture);
+            RefreshUpdateStatusText();
         }
         Log("launcher update skip cleared");
         RaiseUpdateCommandStates();
@@ -362,11 +356,10 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void SetUpdateStatus(string text, bool isError)
+    /// <summary>Render the current status data in the active language (called on every change/switch).</summary>
+    private void RefreshUpdateStatusText()
     {
-        _updateStatusText = text;
-        _hasUpdateStatus = !string.IsNullOrWhiteSpace(text);
-        _updateHasError = isError;
+        _updateStatusText = _updateStatus.Render((key, arguments) => arguments.Length == 0 ? Loc.T(key) : Loc.T(key, arguments));
         OnPropertyChanged(nameof(UpdateStatusLine));
         OnPropertyChanged(nameof(HasUpdateStatus));
         OnPropertyChanged(nameof(UpdateHasError));

@@ -447,7 +447,8 @@ final class AppModel: ObservableObject {
         let preparation = updates.prepareRollback()
         guard preparation.ok else {
             appendLog(.warn, "update", preparation.describe)
-            banner = Banner(kind: .warning, title: strings.updateRollback, message: preparation.error ?? preparation.describe)
+            banner = Banner(kind: .warning, title: strings.updateRollback(preparation.plan?.version ?? "?"),
+                            message: preparation.error ?? preparation.describe)
             return
         }
         guard updates.launchHelper(preparation) else {

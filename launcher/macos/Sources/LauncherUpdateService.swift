@@ -193,10 +193,17 @@ final class LauncherUpdateService: ObservableObject {
         await check(manual: false)
     }
 
-    /// Channel-aware release check; a manual check ignores the throttle.
+    /// Channel-aware release check; a manual check ignores the throttle. The "checking"
+    /// phase exists only while the request runs: a throttled (notDue) check restores the
+    /// previous phase, and an automatic check never replaces a downloaded/prepared state
+    /// (QA1 D2; the status text itself is rendered from the active language by SwiftUI).
     func check(manual: Bool) async {
         guard phase != .checking && phase != .downloading else { return }
-        phase = .checking
+        let previous = phase
+        let terminal = previous == .downloaded || previous == .prepared
+        if manual || !terminal {
+            phase = .checking
+        }
         lastError = nil
         let result = await LauncherUpdateCheck(
             transport: transport,
@@ -207,14 +214,18 @@ final class LauncherUpdateService: ObservableObject {
         checkResult = result
         switch result.status {
         case .available:
-            phase = .available
+            phase = terminal ? previous : .available
         case .upToDate:
-            phase = .upToDate
+            phase = terminal ? previous : .upToDate
         case .unavailable:
-            phase = .unavailable
-            lastError = result.error
+            if terminal {
+                phase = previous
+            } else {
+                phase = .unavailable
+                lastError = result.error
+            }
         case .notDue:
-            break
+            phase = previous
         }
     }
 
@@ -599,7 +610,9 @@ final class LauncherUpdateService: ObservableObject {
 }
 
 private extension UpdatePackageMetadata {
-    /// Cache path for a verified package (same layout the downloader writes).
+    /// Cache path for a verified package (same layout the downloader writes). The
+    /// sanitizer is main-actor isolated, and every caller lives on the service actor.
+    @MainActor
     func packagePathForCache(root: URL) -> String {
         root.appendingPathComponent("cache", isDirectory: true)
             .appendingPathComponent(version, isDirectory: true)
