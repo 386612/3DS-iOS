@@ -78,6 +78,9 @@ IPA/
 # --- Local ROMs (never commit) ---------------------------------------------
 ROM/
 
+# --- Local texture-pack drops (never commit) --------------------------------
+/texture/
+
 # --- Agent worktrees --------------------------------------------------------
 .worktrees/
 
