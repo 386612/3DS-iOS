@@ -31,6 +31,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WINDOWS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$WINDOWS_ROOT/../.." && pwd)"
+# Canonical pinned ROM-free shell template (single copy for every platform build).
+SHELL_DIR="${THREEDS2APPLE_SHELL_DIR:-$REPO_ROOT/out/shell}"
 OUTPUT_ROOT="$REPO_ROOT/out/launchers"
 if [ "$#" -ge 1 ]; then OUTPUT_ROOT="$1"; fi
 mkdir -p "$OUTPUT_ROOT"
@@ -49,12 +51,12 @@ export DOTNET_NOLOGO=1
 echo "[single] 3ds2apple Windows launcher $VERSION -> $ZIP_PATH"
 
 # 1. Base shell template (ROM-free; macOS build product, never committed).
-if [ ! -f "$WINDOWS_ROOT/shell/manifest.json" ] || [ ! -f "$WINDOWS_ROOT/shell/3ds2apple-shell.ipa" ]; then
-  echo "error: shell/manifest.json + shell/3ds2apple-shell.ipa are required (see shell/README.md)." >&2
+if [ ! -f "$SHELL_DIR/manifest.json" ] || [ ! -f "$SHELL_DIR/3ds2apple-shell.ipa" ]; then
+  echo "error: $SHELL_DIR/{manifest.json,3ds2apple-shell.ipa} is required (single pinned shell template)." >&2
   exit 2
 fi
-SHELL_SHA="$(sha256sum "$WINDOWS_ROOT/shell/3ds2apple-shell.ipa" | cut -d" " -f1)"
-PINNED_SHA="$(grep -o '[0-9a-f]\{64\}' "$WINDOWS_ROOT/shell/manifest.json" | head -1)"
+SHELL_SHA="$(sha256sum "$SHELL_DIR/3ds2apple-shell.ipa" | cut -d" " -f1)"
+PINNED_SHA="$(grep -o '[0-9a-f]\{64\}' "$SHELL_DIR/manifest.json" | head -1)"
 if [ -n "$PINNED_SHA" ] && [ "$SHELL_SHA" != "$PINNED_SHA" ]; then
   echo "error: shell IPA SHA-256 $SHELL_SHA does not match shell/manifest.json ($PINNED_SHA)." >&2
   exit 2

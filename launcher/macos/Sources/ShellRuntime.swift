@@ -19,12 +19,12 @@
 //       user-facing launcher is self-contained;
 //    2. <checkout>/build/third_party/MoltenVK.framework (the task-32 build
 //       input; also the xcframework path from scripts/README.md);
-//    3. <checkout>/out/shell-041/3ds2apple-shell.ipa - the pinned ROM-free shell
+//    3. <checkout>/out/shell/3ds2apple-shell.ipa - the pinned ROM-free shell
 //       template (0.4.1 build 1); Payload/*.app/Frameworks/MoltenVK.framework is
 //       extracted read-only to a system temporary directory.
 //
 //  The binary is pinned to MoltenVK 1.4.2 ios-arm64 (the one shipped in
-//  out/shell-041/3ds2apple-shell.ipa 0.4.1 build 1): 4,822,128 bytes, SHA-256
+//  out/shell/3ds2apple-shell.ipa 0.4.1 build 1): 4,822,128 bytes, SHA-256
 //  6cd58884... and a Mach-O arm64 dynamic library. The shell template itself is
 //  pinned by size+SHA-256 too. Anything else is refused, so a deploy can never
 //  silently end up on the software renderer.
@@ -48,7 +48,7 @@ enum ShellRuntime {
 
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.4.1 build 1, Metal HUD + Documents file sharing enabled).
-    static let pinnedTemplateRelativePath = "out/shell-041/3ds2apple-shell.ipa"
+    static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
     /// Rebuilt 0.4.1 build 1 ROM-free shell IPA from current main (CFBundleShortVersionString
     /// and the package label are 0.4.1; includes the Zakuro v0.2.33 runtime, texture/CIA support
     /// and the 0.4.1 DLC/update runtime patches).

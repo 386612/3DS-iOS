@@ -5,7 +5,7 @@
 
 ## 0.4.1 — released（2026-12-02）
 
-> 已发布 tag `v0.4.1`：https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1；发布提交 `13e5f55`。执行记录：`.internal/0.4.1-iteration-plan.md`。
+> 已发布 tag `v0.4.1`：https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1；发布提交 `13e5f55`。执行记录见 git 历史与 GitHub Release（旧计划文档已随版本清理删除）。
 
 - [x] **A 启动器版本检查与更新（三平台）**：GitHub Releases、semver、稳定/预发布、离线/限流/无 token 降级、资产 SHA256/平台校验、下载落盘、重启更新/回滚、不运行中自替换。
 - [x] **B 游戏更新完整性**：macOS 本地 AOT update 构建 + 三平台 update UX；AOT-only 拒绝解释器 fallback；多 title 验证。
@@ -42,7 +42,7 @@
 
 ## 0.3.6 — done（内容已随 0.4.0 发布；以下保留为历史记录）
 
-### 0.3.6 feature candidates（2026-12-01 可行性评估；详见 `.internal/0.3.6-feasibility.md`）
+### 0.3.6 feature candidates（2026-12-01 可行性评估；已随 0.4.0 发布，详见 git 历史）
 - [x] **Texture replacement MVP（P0，优先）已完成并随 0.4.0 发布**：runtime/FFI `2cff607`；三平台 launcher 导入/存储/push/UI `3126fa2`；data-dir push fix `48343d9`；0.4.0 真机验证纹理包推送/加载，0.4.1 增加覆盖率诊断（patch 0029 + launcher 工具）。
 - [x] **Decrypted CIA 基础游戏（P0/P1）已完成**：iOS shell `GameRom.cia`；builder/pack + 三平台 launcher merged `0cfb664`；用 3DSFormat（Wine+.NET 4.8）把 CCI 转出 decrypted CIA；launcher CLI 本地 AOT 438s、`.32a` 导出/导入；设备 0.3.6 安装后启动 `GameRom.cia`，AOT 110732 entry points/0 fallbacks/0 interpreted，GPU 60fps；加密 CIA 仍拒绝。
 - [x] **DLC MVP（P1，数据型）已随 0.4.1 发布**：runtime patch 0028（`zk_set_dlc_paths`/`zk_dlc_status` + preflight）、三平台 launcher 导入/关联/推送/GameInfo/UI、iOS App 发现与 Game Data 页；真机 6/6 contents attach、移除回退、冒充拒绝。
@@ -69,7 +69,7 @@
 - [ ] SkiaSharp: **blocked** — Avalonia.Skia 12.2.0 仍 pin SkiaSharp 3.119.4；4.158.0 混搭 managed/native 会崩 UI，无上游支持，暂保持 3.119.4，等 Avalonia 支持 4.x 再升。
 - [ ] LLVM/LLD: 当前 23.1.6 已是 upstream latest（2026-11-17），无更新版本可升；只重新验证 pin/checksums，等 24.x 发布再升级。
 - [x] Zakuro v0.2.33: rebase 0001–0020 完成并合并 main `6988029`；19 patches strict apply + cargo checks/tests（209 passed）通过；后续 shell/device A/B 随 0.3.6 验收。
-- [x] Avalonia #6/#7 与 sha2 #10/#11 已由升级提交取代（可关闭）；SkiaSharp #8/#9 暂缓（Avalonia pin）；0.3.6 统一处理，不合并进 0.3.5 补丁线。无 .NET 漏洞；RustSec/cargo-audit 未跑。Report: `.internal/DEPENDENCY-AUDIT-2026-12-01.md`.
+- [x] Avalonia #6/#7 与 sha2 #10/#11 已由升级提交取代（可关闭）；SkiaSharp #8/#9 暂缓（Avalonia pin）；0.3.6 统一处理，不合并进 0.3.5 补丁线。无 .NET 漏洞；RustSec/cargo-audit 未跑。（审计文档已随旧 `.internal` 清理删除。）
 - [ ] Keep macOS/Windows VM disks/ISO/seed/OVMF and the task21 toolchain; clean only VM temp dirs.
 
 ### Quality / release
@@ -121,5 +121,5 @@
 
 ## 0.4.0 — released（2026-12-01，历史记录）
 
-- [x] **ROM mmap / 流式加载（0.4.0 最终 payload 三游戏 PASS）**：Plan A patch 0021 + 多窗口 patch 0022 merged；最终 shell 7,399,535 B sha256 53025a88…，launcher tar c0254448…。QA task-58：安装/大 ROM hash 修复/jetsam/MHXX 带包 >10min/多窗口/AOT 0 fallback/60fps 全 PASS；Mario/Zelda 冒烟 PASS。纹理命中率仍 0.65%，task-59 修复映射；评估见 .internal/0.3.7-rom-mmap-evaluation.md。
+- [x] **ROM mmap / 流式加载（0.4.0 最终 payload 三游戏 PASS）**：Plan A patch 0021 + 多窗口 patch 0022 merged；最终 shell 7,399,535 B sha256 53025a88…，launcher tar c0254448…。QA task-58：安装/大 ROM hash 修复/jetsam/MHXX 带包 >10min/多窗口/AOT 0 fallback/60fps 全 PASS；Mario/Zelda 冒烟 PASS。纹理命中率仍 0.65%，task-59 修复映射；（评估文档已随旧 `.internal` 清理删除。）
 - [x] **启动器版本检查与更新（P1）已随 0.4.1 发布**：三平台 GitHub Releases 检查（semver、Stable/Prerelease、跳过版本）、资产 SHA256/大小/平台校验、staged 更新 + detached helper（等待 PID 退出、备份、回滚）、离线/限流/无 token 降级、UI i18n；验收七状态 + Windows 原生 self-test 47 PASS。
