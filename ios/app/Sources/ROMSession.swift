@@ -76,8 +76,13 @@ struct GameLaunch {
     let systemSettings: SystemSettingsSnapshot
     /// The still pictures the emulated cameras see for this load, one entry per
     /// camera whose source is Picture (0 = inner, 1 = outer left, 2 = outer
-    /// right). A camera without an entry sees a black frame.
+    /// right). A camera without an entry sees a black frame; a camera whose
+    /// source is Camera gets live frames after the load.
     let cameraFrames: [CameraSlot: CameraRGBAFrame]
+    /// The amiibo dump (.bin in Documents/Amiibo) the runtime should load for
+    /// this game, nil when none is loaded (the runtime keeps its previous/clear
+    /// state, so the launch always applies one or the other).
+    let amiiboPath: String?
     /// Where the AOT code came from (diagnostics + status label). Both sources
     /// still end in zk_create() and the AOT-only post-create check.
     let aotStatus: AOTStatus
@@ -395,6 +400,20 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// `runtimeQueue`, like every other zk_* call.
     private let dlcBridge: DLCBridge = ZakuroDLCBridge()
     private let fileManager = FileManager.default
+
+    // MARK: - Live camera and Amiibo (0.5.0 final)
+
+    /// AVFoundation live camera capture for Settings -> Camera's "Camera"
+    /// source: started with a loaded game, stopped on unload/background, frames
+    /// pushed into the running runtime.
+    private let cameraCapture = CameraCaptureService()
+    /// runtimeQueue only: live-camera frame errors that were already logged.
+    private var liveCameraFrameErrorsLogged: Set<CameraSlot> = []
+    /// The in-game Amiibo page's current dump name (nil when none is loaded).
+    @Published private(set) var amiiboFileName: String? = nil
+    /// Why the live camera is not running (camera access denied / no device);
+    /// Settings -> Camera shows this line.
+    @Published private(set) var cameraCaptureNote: String? = nil
 
     /// Merged on-screen + hardware-controller input, read once per frame.
     private let inputState = InputState()
@@ -734,6 +753,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 cameraFrames[slot] = frame
             }
         }
+        let amiiboPath = AmiiboStore.currentFile(documents: documentsDirectory)?.url.path
+        amiiboFileName = amiiboPath.map { URL(fileURLWithPath: $0).lastPathComponent }
         let launch = GameLaunch(
             entry: game,
             cartridgeURL: cartridgeURL,
@@ -742,6 +763,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             dlcFiles: game.pushedData?.dlc ?? [],
             systemSettings: systemSettings,
             cameraFrames: cameraFrames,
+            amiiboPath: amiiboPath,
             aotStatus: aotStatus
         )
         runtimeQueue.async { [weak self] in
@@ -913,6 +935,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     func suspendForBackground() {
         guard !backgroundSuspended else { return }
         backgroundSuspended = true
+        // 0.5.0 final: never capture while the app is in the background.
+        cameraCapture.stop()
         // Open the pause exactly once. iOS sends .inactive before .background,
         // so the scene pause usually already owns it; a game paused by its own
         // in-game menu keeps that pause (its resume path owns it).
@@ -1586,6 +1610,110 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
         // A game paused by its in-game menu or the software keyboard keeps its
         // pause: that control resumes it (and nothing runs while backgrounded).
+        // The live camera follows the runtime: start it again when a game is
+        // loaded and the scene is active.
+        if case .loaded = phase, !backgroundSuspended {
+            updateLiveCamera()
+        }
+    }
+
+    // MARK: - Live camera and Amiibo (0.5.0 final, main queue)
+
+    /// Settings -> Camera changed: start/stop/restart the live capture to match
+    /// the new sources and flips. Called from ContentView's onChange.
+    func cameraSettingsDidChange() {
+        updateLiveCamera()
+    }
+
+    /// Recomputes the live-camera slots from the persisted camera settings and
+    /// starts/stops the AVFoundation capture. Main queue only; a no-op while no
+    /// game is loaded (the load completion calls it again).
+    func updateLiveCamera() {
+        guard isRuntimeLoaded, !backgroundSuspended else {
+            cameraCapture.stop()
+            return
+        }
+        let settings = AppSettings.shared
+        var requests: [CameraCaptureRequest] = []
+        for slot in CameraSlot.allCases {
+            let slotSettings = settings.cameraSettings[slot]
+            guard slotSettings.source == .device else { continue }
+            requests.append(CameraCaptureRequest(slot: slot,
+                                                 preference: slotSettings.device,
+                                                 flip: slotSettings.flip))
+        }
+        guard !requests.isEmpty else {
+            cameraCapture.stop()
+            cameraCaptureNote = nil
+            return
+        }
+        CameraCaptureService.requestAccess { [weak self] granted in
+            guard let self else { return }
+            guard granted else {
+                self.cameraCaptureNote = CameraCaptureService.authorizationText
+                AppLog.log("[3ds2apple] camera: %@", self.cameraCaptureNote ?? "")
+                return
+            }
+            let error = self.cameraCapture.start(requests: requests) { [weak self] slot, frame in
+                self?.pushLiveCameraFrame(frame, slot: slot)
+            }
+            self.cameraCaptureNote = error
+            if let error {
+                AppLog.log("[3ds2apple] camera: live capture failed: %@", error)
+            }
+        }
+    }
+
+    /// runtimeQueue: pushes one captured frame into the running runtime. The
+    /// gpu patch makes zk_set_camera_frame live, so the next frame the game takes
+    /// sees it without a reload.
+    private func pushLiveCameraFrame(_ frame: CameraRGBAFrame, slot: CameraSlot) {
+        runtimeQueue.async { [weak self] in
+            guard let self, self.system != nil else { return }
+            if let error = SystemSettingsBridge.setLiveCameraFrame(frame, slot: slot) {
+                if !self.liveCameraFrameErrorsLogged.contains(slot) {
+                    self.liveCameraFrameErrorsLogged.insert(slot)
+                    AppLog.log("[3ds2apple] camera: zk_set_camera_frame(%ld) failed: %@",
+                               slot.rawValue, error)
+                }
+            }
+        }
+    }
+
+    /// The in-game Amiibo page: copies the picked .bin into Documents/Amiibo and
+    /// points the running/next runtime at it. Returns a user-facing error.
+    func loadAmiibo(_ url: URL) -> String? {
+        let result = AmiiboStore.importFile(from: url, documents: documentsDirectory)
+        switch result {
+        case .success(let file):
+            if let error = applyAmiiboPath(file.url.path) { return error }
+            amiiboFileName = file.name
+            AppLog.log("[3ds2apple] amiibo: loaded %@ (%ld bytes)", file.name, file.bytes)
+            return nil
+        case .failure(let error):
+            return error.message
+        }
+    }
+
+    /// The in-game Amiibo page: removes the current dump and clears the runtime.
+    func removeAmiibo() -> String? {
+        let removalError = AmiiboStore.removeCurrent(documents: documentsDirectory)
+        let clearError = clearAmiiboOnRuntime()
+        if clearError == nil {
+            amiiboFileName = nil
+            AppLog.log("[3ds2apple] amiibo: removed")
+        }
+        return clearError ?? removalError
+    }
+
+    /// Applies one amiibo path on the runtime queue (the FFI is process-wide and
+    /// can be called while a game runs; the next scan sees it).
+    private func applyAmiiboPath(_ path: String) -> String? {
+        runtimeQueue.sync { AmiiboBridge.setPath(path) }
+    }
+
+    private func clearAmiiboOnRuntime() -> String? {
+        runtimeQueue.sync { AmiiboBridge.clear() }
     }
 
     // MARK: - Background recovery snapshot (main queue)
@@ -2093,6 +2221,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
     /// Releases the current handle. Must run on `runtimeQueue`.
     private func destroySystem() {
+        // 0.5.0 final: the live camera belongs to the running game; stop it
+        // before the runtime goes away.
+        cameraCapture.stop()
         // A warm-up cannot outlive the runtime it runs frames on.
         warmUpRun = nil
         // A software-keyboard request cannot outlive its console either: the next
@@ -2210,6 +2341,20 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         AppLog.log("[3ds2apple] system settings: %@",
                    SystemSettingsBridge.diagnosticsLine(launch.systemSettings,
                                                         cameraFrames: launch.cameraFrames))
+
+        // 0.5.0 final: the amiibo dump the in-game Amiibo page loaded (nil
+        // clears). The runtime reads the dump into memory; the same FFI calls
+        // are used live when the user loads/removes an amiibo while playing.
+        if let amiiboPath = launch.amiiboPath {
+            if let error = AmiiboBridge.setPath(amiiboPath) {
+                AppLog.log("[3ds2apple] amiibo: %@", error)
+            } else {
+                AppLog.log("[3ds2apple] amiibo: %@",
+                           URL(fileURLWithPath: amiiboPath).lastPathComponent)
+            }
+        } else if let error = AmiiboBridge.clear() {
+            AppLog.log("[3ds2apple] amiibo: clear failed: %@", error)
+        }
 
         AppLog.log("[3ds2apple] zk_create: loading %@ (CAMetalLayer: %@)",
               romURL.path, presenter == nil ? "no" : "yes")
@@ -2395,6 +2540,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 self.framePauseClock.resume(at: FrameClock.now())
             }
             self.startLoadedSession(romKey: launch.entry.titleID)
+            // 0.5.0 final: any camera whose source is Camera captures live now
+            // that the runtime is loaded (frames are pushed while it runs).
+            self.updateLiveCamera()
         }
     }
 

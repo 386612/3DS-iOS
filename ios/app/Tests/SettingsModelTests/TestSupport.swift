@@ -54,6 +54,10 @@ final class TestHarness {
         return value
     }
 
+    func expectNil<T>(_ value: T?, _ message: String = "") {
+        if value != nil { fail("expected nil \(message)") }
+    }
+
     func finish() -> Int32 {
         print("")
         if failures.isEmpty {

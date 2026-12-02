@@ -22,6 +22,8 @@ echo "  tests:   $DIR"
 
 swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/SystemSettingsModel.swift" \
+    "$SOURCES/CameraFrameMath.swift" \
+    "$SOURCES/AmiiboStore.swift" \
     "$SOURCES/Localization.swift" \
     "$DIR"/*.swift
 echo "running"

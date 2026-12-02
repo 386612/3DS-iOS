@@ -21,6 +21,9 @@ func runSettingsModelTests() {
     runRenderResolutionTests()
     runSmallScreenPositionTests()
     runCameraTests()
+    runCameraDeviceTests()
+    runCameraFrameMathTests()
+    runAmiiboStoreTests()
     runSnapshotTests()
     runTextureDumpTests()
     runTexturePackStatusTests()
@@ -270,12 +273,14 @@ func runSmallScreenPositionTests() {
 // MARK: - Camera
 
 func runCameraTests() {
-    tests.test("the camera source is blank or a picture") {
-        tests.expectEqual(CameraSource.allCases.count, 2)
+    tests.test("the camera source is blank, a picture or the camera") {
+        tests.expectEqual(CameraSource.allCases.count, 3)
         tests.expectEqual(CameraSource.none.rawValue, "none")
         tests.expectEqual(CameraSource.picture.rawValue, "picture")
+        tests.expectEqual(CameraSource.device.rawValue, "device")
         tests.expectEqual(CameraSource.none.title, "Blank")
         tests.expectEqual(CameraSource.picture.title, "Picture")
+        tests.expectEqual(CameraSource.device.title, "Camera")
     }
 
     tests.test("the three cameras are the per-camera ABI slots") {
@@ -341,6 +346,150 @@ func runSnapshotTests() {
         tests.expectEqual(snapshot.birthdayDay, 1)
         tests.expectEqual(snapshot.textureSampling, .game)
         tests.expectEqual(snapshot.disableRightEye, false)
+        tests.expectEqual(snapshot.new3DS, false)
+    }
+}
+
+// MARK: - Camera device choice (0.5.0 final)
+
+func runCameraDeviceTests() {
+    tests.test("the default camera device follows the console") {
+        tests.expectEqual(CameraDevicePreference.defaultDevice.resolved(for: .inner), .front)
+        tests.expectEqual(CameraDevicePreference.defaultDevice.resolved(for: .outerLeft), .backWide)
+        tests.expectEqual(CameraDevicePreference.defaultDevice.resolved(for: .outerRight), .backWide)
+        tests.expectEqual(CameraDevicePreference.front.resolved(for: .outerLeft), .front)
+        tests.expectEqual(CameraDevicePreference.backUltraWide.resolved(for: .inner), .backUltraWide)
+        tests.expectEqual(CameraDevicePreference.backTelephoto.resolved(for: .inner), .backTelephoto)
+        for preference in CameraDevicePreference.allCases {
+            tests.expect(!preference.title.isEmpty, "title for (preference.rawValue)")
+        }
+    }
+
+    tests.test("a camera slot keeps its own device preference in JSON") {
+        var settings = CameraSettings.shippedDefault
+        settings[.inner] = CameraSlotSettings(source: .device,
+                                              flip: .horizontal,
+                                              device: .front)
+        settings[.outerLeft] = CameraSlotSettings(source: .device,
+                                                  flip: .none,
+                                                  device: .backUltraWide)
+        settings[.outerRight] = CameraSlotSettings(source: .device,
+                                                   flip: .vertical,
+                                                   device: .backTelephoto)
+        tests.expectEqual(settings[.inner].device, .front)
+        tests.expectEqual(settings[.outerLeft].device, .backUltraWide)
+        tests.expectEqual(settings[.outerRight].device, .backTelephoto)
+        let encoded = try? JSONEncoder().encode(settings)
+        let decoded = encoded.flatMap { try? JSONDecoder().decode(CameraSettings.self, from: $0) }
+        tests.expectEqual(decoded, settings)
+        // Older JSON without "device" decodes as the default preference.
+        let legacy = Data("""
+        {"inner":{"source":"picture","flip":"none"},"outerLeft":{"source":"none","flip":"none"},"outerRight":{"source":"none","flip":"none"}}
+        """.utf8)
+        let legacySettings = try? JSONDecoder().decode(CameraSettings.self, from: legacy)
+        tests.expectEqual(legacySettings?[.inner].source ?? .none, .picture)
+        tests.expectEqual(legacySettings?[.inner].device ?? .defaultDevice, .defaultDevice)
+    }
+}
+
+// MARK: - RGBA frame flips (0.5.0 final live camera shares this)
+
+func runCameraFrameMathTests() {
+    let red: [UInt8] = [255, 0, 0, 255]
+    let green: [UInt8] = [0, 255, 0, 255]
+    let blue: [UInt8] = [0, 0, 255, 255]
+    let white: [UInt8] = [255, 255, 255, 255]
+    let source = Data(red + green + blue + white) // 2x2: R G / B W
+
+    tests.test("no flip leaves the RGBA buffer untouched") {
+        let result = CameraFrameMath.applying(.none, to: source, width: 2, height: 2) ?? Data()
+        tests.expectEqual(result, source)
+    }
+
+    tests.test("horizontal flip mirrors each row") {
+        let result = CameraFrameMath.applying(.horizontal, to: source, width: 2, height: 2) ?? Data()
+        tests.expectEqual(result, Data(green + red + white + blue))
+    }
+
+    tests.test("vertical flip swaps rows") {
+        let result = CameraFrameMath.applying(.vertical, to: source, width: 2, height: 2) ?? Data()
+        tests.expectEqual(result, Data(blue + white + red + green))
+    }
+
+    tests.test("both flips turn the picture upside down") {
+        let result = CameraFrameMath.applying(.both, to: source, width: 2, height: 2) ?? Data()
+        tests.expectEqual(result, Data(white + blue + green + red))
+    }
+
+    tests.test("a mismatched buffer is refused, not misread") {
+        tests.expect(CameraFrameMath.applying(.none, to: source, width: 3, height: 3) == nil,
+                     "size mismatch")
+    }
+
+    tests.test("BGRA pixels become opaque RGBA") {
+        let bgra: [UInt8] = [10, 20, 30, 0, 40, 50, 60, 0]
+        var rgba = [UInt8](repeating: 0, count: 8)
+        bgra.withUnsafeBufferPointer { source in
+            guard let base = source.baseAddress else { return }
+            CameraFrameMath.copyBGRAToRGBA(source: base,
+                                           sourceOffset: 0,
+                                           sourcePixelStep: 4,
+                                           destination: &rgba,
+                                           destinationOffset: 0,
+                                           width: 2)
+        }
+        tests.expectEqual(rgba, [30, 20, 10, 255, 60, 50, 40, 255])
+    }
+}
+
+// MARK: - Amiibo store (0.5.0 final)
+
+func runAmiiboStoreTests() {
+    tests.test("a 540-byte .bin dump becomes the current amiibo") {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-amiibo-(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("tag.bin")
+        let dump = Data(repeating: 0x5A, count: AmiiboStore.expectedDumpBytes)
+        try? dump.write(to: source)
+        let result = AmiiboStore.importFile(from: source, documents: documents)
+        guard case .success(let file) = result else {
+            tests.fail("expected a successful import")
+            return
+        }
+        tests.expectEqual(file.bytes, 540)
+        tests.expectEqual(file.name, "tag.bin")
+        tests.expectEqual(AmiiboStore.currentFile(documents: documents)?.name ?? "", "tag.bin")
+        // A second import replaces the first (the folder keeps one dump).
+        let second = root.appendingPathComponent("other.bin")
+        try? Data(repeating: 0x33, count: 540).write(to: second)
+        _ = AmiiboStore.importFile(from: second, documents: documents)
+        tests.expectEqual(AmiiboStore.currentFile(documents: documents)?.name ?? "", "other.bin")
+        tests.expectNil(AmiiboStore.removeCurrent(documents: documents))
+        tests.expectNil(AmiiboStore.currentFile(documents: documents))
+    }
+
+    tests.test("a file that is not a 540-byte dump is refused") {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-badamiibo-(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("short.bin")
+        try? Data(repeating: 0, count: 12).write(to: source)
+        let result = AmiiboStore.importFile(from: source, documents: documents)
+        if case .success = result {
+            tests.fail("a 12-byte file must be refused")
+        }
+        tests.expectNil(AmiiboStore.currentFile(documents: documents))
+    }
+
+    tests.test("amiibo file names are sanitized and stay .bin") {
+        tests.expectEqual(AmiiboStore.sanitizedName("../../Tag One.bin"), "TagOne.bin")
+        tests.expectEqual(AmiiboStore.sanitizedName("ünïcode tag"), "ncodetag.bin")
+        tests.expectEqual(AmiiboStore.sanitizedName(""), "amiibo.bin")
     }
 }
 

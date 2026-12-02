@@ -44,6 +44,8 @@ enum SystemSettingsBridge {
         check(zk_set_texture_sampling(Int32(snapshot.textureSampling.rawValue)),
               "zk_set_texture_sampling")
         check(zk_set_disable_right_eye(snapshot.disableRightEye ? 1 : 0), "zk_set_disable_right_eye")
+        // 0.5.0 final: New 3DS emulation mode, read by the next load.
+        check(zk_set_new3ds(snapshot.new3DS ? 1 : 0), "zk_set_new3ds")
 
         // The three cameras are set separately (0 = inner, 1 = outer left,
         // 2 = outer right). Clear all of them first, then hand over the picture
@@ -78,7 +80,26 @@ enum SystemSettingsBridge {
             + " language=\(snapshot.language.rawValue) clock=\(snapshot.clockMillis)"
             + " birthday=\(snapshot.birthdayMonth)/\(snapshot.birthdayDay)"
             + " sampling=\(snapshot.textureSampling.rawValue)"
-            + " right_eye=\(snapshot.disableRightEye ? 1 : 0) camera=\(camera)"
+            + " right_eye=\(snapshot.disableRightEye ? 1 : 0) new3ds=\(snapshot.new3DS ? 1 : 0)"
+            + " camera=\(camera)"
+    }
+
+    /// 0.5.0 final live camera: pushes one captured frame for one camera while a
+    /// game runs (the runtime reads the latest frame without a reload). Returns
+    /// a user-facing error, nil on success. Must run on the runtime queue, like
+    /// the other zk_* calls.
+    static func setLiveCameraFrame(_ frame: CameraRGBAFrame, slot: CameraSlot) -> String? {
+        guard !frame.data.isEmpty, frame.width > 0, frame.height > 0 else {
+            return "empty camera frame"
+        }
+        let result = frame.data.withUnsafeBytes { buffer -> Int32 in
+            let pointer = buffer.bindMemory(to: UInt8.self).baseAddress
+            return zk_set_camera_frame(Int32(slot.rawValue),
+                                       pointer,
+                                       UInt32(frame.width),
+                                       UInt32(frame.height))
+        }
+        return result == 0 ? nil : lastErrorMessage()
     }
 
     /// zk_last_error() on the calling thread, copied immediately.

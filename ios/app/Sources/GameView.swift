@@ -126,6 +126,8 @@ struct GameView: View {
                         game: model.currentGame,
                         dlcReport: model.dlcLoadReport,
                         dlcWarning: model.dlcLaunchWarning,
+                        onLoadAmiibo: { model.loadAmiibo($0) },
+                        onRemoveAmiibo: { model.removeAmiibo() },
                         orientation: isLandscape ? .landscape : .portrait,
                         settings: settings,
                         saveStates: model.saveStates,

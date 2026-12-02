@@ -569,12 +569,13 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
 
 // MARK: - Camera
 
-/// Where the emulated cameras' picture comes from. This build supports a still
-/// picture chosen from the photo library (decoded to an RGBA frame) or nothing;
-/// a real camera device is not implemented.
+/// Where the emulated cameras' picture comes from (0.5.0 final): a blank frame,
+/// a still picture chosen from the photo library, or this device's real camera,
+/// captured live while the game runs.
 enum CameraSource: String, Codable, CaseIterable, Identifiable {
     case none
     case picture
+    case device
 
     var id: String { rawValue }
 
@@ -582,6 +583,7 @@ enum CameraSource: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .none: return L10n.tr("Blank")
         case .picture: return L10n.tr("Picture")
+        case .device: return L10n.tr("Camera")
         }
     }
 
@@ -591,8 +593,63 @@ enum CameraSource: String, Codable, CaseIterable, Identifiable {
             return L10n.tr("The cameras see a blank (black) frame.")
         case .picture:
             return L10n.tr("The cameras see the picture chosen below. It applies after the game is reloaded.")
+        case .device:
+            return L10n.tr("The cameras see this device's camera live while a game runs. No restart is needed.")
         }
     }
+}
+
+/// Which physical camera one emulated camera uses when its source is Camera
+/// (0.5.0 final). The default follows the console: the inner camera uses the
+/// front camera and the two outer cameras use the back camera. A back camera
+/// with several lenses lets the user pick the ultra-wide or telephoto lens.
+enum CameraDevicePreference: String, Codable, CaseIterable, Identifiable {
+    case defaultDevice
+    case front
+    case backWide
+    case backUltraWide
+    case backTelephoto
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .defaultDevice: return L10n.tr("Default")
+        case .front: return L10n.tr("Front camera")
+        case .backWide: return L10n.tr("Back camera")
+        case .backUltraWide: return L10n.tr("Back ultra-wide camera")
+        case .backTelephoto: return L10n.tr("Back telephoto camera")
+        }
+    }
+
+    /// The console camera this preference follows: the inner camera faces the
+    /// player (front), the outer cameras face away (back).
+    func resolved(for slot: CameraSlot) -> CameraDeviceRole {
+        switch self {
+        case .defaultDevice:
+            return slot == .inner ? .front : .backWide
+        case .front:
+            return .front
+        case .backWide:
+            return .backWide
+        case .backUltraWide:
+            return .backUltraWide
+        case .backTelephoto:
+            return .backTelephoto
+        }
+    }
+}
+
+/// The physical camera a slot ended up using.
+enum CameraDeviceRole: String, CaseIterable, Identifiable {
+    case front
+    case backWide
+    case backUltraWide
+    case backTelephoto
+
+    var id: String { rawValue }
+
+    var isBack: Bool { self != .front }
 }
 
 /// How the camera picture is flipped before it is handed to the runtime
@@ -660,25 +717,33 @@ enum CameraSlot: Int, CaseIterable, Identifiable {
 struct CameraSlotSettings: Codable, Equatable {
     var source: CameraSource
     var flip: CameraFlip
+    /// Which physical camera to use while source is Camera.
+    var device: CameraDevicePreference
 
-    init(source: CameraSource = .none, flip: CameraFlip = .none) {
+    init(source: CameraSource = .none,
+         flip: CameraFlip = .none,
+         device: CameraDevicePreference = .defaultDevice) {
         self.source = source
         self.flip = flip
+        self.device = device
     }
 
     enum CodingKeys: String, CodingKey {
         case source
         case flip
+        case device
     }
 
-    /// Tolerates an older or partially written value: an unknown source/flip
-    /// reads as blank/none, never as a broken state.
+    /// Tolerates an older or partially written value: an unknown source/flip/
+    /// device reads as blank/none/default, never as a broken state.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let sourceRaw = try container.decodeIfPresent(String.self, forKey: .source) ?? ""
         let flipRaw = try container.decodeIfPresent(String.self, forKey: .flip) ?? ""
+        let deviceRaw = try container.decodeIfPresent(String.self, forKey: .device) ?? ""
         source = CameraSource(rawValue: sourceRaw) ?? .none
         flip = CameraFlip(rawValue: flipRaw) ?? .none
+        device = CameraDevicePreference(rawValue: deviceRaw) ?? .defaultDevice
     }
 }
 
@@ -731,6 +796,9 @@ struct SystemSettingsSnapshot: Equatable {
     var birthdayDay: Int
     var textureSampling: TextureSampling
     var disableRightEye: Bool
+    /// 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS
+    /// (zk_set_new3ds; read by the next zk_create).
+    var new3DS: Bool
 
     static let shippedDefault = SystemSettingsSnapshot(
         region: .auto,
@@ -740,7 +808,8 @@ struct SystemSettingsSnapshot: Equatable {
         birthdayMonth: 1,
         birthdayDay: 1,
         textureSampling: .game,
-        disableRightEye: false
+        disableRightEye: false,
+        new3DS: false
     )
 }
 

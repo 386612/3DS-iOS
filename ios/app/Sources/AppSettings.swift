@@ -895,10 +895,14 @@ final class AppSettings: ObservableObject {
 
     // MARK: Camera (0.5.0-beta1)
 
-    /// The three emulated cameras' settings (0.5.0-beta1): each camera has its
-    /// own blank/still-picture source, its own picture in Documents/Camera and
-    /// its own flip. The runtime receives one decoded RGBA frame per camera.
+    /// The three emulated cameras' settings (0.5.0): each camera has its own
+    /// blank/still-picture/live-camera source, its own picture in Documents/
+    /// Camera, its own flip and (for the live camera) its own physical camera.
     @Published var cameraSettings: CameraSettings
+    /// 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS
+    /// (zk_set_new3ds; read by the next game load, so the row says the game is
+    /// reloaded for it).
+    @Published var new3DSMode: Bool
 
     // MARK: Debug (0.5.0-beta1)
 
@@ -1369,6 +1373,7 @@ final class AppSettings: ObservableObject {
         } else {
             cameraSettings = .shippedDefault
         }
+        new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
 
         // Debug: flush the log after every line (off by default).
         logFlush = Self.bool(defaults, Keys.logFlush, fallback: false)
@@ -1495,6 +1500,7 @@ final class AppSettings: ObservableObject {
         } else {
             defaults.removeObject(forKey: Keys.cameraSettings)
         }
+        defaults.set(new3DSMode, forKey: Keys.new3DSMode)
         defaults.set(logFlush, forKey: Keys.logFlush)
         // The log flush switch applies at once: the log writer checks it on
         // every line (Settings -> Debug).
@@ -2049,7 +2055,8 @@ final class AppSettings: ObservableObject {
             birthdayMonth: birthday.month,
             birthdayDay: birthday.day,
             textureSampling: textureSampling,
-            disableRightEye: disableRightEye
+            disableRightEye: disableRightEye,
+            new3DS: new3DSMode
         )
     }
 
@@ -2136,6 +2143,8 @@ final class AppSettings: ObservableObject {
         static let smallScreenPosition = "UI.smallScreenPosition"
         static let lockSideMenu = "UI.lockSideMenu"
         static let cameraSettings = "UI.cameraSettings"
+        /// 0.5.0 final: New 3DS emulation mode (next game load).
+        static let new3DSMode = "UI.new3DSMode"
         static let logFlush = "UI.logFlush"
         /// Debug page's experimental renderer options: read once by App.init,
         /// applied on the next app launch.

@@ -2,10 +2,10 @@
 //  CameraFrameStore.swift
 //  3ds2apple
 //
-//  0.5.0-beta1 camera settings: the three emulated cameras (inner, outer left,
-//  outer right) can each see its own still picture chosen from the photo library
-//  ("Picture") or a blank frame ("Blank"). A real camera device is not
-//  implemented.
+//  0.5.0 camera settings: the three emulated cameras (inner, outer left, outer
+//  right) can each see its own still picture chosen from the photo library
+//  ("Picture"), a blank frame ("Blank") or this device's real camera live
+//  ("Camera", captured by CameraCaptureService).
 //
 //  Each chosen picture is copied into Documents/Camera/<camera>.png, visible in
 //  the Files app. Before a game loads the app decodes every Picture camera to an
@@ -147,44 +147,14 @@ final class CameraFrameStore {
         context.interpolationQuality = .high
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
         if flip.flipsVertically {
-            Self.flipRows(&bytes, width: width, height: height)
+            CameraFrameMath.flipRows(&bytes, width: width, height: height)
         }
         if flip.flipsHorizontally {
-            Self.flipColumns(&bytes, width: width, height: height)
+            CameraFrameMath.flipColumns(&bytes, width: width, height: height)
         }
         let frame = CameraRGBAFrame(data: Data(bytes), width: width, height: height)
         cache[slot] = CachedFrame(frame: frame, modified: date, flip: flip)
         return frame
-    }
-
-    /// Swaps the top and bottom halves of the RGBA buffer row by row (the
-    /// vertical flip and half of the 180-degree flip).
-    private static func flipRows(_ bytes: inout [UInt8], width: Int, height: Int) {
-        let rowBytes = width * 4
-        guard rowBytes > 0, height > 1 else { return }
-        for row in 0..<(height / 2) {
-            let top = row * rowBytes
-            let bottom = (height - 1 - row) * rowBytes
-            for index in 0..<rowBytes {
-                bytes.swapAt(top + index, bottom + index)
-            }
-        }
-    }
-
-    /// Mirrors every row left to right (the horizontal flip and half of the
-    /// 180-degree flip).
-    private static func flipColumns(_ bytes: inout [UInt8], width: Int, height: Int) {
-        guard width > 1, height > 0 else { return }
-        for row in 0..<height {
-            let start = row * width * 4
-            for column in 0..<(width / 2) {
-                let left = start + column * 4
-                let right = start + (width - 1 - column) * 4
-                for channel in 0..<4 {
-                    bytes.swapAt(left + channel, right + channel)
-                }
-            }
-        }
     }
 
     /// The picture size after the longer-side cap, at least one pixel. Both the
