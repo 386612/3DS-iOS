@@ -3,9 +3,11 @@
 //!
 //! Each setting is stored here (process-wide, like the renderer switches) and
 //! folded into the Config of the next zk_create or zk_create_presented; a system
-//! already loaded keeps what it started with. The camera frame is handed to the
-//! next load as its camera picture. The FFI contract and the value tables are in
-//! ios/zakuro-ios/docs/system-settings.md and ios/ZakuroBridge.h.
+//! already loaded keeps what it started with. The exception is the camera: the
+//! per-camera pictures are a live shared source, so zk_set_camera_frame changes
+//! the frame the next camera read of a running title sees, no reload needed. The
+//! FFI contract and the value tables are in ios/zakuro-ios/docs/system-settings.md
+//! and ios/ZakuroBridge.h.
 //!
 //! The defaults are the console own and change nothing an app does not set:
 //! region from the title product code, country from that region, language
@@ -16,8 +18,10 @@
 //! reads (cfg blocks, the shared page) or the renderer samples with, and the
 //! camera is a picture the app gave; no interpreter or JIT path is involved.
 
-use std::sync::{Arc, Mutex};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
 
+use zakuro_core::amiibo;
 use zakuro_core::camera::{self, Camera, Fit, Picture};
 use zakuro_core::services::cfg;
 use zakuro_core::Config;
@@ -41,9 +45,8 @@ struct Pending {
     birthday: (u8, u8),
     texture_sampling: u8,
     disable_right_eye: bool,
-    /// the pictures the app gave, by the console's camera index: 0 outer right,
-    /// 1 inner, 2 outer left
-    cameras: [Option<Arc<Picture>>; 3],
+    /// the console model the next load reports: old 3DS or New 3DS
+    new3ds: bool,
 }
 
 impl Pending {
@@ -56,7 +59,7 @@ impl Pending {
             birthday: (1, 1),
             texture_sampling: 0,
             disable_right_eye: false,
-            cameras: [None, None, None],
+            new3ds: false,
         }
     }
 }
@@ -82,6 +85,7 @@ pub(crate) fn apply(config: &mut Config) {
     config.birthday = pending.birthday;
     config.texture_sampling = pending.texture_sampling;
     config.disable_right_eye = pending.disable_right_eye;
+    config.new3ds = pending.new3ds;
 }
 
 /// The camera a zk_set_camera_frame / zk_clear_camera_frame index names, as the
@@ -100,34 +104,47 @@ fn camera_slot(camera: i32) -> Result<usize, String> {
         .ok_or_else(|| format!("camera {camera} is not 0 (inner), 1 (outer left) or 2 (outer right)"))
 }
 
-/// The camera's pictures the app gave, as the camera source of a load.
-pub(crate) struct Cameras {
-    pictures: [Option<Arc<Picture>>; 3],
+/// The live per-camera pictures, by the console's camera index: 0 outer right,
+/// 1 inner, 2 outer left. zk_set_camera_frame replaces one slot and a running
+/// title's camera source reads the new picture on its next capture.
+static CAMERAS: Mutex<[Option<Arc<Picture>>; 3]> = Mutex::new([None, None, None]);
+
+/// Runs f on the live camera slots, recovering a poisoned lock.
+fn with_cameras<T>(f: impl FnOnce(&mut [Option<Arc<Picture>>; 3]) -> T) -> T {
+    match CAMERAS.lock() {
+        Ok(mut pictures) => f(&mut pictures),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
 }
+
+/// The camera source of a load: live, per camera. It reads the shared slots each
+/// time a title captures, so zk_set_camera_frame / zk_clear_camera_frame take
+/// effect on an already running system's next frame; a slot the app never set
+/// (or cleared) is the "no camera" source, black frames.
+pub(crate) struct Cameras;
 
 impl Camera for Cameras {
     fn capturing(&mut self, _on: bool) {}
 
     /// the inner camera's picture, the one a frontend with a single picture shows
     fn picture(&mut self) -> Option<Arc<Picture>> {
-        self.pictures[CAMERA_ORDER[0]].clone()
+        with_cameras(|pictures| pictures[CAMERA_ORDER[0]].clone())
     }
 
     fn picture_for(&mut self, camera: usize) -> Option<Arc<Picture>> {
-        self.pictures.get(camera).and_then(|picture| picture.clone())
+        with_cameras(|pictures| pictures.get(camera).and_then(|picture| picture.clone()))
     }
 }
 
-/// The per-camera pictures a load should see, none when the app set none (the
-/// "no camera" source, black frames).
-pub(crate) fn cameras() -> Option<Cameras> {
-    let pictures = with_pending(|pending| pending.cameras.clone());
-    pictures.iter().any(Option::is_some).then_some(Cameras { pictures })
+/// The camera source every load gets: with no frame set it serves black frames,
+/// and frames set while the title runs show up without a reload.
+pub(crate) fn camera_source() -> Cameras {
+    Cameras
 }
 
 /// One line naming the cameras the app set pictures for, for the load log.
 pub(crate) fn camera_summary() -> String {
-    let pictures = with_pending(|pending| pending.cameras.clone());
+    let pictures = with_cameras(|pictures| pictures.clone());
     let mut set: Vec<String> = Vec::new();
     for (camera, picture) in pictures.iter().enumerate() {
         if let Some(picture) = picture {
@@ -168,8 +185,11 @@ pub(crate) fn log_applied() {
         parts.push("right eye off (3D forced off)".to_owned());
     }
     let cameras = camera_summary();
-    if !pending.cameras.iter().all(Option::is_none) {
+    if !cameras.starts_with("none") {
         parts.push(format!("camera pictures: {cameras}"));
+    }
+    if pending.new3ds {
+        parts.push("New 3DS model".to_owned());
     }
     if !parts.is_empty() {
         eprintln!("zk_create: settings from the app: {}", parts.join(", "));
@@ -327,15 +347,31 @@ pub extern "C" fn zk_set_disable_right_eye(enabled: i32) -> i32 {
     0
 }
 
-/// Sets one camera's picture for the next load: camera 0 is the inner camera,
-/// 1 the outer left, 2 the outer right (the console's camera order is outer
-/// right, inner, outer left; the docs map it). RGBA8 pixels, width by height,
-/// copied here so the app buffer only has to live for this call. The picture is
-/// fitted to the frame the title asks for (centre cropped) and stays that
-/// camera's picture until replaced or cleared; a camera the app sets none for
-/// gives black frames. Passing NULL clears just that camera. Returns 0, or -1
-/// for a camera index outside 0..=2, a zero-sized frame, a side over 4096 or
-/// over 32 MiB RGBA, with the reason in zk_last_error.
+/// Sets the console model the next load reports: 0 old 3DS (the default),
+/// 1 New 3DS. New 3DS mode turns on the extra CPU cores, the faster clock and the
+/// extra memory the console reports to titles; it applies to the next load only.
+/// Returns 0.
+#[no_mangle]
+pub extern "C" fn zk_set_new3ds(enabled: i32) -> i32 {
+    let enabled = enabled != 0;
+    with_pending(|pending| pending.new3ds = enabled);
+    eprintln!(
+        "zk_set_new3ds: the next load reports {}",
+        if enabled { "New 3DS (extra cores, faster clock, extra memory)" } else { "old 3DS" }
+    );
+    0
+}
+
+/// Sets one camera's picture: camera 0 is the inner camera, 1 the outer left,
+/// 2 the outer right (the console's camera order is outer right, inner, outer
+/// left; the docs map it). RGBA8 pixels, width by height, copied here so the app
+/// buffer only has to live for this call. The pictures are live: a title already
+/// running reads the new one on its next camera capture, no reload needed, and
+/// the next load starts with it too. A picture is fitted to the frame the title
+/// asks for (centre cropped) and stays until replaced or cleared; a camera the
+/// app sets none for gives black frames. Passing NULL clears just that camera.
+/// Returns 0, or -1 for a camera index outside 0..=2, a zero-sized frame, a side
+/// over 4096 or over 32 MiB RGBA, with the reason in zk_last_error.
 #[no_mangle]
 pub extern "C" fn zk_set_camera_frame(camera: i32, rgba: *const u8, width: u32, height: u32) -> i32 {
     let slot = match camera_slot(camera) {
@@ -384,9 +420,9 @@ pub extern "C" fn zk_set_camera_frame(camera: i32, rgba: *const u8, width: u32, 
         rgb.extend_from_slice(&pixel[..3]);
     }
     let picture = Picture { width, height, rgb, fit: Fit::Fill };
-    with_pending(|pending| pending.cameras[slot] = Some(Arc::new(picture)));
+    with_cameras(|pictures| pictures[slot] = Some(Arc::new(picture)));
     eprintln!(
-        "zk_set_camera_frame: the next load's {} camera shows a {width}x{height} picture",
+        "zk_set_camera_frame: the {} camera now shows a {width}x{height} picture (next frame of a running title included)",
         CAMERA_NAMES[usize::try_from(camera).unwrap_or(0)]
     );
     0
@@ -399,8 +435,8 @@ pub extern "C" fn zk_set_camera_frame(camera: i32, rgba: *const u8, width: u32, 
 #[no_mangle]
 pub extern "C" fn zk_clear_camera_frame(camera: i32) -> i32 {
     if camera == -1 {
-        with_pending(|pending| pending.cameras = [None, None, None]);
-        eprintln!("zk_clear_camera_frame: the next load's camera source is none (black frames)");
+        with_cameras(|pictures| *pictures = [None, None, None]);
+        eprintln!("zk_clear_camera_frame: every camera now gives black frames (a running title included)");
         return 0;
     }
     let slot = match camera_slot(camera) {
@@ -412,11 +448,167 @@ pub extern "C" fn zk_clear_camera_frame(camera: i32) -> i32 {
             return -1;
         }
     };
-    with_pending(|pending| pending.cameras[slot] = None);
+    with_cameras(|pictures| pictures[slot] = None);
     eprintln!(
-        "zk_clear_camera_frame: the next load's {} camera gives black frames",
+        "zk_clear_camera_frame: the {} camera now gives black frames (a running title included)",
         CAMERA_NAMES[usize::try_from(camera).unwrap_or(0)]
     );
+    0
+}
+
+/// The App's live amiibo tag: the dump and the user's own keys, read into
+/// memory when zk_set_amiibo_path runs. A loaded system shares this store, so
+/// loading or clearing a tag takes effect the next time the NFC service looks
+/// (a new scan or a tag already in range). No key material is ever logged.
+static AMIIBO: OnceLock<Arc<Mutex<Option<amiibo::Tag>>>> = OnceLock::new();
+
+/// The shared amiibo store every load gets.
+pub(crate) fn amiibo_store() -> &'static Arc<Mutex<Option<amiibo::Tag>>> {
+    AMIIBO.get_or_init(|| Arc::new(Mutex::new(None)))
+}
+
+/// Runs f on the amiibo store, recovering a poisoned lock.
+fn with_amiibo<T>(f: impl FnOnce(&mut Option<amiibo::Tag>) -> T) -> T {
+    let store = amiibo_store();
+    match store.lock() {
+        Ok(mut guard) => f(&mut guard),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
+}
+
+/// The keys file the App puts next to the dump: the amiitool `retail.bin`
+/// format (160 raw bytes: the data master block, then the tag block), or the
+/// same 160 bytes as hexadecimal text. It never leaves the device and is never
+/// logged.
+fn keys_path_for(dump: &std::path::Path) -> PathBuf {
+    dump.parent().unwrap_or_else(|| std::path::Path::new(".")).join("keys.bin")
+}
+
+/// Parses the keys file: 160 raw bytes, or hex text with optional whitespace.
+fn parse_keys(bytes: &[u8]) -> Result<amiibo::Keys, String> {
+    if bytes.len() == amiibo::KEYS_SIZE {
+        return amiibo::Keys::from_bytes(bytes).map_err(|error| error.to_string());
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| "the keys file is neither 160 raw bytes nor hexadecimal text".to_owned())?;
+    let compact: String = text.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let compact = compact.strip_prefix("0x").unwrap_or(&compact).to_owned();
+    if compact.len() != amiibo::KEYS_SIZE * 2 {
+        return Err(format!(
+            "the keys file is {} characters of hex, not {} (160 raw bytes)",
+            compact.len(),
+            amiibo::KEYS_SIZE * 2
+        ));
+    }
+    let mut raw = Vec::with_capacity(amiibo::KEYS_SIZE);
+    let digits = compact.as_bytes();
+    for pair in digits.chunks_exact(2) {
+        let high = (pair[0] as char).to_digit(16).ok_or_else(|| "the keys file has a non-hex character".to_owned())?;
+        let low = (pair[1] as char).to_digit(16).ok_or_else(|| "the keys file has a non-hex character".to_owned())?;
+        raw.push((high << 4 | low) as u8);
+    }
+    amiibo::Keys::from_bytes(&raw).map_err(|error| error.to_string())
+}
+
+/// Sets the amiibo the NFC service reads: a 540-byte retail dump the App picked
+/// from the user's own collection, plus the user's own key file next to it
+/// (`keys.bin`: amiitool's 160-byte retail key file, raw or hex). Both are read
+/// into memory here; loading or clearing takes effect while a title runs (the
+/// next scan, or the tag already in range). Writes a title makes are kept on the
+/// in-memory tag for the session, the App's file is not modified. Returns 0, or
+/// -1 (the previous tag stays) for a missing/unreadable/short dump, missing or
+/// malformed keys, or a tag whose HMACs do not verify, with the reason in
+/// zk_last_error.
+///
+/// # Safety
+///
+/// `path` must be a NUL-terminated UTF-8 string, or NULL.
+#[no_mangle]
+pub extern "C" fn zk_set_amiibo_path(path: *const std::os::raw::c_char) -> i32 {
+    if path.is_null() {
+        let message = "zk_set_amiibo_path: the path is NULL".to_owned();
+        eprintln!("{message}");
+        crate::set_last_error(message);
+        return -1;
+    }
+    // SAFETY: the caller promises a NUL-terminated string for the length of the call
+    let path = match unsafe { std::ffi::CStr::from_ptr(path) }.to_str() {
+        Ok(text) => PathBuf::from(text),
+        Err(_) => {
+            let message = "zk_set_amiibo_path: the path is not UTF-8".to_owned();
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            return -1;
+        }
+    };
+    let dump_bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let message = format!("zk_set_amiibo_path: cannot read {}: {error}", path.display());
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            return -1;
+        }
+    };
+    if dump_bytes.len() != amiibo::TAG_SIZE {
+        let message = format!(
+            "zk_set_amiibo_path: {} is {} bytes, not a 540-byte NTAG215 dump",
+            path.display(),
+            dump_bytes.len()
+        );
+        eprintln!("{message}");
+        crate::set_last_error(message);
+        return -1;
+    }
+    let keys_path = keys_path_for(&path);
+    let keys_bytes = match std::fs::read(&keys_path) {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            let message = format!(
+                "zk_set_amiibo_path: no amiibo keys at {} (put the user's own keys.bin next to the dump)",
+                keys_path.display()
+            );
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            return -1;
+        }
+    };
+    let keys = match parse_keys(&keys_bytes) {
+        Ok(keys) => keys,
+        Err(error) => {
+            let message = format!("zk_set_amiibo_path: {}: {error}", keys_path.display());
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            return -1;
+        }
+    };
+    let mut dump = [0u8; amiibo::TAG_SIZE];
+    dump.copy_from_slice(&dump_bytes);
+    let mut tag = amiibo::Tag::new(dump, keys);
+    let uid = tag.uid();
+    match tag.plaintext() {
+        Ok(plain) => {
+            eprintln!(
+                "zk_set_amiibo_path: loaded an amiibo (UID {:02X}{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}, setup flag {:#04X}) from {}; it is live for running titles",
+                uid[0], uid[1], uid[2], uid[3], uid[4], uid[5], uid[6], plain[amiibo::SETTINGS_AT], path.display()
+            );
+            with_amiibo(|store| *store = Some(tag));
+            0
+        }
+        Err(error) => {
+            let message = format!("zk_set_amiibo_path: the dump does not verify: {error}");
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            -1
+        }
+    }
+}
+
+/// Clears the App's amiibo: the NFC service stops finding a tag (a title that
+/// already loaded it keeps using it until it goes out of range). Returns 0.
+#[no_mangle]
+pub extern "C" fn zk_clear_amiibo() -> i32 {
+    with_amiibo(|store| *store = None);
+    eprintln!("zk_clear_amiibo: no amiibo tag; the NFC service finds none until one is loaded again");
     0
 }
 
@@ -430,6 +622,8 @@ mod tests {
     /// into the next (the tests run in parallel threads behind test_lock).
     fn reset() {
         with_pending(|pending| *pending = Pending::new());
+        with_cameras(|pictures| *pictures = [None, None, None]);
+        with_amiibo(|store| *store = None);
     }
 
     /// Folds the pending settings into a fresh Config, the way a load does.
@@ -529,19 +723,20 @@ mod tests {
 
     /// The app's camera index names a console camera: 0 inner, 1 outer left,
     /// 2 outer right; the console itself orders them outer right, inner, outer
-    /// left, so the per-camera pictures land on the slots the cam service asks
-    /// for and a frontend's picture() is the inner one.
+    /// left, so the pictures land on the slots the cam service asks for and a
+    /// frontend's picture() is the inner one.
     #[test]
     fn the_camera_frames_map_to_the_console_cameras() {
         let _guard = test_lock();
         reset();
-        assert!(cameras().is_none(), "no camera by default");
+        // the frontend a load gets, made before any frame: it must see later frames
+        let mut frontend = camera_source();
+        assert!(frontend.picture_for(0).is_none(), "no camera by default");
         // 2x2 red inner, 2x2 green outer right: RGBA in, RGB stored
         let red = [255, 0, 0, 255].repeat(4);
         let green = [0, 255, 0, 255].repeat(4);
         assert_eq!(zk_set_camera_frame(0, red.as_ptr(), 2, 2), 0, "inner");
         assert_eq!(zk_set_camera_frame(2, green.as_ptr(), 2, 2), 0, "outer right");
-        let mut frontend = cameras().expect("two pictures set");
         // console order: 0 outer right (the app's camera 2), 1 inner (camera 0), 2 outer left (unset)
         assert_eq!(frontend.picture_for(0).map(|picture| picture.rgb[0]), Some(0), "outer right is green");
         assert_eq!(frontend.picture_for(1).map(|picture| picture.rgb[0]), Some(255), "inner is red");
@@ -550,30 +745,49 @@ mod tests {
         // replaced by the next one on the same camera; the others stay
         let blue = [10u8, 20, 30, 255];
         assert_eq!(zk_set_camera_frame(2, blue.as_ptr(), 1, 1), 0);
-        let mut frontend = cameras().expect("still set");
         assert_eq!(frontend.picture_for(0).map(|picture| (picture.width, picture.rgb.clone())), Some((1, vec![10, 20, 30])));
         assert_eq!(frontend.picture_for(1).map(|picture| picture.width), Some(2), "inner unchanged");
         assert_eq!(frontend.picture_for(0).map(|picture| picture.fit), Some(camera::Fit::Fill));
         reset();
     }
 
+    /// live frames: the camera source a running title holds reads the frame sent
+    /// after the load on its next capture, and a later frame replaces it, no
+    /// reload of the system needed
+    #[test]
+    fn camera_frames_are_live_for_a_running_title() {
+        let _guard = test_lock();
+        reset();
+        // the source a load installed; the app sends frames after the load
+        let mut frontend = camera_source();
+        assert!(frontend.picture_for(1).is_none(), "the inner camera starts black");
+        let first = [1u8, 2, 3, 255];
+        assert_eq!(zk_set_camera_frame(0, first.as_ptr(), 1, 1), 0);
+        assert_eq!(frontend.picture_for(1).map(|picture| picture.rgb.clone()), Some(vec![1, 2, 3]), "the running title sees the frame without a reload");
+        let second = [4u8, 5, 6, 255];
+        assert_eq!(zk_set_camera_frame(0, second.as_ptr(), 1, 1), 0);
+        assert_eq!(frontend.picture_for(1).map(|picture| picture.rgb.clone()), Some(vec![4, 5, 6]), "the next frame replaces it live");
+        assert_eq!(zk_clear_camera_frame(0), 0);
+        assert!(frontend.picture_for(1).is_none(), "a live clear gives black frames");
+        reset();
+    }
+
     /// three cameras set independently: one can be cleared alone, -1 clears all,
-    /// and a NULL frame clears just its camera
+    /// and a NULL frame clears just its camera; the same live source sees it all
     #[test]
     fn one_camera_can_be_cleared_alone() {
         let _guard = test_lock();
         reset();
+        let mut frontend = camera_source();
         let frame = [1u8, 2, 3, 255];
         for camera in 0..=2 {
             assert_eq!(zk_set_camera_frame(camera, frame.as_ptr(), 1, 1), 0, "camera {camera}");
         }
-        let mut frontend = cameras().expect("all three");
         for camera in 0..3 {
             assert!(frontend.picture_for(camera).is_some(), "camera {camera}");
         }
         // clear the app's camera 0 (inner, console 1) alone
         assert_eq!(zk_clear_camera_frame(0), 0);
-        let mut frontend = cameras().expect("outer cameras still set");
         assert!(frontend.picture_for(1).is_none(), "inner cleared");
         assert!(frontend.picture_for(0).is_some(), "outer right stays");
         assert!(frontend.picture_for(2).is_some(), "outer left stays");
@@ -581,12 +795,13 @@ mod tests {
         // NULL on one camera clears just that one
         assert_eq!(zk_set_camera_frame(0, frame.as_ptr(), 1, 1), 0);
         assert_eq!(zk_set_camera_frame(1, std::ptr::null(), 0, 0), 0);
-        let mut frontend = cameras().expect("inner and outer right");
         assert!(frontend.picture_for(2).is_none(), "outer left cleared by NULL");
         assert!(frontend.picture_for(1).is_some(), "inner back");
         // -1 clears all
         assert_eq!(zk_clear_camera_frame(-1), 0);
-        assert!(cameras().is_none(), "no camera source left");
+        for camera in 0..3 {
+            assert!(frontend.picture_for(camera).is_none(), "camera {camera} cleared");
+        }
         reset();
     }
 
@@ -596,6 +811,7 @@ mod tests {
     fn camera_arguments_are_checked() {
         let _guard = test_lock();
         reset();
+        let mut frontend = camera_source();
         let single = [10u8, 20, 30, 255];
         let message = |expected: &str| last_error().unwrap_or_default().contains(expected);
         crate::clear_last_error();
@@ -620,10 +836,147 @@ mod tests {
         crate::clear_last_error();
         assert_eq!(zk_set_camera_frame(0, single.as_ptr(), MAX_CAMERA_SIDE, MAX_CAMERA_SIDE), -1);
         assert!(message("past the"));
-        assert!(cameras().is_none(), "a refused picture is not installed");
-        // the order one value is: the picture the app set
+        assert!(frontend.picture_for(1).is_none(), "a refused picture is not installed");
+        // app camera 1 is outer left, console 2
         assert_eq!(zk_set_camera_frame(1, single.as_ptr(), 1, 1), 0);
-        assert_eq!(cameras().expect("one camera").picture_for(2).map(|picture| picture.width), Some(1), "app camera 1 is outer left, console 2");
+        assert_eq!(frontend.picture_for(2).map(|picture| picture.width), Some(1));
+        reset();
+    }
+
+    /// the New 3DS switch reaches Config.new3ds for the next load
+    #[test]
+    fn new3ds_reaches_the_config() {
+        let _guard = test_lock();
+        reset();
+        assert!(!applied().new3ds, "old 3DS by default");
+        assert_eq!(zk_set_new3ds(1), 0);
+        assert!(applied().new3ds, "New 3DS for the next load");
+        assert_eq!(zk_set_new3ds(0), 0);
+        assert!(!applied().new3ds, "back to the old 3DS");
+        reset();
+    }
+
+    /// Writes a synthetic (never real) amiibo dump and keys into a temp dir, the
+    /// same way the App hands them over, and returns the dir and the dump path.
+    fn synthetic_amiibo_files(name: &str, keys_as_hex: bool) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("zk-amiibo-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let mut keys = [0u8; amiibo::KEYS_SIZE];
+        for (i, byte) in keys.iter_mut().enumerate() {
+            *byte = (i as u8).wrapping_mul(37).wrapping_add(11);
+        }
+        keys[31] = 0x10;
+        keys[80 + 31] = 0x10;
+        let mut plain = [0u8; amiibo::INTERNAL_SIZE];
+        for (i, byte) in plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter_mut().enumerate() {
+            *byte = (i as u8) + 1;
+        }
+        plain[0x28] = 0xA5;
+        plain[amiibo::SETTINGS_AT] = 0x30;
+        plain[amiibo::SETTINGS_AT + 0x8A..amiibo::SETTINGS_AT + 0x8E].copy_from_slice(&0x10110E00u32.to_be_bytes());
+        let parsed = amiibo::Keys::from_bytes(&keys).expect("synthetic keys");
+        let mut dump = [0u8; amiibo::TAG_SIZE];
+        amiibo::pack(&parsed, &plain, &mut dump);
+        let dump_path = dir.join("tag.bin");
+        std::fs::write(&dump_path, dump).expect("dump file");
+        let keys_path = dir.join("keys.bin");
+        if keys_as_hex {
+            let mut text = String::new();
+            for byte in keys {
+                text.push_str(&format!("{byte:02x}"));
+            }
+            std::fs::write(&keys_path, text).expect("hex keys file");
+        } else {
+            std::fs::write(&keys_path, keys).expect("raw keys file");
+        }
+        (dir, dump_path)
+    }
+
+    fn c_path(path: &std::path::Path) -> std::ffi::CString {
+        std::ffi::CString::new(path.to_str().unwrap()).unwrap()
+    }
+
+    /// the App's own amiibo dump + keys load live, and clearing removes the tag
+    #[test]
+    fn the_amiibo_dump_and_keys_load_and_clear() {
+        let _guard = test_lock();
+        reset();
+        let (dir, dump) = synthetic_amiibo_files("load", false);
+        let path = c_path(&dump);
+        assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "a valid synthetic tag loads: {}", last_error().unwrap_or_default());
+        {
+            let mut store = with_amiibo(|store| store.clone());
+            let tag = store.as_mut().expect("a loaded tag");
+            assert_eq!(tag.uid(), [1, 2, 3, 4, 5, 6, 7], "the uid comes from the dump");
+            let plain = tag.plaintext().expect("the loaded tag verifies");
+            assert_eq!(plain[amiibo::SETTINGS_AT], 0x30, "the settings flags are readable");
+        }
+        // a loaded system shares this store: the nfc service sees the tag live
+        assert!(with_amiibo(|store| store.is_some()));
+        assert_eq!(zk_clear_amiibo(), 0);
+        assert!(with_amiibo(|store| store.is_none()), "cleared live");
+        let _ = std::fs::remove_dir_all(&dir);
+        reset();
+    }
+
+    /// the hex key file form works too
+    #[test]
+    fn hex_amiibo_keys_load() {
+        let _guard = test_lock();
+        reset();
+        let (dir, dump) = synthetic_amiibo_files("hex", true);
+        let path = c_path(&dump);
+        assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "hex keys load: {}", last_error().unwrap_or_default());
+        assert!(with_amiibo(|store| store.is_some()));
+        assert_eq!(zk_clear_amiibo(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+        reset();
+    }
+
+    /// bad paths, dumps, keys and tags are refused and leave the previous tag
+    #[test]
+    fn amiibo_path_and_dump_errors_are_reported() {
+        let _guard = test_lock();
+        reset();
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(std::ptr::null()), -1);
+        assert!(last_error().unwrap_or_default().contains("path is NULL"));
+        let (dir, dump) = synthetic_amiibo_files("errors", false);
+        // a missing file
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(c_path(&dir.join("missing.bin")).as_ptr()), -1);
+        assert!(last_error().unwrap_or_default().contains("cannot read"));
+        // a dump of the wrong size
+        let short = dir.join("short.bin");
+        std::fs::write(&short, [0u8; 100]).unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(c_path(&short).as_ptr()), -1);
+        assert!(last_error().unwrap_or_default().contains("not a 540-byte"));
+        // keys missing next to a valid dump
+        let orphan = dir.join("orphan");
+        std::fs::create_dir_all(&orphan).unwrap();
+        std::fs::copy(&dump, orphan.join("tag.bin")).unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(c_path(&orphan.join("tag.bin")).as_ptr()), -1);
+        assert!(last_error().unwrap_or_default().contains("no amiibo keys"));
+        // malformed keys (wrong length hex)
+        std::fs::write(orphan.join("keys.bin"), "0011\n").unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(c_path(&orphan.join("tag.bin")).as_ptr()), -1);
+        assert!(last_error().unwrap_or_default().contains("keys"));
+        // a damaged dump (HMAC mismatch) with the right keys next to it
+        let mut damaged = std::fs::read(&dump).unwrap();
+        damaged[0x100] ^= 0x5A;
+        let bad_dir = dir.join("bad");
+        std::fs::create_dir_all(&bad_dir).unwrap();
+        std::fs::write(bad_dir.join("tag.bin"), &damaged).unwrap();
+        std::fs::copy(dir.join("keys.bin"), bad_dir.join("keys.bin")).unwrap();
+        crate::clear_last_error();
+        assert_eq!(zk_set_amiibo_path(c_path(&bad_dir.join("tag.bin")).as_ptr()), -1);
+        assert!(last_error().unwrap_or_default().contains("does not verify"));
+        assert!(with_amiibo(|store| store.is_none()), "nothing loaded on failures");
+        let _ = std::fs::remove_dir_all(&dir);
         reset();
     }
 }

@@ -920,12 +920,20 @@ int32_t zk_set_texture_sampling(int32_t mode);
 int32_t zk_set_disable_right_eye(int32_t enabled);
 
 /**
- * Sets one camera's picture for the next load's titles: RGBA8 pixels, width by
- * height, copied inside this call (the app's buffer only has to live for the
- * call). It is fitted to the frame a title asks for (centre cropped) and stays
- * that camera's picture until replaced or cleared; a camera the app sets none
- * for gives black frames, and with none set at all every camera does (the
- * "no camera" default). There is no physical-camera source.
+ * Sets the console model the next load reports: 0 old 3DS (the default), 1 New
+ * 3DS. New 3DS mode turns on the extra CPU cores, the faster clock and the
+ * extra memory the console reports to titles; it applies to the next load only.
+ * @return 0.
+ */
+int32_t zk_set_new3ds(int32_t enabled);
+
+/**
+ * Sets one camera's picture, live: RGBA8 pixels, width by height, copied inside
+ * this call (the app's buffer only has to live for the call). A title already
+ * running reads the new picture on its next camera capture, no reload needed,
+ * and it stays that camera's picture until replaced or cleared; a camera the
+ * app sets none for gives black frames, and with none set at all every camera
+ * does (the "no camera" default). There is no physical-camera source.
  *
  * The camera index is the app's: 0 inner, 1 outer left, 2 outer right. The
  * console's own camera order is outer right, inner, outer left; the runtime
@@ -943,12 +951,42 @@ int32_t zk_set_disable_right_eye(int32_t enabled);
 int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width, uint32_t height);
 
 /**
- * Clears one camera's picture (the next load's titles get black frames from
- * that camera), or all of them with camera = -1. A cleared camera is the "no
- * camera" source for that camera only. @param camera 0 inner, 1 outer left,
- * 2 outer right, or -1 for all. @return 0, or -1 for an index outside -1..=2.
+ * Clears one camera's picture (a running title's next capture gets black frames
+ * from that camera, and the next load does too), or all of them with
+ * camera = -1. A cleared camera is the "no camera" source for that camera only.
+ * @param camera 0 inner, 1 outer left, 2 outer right, or -1 for all.
+ * @return 0, or -1 for an index outside -1..=2.
  */
 int32_t zk_clear_camera_frame(int32_t camera);
+
+/**
+ * Loads the user's own amiibo, live: a 540-byte NTAG215 dump of an amiibo the
+ * user owns, plus the user's own keys file next to it. The runtime never ships
+ * or downloads amiibo keys: the keys are the user's console's own secrets and
+ * stay in the App's Documents directory, read into memory here (never logged).
+ *
+ * The keys file is `keys.bin` in the dump's folder: amiitool's 160-byte retail
+ * key file (the data master block then the tag block), raw or as 320 hex
+ * characters. The app does not parse either file; it hands the dump path over.
+ *
+ * The tag is live: a title already running sees it on its next scan (the NFC
+ * service finds the tag when it scans); clearing it takes the tag away. Writes
+ * a title makes through the amiibo API are kept on the in-memory tag for the
+ * session (the App's dump file is not modified). Without keys or with a dump
+ * whose HMACs do not check out the call fails and the previous tag stays; with
+ * no tag loaded the NFC service scans but never finds one, which is how a title
+ * shows "no amiibo". @param path NUL-terminated UTF-8 path to the 540-byte dump.
+ * @return 0, or -1 (reason in zk_last_error(): unreadable dump, wrong size,
+ *         missing/malformed keys, or HMAC failure).
+ */
+int32_t zk_set_amiibo_path(const char *path);
+
+/**
+ * Removes the loaded amiibo: the NFC service stops finding a tag on its next
+ * scan (a title that already loaded it keeps it until it goes out of range).
+ * The App's files are untouched. @return 0.
+ */
+int32_t zk_clear_amiibo(void);
 
 /* ------------------------------------------------------ frame diagnostics -- */
 

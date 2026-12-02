@@ -27,8 +27,11 @@ thread (copy it there and then, like every zk_last_error() read).
 | int32_t zk_set_birthday(int32_t month, int32_t day) | 1..=12, 1..=31 (default 1/1) | Config.birthday. cfg block 0x000A0001 reports it. |
 | int32_t zk_set_texture_sampling(int32_t mode) | 0 game (default), 1 nearest, 2 linear | Config.texture_sampling. The host-GPU rasterizer overrides the filter the draw's texture parameters ask for, keeping the game's wrapping and mip levels. Texture-pack pictures (patches 0023-0029) keep their own filtering. |
 | int32_t zk_set_disable_right_eye(int32_t enabled) | 0 off (default), 1 on | Config.disable_right_eye. Forced 3D off and only the left eye, see below. |
-| int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width, uint32_t height) | camera 0 inner / 1 outer left / 2 outer right; RGBA8, 1..=4096 per side, <= 32 MiB | That camera's picture for the next load, see below. NULL clears just that camera. |
-| int32_t zk_clear_camera_frame(int32_t camera) | 0/1/2 = one camera, -1 = all | Clears the picture(s): those cameras give black frames. |
+| int32_t zk_set_new3ds(int32_t enabled) | 0 old 3DS (default), 1 New 3DS | Config.new3ds. The next load reports the New 3DS model (extra cores, faster clock, extra memory). |
+| int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width, uint32_t height) | camera 0 inner / 1 outer left / 2 outer right; RGBA8, 1..=4096 per side, <= 32 MiB | That camera's picture, live, see below. NULL clears just that camera. |
+| int32_t zk_clear_camera_frame(int32_t camera) | 0/1/2 = one camera, -1 = all | Clears the picture(s): those cameras give black frames, live. |
+| int32_t zk_set_amiibo_path(const char *path) | path to a 540-byte dump, its folder holding keys.bin | Loads the user's own amiibo, live, see below. -1 on unreadable dump/wrong size/missing or bad keys/HMAC failure. |
+| int32_t zk_clear_amiibo(void) | none | Removes the loaded amiibo, live (the next scan finds none). |
 
 ## Region mapping
 
@@ -79,27 +82,87 @@ from the inner camera gets the app's camera 0 picture, one capturing from the
 outer left gets camera 1, and so on.
 
 - zk_set_camera_frame(camera, rgba, w, h) copies the pixels inside the call
-  (the app buffer is not kept), converts RGBA to the core RGB picture and stores
-  it in that camera's pending slot. The next load gives the system a
-  camera::Camera whose picture_for(console index) returns the right slot (the
-  core trait's new picture_for defaults to picture() for frontends with one
-  picture for all cameras; the iOS frontend implements it per camera). The cam
-  service scales/fits each picture to the frame size and format the title asks
-  for (centre cropped by Fit::Fill) and writes it into the title buffer at that
-  camera's own frame rate.
+  (the app buffer is not kept), converts RGBA to the core RGB picture and
+  replaces that camera's slot in a process-wide, shared store. Every load gets a
+  camera::Camera whose picture_for(console index) reads that store, so the
+  change shows up on a running title's **next camera capture**, no reload
+  needed (the cam service scales/fits it to the frame size and format the title
+  asks for, centre cropped by Fit::Fill, and writes it into the title buffer at
+  that camera's own frame rate). A title reads the latest frame every time it
+  captures, which is what makes a phone camera feed live.
 - Limits (per camera): each side 1..=4096 and the RGBA frame at most 32 MiB;
   past that the call returns -1 and keeps that camera's previous picture. A
   zero-sized frame, an out-of-range camera index, or a NULL pointer: NULL clears
   just that camera (same as zk_clear_camera_frame(camera)).
 - Independent slots: setting one camera leaves the others alone; a camera never
   set (or cleared) gives black frames for the titles capturing from it; with
-  all three unset the system keeps the "no camera" source (the default) and
-  every camera is black.
-- Lifecycle: a picture stays that camera's picture across loads until replaced
-  or cleared; pictures are stills, not video feeds. zk_clear_camera_frame(-1)
-  clears all three.
+  all three unset every camera is black (the "no camera" default).
+- Lifecycle: live and shared across loads; a picture stays until replaced or
+  cleared (zk_clear_camera_frame(-1) clears all three). Pictures are stills here:
+  how often the app sends a new frame is up to the app, and the runtime never
+  asks for one.
 - Setting camera 0 second or last does not change any other camera's slot; the
   mapping is fixed and independent of the order the app calls the setter.
+
+## New 3DS model
+
+zk_set_new3ds(1) makes the next load report a New 3DS: the extra CPU cores,
+the faster clock and the extra memory the console reports to titles. It is a
+Config.new3ds value read at load, like the region; 0 (the default) reports the
+old 3DS. The app's UI should note that a title may behave differently (some
+titles run better, a few old ones are sensitive to the model), so the switch is
+a compatibility option, not only a speed one.
+
+## Amiibo (user's own dump and keys only)
+
+The 3DS has no separate nfp service: the NFP/amiibo API is the **nfc:u**
+service (9.3.0-X command set), and the NFC module does the tag crypto. That is
+what this runtime emulates (patch 0031): the tag commands, the tag HMAC check,
+AES-CTR app-data encryption and the app data open/read/write flow.
+
+What the app hands over:
+
+- a 540-byte NTAG215 dump of an amiibo the user owns (`.bin` in the App's
+  Documents), and
+- `keys.bin` in the same folder: the user's own console's amiibo keys in
+  amiitool's 160-byte retail format (the data master block of 80 bytes, then
+  the tag block of 80), either raw or as 320 hex characters (whitespace is
+  ignored). The app does not parse either file; it passes the dump path.
+
+**The repository, the build and this runtime never contain amiibo keys** and
+never download them: the 540-byte dump is encrypted, and the console's NFC
+module uses Nintendo's amiibo master keys to derive a tag's AES/HMAC keys (see
+3dbrew: NFC:LoadAmiiboData, Process_Services_PXI, Amiibo). Without the user's
+own keys the tag cannot be verified or decrypted, and a made-up answer would
+just make titles report a damaged amiibo, so the runtime refuses instead:
+
+- no keys file next to the dump: zk_set_amiibo_path returns -1 and logs
+  "no amiibo keys ..." (the App shows: this needs your own key file);
+- wrong keys or a damaged dump: -1 and "the dump does not verify" (the tag HMAC
+  or data HMAC failed);
+- no amiibo loaded at all: the NFC service scans but never finds a tag, which is
+  how a title shows "no amiibo" (no fake tag ever appears).
+
+Once loaded, the tag is live for running titles: a title that is scanning finds
+it on its next scan, and zk_clear_amiibo takes it away the same way. The tag
+data is read into memory; app-data writes a title makes through the amiibo API
+stay on the in-memory tag for the session (UpdateStoredAmiiboData re-signs and
+re-encrypts it), and the App's dump file is not modified. The app should also
+stop the camera/keep the tag loaded while the title is in its amiibo menu; the
+runtime has no separate "tag removed" notification beyond the NFC out-of-range
+event.
+
+Status: protocol and crypto are implemented and unit-tested with synthetic keys
+and tags; real-dump/real-game validation needs the user's dump(s) and key file
+from their own console and is done by QA. Writes are session-only (above).
+
+### Testing an amiibo build yourself
+
+Put the dump and keys.bin in a folder (for example the App's Documents/Amiibo),
+call zk_set_amiibo_path with the dump's path before/while a title runs, and
+watch the stderr log line "zk_set_amiibo_path: loaded an amiibo (UID ...)".
+Without a second real game+amiibo combination the runtime side is verified by
+the synthetic unit tests only.
 
 ## Texture dump (existing upstream switches, no new FFI)
 
@@ -143,8 +206,13 @@ zk_last_error; a failed call leaves the previous setting in place.
 cargo test -p zakuro-ios settings: the region table and the override beating
 the product code (loader test in the patched core), country/language/clock/
 birthday reaching Config - including the automatic country rule in the cfg
-service, texture sampling and the right eye reaching Config, the per-camera
-frame mapping/copy/replace/single-clear/limits lifecycle, the right-eye
-framebuffer drop and the
-sampling override on the GPU filter, plus the existing render-scale tests
-extended to 1..=10.
+service, texture sampling and the right eye reaching Config, the New 3DS switch
+reaching Config, the per-camera frame mapping/copy/replace/single-clear/limits
+lifecycle plus the live-frame test (a camera source made before the frames sees
+them without a reload), the amiibo dump+keys load and live clear (synthetic keys
+and tags only, never real ones), path/dump/keys/HMAC error reporting, the
+right-eye framebuffer drop and the sampling override on the GPU filter, plus the
+existing render-scale tests extended to 1..=10. The patched core also has the
+nfc:u crypto/tag tests (a synthetic tag packs and unpacks, a damaged tag or
+wrong keys do not verify) and the tag-info/identification field tests:
+cargo test -p zakuro-core --lib services::nfc.
