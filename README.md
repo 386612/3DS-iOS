@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/release-v0.3.5-brightgreen" alt="Latest release: v0.3.5"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/release-v0.4.0-brightgreen" alt="Latest release: v0.4.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub downloads"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI status"></a>
@@ -28,13 +28,13 @@
 ## Download
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download the Windows launcher"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download the macOS launcher"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download the Linux launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download the Windows launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download the macOS launcher"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Download the Linux launcher"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="All releases on GitHub"></a>
 </p>
 
-<p align="center"><sub><b>Latest stable release: v0.3.5</b> · Windows 10/11 launcher (verified path) · macOS 13+ launcher (developer preview, see <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>) · Linux x86_64 launcher (verified path; local AOT build included: bundled 3dsrecomp + LLVM/LLD 23.1.6) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
+<p align="center"><sub><b>Latest stable release: v0.4.0</b> · Windows 10/11 launcher (verified path) · macOS 13+ launcher (developer preview, see <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>) · Linux x86_64 launcher (verified path; local AOT build included: bundled 3dsrecomp + LLVM/LLD 23.1.6) · the iOS app is composed, signed and installed by the launcher with your own Apple ID, so there is no separate iOS download.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -61,7 +61,7 @@
 <table>
   <tr>
     <td align="center" width="25%">⚡<br><b>Native AOT, not emulation</b><br><sub>Every game is recompiled to ARM64 before it runs. No CPU JIT, no interpreter fallback on the shipping path.</sub></td>
-    <td align="center" width="25%">📚<br><b>One app, your whole library</b><br><sub>Each selected title is a GamePack inside one signed app; pushed game data survives updates.</sub></td>
+    <td align="center" width="25%">📚<br><b>One app, your whole library</b><br><sub>Each selected title is a GamePack inside one signed app; pushed game data survives updates, and multi-GB ROMs are streamed through a windowed cache instead of being mapped whole.</sub></td>
     <td align="center" width="25%">🎮<br><b>Full New 3DS controls</b><br><sub>D-pad, A/B/X/Y, L/R, ZL/ZR, Start/Select, a real analog Circle Pad and the C-stick; editable Fast-forward, Quick save, Quick load and Swap screens buttons; the default layout follows two Delta reference skins (ModernFS portrait, ModernHybrid landscape) with the Settings button always visible in the skins' HOME slot; import your own .deltaskin / .manicskin packages to drive the pad, optionally with their artwork and screen layout; MFi, Xbox and DualSense controllers.</sub></td>
     <td align="center" width="25%">🧭<br><b>6 + 3 layouts, all on the GPU</b><br><sub>Six landscape and three portrait presets plus custom rectangles — all drawn by the GPU presenter with zero per-frame readback; four-way rotation and screen swap included, plus six experimental renderer optimisation switches.</sub></td>
   </tr>
@@ -69,7 +69,7 @@
     <td align="center" width="25%">✏️<br><b>Edit controls in-game</b><br><sub>Pause, drag controls over the picture and tap Done; per-button visibility, 10%–200% size and opacity.</sub></td>
     <td align="center" width="25%">💾<br><b>Saves and save states</b><br><sub>Battery saves in the app container, three instant save-state slots per game, save export and import in the Save Manager, and your own Citra/Azahar cheat code files with a per-code switch.</sub></td>
     <td align="center" width="25%">⏩<br><b>Fast-forward, performance overlay and HUD</b><br><sub>A 2x Fast-forward toggle, editable Quick save and Quick load, an optional performance overlay at the top edge of the picture (frame rate, frame time, speed, app and available memory, one of six places, switchable lines and an optional background), the system Metal HUD (off by default) and one-tap diagnostics export.</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows, macOS and Linux launchers</b><br><sub>Import → build → sign → install → push from one window. The Windows and Linux launchers are verified: Windows deploys incrementally without touching game data, and the Linux launcher shares the same UI, builds GamePacks locally with its bundled 3dsrecomp + LLVM/LLD 23.1.6 toolchain (or reuses an imported .32a build cache), and signs/installs with its bundled plumesign-linux. One Export dialog on a built game writes either a Finished build package (.32a) or a Ready-to-sign package (unsigned, self-contained single-game IPA); Import takes ROMs and brings a .32a package back, and the Settings page holds the advanced AOT build options.</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows, macOS and Linux launchers</b><br><sub>Import → build → sign → install → push from one window. The Windows and Linux launchers are verified: Windows deploys incrementally without touching game data, and the Linux launcher shares the same UI, builds GamePacks locally with its bundled 3dsrecomp + LLVM/LLD 23.1.6 toolchain (or reuses an imported .32a build cache), and signs/installs with its bundled plumesign-linux. One Export dialog on a built game writes either a Finished build package (.32a) or a Ready-to-sign package (unsigned, self-contained single-game IPA); Import takes ROMs, decrypted CIAs, a decrypted update CIA and per-game PNG texture packs, and brings a .32a package back; the Settings page holds the advanced AOT build options.</sub></td>
   </tr>
 </table>
 
@@ -128,6 +128,10 @@ Visibility is per orientation (the Toggle controls sheet edits the current one);
 - **Skin artwork** — turn on **Use skin artwork** to draw the skin's background and button art on a full-bleed stage and to place both console screens where the skin draws them, with the artwork cut out over the screens. While it is on the picture follows the skin's rectangles: screen rotation and screen swapping are unavailable, screen aspect and integer scaling are ignored, and the virtual controls cannot be edited — the skin's own hit areas apply, and size scaling only affects controls the skin does not draw. Your screen layout settings are kept and apply again when the switch is off; the skin still supplies the control positions.
 - **Your own files, on your device** — the app includes no skins, downloads none and shares none. Imported packages stay in the app's data container (excluded from iCloud backup) and are validated on import (ZIP safety, `info.json` schema, a 64 MiB package / 128 MiB unpacked / 256-entry limit, and at most 50 installed skins). The list shows which devices a skin covers, a skin with no layout for a direction cannot be enabled for it, a skin item that covers a screen does not take touch input away from it, and unsupported or unknown skin inputs are ignored and listed in the import notes. Make sure you have the right to use any skin you import.
 
+## Texture packs
+
+Every Library card can take a user-supplied Citra/Azahar PNG texture pack as a folder or `.zip`: the launcher validates it, stores it per game and pushes it with the game data, and the card offers **Import texture folder**, **Import texture .zip**, **Remove texture pack** and **Re-push textures**. The app loads packs by default and only colour PNGs are supported (DDS/KTX and normal maps are ignored); HD-upscaled pictures are downsampled to the original texture size to keep memory bounded, and a pack only replaces the textures its hashes actually match. Packs are your own local data: nothing is bundled or downloaded, they never enter the signed IPA, and only use a pack you have the right to use.
+
 ## Edit layout in-game
 
 Pause any game and open **Virtual controls → Edit layout**: every control has its own hit area, so you drag just the one you grabbed over the paused picture, and the centred **Done** saves the current orientation and resumes. The same card gives per-button visibility, 10%–200% size and opacity, and **Reset** restores the defaults. Portrait and landscape positions are stored separately.
@@ -159,7 +163,7 @@ Cheat codes are your own Citra/Azahar text files, not something the app or the l
 
 The desktop launchers can package a built game and tune how the AOT code is compiled.
 
-A built game has one **Export** action in the Library (disabled until a real AOT GamePack exists; the card says to build first) and the header has one **Import** action. Its picker accepts decrypted ROMs (`.3ds` / `.cci` / `.ncch` / `.cxi`, multi-select) and `.32a` build packages; the launcher dispatches by extension — ROMs are read header-only and added to the Library, while a `.32a` goes through the build-package import and its replace-conflict flow. Missing or unsupported files are reported and nothing is imported for them.
+A built game has one **Export** action in the Library (disabled until a real AOT GamePack exists; the card says to build first) and the header has one **Import** action. Its picker accepts decrypted ROMs and CIAs (`.3ds` / `.cci` / `.ncch` / `.cxi` / `.cia`, multi-select), `.32a` build packages, a PNG texture pack folder/`.zip` for a game, and a decrypted game-update CIA for an existing game; the launcher dispatches by extension — ROMs/CIAs are read header-only and added to the Library, while a `.32a` goes through the build-package import and its replace-conflict flow. Missing or unsupported files are reported and nothing is imported for them.
 
 - **Export dialog** — **Export** opens an in-window dialog: choose the format — **Finished build package** (`.32a`) or **Ready-to-sign package** (unsigned single-game IPA) — and the destination (a folder for the `.32a`, a save-file path for the IPA; the defaults are `workspace/export/32a` and `workspace/export/ipa`), alongside the warnings (own game data, local only; the IPA is unsigned and needs Sideloadly or AltStore). Both formats are named `<TITLEID>-<English SMDH name><extension>` — no version or `unsigned` suffix — and the success message is just `Exported: <path>`. Nothing is signed, installed or uploaded.
 - **Finished build package (.32a)** — the Export dialog's **Finished build package** format writes `<TITLEID>-<English SMDH name>.32a` into `<portable data folder>/workspace/export/32a` (or the chosen folder), a ZIP carrying the export manifest, the GamePack, `GameInfo.json`, the SMDH cover and, by default, the user's own game data (the ROM). A `.32a` chosen in the header **Import** is validated as a whole package (manifest schema, title ID, pack SHA-256 and Mach-O, every optional payload hash) before it is installed into the launcher workspace, so a build can move to another computer and be deployed or exported again there. An existing title is only replaced after the explicit **Replace** confirmation. After a `.32a` import, the library entry's ROM path is the imported `.32a` file itself; the launcher resolves the ROM packed inside it for later builds, deploys and IPA exports, so the original ROM file does not have to stay next to it. On Windows, a package whose `manifest.json` matches the current build recipe — toolchain, AOT options (O-level/LTO/fast-math), GamePack ABI — also restores its build record, so the import status confirms the **build cache recorded** and the next Deploy reuses the package's GamePack instead of recompiling. A package built with a different recipe/toolchain, without embedded game data, or by an older CLI without the manifest fails safely: the import status explains why and the next Deploy recompiles it. **A .32a can contain your own game data: keep it local, and never upload it or commit it to a repository.**
@@ -170,6 +174,10 @@ A built game has one **Export** action in the Library (disabled until a real AOT
 - **Repeat builds (macOS)** — the macOS launcher caches local-AOT objects in `build/aot-cache/<game>`: a warm build drops from about 5 minutes to about 45 seconds (about 90% less compile time) for roughly 3–4% more on a cold build; `THREEDS2APPLE_CC_CACHE=0` disables it and cache errors fall back to a real compile.
 - **Card actions** — **Build now**, **Export** and a red destructive **Remove** (with its confirmation prompt) sit on every card; the row wraps instead of overflowing at the minimum window width.
 - **Refresh signing** — the Deploy page on both launchers: re-signs and overwrite-installs the last deployed or exported single-game IPA in place to renew the 7-day free Apple ID signature. Windows uses the bundled Impactor/plumesign; macOS reuses the local Apple Development certificate with the saved entitlements/provisioning profile and overwrite-installs with `devicectl`, so the existing app is updated rather than replaced. It does not rebuild, recompose, add games or update GamePacks (use Deploy for that), and the app's game data and saves stay. Disabled until an IPA exists (deploy or export once first); macOS also needs the last signed shell app, so it may ask for one Deploy first.
+
+## Decrypted CIA and game updates
+
+Besides ROMs and `.32a` build packages, the launchers import a **decrypted base-game CIA** (`.cia`) and can attach a **decrypted game-update CIA** to an existing game. The launcher inspects the update, uses its content for the local AOT GamePack on Windows and Linux and pushes it next to the base game as `Documents/Games/<BASE_TITLEID>/update.cia`; the app discovers and loads it automatically on the next launch. An update never becomes a separate game and does not change the base game's data. Encrypted CIAs and encrypted updates are rejected with a clear message — the launchers never decrypt anything.
 
 ## Screenshots
 
@@ -266,6 +274,18 @@ Yes. On the game's Library card choose **Export**, pick the **Finished build pac
 
 No. In the same **Export** dialog, the **Ready-to-sign package** format writes an unsigned, self-contained single-game IPA: the app icons come from the game's SMDH cover, the user's own game data (the ROM) is embedded, and the installed app takes the game's own localized name with no library page, so once you sign it with Sideloadly or AltStore and install it the app goes straight into that game — no launcher push step; if the data fails validation it shows an error screen with **Try again** instead of a library. The file is roughly ROM + code in size and contains your own game data, so keep it local: **never upload it or commit it to a repository**. The launcher neither signs nor uploads it.
 
+### Can I use my own texture packs?
+
+Yes, if you have the right to use them. A Library card imports a Citra/Azahar colour-PNG pack (folder or zip), the launcher validates and pushes it, and the app loads it by default. DDS/KTX and normal maps are ignored; HD pictures are downsampled to the texture's own size, and only textures the pack's hashes match are replaced. No packs are bundled or downloaded.
+
+### Can I play game updates?
+
+Yes for decrypted updates. Attach a decrypted update CIA to an existing game in the launcher (Import update on Windows/Linux, Game update on macOS) and deploy: the update is pushed next to the base game and the app loads it automatically; the Windows/Linux local AOT build uses the update content. Encrypted updates are rejected and the launchers do not decrypt.
+
+### How large a game can I run?
+
+Large games are no longer limited by mapping the whole ROM: multi-GB ROMs and decrypted CIAs are streamed through a windowed cache. Compatibility is still per game — streaming removes the whole-file memory limit, but the title must still be AOT-compatible.
+
 ### How do I add cheat codes?
 
 Put your own Citra/Azahar `.txt` in `Documents/Cheats/<TITLEID>.txt` — through **Settings → Cheats** (import from the Files app or paste the text) or directly in the Files app — and switch codes in **Settings → Cheats** or the in-game menu's **Cheats** page. Nothing is bundled or downloaded, only data patches are promised, and codes that rewrite the game's code can slow an AOT build down. Back up your saves first.
@@ -334,6 +354,7 @@ They may. The six switches under **Settings → Graphics → Renderer optimisati
 ### Phone data, saves and limits
 
 - Game data lives in `Documents/Games/<TITLEID>/` (visible in the Files app); saves and save states live in the app container.
+- Texture packs live in `Documents/data/<TITLEID>/mods/<TITLEID>/textures`; a game update lives next to its game data as `Documents/Games/<BASE_TITLEID>/update.cia`. Both are your own local data — never bundled into the app or an IPA — and a clean uninstall removes them.
 - The on-screen controls are edited in the pause menu's **Virtual controls → Edit layout** (drag on the paused picture, then **Done**); the screen layout is under **Settings → Display → Screen layout**. Presets apply immediately; a custom screen layout applies from the next game load.
 - A free Apple ID allows 3 apps per device and about 7 days of signing; on Windows use **Refresh signing** on the Deploy page to renew the last IPA in place (no rebuild, data kept), and on macOS use the same **Refresh signing** button (it re-signs the last IPA with your local Apple Development certificate). Apps from SideStore are refreshed by SideStore. A paid developer account removes those limits.
 - Uninstalling the app removes its data; your ROMs on the computer are never touched.
@@ -424,6 +445,9 @@ licenses/          third-party license texts (Impactor MIT, apple-codesign MPL-2
 - **The macOS package is a developer preview.** It is not self-contained and its device install has not been verified by the maintainers yet — the real-device acceptance call is tracked in [#1](https://github.com/HFYKratos/3ds2apple/issues/1); the Windows and Linux packages are the verified paths.
 - **Renderer optimisations are experimental.** The six switches under Settings → Graphics ship off, need an app relaunch and only change the GPU path; if a title shows graphical differences, turn them off one by one.
 - **Cheat codes are yours to supply.** The app ships no cheat database and downloads none; codes are user text files that should only patch game data — codes that rewrite the game's code can slow an AOT build down — so back up your saves first.
+- **Texture packs are user-supplied and colour-PNG only.** HD detail is downscaled to the original texture size, and only textures whose hashes the pack matches are replaced — DDS/KTX and normal maps are ignored.
+- **Decrypted content only.** Encrypted CIAs and encrypted game updates are rejected; the launchers never decrypt anything.
+- **Large-game compatibility is per game.** Streaming removes the whole-ROM memory limit, but a title still has to be AOT-compatible and validated.
 - **No ROMs, keys or BIOS are provided.** Only decrypted ROMs that you own are supported.
 - **No CPU JIT by design.** The shipping path is AOT code plus the Zakuro HLE runtime; there is no interpreter fallback.
 

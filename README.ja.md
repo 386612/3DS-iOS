@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/release-v0.3.5-brightgreen" alt="最新リリース: v0.3.5"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/release-v0.4.0-brightgreen" alt="最新リリース: v0.4.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.3.5/3ds2apple-0.3.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.3.5</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.4.0</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -64,7 +64,7 @@
 <table>
   <tr>
     <td align="center" width="25%">⚡<br><b>エミュレーションではなくネイティブ AOT</b><br><sub>各ゲームは実行前に ARM64 へ再コンパイルされます。出荷経路に CPU JIT もインタプリタのフォールバックもありません。</sub></td>
-    <td align="center" width="25%">📚<br><b>1 つのアプリにライブラリ全体</b><br><sub>選択した各タイトルは 1 つの署名済みアプリ内の GamePack です。プッシュしたゲームデータは更新後も残ります。</sub></td>
+    <td align="center" width="25%">📚<br><b>1 つのアプリにライブラリ全体</b><br><sub>選択した各タイトルは 1 つの署名済みアプリ内の GamePack です。プッシュしたゲームデータは更新後も残り、数 GB の ROM はウィンドウ単位のキャッシュで必要に応じて読み込まれ、丸ごとマップされません。</sub></td>
     <td align="center" width="25%">🎮<br><b>New 3DS のコントロールを網羅</b><br><sub>十字キー、A/B/X/Y、L/R、ZL/ZR、Start/Select、本物のアナログ Circle Pad、C スティック。既定レイアウトは縦画面 ModernFS / 横画面 ModernHybrid の 2 つの Delta リファレンススキンに従い、設定ボタンはスキンの HOME スロットに常時表示されます。自分で用意した .deltaskin / .manicskin パッケージをインポートしてパッドを動かすこともでき、アートワークと画面レイアウトの使用も選べます。編集可能な早送り、クイックセーブ、クイックロード、画面入れ替えボタン。MFi、Xbox、DualSense コントローラーに対応。</sub></td>
     <td align="center" width="25%">🧭<br><b>横 6 種 + 縦 3 種、すべて GPU</b><br><sub>横 6 種・縦 3 種のプリセットに任意のカスタム矩形を加えたすべてを GPU プレゼンターが毎フレームのリードバックなしで描画。四方向の回転と上下画面の入れ替え、さらに 6 つの実験的なレンダラー最適化スイッチに対応。</sub></td>
   </tr>
@@ -72,7 +72,7 @@
     <td align="center" width="25%">✏️<br><b>ゲーム内でコントロールを編集</b><br><sub>ポーズして画面の上でコントロールをドラッグし「完了」をタップ。ボタンごとの表示、10%〜200% のサイズ、透明度に対応。</sub></td>
     <td align="center" width="25%">💾<br><b>セーブとセーブステート</b><br><sub>バッテリーセーブはアプリのコンテナに保存、ゲームごとに 3 つのセーブステートスロット、セーブマネージャーでエクスポートとインポート、そしてコードごとに切り替えられる自分用の Citra/Azahar チートファイル。</sub></td>
     <td align="center" width="25%">⏩<br><b>早送り、パフォーマンスオーバーレイ、HUD</b><br><sub>2x 早送りトグル、編集可能なクイックセーブとクイックロード、任意のパフォーマンスオーバーレイ（画面の最上端に表示。FPS、フレーム時間、速度、アプリメモリ、空きメモリ。6 つの位置、行の切り替え、任意の背景）、システム Metal HUD（デフォルトはオフ）、ワンタップの診断エクスポート。</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows、macOS、Linux のランチャー</b><br><sub>1 つのウィンドウでインポート → ビルド → 署名 → インストール → プッシュ。Windows と Linux のランチャーが検証済みの経路です：Windows はゲームデータを保つ増分デプロイに対応し、Linux ランチャーは同じ UI を共有し、同梱の plumesign-linux で署名・インストールします（Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をローカルビルドでき、.32a のインポートも可）。ビルド済みゲームのエクスポートダイアログ 1 つで、完成済みビルドパッケージ（.32a）か署名可能パッケージ（未署名の自己完結型単体ゲーム IPA）を書き出せ、インポートで ROM を取り込み、.32a パッケージも取り込み直せます。高度な AOT ビルド設定は設定ページにあります。</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows、macOS、Linux のランチャー</b><br><sub>1 つのウィンドウでインポート → ビルド → 署名 → インストール → プッシュ。Windows と Linux のランチャーが検証済みの経路です：Windows はゲームデータを保つ増分デプロイに対応し、Linux ランチャーは同じ UI を共有し、同梱の plumesign-linux で署名・インストールします（Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をローカルビルドでき、.32a のインポートも可）。ビルド済みゲームのエクスポートダイアログ 1 つで、完成済みビルドパッケージ（.32a）か署名可能パッケージ（未署名の自己完結型単体ゲーム IPA）を書き出せ、インポートで ROM を取り込み、.32a パッケージも取り込み直せます。インポートでは復号 CIA、復号ゲーム更新 CIA、ゲームごとの PNG テクスチャパックも受け付け、.32a パッケージも取り込み直せます。高度な AOT ビルド設定は設定ページにあります。</sub></td>
   </tr>
 </table>
 
@@ -131,6 +131,10 @@
 - **スキンのアートワーク**——**スキンのアートワークを使用** をオンにすると、スキンの背景とボタンのアートワークがフルブリードのステージに描画され、2 つのゲーム画面がスキンの描く矩形に配置されます（画面部分はアートワークをくり抜きます）。この間、画面はスキンの矩形に従います。画面の回転と上下画面の入れ替えは使えず、Screen aspect と整数スケーリングは無視され、バーチャルコントロールは編集できません——スキン自身のヒット領域が使われ、サイズ変更はスキンが描かないコントロールだけに効きます。自分の画面レイアウト設定は保持され、オフにすると再び適用されます。スキンは引き続きコントロールの位置だけを提供します。
 - **自分のファイルを、この端末の中だけに**——アプリはスキンを同梱せず、ダウンロードも配布も行いません。インポートしたパッケージはアプリ自身のデータコンテナ（iCloud バックアップ対象外）に保存され、インポート時に検証されます（ZIP の安全性、`info.json` スキーマ、1 パッケージ 64 MiB / 展開後 128 MiB / 256 エントリの上限、最大 50 スキン）。一覧にはスキンが対応する端末（iPhone / iPad）が表示され、方向ごとのレイアウトがないスキンはその方向で有効にできません。画面を覆うスキン項目はタッチ入力を奪わず、未対応・不明なスキン入力は無視されてインポート時の注意に表示されます。インポートするスキンの使用権があることを確認してください。
 
+## テクスチャパック
+
+各ライブラリカードでは、ユーザー自身が用意した Citra/Azahar PNG テクスチャパックをフォルダーまたは `.zip` でインポートできます。ランチャーが検証してゲームごとに保存し、ゲームデータと一緒にプッシュします。カードには **テクスチャフォルダーをインポート**、**テクスチャ .zip をインポート**、**テクスチャパックを削除**、**テクスチャを再プッシュ** が並びます。アプリは既定でパックを読み込み、対応するのはカラー PNG のみです（DDS/KTX と normal map は無視されます）。HD に拡大された画像はメモリを抑えるため元のテクスチャサイズへダウンサンプルされ、パックのハッシュが実際に一致したテクスチャだけが置き換わります。パックは自分自身のローカルデータです。同梱もダウンロードもされず、署名済み IPA にも入りません。使用する権利のあるパックだけを使ってください。
+
 ## ゲーム内でレイアウトを編集
 
 ゲームをポーズして **バーチャルコントローラー → レイアウトを編集** を開きます。各コントロールには独自のヒット領域があるため、掴んだコントロールだけをポーズ中の画面の上でドラッグでき、中央の **完了** で現在の向きを保存して再開します。同じカードでボタンごとの表示、10%〜200% のサイズ、透明度、**リセット** も扱えます。縦画面と横画面の位置は別々に保存されます。
@@ -162,7 +166,7 @@
 
 デスクトップランチャーはビルド済みゲームをパッケージ化し、AOT コードのコンパイル方法を調整できます。
 
-ビルド済みゲームの **エクスポート** はライブラリに 1 つだけ（実際の AOT GamePack ができるまで無効で、カードは先にビルドするよう案内します）。ヘッダーの **インポート** は 1 つだけで、ファイル選択ダイアログは復号済み ROM（`.3ds` / `.cci` / `.ncch` / `.cxi`、複数選択可）と `.32a` ビルドパッケージの両方を受け付け、拡張子で自動的に振り分けます——ROM はヘッダーのみ読んでライブラリへ、`.32a` はビルドパッケージのインポート（置換の確認フロー付き）へ。存在しないファイルや未対応ファイルは通知され、何もインポートされません。
+ビルド済みゲームの **エクスポート** はライブラリに 1 つだけ（実際の AOT GamePack ができるまで無効で、カードは先にビルドするよう案内します）。ヘッダーの **インポート** は 1 つだけで、ファイル選択ダイアログは復号済み ROM と CIA（`.3ds` / `.cci` / `.ncch` / `.cxi` / `.cia`、複数選択可）、`.32a` ビルドパッケージ、ゲームごとの PNG テクスチャパックのフォルダー/`.zip`、既存ゲームの復号更新 CIA を受け付け、拡張子で自動的に振り分けます——ROM/CIA はヘッダーのみ読んでライブラリへ、`.32a` はビルドパッケージのインポート（置換の確認フロー付き）へ。存在しないファイルや未対応ファイルは通知され、何もインポートされません。
 
 - **エクスポートダイアログ** — **エクスポート** を押すとウィンドウ内ダイアログが開き、形式（**完成済みビルドパッケージ**（.32a）か **署名可能パッケージ**（未署名の単体ゲーム IPA））と保存先（.32a はフォルダー、IPA は保存ファイルのパス。既定はそれぞれ `workspace/export/32a` と `workspace/export/ipa`）を選びます。警告（ユーザー自身のゲームデータを含む場合がありローカル保管のみ、IPA は未署名で Sideloadly か AltStore が必要）も表示します。どちらの形式もファイル名は `<TITLEID>-<SMDH の英語名><拡張子>`（バージョン番号や `unsigned` の接尾辞なし）で、書き出し成功時のメッセージは `Exported: <path>` です。署名・インストール・アップロードは何も行いません。
 - **完成済みビルドパッケージ（.32a）** — エクスポートダイアログの **完成済みビルドパッケージ** 形式が、`<TITLEID>-<SMDH の英語名>.32a` を `<ポータブルデータフォルダー>/workspace/export/32a`（または選択したフォルダー）に書き出します。ZIP にはエクスポートマニフェスト、GamePack、`GameInfo.json`、SMDH カバー、そして既定ではユーザー自身のゲームデータ（ROM）が入ります。ヘッダーの **インポート** で `.32a` を選ぶと、まずパッケージ全体（マニフェストの schema、タイトル ID、pack の SHA-256 と Mach-O、すべての任意ペイロードのハッシュ）を検証してからランチャーのワークスペースへインストールするため、ビルドを別のパソコンへ移してデプロイしたり再エクスポートしたりできます。同名タイトルが既にある場合、明示的な**置換**の確認があるまで上書きされません。`.32a` をインポートすると、ライブラリ項目の ROM パスはインポートした `.32a` ファイル自体になり、以降のビルド・デプロイ・IPA エクスポートではその中に含まれる ROM が使われるため、元の ROM ファイルを隣に置いておく必要はありません。Windows では、パッケージ内の `manifest.json` が現在のビルド方法（ツールチェーン、AOT オプションの O レベル/LTO/fast-math、GamePack ABI）と一致する場合、インポート時にビルド記録も復元されます。インポート状態に**ビルドキャッシュを記録**と表示され、次のデプロイではパッケージ内の GamePack をそのまま再利用するため再コンパイルは不要です。ビルド方法/ツールチェーンが異なる場合、ゲームデータ未内包、または manifest の無い旧 CLI のパッケージは安全に記録されず、理由が表示されて次のデプロイで再コンパイルされます。**.32a には自分のゲームデータが含まれることがあります。ローカルに保管し、決してアップロードしたりリポジトリへコミットしたりしないでください。**
@@ -173,6 +177,10 @@
 - **繰り返しビルド（macOS）** — macOS ランチャーはローカル AOT オブジェクトを `build/aot-cache/<game>` にキャッシュします。ウォームビルドは約 5 分から約 45 秒になり（コンパイル時間が約 90% 減）、コールドビルドは約 3–4% 増えるだけです。`THREEDS2APPLE_CC_CACHE=0` で無効化でき、キャッシュ異常時は実コンパイルにフォールバックします。
 - **カード操作** — 各カードに **今すぐビルド**、**エクスポート**、赤字の破壊的スタイルの **削除**（確認ダイアログ付き）が並びます。最小ウィンドウ幅ではボタン行が折り返し、はみ出しません。
 - **署名の更新 / Refresh signing** — 両方のランチャーの Deploy ページにある **署名の更新** ボタンは、直近にデプロイで構成した IPA、または単体ゲームとしてエクスポートした IPA をその場で再署名して上書きインストールし、無料 Apple ID の 7 日間の署名を更新します。Windows は同梱の Impactor/plumesign を使い、macOS はローカルの Apple Development 証明書と保存済みの entitlements/プロビジョニングプロファイルを再利用して `devicectl` で上書きインストールするため、同じアプリを更新します（置き換えではありません）。再コンパイル・再構成・ゲームの追加・GamePack の更新は行いません（それらはデプロイを使用）。インストール済みアプリのゲームデータとセーブは保持されます。IPA がまだ無いときはボタンが無効です（先にデプロイかエクスポートを一度実行）。macOS では前回署名した shell App も必要で、無い場合は先に一度デプロイするよう案内します。
+
+## 復号 CIA とゲーム更新
+
+ROM と `.32a` ビルドパッケージに加えて、ランチャーは**復号 CIA のベースゲーム**（`.cia`）をインポートでき、既存ゲームに**復号ゲーム更新 CIA** を関連付けられます。ランチャーは更新を検査し、Windows と Linux では更新内容を使ってローカル AOT GamePack をビルドし、更新をベースゲームの隣へ `Documents/Games/<BASE_TITLEID>/update.cia` としてプッシュします。アプリは次回起動時に自動で検出して読み込みます。更新が別ゲームになることはなく、ベースゲームのデータも変更しません。暗号化 CIA と暗号化更新は明確なメッセージで拒否されます——ランチャーは復号を行いません。
 
 ## スクリーンショット
 
@@ -269,6 +277,18 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 いいえ。同じ **エクスポート** ダイアログの **署名可能パッケージ** 形式が書き出すのは、未署名で自己完結した単体ゲーム IPA です。アプリアイコンはゲームの SMDH カバーになり、ユーザー自身のゲームデータ（ROM）も内包され、インストール後のアプリはゲーム自身のローカライズ名でライブラリページを持たないため、Sideloadly または AltStore で署名してインストールすれば、アプリを開くと直接そのゲームが始まります（ランチャーからのプッシュは不要です）。データの検証に失敗した場合はライブラリではなく **再試行** 付きのエラー画面を表示します。ファイルサイズはおよそ ROM + コードで、自分のゲームデータを含むためローカルに保管してください。**決してアップロードしたりリポジトリへコミットしたりしないでください。** ランチャーは署名もアップロードも行いません。
 
+### 自分で用意したテクスチャパックは使えますか？
+
+使えます（使用する権利がある場合）。ライブラリカードで Citra/Azahar のカラー PNG パック（フォルダーまたは zip）をインポートすると、ランチャーが検証してプッシュし、アプリは既定で読み込みます。DDS/KTX と normal map は無視され、HD 画像は元のテクスチャサイズへダウンサンプルされ、パックのハッシュが一致したテクスチャだけが置き換わります。パックの同梱・ダウンロードはありません。
+
+### ゲーム更新は使えますか？
+
+復号済み更新のみ使えます。既存ゲームに復号 update CIA を関連付けて（Windows/Linux は「更新をインポート」、macOS は「ゲーム更新」）デプロイすると、更新がベースゲームの隣へプッシュされ、アプリが自動で読み込みます。Windows/Linux のローカル AOT ビルドは更新内容を使います。暗号化更新は拒否され、ランチャーは復号しません。
+
+### どのくらい大きなゲームまで動きますか？
+
+大きなゲームは ROM 全体のマッピングに制限されなくなりました。数 GB の ROM と復号 CIA はウィンドウ単位のキャッシュでストリーム読み込みされます。互換性はゲームごとです——ストリーミングはファイル全体のメモリ制限を取り除きますが、タイトルが AOT 互換である必要があります。
+
 ### チートコードはどう追加しますか？
 
 自分で用意した Citra/Azahar の `.txt` を `Documents/Cheats/<TITLEID>.txt` に置きます。**設定 → チート**から（ファイル App でインポートするかテキストを貼り付けて）追加するか、ファイル App で直接置いてください。オン/オフは **設定 → チート** またはゲーム内メニューの**チート**ページで行います。コードは同梱もダウンロードもされず、サポート対象はデータパッチのみです。ゲームのコードを書き換えるコードは AOT ビルドで遅くなることがあります。使用前にセーブをバックアップしてください。
@@ -337,6 +357,7 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 ### スマートフォン上のデータ、セーブ、制限
 
 - ゲームデータは `Documents/Games/<TITLEID>/` にあります（ファイル App で表示可能）。セーブとセーブステートはアプリのコンテナにあります。
+- テクスチャパックは `Documents/data/<TITLEID>/mods/<TITLEID>/textures`、ゲーム更新はゲームデータの隣の `Documents/Games/<BASE_TITLEID>/update.cia` にあります。どちらもユーザー自身のローカルデータで、アプリや IPA には同梱されず、完全なアンインストールで削除されます。
 - オンスクリーンコントロールはポーズメニューの **バーチャルコントローラー → レイアウトを編集** で編集します（ポーズ中の画面の上でドラッグし、**完了** をタップ）。画面レイアウトは **設定 → ディスプレイ → 画面レイアウト** にあります。プリセットは即時適用、カスタム画面レイアウトは次回のゲーム読み込みから適用されます。
 - 無料の Apple ID では 1 デバイスあたり 3 アプリ、署名は約 7 日間に制限されます。Windows では Deploy ページの **署名の更新** で直近の IPA をその場で更新でき（再ビルド不要、データ保持）、macOS でも同じ **署名の更新** ボタンを使います（ローカルの Apple Development 証明書で直近の IPA を再署名）。SideStore で入れたアプリは SideStore が更新します。有料の開発者アカウントならこの制限はありません。
 - アプリをアンインストールするとそのデータは削除されます。パソコン上の ROM は影響を受けません。
@@ -427,6 +448,9 @@ licenses/          サードパーティのライセンス文書（Impactor MIT�
 - **macOS パッケージは開発者プレビュー。** 自己完結しておらず、実機へのインストールもまだメンテナーによって検証されていません。実機受け入れの募集は [#1](https://github.com/HFYKratos/3ds2apple/issues/1) で追跡しています。Windows と Linux のパッケージが検証済みの経路です。
 - **レンダラー最適化は実験的です。** 設定 → グラフィックスの 6 つのスイッチは既定でオフで、アプリの再起動が必要で、GPU 経路にのみ影響します。タイトルに描画の差異が出たら 1 つずつオフにしてください。
 - **チートコードは自分で用意します。** アプリはチートデータベースを同梱せず、ダウンロードもしません。コードは自分で用意するテキストファイルで、ゲームデータのみを変更するべきです。ゲームのコードを書き換えるコードは AOT ビルドで遅くなることがあるため、使用前にセーブをバックアップしてください。
+- **テクスチャパックはユーザーが用意し、カラー PNG のみ対応します。** HD のディテールは元のテクスチャサイズへダウンサンプルされ、パックのハッシュが一致したテクスチャだけが置き換わります——DDS/KTX と normal map は無視されます。
+- **復号済みコンテンツのみ。** 暗号化 CIA と暗号化されたゲーム更新は拒否されます。ランチャーは復号を行いません。
+- **大型ゲームの互換性はゲームごとです。** ストリーミングは ROM 全体のメモリ制限を取り除きますが、タイトルは依然として AOT 互換で検証済みである必要があります。
 - **ROM、キー、BIOS は提供しません。** サポート対象は自分で所有する復号済み ROM のみです。
 - **設計上 CPU JIT はありません。** 出荷経路は AOT コードと Zakuro HLE ランタイムで、インタプリタのフォールバックはありません。
 
