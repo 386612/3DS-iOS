@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using ThreeDsTwoApple.Launcher.Core.Localization;
 using ThreeDsTwoApple.Launcher.Core.Util;
 
 namespace ThreeDsTwoApple.Launcher.Core.Updates;
@@ -132,6 +133,30 @@ public static class UpdateSelfCheck
         Check(line, "update cache layout", layout.EndsWith("launcher-updates", StringComparison.Ordinal)
                                             && UpdatePaths.SettingsFile(layout).StartsWith(layout, StringComparison.Ordinal),
             layout);
+
+        // 12. QA1 D2: the status line is data. A throttled automatic check keeps the
+        //     previous terminal outcome (no stale "checking") and the text re-renders
+        //     in the active language instead of being cached in the startup language.
+        var statusLine = new LauncherUpdateStatus();
+        statusLine.SetApplied("0.4.1");
+        var terminalStatus = statusLine.Clone();
+        statusLine.BeginCheck(terminalStatus, manual: false);
+        statusLine.ApplyCheckOutcome(
+            new UpdateCheckResult(UpdateCheckStatus.NotDue, new SemanticVersion(0, 4, 0), UpdateChannel.Stable, DateTimeOffset.UtcNow, Throttled: true),
+            terminalStatus);
+        var englishStatus = statusLine.Render((key, arguments) =>
+            arguments.Length == 0 ? LanguageCatalog.Text(LanguageCatalog.EnglishTag, key) : LanguageCatalog.Format(LanguageCatalog.EnglishTag, key, arguments));
+        var chineseStatus = statusLine.Render((key, arguments) =>
+            arguments.Length == 0 ? LanguageCatalog.Text(LanguageCatalog.ChineseSimplifiedTag, key) : LanguageCatalog.Format(LanguageCatalog.ChineseSimplifiedTag, key, arguments));
+        var statusKept = statusLine.Kind == LauncherUpdateStatusKind.Applied && statusLine.IsTerminal
+                         && englishStatus.Contains("0.4.1", StringComparison.Ordinal)
+                         && !englishStatus.Contains("Checking", StringComparison.OrdinalIgnoreCase);
+        Check(line, "update status ignores throttled auto checks", statusKept,
+            statusKept ? "applied outcome kept; no stale checking text" : englishStatus);
+        var statusLocalized = !string.Equals(englishStatus, chineseStatus, StringComparison.Ordinal)
+                              && chineseStatus.Contains("已更新", StringComparison.Ordinal);
+        Check(line, "update status re-renders in the active language", statusLocalized,
+            statusLocalized ? englishStatus + " / " + chineseStatus : chineseStatus);
 
         // Clean up the self-check scratch space (never the real update root).
         try
