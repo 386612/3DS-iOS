@@ -47,16 +47,17 @@ enum ShellRuntime {
     static let expectedSHA256 = "6cd5888490d08b36356d04c50c05e2eda5b9bcb3d0338ece693a28987de96aff"
 
     /// Pinned ROM-free shell template that carries the verified framework
-    /// (shell 0.4.1 build 1, Metal HUD + Documents file sharing enabled).
+    /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Rebuilt 0.4.1 build 1 ROM-free shell IPA from current main (CFBundleShortVersionString
-    /// and the package label are 0.4.1; includes the Zakuro v0.2.33 runtime, texture/CIA support
-    /// and the 0.4.1 DLC/update runtime patches).
-    static let pinnedTemplateBytes: Int64 = 7_557_130
-    static let pinnedTemplateSHA256 = "bb9a81dbfbf60bc3dad3ea5e37e75a52c9a3a8ce0088f3976338734af031b555"
+    /// Rebuilt 0.5.0-beta1 build 1 ROM-free shell IPA from main 3df2b47
+    /// (CFBundleShortVersionString 0.5.0, package label 0.5.0-beta1; includes the
+    /// Zakuro runtime with patches 0001-0030: console settings, per-camera pictures,
+    /// 10x internal resolution and the 0.5.0 settings UI).
+    static let pinnedTemplateBytes: Int64 = 7_758_623
+    static let pinnedTemplateSHA256 = "a9c13dea4a40508a15072138df12fbc6f896bc3367c1f2c97f76b0a07f4c44ee"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
-    static let expectedShellVersion = "0.4.1"
+    static let expectedShellVersion = "0.5.0"
     static let expectedShellBuild = "1"
 
     /// Info.plist keys the shell must keep: the Metal HUD build flag and the
