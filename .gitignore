@@ -111,3 +111,6 @@ node_modules/
 
 # --- Settings-layout reference screenshots (user-supplied, may contain game artwork) ---
 /setting_layout/
+
+# --- User-provided local font data (3DS shared font dump; never committed) ---
+/font/
