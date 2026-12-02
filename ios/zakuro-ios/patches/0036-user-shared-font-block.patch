@@ -1,0 +1,221 @@
+diff --git a/crates/zakuro-core/src/services/apt.rs b/crates/zakuro-core/src/services/apt.rs
+index 7f75c9d..385e214 100644
+--- a/crates/zakuro-core/src/services/apt.rs
++++ b/crates/zakuro-core/src/services/apt.rs
+@@ -71,22 +71,26 @@ fn shared_font(system: &mut System) -> Option<(u32, u32)> {
+         .chain(SHARED_FONT_PATHS.iter().filter_map(|path| Some(data_dir.as_ref()?.join(path))))
+         .find_map(|path| std::fs::read(path).ok());
+ 
+-    let data = match dump {
+-        Some(mut data) if data.len() > 0x84 && matches!(&data[0x80..0x84], b"CFNU" | b"CFNT") => {
+-            // a console dump may have been taken b4 the system finished loading it, make sure it reads as loaded
+-            data[0..4].copy_from_slice(&FONT_STATUS_LOADED.to_le_bytes());
+-            data
+-        }
+-        Some(_) => {
+-            log::warn!("the shared font dump does not contain a CFNT structure, ignoring it");
+-            return None;
+-        }
+-        None => {
+-            // a title doesn't just use the font, it parses it, an empty block fails that and the title never gets going
+-            // it gets rebuilt for its addr once there is one
+-            log::info!("no shared font file found; using the generated stand-in");
+-            Vec::new()
+-        }
++    let data = match crate::services::shared_font::external_block() {
++        // the app's own 3DS shared font block wins over the generated stand-in
++        Some(block) => block,
++        None => match dump {
++            Some(mut data) if data.len() > 0x84 && matches!(&data[0x80..0x84], b"CFNU" | b"CFNT") => {
++                // a console dump may have been taken b4 the system finished loading it, make sure it reads as loaded
++                data[0..4].copy_from_slice(&FONT_STATUS_LOADED.to_le_bytes());
++                data
++            }
++            Some(_) => {
++                log::warn!("the shared font dump does not contain a CFNT structure, ignoring it");
++                return None;
++            }
++            None => {
++                // a title doesn't just use the font, it parses it, an empty block fails that and the title never gets going
++                // it gets rebuilt for its addr once there is one
++                log::info!("no shared font file found; using the generated stand-in");
++                Vec::new()
++            }
++        },
+     };
+     let generated = data.is_empty();
+     let length = if generated { crate::services::shared_font::build(0).len() } else { data.len() };
+diff --git a/crates/zakuro-core/src/services/shared_font.rs b/crates/zakuro-core/src/services/shared_font.rs
+index b68e024..a860610 100644
+--- a/crates/zakuro-core/src/services/shared_font.rs
++++ b/crates/zakuro-core/src/services/shared_font.rs
+@@ -55,6 +55,68 @@ struct Face {
+     advance: u8,
+ }
+ 
++/// a user's own 3DS shared font block, from ZAKURO_SHARED_FONT_BLOCK: the full
++/// console block (CFNU/CFNT with the status/format/size header) wins over the
++/// generated stand-in, so titles can use the console's own (much larger) glyph
++/// set; an unreadable or invalid file warns and lets the caller fall back
++pub fn external_block() -> Option<Vec<u8>> {
++    let path = std::env::var_os("ZAKURO_SHARED_FONT_BLOCK")?;
++    if path.is_empty() {
++        return None;
++    }
++    read_block(std::path::Path::new(&path))
++}
++
++/// reads a user's dumped block and validates it; any failure warns and reads as
++/// none, so the caller builds the generated stand-in instead
++fn read_block(path: &std::path::Path) -> Option<Vec<u8>> {
++    let data = match std::fs::read(path) {
++        Ok(data) => data,
++        Err(error) => {
++            log::warn!("ZAKURO_SHARED_FONT_BLOCK {} cannot be read: {error}; using the generated shared font", path.display());
++            return None;
++        }
++    };
++    match block_from_dump(&data) {
++        Some(block) => {
++            log::info!("the shared font is the user's own block from {} ({} bytes)", path.display(), block.len());
++            Some(block)
++        }
++        None => {
++            log::warn!("ZAKURO_SHARED_FONT_BLOCK {} is not a loaded 3DS shared font block; using the generated shared font", path.display());
++            None
++        }
++    }
++}
++
++/// validates a dumped 3DS shared font block: status 2 at 0, format 1 at 4, its
++/// size at 8 with the 0x80 status/header bytes inside the file, at most the
++/// console's 0x332000 block limit, and a CFNU/CFNT header at 0x80. Returns the
++/// block trimmed to its header size (the file may carry padding past it).
++fn block_from_dump(data: &[u8]) -> Option<Vec<u8>> {
++    const HEADER: usize = FONT_OFFSET as usize;
++    if data.len() < HEADER + 0x20 {
++        return None;
++    }
++    let status = u32::from_le_bytes(data[0..4].try_into().ok()?);
++    let format = u32::from_le_bytes(data[4..8].try_into().ok()?);
++    let size = u32::from_le_bytes(data[8..12].try_into().ok()?);
++    if status != 2 || format != 1 {
++        return None;
++    }
++    if size < 0x20 || size > BLOCK_LIMIT {
++        return None;
++    }
++    let total = size.checked_add(FONT_OFFSET)?;
++    if total as usize > data.len() {
++        return None;
++    }
++    if !matches!(&data[HEADER..HEADER + 4], b"CFNU" | b"CFNT") {
++        return None;
++    }
++    Some(data[..total as usize].to_vec())
++}
++
+ /// builds the font block, laid out to be mapped at base
+ pub fn build(base: u32) -> Vec<u8> {
+     match host_face() {
+@@ -780,4 +842,100 @@ mod tests {
+             assert!(lit > 4, "{character} has {lit} pixels drawn");
+         }
+     }
++
++    /// a synthetic loaded 3DS shared font block, optionally with padding after it
++    fn synthetic_block(size: u32, trailing: usize) -> Vec<u8> {
++        let mut data = vec![0u8; 0x80 + size as usize + trailing];
++        data[0..4].copy_from_slice(&2u32.to_le_bytes());
++        data[4..8].copy_from_slice(&1u32.to_le_bytes());
++        data[8..12].copy_from_slice(&size.to_le_bytes());
++        data[0x80..0x84].copy_from_slice(b"CFNU");
++        data
++    }
++
++    /// writes bytes to a fresh temp file and returns the folder + path
++    fn temp_block(name: &str, data: &[u8]) -> (std::path::PathBuf, std::path::PathBuf) {
++        let dir = std::env::temp_dir().join(format!("zk-fontblock-{name}-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(&dir).expect("temp folder");
++        let path = dir.join("shared_font.bin");
++        std::fs::write(&path, data).expect("temp block");
++        (dir, path)
++    }
++
++    /// a user's block with the loaded header is accepted and trimmed to its
++    /// header size, both through the validator and through the file reader
++    #[test]
++    fn a_valid_shared_font_block_is_accepted_and_trimmed() {
++        let data = synthetic_block(0x400, 0x100);
++        let block = block_from_dump(&data).expect("a loaded block is accepted");
++        assert_eq!(block.len(), 0x80 + 0x400, "the trailing padding is cut off");
++        assert_eq!(&block[0x80..0x84], b"CFNU");
++        assert_eq!(u32::from_le_bytes(block[8..12].try_into().unwrap()), 0x400);
++
++        let (dir, path) = temp_block("valid", &data);
++        let read = read_block(&path).expect("the file reader accepts the block");
++        assert_eq!(read, block);
++        let _ = std::fs::remove_dir_all(dir);
++    }
++
++    /// bad status, format, size, length or magic are all refused, so the caller
++    /// keeps the generated stand-in instead of mapping a broken block
++    #[test]
++    fn invalid_shared_font_blocks_are_refused() {
++        let mut status = synthetic_block(0x400, 0);
++        status[0] = 1;
++        assert!(block_from_dump(&status).is_none(), "status != 2");
++
++        let mut format = synthetic_block(0x400, 0);
++        format[4] = 0;
++        assert!(block_from_dump(&format).is_none(), "format != 1");
++
++        let mut too_big = synthetic_block(0x400, 0);
++        too_big[8..12].copy_from_slice(&(BLOCK_LIMIT + 1).to_le_bytes());
++        assert!(block_from_dump(&too_big).is_none(), "size over the 0x332000 limit");
++
++        let short = synthetic_block(0x400, 0)[..0x80 + 0x300].to_vec();
++        assert!(block_from_dump(&short).is_none(), "file shorter than 0x80 + size");
++
++        let mut magic = synthetic_block(0x400, 0);
++        magic[0x80..0x84].copy_from_slice(b"CFNZ");
++        assert!(block_from_dump(&magic).is_none(), "no CFNU/CFNT header");
++
++        assert!(block_from_dump(&[]).is_none(), "empty");
++        assert!(block_from_dump(&vec![0u8; 0x40]).is_none(), "too short for a header");
++    }
++
++    /// a missing or invalid block file reads as none (the warning path), and the
++    /// generated stand-in is still a valid loaded block
++    #[test]
++    fn a_missing_block_falls_back_to_the_generated_font() {
++        let dir = std::env::temp_dir().join(format!("zk-fontblock-missing-{}", std::process::id()));
++        let missing = dir.join("nope.bin");
++        assert!(read_block(&missing).is_none(), "a missing file falls back");
++
++        let invalid = vec![0u8; 0x200];
++        let (invalid_dir, invalid_path) = temp_block("invalid", &invalid);
++        assert!(read_block(&invalid_path).is_none(), "an invalid file falls back");
++        let _ = std::fs::remove_dir_all(invalid_dir);
++
++        let generated = build(0);
++        assert!(!generated.is_empty());
++        let parsed = block_from_dump(&generated).expect("the generated block has the loaded header");
++        assert_eq!(parsed.len(), generated.len(), "the generated block is already exactly its header size");
++    }
++
++    /// with the user's own block in ZAKURO_SHARED_FONT_BLOCK it validates
++    /// through the real reader; skipped when the environment has none
++    #[test]
++    fn the_users_own_block_validates_when_set() {
++        let Ok(path) = std::env::var("ZAKURO_SHARED_FONT_BLOCK") else {
++            eprintln!("no ZAKURO_SHARED_FONT_BLOCK, skipping the user block check");
++            return;
++        };
++        let block = read_block(std::path::Path::new(&path)).expect("the user block is a loaded shared font block");
++        assert!(block.len() > 0x80);
++        assert_eq!(&block[0x80..0x84], b"CFNU");
++        assert!(block.len() <= BLOCK_LIMIT as usize + 0x80);
++    }
+ }

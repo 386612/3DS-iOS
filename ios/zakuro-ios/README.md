@@ -941,5 +941,15 @@ patches/         upstream Zakuro patches: the iOS MoltenVK lookup, the
   falls back to the Japanese font. Both paths are read once, when the shared
   font is first built, so set the variables before `zk_create`. The fonts'
   license texts must ship in THIRD_PARTY like the other third-party inputs.
+- `patch 0036` adds `ZAKURO_SHARED_FONT_BLOCK=<path>`: a user's own dumped 3DS
+  shared font block (the console's full CFNU/CFNT block, e.g. 3,145,728 B from
+  the user's own console) wins over all generated fonts above, so titles can
+  draw the console's complete glyph set without a host font on the device. The
+  file is validated before use (status 2 at 0x00, format 1 at 0x04, block size
+  at 0x08 with 0x80 + size inside the file, size at most the console's
+  0x332000, CFNU/CFNT at 0x80) and truncated to its header size; a missing or
+  invalid file logs a warning and falls back to the generated font. The user's
+  block is never bundled with the App or the shell and never committed: only
+  its path is set before the first load.
 - Amiibo needs a user-provided 540-byte dump (decrypted, or retail plus the
   user's own `keys.bin`); the runtime ships no Nintendo keys.
