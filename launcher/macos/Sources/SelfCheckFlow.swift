@@ -288,6 +288,69 @@ enum SelfCheckFlow {
                && !FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titlePokemonY.uppercased()).path))
 
 
+        // Texture pack coverage diagnostics (T-D2; contract ios/zakuro-ios/docs/texture-coverage.md).
+        let sampleCoverage = """
+        # zakuro texture pack coverage, schema 1
+        schema=1
+        pack=/data/textures/0004000000055E00
+        pictures=430
+        lookups=1024
+        matched=876
+        missed=148
+        missed_shape=3
+        missed_format=2
+        missed_hd_a4_font_atlas=8
+        missed_too_big=1
+        missed_no_picture=134
+        requested_pictures=400
+        used_pictures=320
+        skipped_hd_a4_font_atlas=8
+        duplicate_files=5
+        other_format_files=3
+        oversize_pictures=0
+        flipped_pictures=430
+        """
+        let parsedCoverage = TexturePackCoverageService.parseRuntimeReport(sampleCoverage)
+        expect("coverage: parses the runtime schema-1 report",
+               parsedCoverage?.matched == 876 && parsedCoverage?.missedNoPicture == 134
+               && parsedCoverage?.coveragePercent == 85.5,
+               parsedCoverage.map { String($0.coveragePercent) } ?? "nil")
+        expect("coverage: shape/format misses need attention", parsedCoverage?.health == "warning")
+        let healthyCoverage = TexturePackCoverageService.parseRuntimeReport("schema=1\nlookups=100\nmatched=95\nmissed=5\nmissed_no_picture=5")
+        expect("coverage: a high-coverage runtime report is healthy", healthyCoverage?.health == "healthy")
+        let failedCoverage = TexturePackCoverageService.parseRuntimeReport("schema=1\nlookups=100\nmatched=0\nmissed=100\nmissed_no_picture=100")
+        expect("coverage: no runtime match is an error", failedCoverage?.health == "error")
+        expect("coverage: malformed/unknown-schema reports are refused",
+               TexturePackCoverageService.parseRuntimeReport("schema=2\nlookups=1") == nil
+               && TexturePackCoverageService.parseRuntimeReport("not a report") == nil)
+        let coverageRoot = FileManager.default.temporaryDirectory.appendingPathComponent("zl-texture-coverage-" + UUID().uuidString)
+        try? FileManager.default.createDirectory(at: coverageRoot, withIntermediateDirectories: true)
+        let coverageNames = [
+            "tex1_8x8_AAAAAAAAAAAAAAAA_0.png",
+            "tex1_8x8_AAAAAAAAAAAAAAAA_1.png",
+            "tex1_8x8_BBBBBBBBBBBBBBBB_2.png",
+            "pack.json",
+        ]
+        for name in coverageNames {
+            try? Data([0x89, 0x50, 0x4E, 0x47]).write(to: coverageRoot.appendingPathComponent(name))
+        }
+        let coverageFiles = coverageNames.map { name in
+            TexturePackFile(relativePath: name, localPath: coverageRoot.appendingPathComponent(name).path,
+                            bytes: 4, sha256: String(repeating: "0", count: 64), isManifest: name == "pack.json")
+        }
+        let analyzedCoverage = TexturePackCoverageService.analyze(
+            directory: coverageRoot,
+            files: coverageFiles,
+            flipPngFiles: true,
+            mappedNames: ["tex1_8x8_AAAAAAAAAAAAAAAA_0.png", "missing.png"]
+        )
+        expect("coverage: pack facts detect duplicates/flip/missing mappings",
+               analyzedCoverage.pictures == 2 && analyzedCoverage.duplicateFiles == 1
+               && analyzedCoverage.flippedPictures == 2 && analyzedCoverage.mappedMissingFiles == 1
+               && analyzedCoverage.health == "warning",
+               "pictures=\(analyzedCoverage.pictures) duplicates=\(analyzedCoverage.duplicateFiles)")
+        try? FileManager.default.removeItem(at: coverageRoot)
+
         // 21. Update AOT integrity (task-2 B): import -> unbuilt gate -> local AOT
         // build (Mach-O pack) -> failed build keeps the previous pack -> remove.
         let updateModel = AppModel.mock(scenario: .library)

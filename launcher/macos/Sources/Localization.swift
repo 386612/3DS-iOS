@@ -124,6 +124,18 @@ struct LauncherStrings {
     var texturePackRemoveDone: String
     var texturePackRepushDone: String
     var texturePackRepushFailed: String
+    // Texture pack coverage diagnostics (T-D2; contract ios/zakuro-ios/docs/texture-coverage.md)
+    var texturePackCoverageMenu: String
+    var texturePackCoverageLinePack: String
+    var texturePackCoverageLineRuntime: String
+    var texturePackCoverageHealthy: String
+    var texturePackCoverageWarning: String
+    var texturePackCoverageError: String
+    var texturePackCoverageDetailsTitle: String
+    var texturePackCoverageDetailPictures: String
+    var texturePackCoverageDetailRuntime: String
+    var texturePackCoverageDetailMisses: String
+    var texturePackCoverageDetailPackIssues: String
     var updateMenu: String
     var updateImport: String
     var updateRemove: String
@@ -432,6 +444,17 @@ struct LauncherStrings {
         texturePackRemoveDone = t("Texture pack removed", "纹理包已移除")
         texturePackRepushDone = t("Texture pack re-pushed", "纹理包已重推")
         texturePackRepushFailed = t("Texture pack re-push failed", "纹理包重推失败")
+        texturePackCoverageMenu = t("Coverage details", "覆盖率详情")
+        texturePackCoverageLinePack = t("Coverage: %@ · %d picture(s)", "覆盖率：%@ · %d 张图片")
+        texturePackCoverageLineRuntime = t("Coverage: %@ · %.1f%% matched (%d/%d) · %d picture(s)", "覆盖率：%@ · 命中 %.1f%%（%d/%d）· %d 张图片")
+        texturePackCoverageHealthy = t("healthy", "健康")
+        texturePackCoverageWarning = t("needs attention", "需要关注")
+        texturePackCoverageError = t("error", "错误")
+        texturePackCoverageDetailsTitle = t("Texture pack coverage", "纹理包覆盖率")
+        texturePackCoverageDetailPictures = t("Pack: %d picture(s), %d duplicate file(s), %d flipped", "包内容：%d 张图片，%d 个重复文件，%d 张翻转")
+        texturePackCoverageDetailRuntime = t("Runtime: matched %d of %d lookups (%.1f%%)", "运行时：%d/%d 次查找命中（%.1f%%）")
+        texturePackCoverageDetailMisses = t("Misses: shape %d, format %d, HD A4/font atlas %d, too big %d, no picture %d", "未命中：尺寸 %d，格式 %d，HD A4/字体图集 %d，过大 %d，无对应图片 %d")
+        texturePackCoverageDetailPackIssues = t("Pack issues: %d other-format, %d oversized, %d missing mapped file(s)", "包问题：%d 个其他格式，%d 张超大，%d 个缺失映射文件")
         updateMenu = t("Game update", "游戏更新")
         updateImport = t("Import decrypted update .cia", "导入解密的更新 .cia")
         updateRemove = t("Remove update", "移除更新")
@@ -917,6 +940,48 @@ struct LauncherStrings {
 
     func updateChannelLabel(_ channel: LauncherUpdateChannel) -> String {
         channel == .prerelease ? updateChannelPrerelease : updateChannelStable
+    }
+
+    /// One-line coverage summary for the texture pack menu/card.
+    func texturePackCoverageSummary(_ coverage: TexturePackCoverage) -> String {
+        let health: String
+        switch coverage.health {
+        case "healthy": health = texturePackCoverageHealthy
+        case "warning": health = texturePackCoverageWarning
+        default: health = texturePackCoverageError
+        }
+        if coverage.runtime {
+            return String(format: texturePackCoverageLineRuntime, health, coverage.coveragePercent, coverage.matched, coverage.lookups, coverage.pictures)
+        }
+        return String(format: texturePackCoverageLinePack, health, coverage.pictures)
+    }
+
+    /// Multi-line coverage breakdown for the details alert.
+    func texturePackCoverageDetails(_ coverage: TexturePackCoverage) -> String {
+        let health: String
+        switch coverage.health {
+        case "healthy": health = texturePackCoverageHealthy
+        case "warning": health = texturePackCoverageWarning
+        default: health = texturePackCoverageError
+        }
+        var lines = [
+            String(format: texturePackCoverageLinePack, health, coverage.pictures),
+            String(format: texturePackCoverageDetailPictures, coverage.pictures, coverage.duplicateFiles, coverage.flippedPictures),
+        ]
+        if coverage.runtime {
+            lines.append(String(format: texturePackCoverageDetailRuntime, coverage.matched, coverage.lookups, coverage.coveragePercent))
+            lines.append(String(format: texturePackCoverageDetailMisses, coverage.missedShape, coverage.missedFormat,
+                                coverage.missedHdA4FontAtlas, coverage.missedTooBig, coverage.missedNoPicture))
+        }
+        if coverage.otherFormatFiles > 0 || coverage.oversizePictures > 0 || coverage.mappedMissingFiles > 0 {
+            lines.append(String(format: texturePackCoverageDetailPackIssues,
+                                coverage.otherFormatFiles, coverage.oversizePictures, coverage.mappedMissingFiles))
+        }
+        for issue in coverage.issues where issue != "duplicate-hash" && issue != "other-format"
+            && issue != "oversize" && issue != "mapping-missing" && issue != "no-pack-json" {
+            lines.append("· " + issue)
+        }
+        return lines.joined(separator: "\n")
     }
 
     func updateAotStatus(_ update: UpdatePackageInfo) -> String {

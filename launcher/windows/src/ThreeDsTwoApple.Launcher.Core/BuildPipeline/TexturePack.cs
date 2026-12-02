@@ -120,13 +120,38 @@ public static class TexturePackService
                 Bytes = manifest.Bytes,
                 Sha256 = manifest.Sha256,
                 ImportedAt = DateTimeOffset.UtcNow,
+                Coverage = TexturePackCoverage.AnalyzePack(final),
             };
+            warnings.AddRange(CoverageWarnings(info.Coverage));
             return new TexturePackImportResult(info, manifest with { Name = name, Warnings = warnings }, final);
         }
         catch
         {
             TryDeleteDirectory(temp);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Recompute the coverage report of a stored pack (import/push/re-push diagnostics).
+    /// Returns null when the game has no stored texture pack.
+    /// </summary>
+    public static TexturePackCoverageReport? RefreshCoverage(string workspaceRoot, string titleId)
+    {
+        var directory = DirectoryFor(workspaceRoot, titleId);
+        return Directory.Exists(directory) ? TexturePackCoverage.AnalyzePack(directory) : null;
+    }
+
+    /// <summary>Human-readable coverage findings for import warnings/log lines.</summary>
+    public static IEnumerable<string> CoverageWarnings(TexturePackCoverageReport? report)
+    {
+        if (report is null)
+        {
+            yield break;
+        }
+        foreach (var issue in report.Issues)
+        {
+            yield return "texture coverage: " + issue;
         }
     }
 

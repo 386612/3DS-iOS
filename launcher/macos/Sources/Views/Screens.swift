@@ -353,6 +353,7 @@ private struct GameCard: View {
         alert.messageText = strings.texturePackMenu
         alert.informativeText = game.texturePack.map {
             String(format: strings.texturePackStatusFormat, $0.name, $0.pngFiles, FileProbe.formatBytes($0.bytes))
+                + ($0.coverage.map { "\n" + strings.texturePackCoverageSummary($0) } ?? "")
         } ?? strings.texturePackNone
         alert.addButton(withTitle: strings.texturePackImportFolder)
         alert.addButton(withTitle: strings.texturePackImportZip)
@@ -360,6 +361,16 @@ private struct GameCard: View {
             { chooseTexturePack(zip: false) },
             { chooseTexturePack(zip: true) },
         ]
+        if let coverage = game.texturePack?.coverage {
+            alert.addButton(withTitle: strings.texturePackCoverageMenu)
+            actions.append {
+                let details = NSAlert()
+                details.messageText = strings.texturePackCoverageDetailsTitle
+                details.informativeText = strings.texturePackCoverageDetails(coverage)
+                details.addButton(withTitle: strings.cancel)
+                _ = details.runModal()
+            }
+        }
         if game.texturePack != nil {
             alert.addButton(withTitle: strings.texturePackRemove)
             actions.append { model.removeTexturePack(titleID: game.titleID) }
