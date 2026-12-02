@@ -350,11 +350,13 @@ fn parse_cia_ncch(
                     ncch.title_id
                 )));
             }
-            let flags = &ncch_header[0x188..0x190];
-            let no_crypto = flags[7] & 0x04 != 0;
-            if !no_crypto && flags[3] != 0 {
+            // Encryption is decided by the NCCH NoCrypto flag only: retail encrypted
+            // base CIAs can have TMD content flags 0 and NCCH Flags[3] clear while the
+            // NoCrypto bit is clear (QA sample), and decrypted dumps may keep Flags[3]
+            // set. Use the same helper as the update/DLC inspection path.
+            if crate::update::ncch_encrypted(&ncch_header) {
                 return Err(PackError::invalid(format!(
-                    "{}: the .cia is encrypted; decrypt it first before importing",
+                    "{}: the .cia is encrypted (NCCH NoCrypto flag is clear); decrypt it first before importing",
                     path.display()
                 )));
             }
@@ -831,6 +833,9 @@ pub(crate) mod test_support {
         bytes[NCCH_PROGRAM_ID_AT..NCCH_PROGRAM_ID_AT + 8].copy_from_slice(&title_id.to_le_bytes());
         let code = product_code.as_bytes();
         bytes[NCCH_PRODUCT_CODE_AT..NCCH_PRODUCT_CODE_AT + code.len()].copy_from_slice(code);
+        // A decrypted dump carries the NCCH NoCrypto flag (Flags[7] bit 2), exactly
+        // like 3DSFormat output. Encryption tests clear it to model a retail archive.
+        bytes[0x188 + 7] |= 0x04;
         bytes
     }
 
@@ -877,6 +882,8 @@ pub(crate) mod test_support {
         ncch[NCCH_PROGRAM_ID_AT..NCCH_PROGRAM_ID_AT + 8].copy_from_slice(&title_id.to_le_bytes());
         let code = product_code.as_bytes();
         ncch[NCCH_PRODUCT_CODE_AT..NCCH_PRODUCT_CODE_AT + code.len()].copy_from_slice(code);
+        // Decrypted fixture (same NoCrypto marker 3DSFormat output carries).
+        ncch[0x188 + 7] |= 0x04;
         ncch[NCCH_EXEFS_OFFSET_AT..NCCH_EXEFS_OFFSET_AT + 4]
             .copy_from_slice(&((exefs_relative / 512) as u32).to_le_bytes());
         ncch[NCCH_EXEFS_SIZE_AT..NCCH_EXEFS_SIZE_AT + 4]
@@ -1157,6 +1164,39 @@ mod tests {
         assert!(error.contains("truncated") || error.contains("beyond the end"), "{error}");
     }
 
+    #[test]
+    fn rejects_cia_encrypted_only_by_the_ncch_nocrypto_flag() {
+        // QA0 sample: a retail encrypted base CIA has TMD content flags 0, content
+        // flag 0 and NCCH Flags[3]=0, but NoCrypto=0. The old heuristic accepted it;
+        // the NoCrypto bit must reject it with an actionable decrypt message.
+        let dir = tempdir().unwrap();
+        let mut bytes = synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 0, 0, POKEMON_Y);
+        let contents_offset = bytes.len() - HEADER_LEN;
+        bytes[contents_offset + 0x188 + 7] &= !0x04;
+        assert_eq!(bytes[contents_offset + 0x188 + 3], 0, "Flags[3] stays clear like the retail sample");
+        let path = dir.path().join("retail-encrypted.cia");
+        write_rom(&path, &bytes);
+        let error = detect_rom(&path).unwrap_err().to_string();
+        assert!(error.contains("encrypted"), "{error}");
+        assert!(error.contains("decrypt it first"), "{error}");
+        assert!(error.contains("NoCrypto"), "{error}");
+    }
+
+    #[test]
+    fn accepts_a_decrypted_cia_that_keeps_ncch_flags3_set() {
+        // MHXX / SoS decrypted dumps keep NCCH Flags[3]=1 while NoCrypto=1; the old
+        // heuristic reported them as encrypted. NoCrypto is the decryption marker.
+        let dir = tempdir().unwrap();
+        let mut bytes = synthetic_cia(POKEMON_Y, "CTR-P-EK2A", None, 0, 0, POKEMON_Y);
+        let contents_offset = bytes.len() - HEADER_LEN;
+        bytes[contents_offset + 0x188 + 3] = 1;
+        assert_ne!(bytes[contents_offset + 0x188 + 7] & 0x04, 0);
+        let path = dir.path().join("decrypted-flags3.cia");
+        write_rom(&path, &bytes);
+        let info = detect_rom(&path).unwrap();
+        assert_eq!(info.title_id, "0004000000055E00");
+        assert_eq!(info.container, RomContainer::Cia);
+    }
     #[test]
     fn reads_the_smdh_region_lockout() {
         let dir = tempdir().unwrap();

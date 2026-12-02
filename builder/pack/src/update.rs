@@ -317,10 +317,16 @@ fn validate_update_ncch(
     Ok(())
 }
 
-fn ncch_encrypted(header: &[u8; HEADER_LEN]) -> bool {
-    let flags = &header[0x188..0x190];
-    let no_crypto = flags[7] & 0x04 != 0;
-    !no_crypto && flags[3] != 0
+/// True when the NCCH header does not carry the NoCrypto flag, i.e. the content is
+/// still encrypted.
+///
+/// The TMD content flags and NCCH Flags[3] are not reliable encryption markers: a
+/// retail encrypted base CIA can have TMD content flags 0 and Flags[3] clear while
+/// its NCCH NoCrypto bit is clear (the QA sample that exposed this), and 3DSFormat's
+/// decrypted output sets NoCrypto while it may keep Flags[3] set. Every archive
+/// kind (base, update, DLC) therefore uses the NCCH NoCrypto bit as the one marker.
+pub(crate) fn ncch_encrypted(header: &[u8; HEADER_LEN]) -> bool {
+    header[0x188 + 7] & 0x04 == 0
 }
 
 fn ensure_update_title(title: u64, path: &Path) -> Result<()> {
@@ -443,6 +449,33 @@ mod tests {
         assert!(error.contains("encrypted update"), "{error}");
     }
 
+    #[test]
+    fn rejects_an_update_encrypted_only_by_the_ncch_nocrypto_flag() {
+        // A retail encrypted update can also have NCCH Flags[3]=0 and TMD content
+        // flags 0; only the NCCH NoCrypto bit proves it was decrypted.
+        let mut encrypted = synthetic_ncch(UPDATE_TITLE, "CTR-P-BXXJ");
+        encrypted[0x188 + 7] &= !0x04;
+        assert_eq!(encrypted[0x188 + 3], 0);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("retail-encrypted.cxi");
+        std::fs::write(&path, encrypted).unwrap();
+        let error = inspect(&path).unwrap_err().to_string();
+        assert!(error.contains("encrypted update"), "{error}");
+        assert!(error.contains("decrypt it first"), "{error}");
+    }
+
+    #[test]
+    fn accepts_a_decrypted_raw_update_that_keeps_ncch_flags3_set() {
+        let mut decrypted = synthetic_ncch(UPDATE_TITLE, "CTR-P-BXXJ");
+        decrypted[0x188 + 3] = 1;
+        assert_ne!(decrypted[0x188 + 7] & 0x04, 0);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("decrypted-flags3.cxi");
+        std::fs::write(&path, decrypted).unwrap();
+        let info = inspect(&path).unwrap();
+        assert!(!info.encrypted);
+        assert_eq!(info.base_title_id, BASE_TITLE);
+    }
     #[test]
     fn rejects_a_base_game_as_an_update() {
         let dir = tempfile::tempdir().unwrap();
