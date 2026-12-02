@@ -233,7 +233,16 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_hardware_renderer(enabled)` | Draw the 3D on the host GPU for the next `zk_create` (`0` = software). Process-wide; systems already loaded keep their renderer. Returns `0` |
 | `zk_set_vulkan_library(path)` | Name the MoltenVK framework/dylib to load (`@executable_path/…`, `@rpath/…` or absolute); `0`, or `-1` for NULL/non-UTF-8. Call before `zk_create` |
 | `zk_set_hardware_option(name, value)` | Renderer switches (`gpu_shaders`, `cpu_shaders`, `static_blend`, `float_depth`, …); NULL/empty unsets. `0`, or `-1` for an unknown name/NULL/non-UTF-8. Call before `zk_create` |
-| `zk_set_render_scale(scale)` | Internal 3D render scale of the host-GPU renderer: `1`–`4` (`1` = 400×240, `4` = 1600×960) for the next `zk_create`/`zk_create_presented`; a loaded system keeps its scale (no run-time renderer rebuild), and the software renderer always draws at `1`×. `0`, or `-1` when the scale is outside `1..4` (setting unchanged, reason in `zk_last_error`). Call before the load |
+| `zk_set_render_scale(scale)` | Internal 3D render scale of the host-GPU renderer: `1`–`10` (`1` = 400×240, `10` = 4000×2400) for the next `zk_create`/`zk_create_presented`; high scales cost GPU time and memory and the app labels them as such. A loaded system keeps its scale (no run-time renderer rebuild), and the software renderer always draws at `1`×. `0`, or `-1` when the scale is outside `1..10` (setting unchanged, reason in `zk_last_error`). Call before the load |
+| `zk_set_region(region)` | Console region for the next load: `0` automatic (the title's product code), `1` Japan, `2` America, `3` Europe, `4` Australia, `5` China, `6` Korea, `7` Taiwan. An explicit value is applied after the loader's product-code region, so it beats it. `0`, or `-1` outside `0..7`. Process-wide, next load; `docs/system-settings.md` |
+| `zk_set_country(country)` | Country code cfg reports (`0` = automatic: 49 when the region is America, else 110; otherwise the 3DS code, e.g. 49 US / 110 UK). `0`, or `-1` outside `0..255`. Process-wide, next load |
+| `zk_set_language(language)` | Console language: `0` JA, `1` EN, `2` FR, `3` DE, `4` IT, `5` ES, `6` ZH-CN, `7` KO, `8` NL, `9` PT, `10` RU, `11` ZH-TW. `0`, or `-1` outside `0..11`. Process-wide, next load |
+| `zk_set_clock(millis_since_1900)` | Console clock the next load starts at, ms since 1900; negative uses the device clock (default), zero or more pins it for reproducible runs. Returns `0`. Process-wide, next load |
+| `zk_set_birthday(month, day)` | Birthday cfg reports, month `1..12`, day `1..31` (default 1/1). `0`, or `-1` out of range. Process-wide, next load |
+| `zk_set_texture_sampling(mode)` | Host-GPU texture sampling for the next load: `0` as the game's texture parameters ask (default), `1` nearest, `2` linear. The game's wrapping/mip levels stay and texture-pack pictures keep their own filtering (0023–0029 unchanged). `0`, or `-1` outside `0..2` |
+| `zk_set_disable_right_eye(enabled)` | `1` forces 3D off as the title sees it and keeps the right eye out: the GSP top-screen right-eye buffer and stereo format bits are dropped and the 3D slider reads 0, so only the left eye shows and the presenter stays `StereoMode::Off`. A title that ignores the slider still runs its second-eye draws, but that picture is never read/shown (no per-draw right-eye skipping). `0` (default) leaves the title's 3D alone. Returns `0`. Process-wide, next load |
+| `zk_set_camera_frame(camera, rgba, width, height)` | One camera's picture for the next load's titles, per camera: `0` inner, `1` outer left, `2` outer right (the console's own order is outer right/inner/outer left and the runtime maps the index). RGBA8, copied inside the call, fitted to each frame a title asks for (centre cropped). Limits per camera: 1–4096 per side and at most 32 MiB RGBA. A camera never set gives black frames (no physical camera exists); NULL clears just that camera. `0`, or `-1` for a bad camera index/size (that camera's previous picture stays) |
+| `zk_clear_camera_frame(camera)` | Clears one camera's picture (`0` inner, `1` outer left, `2` outer right: that camera gets black frames), or all three with `-1`. Returns `0`, or `-1` for an index outside `-1..2` |
 | `zk_set_texture_packs(enabled)` | Texture packs for the next `zk_create`/`zk_create_presented` (default on; `0` turns them off). Process-wide; a loaded system keeps what it started with. The pack lives in `data_dir/mods/<title id>/textures` (Citra/Azahar layout); the loader reads nothing when the folder is absent. Returns `0` |
 | `zk_set_dlc_paths(paths, count)` | The decrypted DLC CIAs the next `zk_create`/`zk_create_presented` loads with; `NULL`/`0` clears them. Process-wide, read while a system loads; a loaded system keeps the DLC it started with. Every file is checked before the loader reads it: a decrypted DLC CIA whose title id **low half** equals the base game's, holding readable RomFS contents. Encrypted files, a base game or update CIA (executable code), another game's DLC and incomplete files are refused and logged, never attached (the base game still loads). `0`, or `-1` for a NULL array with a count, a NULL/non-UTF-8/empty path, or more than 64 files (setting unchanged, reason in `zk_last_error`). DLC is data-only and never executed; `docs/dlc.md` has the contract |
 | `zk_dlc_status(system)` | One line on what that handle's load attached (title id, version, path, content indexes) and every file it left out with the reason (encrypted, another game's, incomplete); a NULL handle gets a readable line. Library-owned thread-local pointer like `zk_recompiled_status`. `docs/dlc.md` has the schema |
@@ -582,6 +591,14 @@ Diagnostics (all on stderr, so `idevicesyslog` shows them):
   `texture pack: replacing a WxH Format texture with <file>` or
   `texture pack: keeping the game's WxH Format texture, <file> is an HD
   A4/font atlas`, plus a debug line when the name size/format disagrees.
+- The upstream dump switches need no FFI and are read once, when the first
+  texture is recorded: `ZAKURO_DUMP_TEXTURES=<folder>` saves each requested
+  texture as a Citra-named PNG, scaled by `ZAKURO_DUMP_SCALE` (`1`–`8`,
+  default `1`), and `ZAKURO_TEXTURE_HASHES=<file>` appends its hashes. Set them
+  in the app's environment before the app process starts (a shell diagnostic
+  profile can do that, the same way it sets `ZAKURO_GPU_TIMES`); changing them
+  later needs an app restart, and an app-sandbox path (Documents, Caches) is
+  fine as long as the app can write it. See `docs/system-settings.md`.
 - A host coverage check reads a `ZAKURO_TEXTURE_HASHES` dump and the original
   pack (no renaming needed) and prints both fractions, plus an optional
   `pack.json` `textures` mapping for the pictures that were requested:
@@ -834,6 +851,22 @@ cd third_party/zakuro
 cargo test -p zakuro-ios --lib dlc
 ```
 
+The 0.5.0 console settings have host tests in `src/settings.rs` (the region
+table and invalid values, country/language/clock/birthday reaching `Config`,
+texture sampling and the right eye reaching `Config`, the camera frame
+copy/replace/clear/limits life cycle), plus the patched core/GPU's tests for the
+region override order (`loader::tests::app_settings_beat_the_title_and_force_3d_off`),
+the cfg country/birthday (`services::cfg::tests::the_birthday_and_country_follow_the_config`),
+the right-eye framebuffer drop (`tests::keeping_the_right_eye_out_drops_its_framebuffer`)
+and the GPU filter override
+(`raster::hardware::tests::the_apps_sampling_mode_overrides_the_games_filter`).
+The integration tests build a synthetic game, so they need no ROM:
+
+```bash
+cd third_party/zakuro
+cargo test -p zakuro-ios --lib settings
+```
+
 ## Layout
 
 ```text
@@ -844,8 +877,11 @@ src/savestate.rs  saved states: size/copy/discard/load FFI, container preflight
 src/cheats.rs    cheat file FFI: load/save/count/json/set_enabled, atomic write
 src/dlc.rs       DLC: pending paths, per-load preflight (title low half, decryption,
                  content RomFS, executable-code refusal), per-handle status reports
+src/settings.rs  console settings (region/country/language/clock/birthday), texture
+                 sampling, right-eye off, camera picture: pending store + FFI
 docs/dlc.md      DLC data contract and C ABI for the app (ios-ui, T-DLC3)
 docs/texture-coverage.md  texture pack coverage report contract (patch 0029, T-D2)
+docs/system-settings.md   console settings / camera C ABI and value tables (0.5.0)
 src/perf.rs      frame-time logging and profiler helpers
 build.rs         linked-build title ID validation
 Cargo.toml       staticlib crate; `linked` and `profiling` features

@@ -72,7 +72,7 @@
 //!
 //! The internal resolution the host-GPU renderer draws the 3D at is a separate,
 //! process-wide switch: [`zk_set_render_scale`] picks 1x (the console's own
-//! 400×240, the default) to 4x, and the value is read when a system loads, like
+//! 400×240, the default) to 10x, and the value is read when a system loads, like
 //! the renderer switch. The software PICA200 always draws at 1x.
 //!
 //! ## Presentation on a CAMetalLayer
@@ -129,6 +129,24 @@
 //! RomFS and never executed. `ios/zakuro-ios/docs/dlc.md` has the data contract
 //! and the app-facing signature.
 //!
+//! ## Console settings
+//!
+//! The app's Settings pages can set what the console reports and how the 3D is
+//! drawn for the next load: [`zk_set_region`] (with
+//! [`zk_set_country`] and [`zk_set_language`]), [`zk_set_clock`],
+//! [`zk_set_birthday`], [`zk_set_texture_sampling`] (the game's own filtering,
+//! nearest or linear), [`zk_set_disable_right_eye`] (force 3D off and keep the
+//! right eye out of the picture) and [`zk_set_camera_frame`] /
+//! [`zk_clear_camera_frame`] for the camera pictures the titles see, one
+//! picture (or black frames) per console camera (inner, outer left, outer
+//! right). All of them are
+//! process-wide, apply to the next [`zk_create`] / [`presenter::zk_create_presented`]
+//! and never touch a system already loaded; the camera frame stays until it is
+//! replaced or cleared. The values, ranges and the exact behaviour are in
+//! `ios/zakuro-ios/docs/system-settings.md` and `ios/ZakuroBridge.h`; they only
+//! pick values the guest reads or the renderer samples with, so the AOT-only
+//! path is unchanged.
+//!
 //! Zakuro's own `log` records (the loader's linked-code warnings, GPU warnings)
 //! are forwarded to stderr by [`zk_create`], because an iOS app installs no
 //! logger and they would otherwise be dropped.
@@ -153,6 +171,7 @@ mod gamepack;
 mod perf;
 mod presenter;
 mod savestate;
+mod settings;
 
 thread_local! {
     /// Last failure recorded on the current thread; empty when there is none.
@@ -427,15 +446,16 @@ fn hardware_requested() -> bool {
 
 /// Internal render resolution: the scale [`zk_create`] and
 /// [`presenter::zk_create_presented`] hand the loader as `Config.resolution`,
-/// where `1` is the 3DS's own 400×240 and `4` is 1600×960.
+/// where `1` is the 3DS's own 400×240 and `10` is 4000×2400.
 ///
 /// The loader builds the renderer once, while it loads a system, so a new scale
 /// applies to the next load and never rebuilds a loaded system's renderer.
 const DEFAULT_RENDER_SCALE: u32 = 1;
 /// Smallest accepted internal scale: the console's own pixels.
 const MIN_RENDER_SCALE: u32 = 1;
-/// Largest accepted internal scale: 4x (1600×960), 16 times the pixels of 1x.
-const MAX_RENDER_SCALE: u32 = 4;
+/// Largest accepted internal scale: 10x (4000×2400), 100 times the pixels of 1x.
+/// Very high scales cost GPU time and memory; the app labels them as such.
+const MAX_RENDER_SCALE: u32 = 10;
 
 /// The process-wide internal render scale; see [`zk_set_render_scale`].
 static RENDER_SCALE: AtomicU32 = AtomicU32::new(DEFAULT_RENDER_SCALE);
@@ -474,7 +494,7 @@ fn texture_packs_enabled() -> bool {
 }
 
 /// Stores a new render scale, or leaves the old one and returns `false` for a
-/// value outside `1..=4`.
+/// value outside `1..=10`.
 fn store_render_scale(scale: u32) -> bool {
     if !(MIN_RENDER_SCALE..=MAX_RENDER_SCALE).contains(&scale) {
         return false;
@@ -919,8 +939,10 @@ fn log_linked_outcome(system: &System) {
 /// `zk_create`, the saved-state calls (`zk_save_state_size`,
 /// `zk_save_state_copy`, `zk_load_state`), the cheat calls (`zk_cheats_load`,
 /// `zk_cheats_save`, `zk_cheats_set_enabled`), the hardware switches and the
-/// presenter calls, and `zk_set_dlc_paths` record their failures here; a
-/// successful `zk_create`, state measurement/copy/load or cheat
+/// presenter calls, `zk_set_dlc_paths` and the console settings calls
+/// (`zk_set_region`, `zk_set_country`, `zk_set_language`, `zk_set_birthday`,
+/// `zk_set_texture_sampling`, `zk_set_camera_frame`) record their failures
+/// here; a successful `zk_create`, state measurement/copy/load or cheat
 /// load/save/enable clears the message.
 ///
 /// The returned pointer is owned by this library and remains valid until the
@@ -980,7 +1002,8 @@ pub extern "C" fn zk_linked_program_id() -> u64 {
 /// This is also where the diagnostics start: it installs the stderr logger that
 /// forwards Zakuro's own records, logs whether the code linked into this build
 /// (if any) is running, checks the DLC paths [`zk_set_dlc_paths`] stored
-/// against the base game before the loader reads them, and resets the
+/// against the base game before the loader reads them, applies the console
+/// settings and camera frame the [`settings`] calls stored, and resets the
 /// frame-time window reported by [`zk_last_frame_micros`] and the periodic
 /// `zk_perf` line.
 #[no_mangle]
@@ -1090,6 +1113,13 @@ pub(crate) fn create_system(
     // this is where a new scale takes effect: there is no run-time rebuild of a
     // loaded system's renderer, and the software renderer stays at 1x.
     config.resolution = render_scale();
+    // The console settings from the app's Settings pages: region (which beats
+    // the title's product code once the loader has read it), country, language,
+    // clock, birthday, texture sampling and right-eye rendering. Their defaults
+    // change nothing, and they only pick values the guest reads or the renderer
+    // samples with.
+    settings::apply(&mut config);
+    settings::log_applied();
 
     // One game's AOT code can be linked into the app instead (`scripts/README.md`). The
     // loader checks its title ID and interface version, and interprets instead
@@ -1187,6 +1217,18 @@ pub(crate) fn create_system(
                 eprintln!("zk_create: profiling build, sampling guest PCs from the first frame");
                 system
             };
+            let mut system = system;
+            // The cameras the title sees, when the app handed pictures: the core
+            // camera service scales each to the frame the title asks for; a
+            // camera the app set none for gives black frames (the "no camera"
+            // choice), and with none set at all every camera does.
+            if let Some(cameras) = settings::cameras() {
+                eprintln!(
+                    "zk_create: camera: the app's per-camera pictures ({}) are the camera source (no physical camera)",
+                    settings::camera_summary()
+                );
+                system.camera = Some(Box::new(cameras));
+            }
             log_linked_outcome(&system);
             log_hardware_outcome(&system);
             log_presentation_outcome(&system, presented);
@@ -1485,7 +1527,7 @@ pub extern "C" fn zk_set_hardware_renderer(enabled: i32) -> i32 {
 /// the software PICA200 always draws at 1x. A higher scale costs GPU time and
 /// memory, and the presenter scales the larger screens down to its layer.
 ///
-/// Returns 0, or -1 when `scale` is outside 1..=4; the setting is then
+/// Returns 0, or -1 when `scale` is outside 1..=10; the setting is then
 /// unchanged and the reason goes to [`zk_last_error`] on the calling thread.
 #[no_mangle]
 pub extern "C" fn zk_set_render_scale(scale: u32) -> i32 {
@@ -2377,7 +2419,7 @@ mod tests {
     }
 
     #[test]
-    fn render_scale_accepts_one_to_four() {
+    fn render_scale_accepts_one_to_ten() {
         let (_section, _reset) = render_scale_test_section();
         for scale in MIN_RENDER_SCALE..=MAX_RENDER_SCALE {
             assert_eq!(
@@ -2391,10 +2433,10 @@ mod tests {
     }
 
     #[test]
-    fn render_scale_rejects_values_outside_one_to_four() {
+    fn render_scale_rejects_values_outside_one_to_ten() {
         let (_section, _reset) = render_scale_test_section();
         assert_eq!(zk_set_render_scale(2), 0);
-        for scale in [0u32, MAX_RENDER_SCALE + 1, 5, 100, u32::MAX] {
+        for scale in [0u32, MAX_RENDER_SCALE + 1, 100, u32::MAX] {
             clear_last_error();
             assert_eq!(
                 zk_set_render_scale(scale),
@@ -2402,7 +2444,7 @@ mod tests {
                 "scale {scale} must be refused"
             );
             let message = last_error_text().expect("a refused scale must set an error");
-            assert!(message.contains("outside 1..=4"), "unexpected: {message}");
+            assert!(message.contains("outside 1..=10"), "unexpected: {message}");
             assert_eq!(
                 render_scale(),
                 2,
