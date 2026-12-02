@@ -219,6 +219,9 @@ public sealed class LauncherServices
     /// <summary>Decrypted game-update import/extract/AOT service (pack CLI + workspace).</summary>
     public UpdatePackageService? CreateUpdatePackageService() => Pack is null ? null : new UpdatePackageService(_workspace, Pack);
 
+    /// <summary>DLC import/remove service; null when the pack CLI is missing.</summary>
+    public DlcPackageService? CreateDlcPackageService() => Pack is null ? null : new DlcPackageService(_workspace, Pack);
+
     /// <summary>
     /// Deploy pre-check: the five green/red prerequisites the Deploy page shows before the
     /// user presses Deploy. Every probe is best-effort, so a missing tool, an unreachable

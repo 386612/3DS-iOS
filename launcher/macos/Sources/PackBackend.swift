@@ -73,6 +73,8 @@ protocol PackBackend: AnyObject {
     func inspectUpdate(_ path: String) async throws -> UpdateInspection
     /// Extract content 0 of a decrypted update for the local AOT build.
     func extractUpdateContentZero(_ path: String, output: String) async throws -> UpdateInspection
+    /// Inspect one decrypted DLC CIA (data-only; rejects encrypted/non-DLC archives).
+    func inspectDlc(_ path: String) async throws -> DlcInspection
     /// Export one game's portable .32a build package into workspace/builds. The
     /// Rust CLI owns the manifest format and bundles the ROM it can find (the
     /// package copy, the queued ROM path or workspace/launcher-roms).
@@ -539,6 +541,35 @@ final class PackCLI: PackBackend {
         return inspection
     }
 
+    func inspectDlc(_ path: String) async throws -> DlcInspection {
+        let result = try await run(["dlc", "inspect", path, "--json"])
+        guard result.succeeded, let inspection = parseDlcInspection(result.stdout) else {
+            throw LauncherFailure(
+                code: "dlc_inspect_failed",
+                message: "Could not read the DLC archive. It must be a decrypted DLC CIA (data-only, not a base game or update).",
+                hint: tailHint(result),
+                detail: result.combined,
+                exitCode: result.exitCode
+            )
+        }
+        return inspection
+    }
+
+    private func parseDlcInspection(_ text: String) -> DlcInspection? {
+        guard let data = text.data(using: .utf8),
+              let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        guard let dlcTitle = parsed["dlcTitleID"] as? String,
+              let base = parsed["baseTitleID"] as? String else { return nil }
+        let version = (parsed["version"] as? NSNumber)?.uint32Value ?? 0
+        let encrypted = parsed["encrypted"] as? Bool ?? false
+        let contents = (parsed["contents"] as? [[String: Any]] ?? []).compactMap { item -> UpdateContentInfo? in
+            guard let index = (item["index"] as? NSNumber)?.uint16Value,
+                  let bytes = (item["bytes"] as? NSNumber)?.int64Value else { return nil }
+            return UpdateContentInfo(index: index, bytes: bytes, encrypted: item["encrypted"] as? Bool ?? false)
+        }
+        return DlcInspection(dlcTitleID: dlcTitle, baseTitleID: base, version: version, contents: contents, encrypted: encrypted)
+    }
+
     private func parseUpdateInspection(_ text: String) -> UpdateInspection? {
         guard let data = text.data(using: .utf8),
               let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
@@ -618,5 +649,9 @@ extension PackBackend {
 
     func extractUpdateContentZero(_ path: String, output: String) async throws -> UpdateInspection {
         throw LauncherFailure(code: "update_unavailable", message: "Update extraction is unavailable in this backend.", hint: "Use the live launcher with the desktop pack CLI.", detail: path, exitCode: nil)
+    }
+
+    func inspectDlc(_ path: String) async throws -> DlcInspection {
+        throw LauncherFailure(code: "dlc_unavailable", message: "DLC inspection is unavailable in this backend.", hint: "Use the live launcher with the desktop pack CLI.", detail: path, exitCode: nil)
     }
 }

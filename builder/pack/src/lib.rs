@@ -28,6 +28,7 @@
 
 pub mod builds;
 pub mod catalog;
+pub mod dlc;
 pub mod error;
 pub mod gameinfo;
 pub mod ops;

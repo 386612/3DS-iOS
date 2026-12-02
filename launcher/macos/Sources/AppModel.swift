@@ -985,6 +985,7 @@ final class AppModel: ObservableObject {
         }
         refreshTexturePacks()
         refreshUpdates()
+        refreshDlcs()
     }
 
     /// Re-read the optional texture pack for every library game from the portable workspace.
@@ -1026,6 +1027,137 @@ final class AppModel: ObservableObject {
 
     /// Import a decrypted update CIA for an existing base game. Encrypted updates
     /// fail through the pack CLI before anything is stored.
+    /// Re-read the optional DLC CIAs for every library game from the portable workspace.
+    /// Metadata lives in out/launcher-dlc/<BASE_TITLEID>/dlc.json; the CIAs beside it are
+    /// the ones pushed to Documents/Games/<BASE_TITLEID>/dlc/.
+    private func refreshDlcs() {
+        let dlcRoot = pack.outRoot.appendingPathComponent("launcher-dlc")
+        for index in games.indices {
+            let directory = dlcRoot.appendingPathComponent(games[index].titleID.uppercased())
+            let metadataPath = directory.appendingPathComponent("dlc.json")
+            guard let data = try? Data(contentsOf: metadataPath),
+                  let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
+                games[index].dlc = []
+                continue
+            }
+            var list: [DlcPackageInfo] = []
+            for object in array {
+                guard let dlcTitle = object["dlcTitleID"] as? String,
+                      let base = object["baseTitleID"] as? String else { continue }
+                let fileName = object["fileName"] as? String ?? (dlcTitle + ".cia")
+                let path = directory.appendingPathComponent(fileName).path
+                guard FileProbe.exists(path) else { continue }
+                list.append(DlcPackageInfo(
+                    dlcTitleID: dlcTitle,
+                    baseTitleID: base,
+                    version: (object["version"] as? NSNumber)?.uint32Value ?? 0,
+                    contentCount: (object["contentCount"] as? NSNumber)?.intValue ?? 0,
+                    ciaPath: path,
+                    bytes: (object["bytes"] as? NSNumber)?.int64Value ?? 0,
+                    sha256: object["sha256"] as? String ?? ""
+                ))
+            }
+            games[index].dlc = list.sorted { $0.dlcTitleID < $1.dlcTitleID }
+        }
+    }
+
+    /// True for a 0004008C... DLC title id.
+    static func isDlcTitle(_ titleID: String) -> Bool {
+        let normalized = titleID.uppercased()
+        guard normalized.count == 16, normalized.allSatisfy({ $0.isHexDigit }) else { return false }
+        return normalized.hasPrefix("0004008C")
+    }
+
+    /// Import (or replace) one decrypted DLC CIA for this base game. DLC is data-only:
+    /// no AOT build; the launcher stores it in the workspace and the Documents push
+    /// copies it to Documents/Games/<BASE_TITLEID>/dlc/ for the iOS app to discover.
+    func importDlc(titleID: String, sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        do {
+            let inspection = try await pack.inspectDlc(sourcePath)
+            guard inspection.baseTitleID.caseInsensitiveCompare(titleID) == .orderedSame else {
+                banner = Banner(kind: .error, title: strings.dlcImportFailed, message: strings.dlcBaseMismatch)
+                return
+            }
+            guard AppModel.isDlcTitle(inspection.dlcTitleID) else {
+                banner = Banner(kind: .error, title: strings.dlcImportFailed, message: strings.dlcTitleInvalid)
+                return
+            }
+            if inspection.encrypted {
+                banner = Banner(kind: .error, title: strings.dlcImportFailed, message: strings.dlcEncrypted)
+                return
+            }
+            let baseTitle = game.titleID.uppercased()
+            let directory = pack.outRoot.appendingPathComponent("launcher-dlc").appendingPathComponent(baseTitle)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let fileName = inspection.dlcTitleID.uppercased() + ".cia"
+            let target = directory.appendingPathComponent(fileName)
+            if FileProbe.exists(target.path) {
+                try FileManager.default.removeItem(at: target)
+            }
+            try FileManager.default.copyItem(atPath: sourcePath, toPath: target.path)
+            let bytes = FileProbe.size(target.path) ?? FileProbe.size(sourcePath) ?? 0
+            let sha = FileProbe.sha256(ofFile: target.path) ?? ""
+            try writeDlcMetadata(
+                directory: directory,
+                dlcTitleID: fileName.replacingOccurrences(of: ".cia", with: ""),
+                baseTitleID: baseTitle,
+                version: inspection.version,
+                contentCount: inspection.contents.count,
+                fileName: fileName,
+                bytes: bytes,
+                sha256: sha
+            )
+            refreshDlcs()
+            banner = Banner(kind: .success, title: strings.dlcImportDone,
+                            message: strings.dlcStatus(fileName, inspection.version, inspection.contents.count))
+            appendLog(.success, "dlc", "imported " + fileName + " for " + baseTitle + " (data-only, " + String(inspection.contents.count) + " content(s))")
+        } catch let failure as LauncherFailure {
+            banner = Banner(kind: .error, title: strings.dlcImportFailed, message: failure.message)
+            appendLog(.warn, "dlc", "import failed: " + failure.code + " " + failure.message)
+        } catch {
+            banner = Banner(kind: .error, title: strings.dlcImportFailed, message: error.localizedDescription)
+            appendLog(.warn, "dlc", "import failed: " + error.localizedDescription)
+        }
+    }
+
+    /// Remove every imported DLC of this base game; the next deploy clears the phone's dlc/ folder.
+    func removeDlc(titleID: String) {
+        let baseTitle = titleID.uppercased()
+        let directory = pack.outRoot.appendingPathComponent("launcher-dlc").appendingPathComponent(baseTitle)
+        if FileProbe.exists(directory.path) {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        updateGame(titleID) { entry in entry.dlc = [] }
+        refreshDlcs()
+        banner = Banner(kind: .info, title: strings.dlcRemoveDone, message: baseTitle)
+        appendLog(.info, "dlc", "removed the imported DLC for " + baseTitle + "; the next deploy clears Documents/Games/" + baseTitle + "/dlc")
+    }
+
+    private func writeDlcMetadata(directory: URL, dlcTitleID: String, baseTitleID: String, version: UInt32,
+                                  contentCount: Int, fileName: String, bytes: Int64, sha256: String) throws {
+        let metadataPath = directory.appendingPathComponent("dlc.json")
+        var entries: [[String: Any]] = []
+        if let data = try? Data(contentsOf: metadataPath),
+           let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] {
+            entries = array.filter { ($0["dlcTitleID"] as? String)?.caseInsensitiveCompare(dlcTitleID) != .orderedSame }
+        }
+        entries.append([
+            "dlcTitleID": dlcTitleID,
+            "baseTitleID": baseTitleID,
+            "version": version,
+            "contentCount": contentCount,
+            "fileName": fileName,
+            "bytes": bytes,
+            "sha256": sha256,
+        ])
+        entries.sort { (($0["dlcTitleID"] as? String) ?? "") < (($1["dlcTitleID"] as? String) ?? "") }
+        let data = try JSONSerialization.data(withJSONObject: entries, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: metadataPath)
+    }
+
     func importUpdate(titleID: String, sourcePath: String) async {
         guard beginBusy() else { return }
         defer { endBusy() }
@@ -1808,6 +1940,9 @@ final class AppModel: ObservableObject {
         let remoteUpdate = plan.remoteDirectory + "/" + PushPlanner.updateFileName
         appendLog(.command, "devpush", "rm " + remoteUpdate + " (refreshing the optional update)")
         try await bridge.remove(bundleID: bundleID, path: remoteUpdate, udid: device.udid)
+        let remoteDlc = PushPlanner.dlcDirectory(for: titleID)
+        appendLog(.command, "devpush", "rm " + remoteDlc + " (refreshing the optional DLC)")
+        try await bridge.remove(bundleID: bundleID, path: remoteDlc, udid: device.udid)
         let remoteDirectories = Set(plan.files.map { ($0.remotePath as NSString).deletingLastPathComponent })
             .filter { !$0.isEmpty }
             .sorted { $0.split(separator: "/").count < $1.split(separator: "/").count }

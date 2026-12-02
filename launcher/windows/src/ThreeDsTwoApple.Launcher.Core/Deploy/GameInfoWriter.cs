@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.Models;
 using ThreeDsTwoApple.Launcher.Core.Util;
 
@@ -17,6 +18,19 @@ public sealed record GameInfoRom(
     [property: JsonPropertyName("sha256")]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Sha256);
+
+/// <summary>
+/// One decrypted DLC CIA pushed to <c>Documents/Games/&lt;BASE_TITLEID&gt;/dlc/</c>.
+/// The iOS app scans that folder itself (the runtime receives the paths through
+/// <c>zk_set_dlc_paths</c>); this block is launcher/debug metadata only.
+/// </summary>
+public sealed record GameInfoDlc(
+    [property: JsonPropertyName("file")] string File,
+    [property: JsonPropertyName("titleID")] string TitleID,
+    [property: JsonPropertyName("version")] uint Version,
+    [property: JsonPropertyName("size")] long Size,
+    [property: JsonPropertyName("sha256")] string Sha256,
+    [property: JsonPropertyName("contentCount")] int ContentCount);
 
 /// <summary>Optional decrypted update CIA associated with the base game.</summary>
 public sealed record GameInfoUpdate(
@@ -89,7 +103,8 @@ public sealed record GameInfoDocument(
     [property: JsonPropertyName("region")] string? Region = null,
     [property: JsonPropertyName("cover")] string? Cover = null,
     [property: JsonPropertyName("texturePack")] GameInfoTexturePack? TexturePack = null,
-    [property: JsonPropertyName("update")] GameInfoUpdate? Update = null);
+    [property: JsonPropertyName("update")] GameInfoUpdate? Update = null,
+    [property: JsonPropertyName("dlc")] IReadOnlyList<GameInfoDlc>? Dlc = null);
 
 /// <summary>Builds and writes the pushed GameInfo.json (single writer for the launcher).</summary>
 public static class GameInfoWriter
@@ -162,7 +177,8 @@ public static class GameInfoWriter
         TexturePackInfo? texturePack = null,
         string? romFileName = null,
         UpdatePackageInfo? update = null,
-        bool includeRomSha256 = true)
+        bool includeRomSha256 = true,
+        IReadOnlyList<DlcPackageInfo>? dlc = null)
     {
         var normalizedTitle = NormalizeTitleId(titleId);
         if (includeRomSha256)
@@ -193,6 +209,7 @@ public static class GameInfoWriter
         }
         var textureMetadata = NormalizeTexturePack(texturePack, normalizedTitle);
         var updateMetadata = NormalizeUpdate(update, normalizedTitle);
+        var dlcMetadata = NormalizeDlc(dlc, normalizedTitle);
         return new GameInfoDocument(
             LauncherInfo.GameInfoSchemaVersion,
             normalizedTitle,
@@ -214,7 +231,8 @@ public static class GameInfoWriter
             TrimOptional(region, nameof(region), 40),
             NormalizeCover(cover),
             textureMetadata,
-            updateMetadata);
+            updateMetadata,
+            dlcMetadata);
     }
 
     public static async Task WriteAsync(string path, GameInfoDocument document, CancellationToken cancellationToken = default)
@@ -366,6 +384,58 @@ public static class GameInfoWriter
             texturePack.Bytes,
             texturePack.Sha256.ToLowerInvariant(),
             LauncherInfo.DocumentsDataRelativePath + "/" + normalizedTitle + "/mods/" + normalizedTitle + "/textures");
+    }
+
+    /// <summary>
+    /// Validate the optional DLC list: every entry belongs to this base game, has a
+    /// 0004008C title id and a pushed dlc/ file name. Sorted for deterministic JSON;
+    /// an empty list is omitted so a game without DLC keeps the exact old manifest.
+    /// </summary>
+    private static IReadOnlyList<GameInfoDlc>? NormalizeDlc(IReadOnlyList<DlcPackageInfo>? dlc, string normalizedTitle)
+    {
+        if (dlc is null || dlc.Count == 0)
+        {
+            return null;
+        }
+        if (dlc.Count > 32)
+        {
+            throw new ArgumentException("At most 32 DLC files can be recorded for one game.", nameof(dlc));
+        }
+        var entries = new SortedDictionary<string, GameInfoDlc>(StringComparer.Ordinal);
+        foreach (var item in dlc)
+        {
+            if (item is null)
+            {
+                throw new ArgumentException("DLC metadata must not be null.", nameof(dlc));
+            }
+            var dlcTitle = NormalizeTitleId(item.DlcTitleID);
+            if (!DlcPackageService.IsDlcTitle(dlcTitle))
+            {
+                throw new ArgumentException("DLC title ID " + dlcTitle + " is not a DLC title (0004008C...).", nameof(dlc));
+            }
+            if (!string.Equals(NormalizeTitleId(item.BaseTitleID), normalizedTitle, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("DLC metadata belongs to a different base title.", nameof(dlc));
+            }
+            var fileName = Path.GetFileName(item.CiaFileName ?? string.Empty);
+            if (string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".cia", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("DLC metadata needs a .cia file name.", nameof(dlc));
+            }
+            if (item.CiaBytes <= 0 || item.ContentCount <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(dlc), "DLC size and content count must be positive.");
+            }
+            ValidateSha256(item.CiaSha256, nameof(dlc));
+            entries[dlcTitle] = new GameInfoDlc(
+                "dlc/" + fileName,
+                dlcTitle,
+                item.Version,
+                item.CiaBytes,
+                item.CiaSha256.ToLowerInvariant(),
+                item.ContentCount);
+        }
+        return entries.Values.ToList();
     }
 
     /// <summary>The cover is a fixed file name pushed next to the ROM, never a path.</summary>

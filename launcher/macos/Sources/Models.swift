@@ -175,6 +175,8 @@ struct GameEntry: Identifiable, Equatable {
     var texturePack: TexturePackInfo? = nil
     /// Optional decrypted update CIA associated with this base game (out/launcher-updates/<BASE_TITLEID>).
     var update: UpdatePackageInfo? = nil
+    /// Optional decrypted DLC CIAs associated with this base game (out/launcher-dlc/<BASE_TITLEID>).
+    var dlc: [DlcPackageInfo] = []
 
     var packIsReal: Bool { (packFormat ?? "") == "macho" }
     var isAOTReady: Bool { packIsReal && phase != .failed }

@@ -308,6 +308,12 @@ private struct GameCard: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(model.isBusy)
                 .help(game.update.map { $0.updateTitleID } ?? strings.updateNone)
+                Button(strings.dlcMenu) {
+                    dlcMenu()
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(model.isBusy)
+                .help(game.dlc.first.map { $0.dlcTitleID } ?? strings.dlcNone)
                 Spacer(minLength: 0)
                 Button(role: .destructive) {
                     showingRemove = true
@@ -401,6 +407,40 @@ private struct GameCard: View {
         panel.allowedContentTypes = [UTType(filenameExtension: "cia") ?? .data]
         if panel.runModal() == .OK, let url = panel.urls.first {
             Task { await model.importUpdate(titleID: game.titleID, sourcePath: url.path) }
+        }
+    }
+
+    /// Compact DLC actions: import a decrypted DLC .cia or remove the game's DLC.
+    private func dlcMenu() {
+        let alert = NSAlert()
+        alert.messageText = strings.dlcMenu
+        alert.informativeText = game.dlc.first.map {
+            strings.dlcStatus($0.fileName, $0.version, $0.contentCount)
+        } ?? strings.dlcNone
+        var actions: [() -> Void] = []
+        alert.addButton(withTitle: strings.dlcImport)
+        actions.append { chooseDlc() }
+        if !game.dlc.isEmpty {
+            alert.addButton(withTitle: strings.dlcRemove)
+            actions.append { model.removeDlc(titleID: game.titleID) }
+        }
+        alert.addButton(withTitle: strings.cancel)
+        let response = alert.runModal()
+        let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        if index >= 0 && index < actions.count {
+            actions[index]()
+        }
+    }
+
+    private func chooseDlc() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = strings.dlcImport
+        panel.allowedContentTypes = [UTType(filenameExtension: "cia") ?? .data]
+        if panel.runModal() == .OK, let url = panel.urls.first {
+            Task { await model.importDlc(titleID: game.titleID, sourcePath: url.path) }
         }
     }
 

@@ -101,6 +101,7 @@
                       <TextBlock Text="{Binding PackLine}" FontSize="12" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding TexturePackLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding UpdateLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding DlcLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
                       <!-- Build status: cache label when current (accent) or the exact rebuild reason (warning). -->
                       <TextBlock Text="{Binding BuildStatusText}" FontSize="11" TextWrapping="Wrap"
                                  Foreground="{DynamicResource AppAccentBrush}" IsVisible="{Binding IsBuildCurrent}" />
@@ -121,6 +122,8 @@
                       <Button Content="{Binding UpdateImportLabel}" Command="{Binding ImportUpdateCommand}" Classes="ghost" Margin="0,0,8,6" />
                       <Button Content="{Binding UpdateBuildLabel}" Command="{Binding BuildUpdateCommand}" Classes="ghost" IsVisible="{Binding HasUpdate}" Margin="0,0,8,6" />
                       <Button Content="{Binding UpdateRemoveLabel}" Command="{Binding RemoveUpdateCommand}" Classes="ghost" IsVisible="{Binding HasUpdate}" Margin="0,0,8,6" />
+                      <Button Content="{Binding DlcImportLabel}" Command="{Binding ImportDlcCommand}" Classes="ghost" Margin="0,0,8,6" />
+                      <Button Content="{Binding DlcRemoveLabel}" Command="{Binding RemoveDlcCommand}" Classes="ghost" IsVisible="{Binding HasDlc}" Margin="0,0,8,6" />
                       <Button Content="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" Classes="danger" Margin="0,0,0,6" />
                     </WrapPanel>
                   </Grid>

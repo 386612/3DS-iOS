@@ -239,6 +239,54 @@ enum SelfCheckFlow {
                oneAction.games.count == 1
                && oneAction.logs.contains { $0.message.contains("packages add") && $0.message.contains("--force") })
 
+
+        // 20. DLC (task-7 DLC2): import/associate by the low title bits, additive
+        // GameInfo metadata, Documents push path and remove-clears-workspace.
+        let dlcModel = AppModel.mock(scenario: .library)
+        dlcModel.resetForSelfCheck()
+        dlcModel.games = MockFixtures.games()
+        let dlcSourceURL = MockFixtures.root.appendingPathComponent("selfcheck-dlc.cia")
+        try? Data([9, 9, 9, 9, 9, 9, 9, 9]).write(to: dlcSourceURL)
+        await dlcModel.importDlc(titleID: MockFixtures.titlePokemonY, sourcePath: dlcSourceURL.path)
+        let dlcGame = dlcModel.game(id: MockFixtures.titlePokemonY)
+        expect("dlc: import associates one decrypted DLC",
+               dlcGame?.dlc.count == 1 && dlcGame?.dlc.first?.dlcTitleID.hasPrefix("0004008C") == true,
+               String(describing: dlcGame?.dlc))
+        expect("dlc: import stores the CIA and metadata in the workspace",
+               dlcGame?.dlc.first.map { FileProbe.exists($0.ciaPath) } == true
+               && FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titlePokemonY.uppercased() + "/dlc.json").path))
+        let dlcManifest = try? await dlcModel.pack.readManifest(titleID: MockFixtures.titlePokemonY)
+        var dlcPlan: PushPlan?
+        if let dlcManifest, let dlcGame {
+            dlcPlan = try? PushPlanner(outRoot: MockFixtures.outRoot, bundleID: MockFixtures.installedShellBundleID).plan(
+                game: dlcGame,
+                manifest: dlcManifest,
+                device: nil,
+                stagingDirectory: MockFixtures.root.appendingPathComponent("selfcheck-dlc-push")
+            )
+        }
+        let dlcFile = dlcPlan?.files.first { $0.name.hasPrefix("dlc/") }
+        expect("dlc: push plan writes Documents/Games/<BASE>/dlc/<dlc>.cia",
+               dlcFile?.remotePath == "Documents/Games/" + MockFixtures.titlePokemonY.uppercased() + "/dlc/" + ((dlcGame?.dlc.first?.dlcTitleID ?? "") + ".cia"),
+               dlcFile?.remotePath ?? "nil")
+        var dlcManifestJSON: [String: Any]?
+        if let dlcPlan, let data = try? Data(contentsOf: URL(fileURLWithPath: dlcPlan.files.first { $0.name == PushPlanner.gameInfoFileName }?.localPath ?? "")) {
+            dlcManifestJSON = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        }
+        let dlcEntry = (dlcManifestJSON?["dlc"] as? [[String: Any]])?.first
+        expect("dlc: GameInfo carries the additive dlc metadata (file/version/size/sha256/contentCount)",
+               (dlcEntry?["file"] as? String)?.hasPrefix("dlc/") == true
+               && dlcEntry?["titleID"] != nil && dlcEntry?["version"] != nil && dlcEntry?["size"] != nil
+               && dlcEntry?["sha256"] != nil && dlcEntry?["contentCount"] != nil,
+               String(describing: dlcEntry))
+        await dlcModel.importDlc(titleID: MockFixtures.titlePokemonY, sourcePath: MockFixtures.root.appendingPathComponent("encrypted-dlc.cia").path)
+        expect("dlc: an encrypted or non-DLC archive is refused and keeps the imported DLC",
+               dlcModel.game(id: MockFixtures.titlePokemonY)?.dlc.count == 1 && dlcModel.banner?.kind == .error)
+        dlcModel.removeDlc(titleID: MockFixtures.titlePokemonY)
+        expect("dlc: remove clears the association and the workspace folder",
+               dlcModel.game(id: MockFixtures.titlePokemonY)?.dlc.isEmpty == true
+               && !FileProbe.exists(MockFixtures.outRoot.appendingPathComponent("launcher-dlc/" + MockFixtures.titlePokemonY.uppercased()).path))
+
         return checks
     }
 }

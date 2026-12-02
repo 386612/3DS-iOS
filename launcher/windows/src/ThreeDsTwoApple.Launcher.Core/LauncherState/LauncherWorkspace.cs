@@ -124,6 +124,16 @@ public sealed class LauncherWorkspace
     public string UpdateContentZeroPath(string baseTitleId) =>
         Path.Combine(UpdateDirectory(baseTitleId), "content0.cxi");
 
+    /// <summary>Workspace root for the game's decrypted DLC CIAs (data-only; never pushed as a ROM).</summary>
+    public string DlcRoot => Path.Combine(Root, "dlc");
+
+    public string DlcDirectory(string baseTitleId) =>
+        Path.Combine(DlcRoot, ThreeDsTwoApple.Launcher.Core.Deploy.GameInfoWriter.NormalizeTitleId(baseTitleId));
+
+    /// <summary>Workspace path of one imported DLC CIA (named by its full DLC title id).</summary>
+    public string DlcCiaPath(string baseTitleId, string dlcTitleId) =>
+        Path.Combine(DlcDirectory(baseTitleId), ThreeDsTwoApple.Launcher.Core.Deploy.GameInfoWriter.NormalizeTitleId(dlcTitleId) + ".cia");
+
     public string WorkDirectory => Path.Combine(Root, "work");
 
     public string DownloadsDirectory => Path.Combine(Root, "downloads");

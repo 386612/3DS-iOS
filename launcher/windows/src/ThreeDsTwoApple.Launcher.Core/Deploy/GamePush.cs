@@ -1,3 +1,4 @@
+using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.Device;
 using ThreeDsTwoApple.Launcher.Core.Models;
 using ThreeDsTwoApple.Launcher.Core.Signing;
@@ -33,7 +34,7 @@ public sealed record PushFile(string RemoteName, string LocalPath, string Sha256
 /// </summary>
 public sealed class GamePushPlan
 {
-    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath, TexturePackInfo? texturePack, bool replaceRemoteTextures, UpdatePackageInfo? update, bool replaceRemoteUpdate)
+    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath, TexturePackInfo? texturePack, bool replaceRemoteTextures, UpdatePackageInfo? update, bool replaceRemoteUpdate, IReadOnlyList<DlcPackageInfo> dlc, bool replaceRemoteDlc)
     {
         TitleId = titleId;
         DisplayName = displayName;
@@ -45,6 +46,8 @@ public sealed class GamePushPlan
         ReplaceRemoteTextures = replaceRemoteTextures;
         Update = update;
         ReplaceRemoteUpdate = replaceRemoteUpdate;
+        Dlc = dlc;
+        ReplaceRemoteDlc = replaceRemoteDlc;
     }
 
     public string TitleId { get; }
@@ -81,6 +84,17 @@ public sealed class GamePushPlan
     /// <summary>Clear the remote update.cia before this push (update replaced/removed).</summary>
     public bool ReplaceRemoteUpdate { get; }
 
+    /// <summary>Decrypted DLC CIAs associated with the base game (data-only; pushed under dlc/).</summary>
+    public IReadOnlyList<DlcPackageInfo> Dlc { get; }
+
+    public bool HasDlc => Dlc.Count > 0;
+
+    /// <summary>Absolute container directory the runtime/iOS app discovers DLC from.</summary>
+    public string RemoteDlcDirectory => RemoteDirectory + "/dlc";
+
+    /// <summary>Clear the remote dlc/ directory before this push (DLC replaced/removed).</summary>
+    public bool ReplaceRemoteDlc { get; }
+
     public long TotalBytes => Files.Sum(file => file.Bytes);
 
     /// <summary>
@@ -107,7 +121,10 @@ public sealed class GamePushPlan
         bool replaceRemoteTextures = false,
         UpdatePackageInfo? update = null,
         string? updateCiaPath = null,
-        bool replaceRemoteUpdate = false)
+        bool replaceRemoteUpdate = false,
+        IReadOnlyList<DlcPackageInfo>? dlc = null,
+        string? dlcDirectory = null,
+        bool replaceRemoteDlc = false)
     {
         var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
         if (!File.Exists(romPath))
@@ -210,6 +227,52 @@ public sealed class GamePushPlan
             updateFiles.Add(new PushFile("update.cia", updateCiaPath, updateHash.Sha256, updateHash.Bytes));
         }
 
+        // DLC is data-only: validate the workspace copy against the imported metadata,
+        // associate it with this base game (low 32 title bits) and push it under dlc/.
+        var dlcFiles = new List<PushFile>();
+        var dlcList = dlc?.ToList() ?? new List<DlcPackageInfo>();
+        foreach (var item in dlcList)
+        {
+            if (!string.Equals(item.BaseTitleID, normalizedTitle, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new LauncherToolException("dlc_base_mismatch",
+                    "The imported DLC belongs to base title " + item.BaseTitleID + ", not " + normalizedTitle + ".",
+                    "Import the DLC from its matching base game's card.");
+            }
+            if (!DlcPackageService.IsDlcTitle(item.DlcTitleID) || !DlcPackageService.MatchesBaseTitle(item.DlcTitleID, normalizedTitle))
+            {
+                throw new LauncherToolException("dlc_title_invalid",
+                    "The imported DLC title id " + item.DlcTitleID + " does not match base title " + normalizedTitle + ".",
+                    "Re-import the decrypted DLC from this game's card.");
+            }
+            if (string.IsNullOrWhiteSpace(dlcDirectory) || !Directory.Exists(dlcDirectory))
+            {
+                throw new LauncherToolException("dlc_missing",
+                    "The imported DLC for " + normalizedTitle + " is missing from the workspace.",
+                    "Re-import the decrypted DLC, then retry the deploy.");
+            }
+            var localCia = Path.Combine(dlcDirectory, Path.GetFileName(item.CiaFileName));
+            if (!File.Exists(localCia))
+            {
+                throw new LauncherToolException("dlc_missing",
+                    "The imported DLC CIA " + item.CiaFileName + " for " + normalizedTitle + " is missing from the workspace.",
+                    "Re-import the decrypted DLC, then retry the deploy.");
+            }
+            log?.Invoke("Hashing " + Path.GetFileName(localCia) + " (decrypted DLC, data-only)…");
+            var dlcHash = await HashFileAsync(localCia, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(dlcHash.Sha256, item.CiaSha256, StringComparison.OrdinalIgnoreCase) || dlcHash.Bytes != item.CiaBytes)
+            {
+                throw new LauncherToolException("dlc_changed",
+                    "The DLC CIA " + item.CiaFileName + " for " + normalizedTitle + " changed since it was imported.",
+                    "Re-import the decrypted DLC.");
+            }
+            dlcFiles.Add(new PushFile("dlc/" + Path.GetFileName(localCia), localCia, dlcHash.Sha256, dlcHash.Bytes));
+        }
+        if (dlcFiles.Count > 0)
+        {
+            log?.Invoke("Queued " + dlcFiles.Count.ToString() + " decrypted DLC file(s) for the push.");
+        }
+
         var document = GameInfoWriter.Build(
             normalizedTitle,
             displayName,
@@ -228,7 +291,8 @@ public sealed class GamePushPlan
             texturePack: texturePack,
             romFileName: romFileName,
             update: update,
-            includeRomSha256: GameInfoWriter.RecordRomSha256(romHash.Bytes));
+            includeRomSha256: GameInfoWriter.RecordRomSha256(romHash.Bytes),
+            dlc: dlcList);
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
@@ -246,8 +310,9 @@ public sealed class GamePushPlan
         }
         files.AddRange(textureFiles);
         files.AddRange(updateFiles);
+        files.AddRange(dlcFiles);
         files.Add(new PushFile(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes));
-        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures, update, replaceRemoteUpdate);
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures, update, replaceRemoteUpdate, dlcList, replaceRemoteDlc);
     }
 
     /// <summary>
@@ -270,9 +335,11 @@ public sealed class GamePushPlan
         Action<string>? log = null,
         CancellationToken cancellationToken = default,
         string? romFileName = null,
-        UpdatePackageInfo? update = null)
+        UpdatePackageInfo? update = null,
+        IReadOnlyList<DlcPackageInfo>? dlc = null)
     {
         var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
+        var dlcList = dlc?.ToList() ?? new List<DlcPackageInfo>();
         if (string.IsNullOrWhiteSpace(romSha256) || romBytes <= 0)
         {
             throw new LauncherToolException("texture_repush_rom_metadata_missing",
@@ -321,7 +388,8 @@ public sealed class GamePushPlan
             texturePack: texturePack,
             romFileName: romFileName,
             update: update,
-            includeRomSha256: GameInfoWriter.RecordRomSha256(romBytes));
+            includeRomSha256: GameInfoWriter.RecordRomSha256(romBytes),
+            dlc: dlcList);
         var stage = Path.Combine(stagingDirectory, normalizedTitle);
         Directory.CreateDirectory(stage);
         var gameInfoPath = Path.Combine(stage, GameInfoWriter.GameInfoFileName);
@@ -331,7 +399,7 @@ public sealed class GamePushPlan
         {
             new(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes),
         };
-        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures: true, update, replaceRemoteUpdate: false);
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures: true, update, replaceRemoteUpdate: false, dlcList, replaceRemoteDlc: false);
     }
 
     public static async Task<(string Sha256, long Bytes)> HashFileAsync(string path, CancellationToken cancellationToken = default)
@@ -399,6 +467,10 @@ public sealed class PushService
         if (plan.ReplaceRemoteUpdate)
         {
             await RemoveRemoteFileAsync(bundleId, plan.RemoteUpdatePath, udid, log, cancellationToken).ConfigureAwait(false);
+        }
+        if (plan.ReplaceRemoteDlc)
+        {
+            await RemoveDlcDirectoryAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
         }
         await CreateRemoteDirectoriesAsync(plan, bundleId, udid, log, cancellationToken).ConfigureAwait(false);
 
@@ -529,6 +601,25 @@ public sealed class PushService
         catch (LauncherToolException error) when (error.Code is "path_not_found" or "afc_error" or "io_error")
         {
             log?.Invoke("note: removing " + remote + " reported " + error.Code + " (" + error.Message + ")");
+        }
+    }
+
+    /// <summary>Remove the remote dlc/ directory for one game (no-op when absent).</summary>
+    public async Task RemoveDlcDirectoryAsync(
+        GamePushPlan plan,
+        string bundleId,
+        string? udid,
+        Action<string>? log,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _client.RemoveAsync(bundleId, plan.RemoteDlcDirectory, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+            log?.Invoke("Removed " + plan.RemoteDlcDirectory + " on the device.");
+        }
+        catch (LauncherToolException error) when (error.Code is "path_not_found" or "afc_error" or "io_error")
+        {
+            log?.Invoke("note: removing " + plan.RemoteDlcDirectory + " reported " + error.Code + " (" + error.Message + ")");
         }
     }
 
