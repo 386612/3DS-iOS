@@ -363,7 +363,11 @@ struct InGameMenuView: View {
     private func destinationView(for page: MenuPage) -> some View {
         switch page {
         case .virtualControls:
-            VirtualControlsOptionsPage(settings: settings, orientation: orientation)
+            // onEditLayout restores the 0.4.1 "Edit layout" entry (the vector
+            // control editor) on the virtual controls page.
+            VirtualControlsOptionsPage(settings: settings,
+                                       orientation: orientation,
+                                       onEditLayout: onEditControls)
         default:
             scrollable(content(for: page))
         }
