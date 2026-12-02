@@ -401,7 +401,14 @@ enum SystemBirthday {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: L10n.currentLanguage == .simplifiedChinese
                                    ? "zh_Hans" : "en_US")
-        let symbols = formatter.monthSymbols
+        // DateFormatter.monthSymbols is optional on Apple platforms and
+        // non-optional on Linux Swift; handle both without a warning.
+        let symbols: [String]
+        #if canImport(Darwin)
+        symbols = formatter.monthSymbols ?? []
+        #else
+        symbols = formatter.monthSymbols
+        #endif
         guard month >= 1, month <= symbols.count else { return String(month) }
         return symbols[month - 1]
     }

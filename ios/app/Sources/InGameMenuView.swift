@@ -295,14 +295,14 @@ struct InGameMenuView: View {
         // The NavigationStack runs its native push/pop transition; the path change
         // only needs the transaction that lets the stack animate it (same curve as
         // before, no custom page transition is layered on top).
-        withAnimation(.easeInOut(duration: 0.28)) {
+        _ = withAnimation(.easeInOut(duration: 0.28)) {
             pagePath.append(page)
         }
     }
 
     private func popPage() {
         guard !pagePath.isEmpty else { return }
-        withAnimation(.easeInOut(duration: 0.28)) {
+        _ = withAnimation(.easeInOut(duration: 0.28)) {
             pagePath.removeLast()
         }
     }

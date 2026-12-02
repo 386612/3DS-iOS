@@ -82,7 +82,7 @@ final class CameraFrameStore {
         let file = Self.fileURL(slot: slot, documents: documents)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try png.write(to: file, options: .atomic)
+            try png.write(to: file, options: Data.WritingOptions.atomic)
         } catch {
             return error.localizedDescription
         }
@@ -185,5 +185,19 @@ final class CameraFrameStore {
                 }
             }
         }
+    }
+
+    /// The picture size after the longer-side cap, at least one pixel. Both the
+    /// import path and the decode path use it, so the stored PNG and the frame
+    /// handed to the runtime have the same size.
+    private static func scaledSize(for size: CGSize) -> CGSize {
+        let longer = max(size.width, size.height)
+        guard longer > CGFloat(maximumDimension), longer >= 1 else {
+            return CGSize(width: max(size.width.rounded(), 1),
+                          height: max(size.height.rounded(), 1))
+        }
+        let scale = CGFloat(maximumDimension) / longer
+        return CGSize(width: max((size.width * scale).rounded(), 1),
+                      height: max((size.height * scale).rounded(), 1))
     }
 }
