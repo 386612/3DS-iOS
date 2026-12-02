@@ -55,6 +55,9 @@ struct HomeView: View {
     /// Result of the last deletion (a dismissible banner above the library).
     @State private var deletionStatus: String?
     @State private var deletionError: String?
+    /// The game whose pushed data (base, update, DLC) the "Game Data" sheet
+    /// shows; nil while the sheet is closed. Only a game with DLC offers it.
+    @State private var gameDataEntry: GameEntry?
 
     /// Headless screenshot path for the new Settings pages; a normal launch
     /// leaves it empty (the links below still drive navigation).
@@ -77,6 +80,22 @@ struct HomeView: View {
             // rescans by itself at launch and when the app returns to the
             // foreground (ContentView's onAppear / scenePhase hooks).
             .refreshable { library.refresh() }
+            .sheet(item: $gameDataEntry) { entry in
+                NavigationStack {
+                    GameDataView(
+                        entry: entry,
+                        // A runtime report only belongs to the game it loaded;
+                        // another game's report would be misleading.
+                        loadReport: model.currentGame?.titleID == entry.titleID ? model.dlcLoadReport : nil,
+                        launchWarning: model.currentGame?.titleID == entry.titleID ? model.dlcLaunchWarning : nil
+                    )
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(L10n.tr("Done")) { gameDataEntry = nil }
+                        }
+                    }
+                }
+            }
             .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { _ in
@@ -269,6 +288,16 @@ struct HomeView: View {
         .disabled(model.isRuntimeActive)
         .accessibilityIdentifier("game-card")
         .contextMenu {
+            // Only a game the launcher pushed DLC for grows this entry: a game
+            // without DLC keeps exactly the pre-0.4.1 menu.
+            if entry.hasDLC {
+                Button {
+                    gameDataEntry = entry
+                } label: {
+                    Label(L10n.tr("Game Data"), systemImage: "externaldrive.fill")
+                }
+                .accessibilityIdentifier("game-data-action")
+            }
             Button(role: .destructive) {
                 requestDeletion(entry)
             } label: {
@@ -276,7 +305,10 @@ struct HomeView: View {
             }
             .accessibilityIdentifier("game-delete-action")
         }
-        // VoiceOver can reach the same deletion without a long press.
+        // VoiceOver can reach the same actions without a long press.
+        .accessibilityAction(named: Text(L10n.tr("Game Data"))) {
+            if entry.hasDLC { gameDataEntry = entry }
+        }
         .accessibilityAction(named: Text(L10n.tr("Delete Game"))) {
             requestDeletion(entry)
         }
@@ -463,6 +495,13 @@ struct HomeView: View {
         var parts: [String] = []
         if let bytes = entry.romBytes, bytes > 0 {
             parts.append(StorageFormat.size(bytes))
+        }
+        // Only a game with DLC gets the extra part, so a game without DLC keeps
+        // the exact pre-0.4.1 card.
+        if entry.hasDLC {
+            parts.append(entry.dlcCount == 1
+                         ? L10n.tr("1 DLC")
+                         : L10n.format("%ld DLC", entry.dlcCount))
         }
         parts.append(lastPlayedText(for: entry))
         return parts.joined(separator: " · ")

@@ -87,6 +87,18 @@ struct GameEntry: Identifiable, Hashable {
     /// Whether the launcher-pushed game data is present.
     var hasPushedData: Bool { pushedData != nil }
 
+    /// Decrypted DLC CIAs the launcher pushed for this game (Documents/Games/
+    /// <TITLEID>/dlc/*.cia), empty when the game has none. Every DLC surface is
+    /// hidden while this is empty, so a game without DLC looks exactly like
+    /// before 0.4.1.
+    var dlcFiles: [InstalledDLC] { pushedData?.dlc ?? [] }
+    var hasDLC: Bool { !dlcFiles.isEmpty }
+    var dlcCount: Int { dlcFiles.count }
+    var dlcBytes: UInt64 { dlcFiles.reduce(0) { $0 + $1.bytes } }
+    /// DLC files the runtime will accept as they are; the runtime re-checks
+    /// them at load, so this is the UI's pre-launch view.
+    var usableDLC: [InstalledDLC] { dlcFiles.filter { $0.isUsable } }
+
     /// Where this game's two halves live, for diagnostics.
     var sourceDescription: String {
         if hasPushedData { return "app bundle pack + Documents/Games/\(titleID)" }

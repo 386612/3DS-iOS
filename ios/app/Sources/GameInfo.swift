@@ -35,6 +35,10 @@
 //    "saveNamespace": "0004000000055E00",            // optional, default titleID
 //    "pack": { "file": "GamePack.dylib", "size": 1234567, "sha256": "…" },
 //    "rom":  { "file": "GameRom.cci", "size": 1446201088, "sha256": "…" },
+//    "dlc":  [                                       // optional, 0.4.1
+//      { "file": "0004008C00055D00.cia", "titleID": "0004008C00055D00",
+//        "version": 1056, "size": 123456, "sha256": "…", "contentCount": 1 }
+//    ],
 //    "cover": "cover.png",                           // optional
 //    "launcherVersion": "3ds2apple-launcher-macos/0.1.0",   // optional
 //    "pushedAt": "2026-11-14T14:00:00Z",             // optional, informational
@@ -52,6 +56,13 @@
 //    by AOTPackageLoader: title, ABI and registration hook.)
 //  - Unknown fields are ignored, so a newer launcher can add fields without
 //    breaking an older shell.
+//  - "dlc" (0.4.1) lists the decrypted DLC CIAs the launcher pushed into the
+//    game's dlc/ folder: file name, full DLC title id (0004008C + the base
+//    game's low half), raw TMD version, size, SHA-256 and content count. The
+//    field is additive and optional: an older launcher omits it and the app
+//    still discovers the files from the folder itself (DLCDiscovery), so there
+//    is no regression for a manifest without DLC. The files are authoritative;
+//    the records are what the launcher measured.
 //  - The folder name is the title ID. A manifest that names a different title
 //    is rejected: a push that wrote one game's files under another title ID
 //    must never run that game's code.
@@ -74,6 +85,46 @@ struct GameFileInfo: Codable, Hashable {
         self.file = file
         self.size = size
         self.sha256 = sha256
+    }
+}
+
+/// One decrypted DLC CIA of a pushed game as recorded in GameInfo.json
+/// (schema-1 additive field, 0.4.1). Every field is optional: the files on disk
+/// are authoritative (DLCDiscovery) and these records are what the launcher
+/// measured, so an older push without them still works.
+struct GameDLCInfo: Codable, Hashable {
+    /// File name in the game's dlc/ folder, e.g. "0004008C00055D00.cia".
+    let file: String?
+    /// Full DLC title id: 0004008C + the base game's low 32 bits.
+    let titleID: String?
+    /// Raw TMD title version (16-bit console version, e.g. 1056 = v1.1.0).
+    let version: Int?
+    /// Size in bytes.
+    let size: UInt64?
+    /// Lower-case hex SHA-256, informational (the app re-reads the file header).
+    let sha256: String?
+    /// Number of contents the TMD lists.
+    let contentCount: Int?
+
+    init(file: String? = nil,
+         titleID: String? = nil,
+         version: Int? = nil,
+         size: UInt64? = nil,
+         sha256: String? = nil,
+         contentCount: Int? = nil) {
+        self.file = file
+        self.titleID = titleID
+        self.version = version
+        self.size = size
+        self.sha256 = sha256
+        self.contentCount = contentCount
+    }
+
+    /// Trimmed file name, nil when the launcher recorded none.
+    var normalizedFile: String? {
+        guard let value = file?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
     }
 }
 
@@ -116,6 +167,10 @@ struct GameInfo: Codable, Hashable {
     let pack: GameFileInfo?
     /// The game data: name, optional size and SHA-256.
     let rom: GameFileInfo?
+    /// Decrypted DLC CIAs pushed into the game's dlc/ folder (0.4.1 additive
+    /// field). nil for an older manifest; the app then discovers the files from
+    /// the folder only.
+    let dlc: [GameDLCInfo]?
     /// Optional cover image, relative to the game's folder.
     let cover: String?
     /// Free-form launcher identity, e.g. "3ds2apple-launcher-macos/0.1.0".
@@ -139,6 +194,7 @@ struct GameInfo: Codable, Hashable {
         case saveNamespace
         case pack
         case rom
+        case dlc
         case cover
         case launcherVersion
         case pushedAt
@@ -159,6 +215,7 @@ struct GameInfo: Codable, Hashable {
          saveNamespace: String? = nil,
          pack: GameFileInfo? = nil,
          rom: GameFileInfo? = nil,
+         dlc: [GameDLCInfo]? = nil,
          cover: String? = nil,
          launcherVersion: String? = nil,
          pushedAt: String? = nil,
@@ -177,6 +234,7 @@ struct GameInfo: Codable, Hashable {
         self.saveNamespace = saveNamespace
         self.pack = pack
         self.rom = rom
+        self.dlc = dlc
         self.cover = cover
         self.launcherVersion = launcherVersion
         self.pushedAt = pushedAt

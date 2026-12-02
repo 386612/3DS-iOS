@@ -123,6 +123,9 @@ struct GameView: View {
                     InGameMenuView(
                         romName: romName,
                         titleID: model.currentGame?.titleID,
+                        game: model.currentGame,
+                        dlcReport: model.dlcLoadReport,
+                        dlcWarning: model.dlcLaunchWarning,
                         orientation: isLandscape ? .landscape : .portrait,
                         settings: settings,
                         saveStates: model.saveStates,

@@ -267,6 +267,20 @@ enum DiagnosticsExporter {
         let cacheAtLoad = model.pipelineCacheAtLoad
         let pauses = model.framePauseStats
         let aot = model.aotDiagnostics
+        // DLC (0.4.1): the installed files, the state the app read from each
+        // file, the runtime's report for the current load and any launch-path
+        // warning. DLC is data-only, so nothing here is part of the AOT proof.
+        let dlcFiles = model.currentGame?.dlcFiles ?? []
+        let dlcUsable = dlcFiles.filter { $0.isUsable }.count
+        let dlcFilesText = dlcFiles.isEmpty
+            ? "none"
+            : dlcFiles.map { file in
+                let identity = file.titleIDText ?? "unknown"
+                let state = file.problems.isEmpty ? "usable" : "problem"
+                return "\(file.fileName)(\(identity),\(state))"
+            }.joined(separator: ",")
+        let dlcRuntimeText = model.dlcLoadReport?.raw ?? "no load in this session"
+        let dlcWarningText = model.dlcLaunchWarning ?? "none"
         let aotPercentText = aot.aotPercent.map { String(format: "%.2f", $0) } ?? "-"
         let interpretedPercentText = aot.interpretedPercent.map { String(format: "%.2f", $0) } ?? "-"
         let fallbacksText = aot.instructionFallbacks.map(String.init) ?? "-"
@@ -356,6 +370,12 @@ enum DiagnosticsExporter {
         auto_launch_definition=the optional "autoLaunch" flag in the bundle GameCatalog.json marks a single-game IPA: single_game_build=1, the app starts its one game after the Documents scan and the ROM SHA-256 check and there is no home page (a failed game-data check or AOT gate stays on the single-game launch/error screen and this line says why). A normal multi-game shell has single_game_build=0 and keeps its home page, where auto_launch is "not requested"
         cheats_file=\(CheatManager.diagnosticsLine(titleID: model.currentGame?.titleID))
         cheats_runtime=\(CheatRuntime.shared.snapshot.diagnosticsLine)
+        dlc_files=\(dlcFiles.count)
+        dlc_files_usable=\(dlcUsable)
+        dlc_files_detail=\(dlcFilesText)
+        dlc_launch_warning=\(dlcWarningText)
+        dlc_runtime=\(dlcRuntimeText != "" ? dlcRuntimeText : "empty")
+        dlc_definition=decrypted DLC CIAs pushed into Documents/Games/<TITLEID>/dlc/ and handed to the runtime with zk_set_dlc_paths() before the load; zk_dlc_status() reports what attached and what the runtime left out. DLC is data-only (read through the emulated RomFS, never executed), so it does not change the AOT-only path; a refused file never fails the load and the base game runs without it.
         cheats_definition=cheat codes are the player's own Citra/Azahar text file at Documents/Cheats/<TITLEID>.txt, loaded through zk_cheats_load() at game start; the file is the authority (no code database ships in the app). cheats_file is the file on disk (entries, enabled, lines the runtime keeps but does not run), cheats_runtime is the loaded runtime list (loaded/enabled counts), both absent when no game is loaded. cheats_runtime is published by the game load and by an in-game toggle, which also calls zk_cheats_save()
         paused=\(model.isPaused ? 1 : 0)
         background_suspended=\(model.isBackgroundSuspended ? 1 : 0)
