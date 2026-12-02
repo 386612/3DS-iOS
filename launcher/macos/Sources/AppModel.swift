@@ -1204,6 +1204,13 @@ final class AppModel: ObservableObject {
                     bytes: bytes,
                     sha256: sha,
                     contentZeroBytes: contentBytes)
+                // A new update must be AOT-built before deploy; the previous update's
+                // pack may still be active, so clear the visible pack state.
+                entry.packFormat = nil
+                entry.packSha256 = nil
+                entry.packBytes = nil
+                entry.packPath = nil
+                entry.phase = .queued
             }
             banner = Banner(kind: .success, title: strings.updateImportDone, message: inspection.updateTitleID)
             appendLog(.info, "update", "Imported decrypted update " + inspection.updateTitleID + " for base " + game.titleID)
@@ -1216,11 +1223,93 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// macOS local AOT update build. The update executable is recompiled and linked
+    /// into a GamePack under the BASE title through the repository scripts; a failure
+    /// or a non-Mach-O/placeholder result refuses the update and restores the previous
+    /// package (an update never runs through the interpreter).
+    func buildUpdate(titleID: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID), let update = game.update else { return }
+        let updateDirectory = pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(titleID.uppercased())
+        let packageDirectory = pack.outRoot.appendingPathComponent("packages").appendingPathComponent(titleID.uppercased())
+        let backupDirectory = updateDirectory.appendingPathComponent("aot-backup")
+        try? FileManager.default.removeItem(at: backupDirectory)
+        if FileProbe.exists(packageDirectory.path) {
+            try? FileManager.default.copyItem(at: packageDirectory, to: backupDirectory)
+        }
+        do {
+            let package = try await pack.buildUpdate(
+                titleID: titleID,
+                displayName: game.displayName,
+                productCode: game.productCode,
+                update: update,
+                advancedOptions: settings.advancedBuildOptions
+            ) { [weak self] level, line in
+                Task { @MainActor in self?.appendLog(level, "update-build", line) }
+            }
+            guard package.pack?.format == "macho" else {
+                throw LauncherFailure(code: "update_aot_gate",
+                                      message: "The update build produced no real Mach-O AOT GamePack; refusing to enable it.",
+                                      hint: "The base GamePack is kept; an update never falls back to the interpreter.",
+                                      detail: package.pack?.format ?? "nil", exitCode: nil)
+            }
+            let builtAt = Date()
+            let packSha = package.pack?.sha256 ?? ""
+            let metadataPath = updateDirectory.appendingPathComponent("update.json")
+            if let data = try? Data(contentsOf: metadataPath),
+               var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                object["aotBuiltAt"] = ISO8601DateFormatter().string(from: builtAt)
+                object["aotPackSha256"] = packSha
+                try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: metadataPath)
+            }
+            try? FileManager.default.removeItem(at: backupDirectory)
+            updateGame(titleID) { entry in
+                entry.update?.aotBuiltAt = builtAt
+                entry.update?.aotPackSha256 = packSha
+                entry.packFormat = package.pack?.format
+                entry.packSha256 = package.pack?.sha256
+                entry.packBytes = package.pack?.bytes
+                entry.packPath = packageDirectory.appendingPathComponent("GamePack.dylib").path
+                entry.phase = .built
+            }
+            banner = Banner(kind: .success, title: strings.updateBuildDone, message: update.updateTitleID)
+            appendLog(.success, "update", "update " + update.updateTitleID + " AOT-built under base " + titleID + " (" + packSha + ")")
+        } catch let failure as LauncherFailure {
+            if FileProbe.exists(packageDirectory.path) {
+                try? FileManager.default.removeItem(at: packageDirectory)
+            }
+            if FileProbe.exists(backupDirectory.path) {
+                try? FileManager.default.copyItem(at: backupDirectory, to: packageDirectory)
+                try? FileManager.default.removeItem(at: backupDirectory)
+            }
+            banner = Banner(kind: .error, title: strings.updateBuildFailed, message: failure.message)
+            appendLog(.error, "update", "update AOT build refused: " + failure.code + " " + failure.message)
+        } catch {
+            if FileProbe.exists(packageDirectory.path) {
+                try? FileManager.default.removeItem(at: packageDirectory)
+            }
+            if FileProbe.exists(backupDirectory.path) {
+                try? FileManager.default.copyItem(at: backupDirectory, to: packageDirectory)
+                try? FileManager.default.removeItem(at: backupDirectory)
+            }
+            banner = Banner(kind: .error, title: strings.updateBuildFailed, message: error.localizedDescription)
+            appendLog(.error, "update", "update AOT build failed: " + error.localizedDescription)
+        }
+    }
+
     func removeUpdate(titleID: String) {
         guard let game = game(id: titleID), let update = game.update else { return }
         let directory = pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(titleID.uppercased())
         try? FileManager.default.removeItem(at: directory)
-        updateGame(titleID) { entry in entry.update = nil }
+        updateGame(titleID) { entry in
+            entry.update = nil
+            entry.packFormat = nil
+            entry.packSha256 = nil
+            entry.packBytes = nil
+            entry.packPath = nil
+            entry.phase = .queued
+        }
         banner = Banner(kind: .info, title: strings.updateRemoveDone, message: update.updateTitleID)
     }
 
@@ -1738,8 +1827,48 @@ final class AppModel: ObservableObject {
             // logical CPU under a memory budget (same as the Windows launcher).
             appendLog(.info, "build", "compile hardware: " + hardware.describe)
             setDeployStep(1, .running, strings.deployCompileHardware(hardware))
-            _ = try await pack.build(titleIDs: titles, mode: kind == .mock ? .fake : .real, advancedOptions: settings.advancedBuildOptions) { [weak self] level, line in
-                Task { @MainActor in self?.appendLog(level, "build", line) }
+            // Games with an imported update need the update executable AOT-built under the
+            // base title; the other games build the base ROM pack. An update that cannot
+            // be AOT-built is refused (no interpreter fallback) before anything is installed.
+            let updateTitles = titles.filter { game(id: $0)?.update != nil }
+            let baseTitles = titles.filter { !updateTitles.contains($0) }
+            if !baseTitles.isEmpty {
+                _ = try await pack.build(titleIDs: baseTitles, mode: kind == .mock ? .fake : .real, advancedOptions: settings.advancedBuildOptions) { [weak self] level, line in
+                    Task { @MainActor in self?.appendLog(level, "build", line) }
+                }
+            }
+            for title in updateTitles {
+                guard let entry = game(id: title), let update = entry.update else { continue }
+                let package = try await pack.buildUpdate(
+                    titleID: title,
+                    displayName: entry.displayName,
+                    productCode: entry.productCode,
+                    update: update,
+                    advancedOptions: settings.advancedBuildOptions
+                ) { [weak self] level, line in
+                    Task { @MainActor in self?.appendLog(level, "update-build", line) }
+                }
+                guard package.pack?.format == "macho" else {
+                    throw LauncherFailure(code: "update_aot_gate",
+                                          message: "The update AOT build for " + title + " produced no real Mach-O GamePack.",
+                                          hint: "The update stays disabled; an update never falls back to the interpreter.",
+                                          detail: package.pack?.format ?? "nil", exitCode: nil)
+                }
+                if let data = try? Data(contentsOf: pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(title.uppercased()).appendingPathComponent("update.json")),
+                   var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                    object["aotBuiltAt"] = ISO8601DateFormatter().string(from: Date())
+                    object["aotPackSha256"] = package.pack?.sha256 ?? ""
+                    try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: pack.outRoot.appendingPathComponent("launcher-updates").appendingPathComponent(title.uppercased()).appendingPathComponent("update.json"))
+                }
+                updateGame(title) { entry in
+                    entry.update?.aotBuiltAt = Date()
+                    entry.update?.aotPackSha256 = package.pack?.sha256
+                    entry.packFormat = package.pack?.format
+                    entry.packSha256 = package.pack?.sha256
+                    entry.packBytes = package.pack?.bytes
+                    entry.packPath = pack.outRoot.appendingPathComponent("packages").appendingPathComponent(title.uppercased()).appendingPathComponent("GamePack.dylib").path
+                    entry.phase = .built
+                }
             }
             var built: [String] = []
             for (offset, title) in titles.enumerated() {
@@ -1918,6 +2047,14 @@ final class AppModel: ObservableObject {
     /// Push exactly GameRom + GameInfo.json (manifest LAST) for one game and
     /// verify each remote size plus the final listing before marking it pushed.
     private func pushGameData(titleID: String, bundleID: String, device: DeviceInfo) async throws {
+        // AOT-only hard gate: an imported update is executable code that must be
+        // recompiled; it is never pushed without its update GamePack.
+        if let update = game(id: titleID)?.update, update.aotBuiltAt == nil {
+            throw LauncherFailure(code: "update_not_built",
+                                  message: "The imported update " + update.updateTitleID + " has not been AOT-built yet.",
+                                  hint: strings.updateBuildFirst,
+                                  detail: update.updateTitleID, exitCode: nil)
+        }
         guard game(id: titleID) != nil else { return }
         try ensureStagedGameData(titleID: titleID)
         let manifest = try await pack.readManifest(titleID: titleID)
