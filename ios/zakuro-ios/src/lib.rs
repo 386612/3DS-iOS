@@ -136,13 +136,16 @@
 //! [`zk_set_country`] and [`zk_set_language`]), [`zk_set_clock`],
 //! [`zk_set_birthday`], [`zk_set_texture_sampling`] (the game's own filtering,
 //! nearest or linear), [`zk_set_disable_right_eye`] (force 3D off and keep the
-//! right eye out of the picture) and [`zk_set_camera_frame`] /
-//! [`zk_clear_camera_frame`] for the camera pictures the titles see, one
-//! picture (or black frames) per console camera (inner, outer left, outer
-//! right). All of them are
-//! process-wide, apply to the next [`zk_create`] / [`presenter::zk_create_presented`]
-//! and never touch a system already loaded; the camera frame stays until it is
-//! replaced or cleared. The values, ranges and the exact behaviour are in
+//! right eye out of the picture), [`zk_set_new3ds`] (the console model a load
+//! reports), [`zk_set_camera_frame`] / [`zk_clear_camera_frame`] for the camera
+//! pictures the titles see, one picture (or black frames) per console camera
+//! (inner, outer left, outer right), and [`zk_set_amiibo_path`] /
+//! [`zk_clear_amiibo`] for the user's own amiibo tag (dump + keys, live). All of them are process-wide and
+//! apply to the next [`zk_create`] / [`presenter::zk_create_presented`]; an
+//! already loaded system keeps its console values, except the camera pictures,
+//! which are live: a frame sent while a title runs shows up on its next camera
+//! capture, no reload needed, and stays until it is replaced or cleared. The
+//! values, ranges and the exact behaviour are in
 //! `ios/zakuro-ios/docs/system-settings.md` and `ios/ZakuroBridge.h`; they only
 //! pick values the guest reads or the renderer samples with, so the AOT-only
 //! path is unchanged.
@@ -941,8 +944,8 @@ fn log_linked_outcome(system: &System) {
 /// `zk_cheats_save`, `zk_cheats_set_enabled`), the hardware switches and the
 /// presenter calls, `zk_set_dlc_paths` and the console settings calls
 /// (`zk_set_region`, `zk_set_country`, `zk_set_language`, `zk_set_birthday`,
-/// `zk_set_texture_sampling`, `zk_set_camera_frame`) record their failures
-/// here; a successful `zk_create`, state measurement/copy/load or cheat
+/// `zk_set_texture_sampling`, `zk_set_camera_frame`, `zk_set_amiibo_path`)
+/// record their failures here; a successful `zk_create`, state measurement/copy/load or cheat
 /// load/save/enable clears the message.
 ///
 /// The returned pointer is owned by this library and remains valid until the
@@ -1120,6 +1123,9 @@ pub(crate) fn create_system(
     // samples with.
     settings::apply(&mut config);
     settings::log_applied();
+    // The amiibo the App loaded is live: the nfc service reads the shared store
+    // on every scan, so loading/clearing one takes effect while a title runs.
+    config.amiibo = Some(settings::amiibo_store().clone());
 
     // One game's AOT code can be linked into the app instead (`scripts/README.md`). The
     // loader checks its title ID and interface version, and interprets instead
@@ -1218,16 +1224,17 @@ pub(crate) fn create_system(
                 system
             };
             let mut system = system;
-            // The cameras the title sees, when the app handed pictures: the core
-            // camera service scales each to the frame the title asks for; a
-            // camera the app set none for gives black frames (the "no camera"
-            // choice), and with none set at all every camera does.
-            if let Some(cameras) = settings::cameras() {
+            // The cameras the title sees: the source is live and per camera, so
+            // pictures sent while the title runs (zk_set_camera_frame) show up on
+            // its next camera capture without a reload. A camera the app set none
+            // for gives black frames (the "no camera" choice), and with none set
+            // at all every camera does.
+            system.camera = Some(Box::new(settings::camera_source()));
+            if !settings::camera_summary().starts_with("none") {
                 eprintln!(
                     "zk_create: camera: the app's per-camera pictures ({}) are the camera source (no physical camera)",
                     settings::camera_summary()
                 );
-                system.camera = Some(Box::new(cameras));
             }
             log_linked_outcome(&system);
             log_hardware_outcome(&system);
