@@ -1,0 +1,47 @@
+diff --git a/crates/zakuro-core/src/services/shared_font.rs b/crates/zakuro-core/src/services/shared_font.rs
+index 31f8fad..40cee9a 100644
+--- a/crates/zakuro-core/src/services/shared_font.rs
++++ b/crates/zakuro-core/src/services/shared_font.rs
+@@ -355,16 +355,31 @@ fn host_font() -> Option<(std::path::PathBuf, Vec<u8>)> {
+     font_candidates().into_iter().find_map(|path| Some((path.clone(), std::fs::read(&path).ok()?)))
+ }
+ 
++/// where to look for the host's Japanese font, in order: the app's own font
++/// (ZAKURO_SHARED_FONT, the path the iOS app uses for the OFL Japanese font it
++/// bundles since the device has no readable system font file), then the
++/// platform's usual places
++fn font_candidates() -> Vec<std::path::PathBuf> {
++    let mut paths = Vec::new();
++    if let Some(font) = std::env::var_os("ZAKURO_SHARED_FONT") {
++        if !font.is_empty() {
++            paths.push(font.into());
++        }
++    }
++    paths.extend(platform_font_candidates());
++    paths
++}
++
+ /// where Windows keeps its Japanese fonts
+ #[cfg(windows)]
+-fn font_candidates() -> Vec<std::path::PathBuf> {
++fn platform_font_candidates() -> Vec<std::path::PathBuf> {
+     let folder = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+     ["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"].iter().map(|name| folder.join(name)).collect()
+ }
+ 
+ /// where macOS keeps its Japanese fonts
+ #[cfg(target_os = "macos")]
+-fn font_candidates() -> Vec<std::path::PathBuf> {
++fn platform_font_candidates() -> Vec<std::path::PathBuf> {
+     ["/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc", "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc"]
+         .iter()
+         .map(std::path::PathBuf::from)
+@@ -373,7 +388,7 @@ fn font_candidates() -> Vec<std::path::PathBuf> {
+ 
+ /// where Linux distros put Noto's Japanese fonts, the medium weight closest to the console's, or else whatever fontconfig picks
+ #[cfg(all(unix, not(target_os = "macos")))]
+-fn font_candidates() -> Vec<std::path::PathBuf> {
++fn platform_font_candidates() -> Vec<std::path::PathBuf> {
+     let folders = ["/usr/share/fonts/noto-cjk", "/usr/share/fonts/opentype/noto", "/usr/share/fonts/google-noto-cjk", "/usr/share/fonts/noto"];
+     let mut paths: Vec<std::path::PathBuf> = ["NotoSansCJK-Medium.ttc", "NotoSansCJK-Regular.ttc", "NotoSansCJK-Bold.ttc"]
+         .iter()

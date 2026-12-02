@@ -163,26 +163,40 @@ service (9.3.0-X command set), and the NFC module does the tag crypto. That is
 what this runtime emulates (patch 0031): the tag commands, the tag HMAC check,
 AES-CTR app-data encryption and the app data open/read/write flow.
 
-What the app hands over:
+What the app hands over: a 540-byte dump in one of two forms.
 
-- a 540-byte NTAG215 dump of an amiibo the user owns (`.bin` in the App's
-  Documents), and
-- `keys.bin` in the same folder: the user's own console's amiibo keys in
-  amiitool's 160-byte retail format (the data master block of 80 bytes, then
-  the tag block of 80), either raw or as 320 hex characters (whitespace is
-  ignored). The app does not parse either file; it passes the dump path.
+1. **A decrypted dump (needs no keys)**: amiitool's `-d` output, or a
+   wumiibo-compatible decrypted file. It is the 520-byte internal plaintext
+   followed by the tag's last configuration pages (540 bytes total; the UID and
+   identity block are already plaintext). The runtime recognises it by the
+   page-4 magic 0xA5 at 0x28 and the identification block's format version 0x02
+   at 0x1E3, loads it directly and never needs a key. The decrypted file can be
+   produced on the user's PC with amiitool and the user's own retail keys, or
+   obtained from the user's own decrypted amiibo material; nothing secret is
+   read by the runtime here. App-data writes a title makes stay on the
+   in-memory tag for the session (there is no encrypted dump to re-pack).
+2. **A retail (encrypted) dump plus `keys.bin`** in the same folder: the
+   user's own console's amiibo keys in amiitool's 160-byte retail format (the
+   data master block of 80 bytes, then the tag block of 80), either raw or as
+   320 hex characters (whitespace is ignored). The runtime verifies the tag and
+   data HMACs before loading; writes are re-signed and re-encrypted into the
+   in-memory dump for the session. The app does not parse either file; it
+   passes the dump path.
 
 **The repository, the build and this runtime never contain amiibo keys** and
-never download them: the 540-byte dump is encrypted, and the console's NFC
+never download them: a retail 540-byte dump is encrypted, and the console's NFC
 module uses Nintendo's amiibo master keys to derive a tag's AES/HMAC keys (see
-3dbrew: NFC:LoadAmiiboData, Process_Services_PXI, Amiibo). Without the user's
-own keys the tag cannot be verified or decrypted, and a made-up answer would
-just make titles report a damaged amiibo, so the runtime refuses instead:
+3dbrew: NFC:LoadAmiiboData, Process_Services_PXI, Amiibo). With no keys the
+decrypted form above is the way to use an amiibo; otherwise the runtime refuses
+instead of making something up:
 
-- no keys file next to the dump: zk_set_amiibo_path returns -1 and logs
-  "no amiibo keys ..." (the App shows: this needs your own key file);
-- wrong keys or a damaged dump: -1 and "the dump does not verify" (the tag HMAC
-  or data HMAC failed);
+- no keys file and the dump is not the decrypted layout: zk_set_amiibo_path
+  returns -1 and logs "no amiibo keys ... and the dump is not the decrypted
+  (plaintext) format" (the App shows: this needs your own key file or a
+  decrypted dump);
+- malformed keys file: -1 and the parse reason;
+- wrong keys or a damaged retail dump: -1 and "the dump does not verify" (the
+  tag HMAC or data HMAC failed);
 - no amiibo loaded at all: the NFC service scans but never finds a tag, which is
   how a title shows "no amiibo" (no fake tag ever appears).
 
@@ -195,17 +209,19 @@ stop the camera/keep the tag loaded while the title is in its amiibo menu; the
 runtime has no separate "tag removed" notification beyond the NFC out-of-range
 event.
 
-Status: protocol and crypto are implemented and unit-tested with synthetic keys
-and tags; real-dump/real-game validation needs the user's dump(s) and key file
-from their own console and is done by QA. Writes are session-only (above).
+Status: the protocol, the crypto and the decrypted-dump path are implemented and
+unit-tested with synthetic keys and tags; real-dump/real-game validation needs a
+user's dump (decrypted, or retail plus their own key file) and a game, and is
+done by QA. Writes are session-only for both forms (above).
 
 ### Testing an amiibo build yourself
 
-Put the dump and keys.bin in a folder (for example the App's Documents/Amiibo),
-call zk_set_amiibo_path with the dump's path before/while a title runs, and
-watch the stderr log line "zk_set_amiibo_path: loaded an amiibo (UID ...)".
-Without a second real game+amiibo combination the runtime side is verified by
-the synthetic unit tests only.
+Put the dump in a folder (for example the App's Documents/Amiibo); add
+`keys.bin` next to it only for a retail dump. Call zk_set_amiibo_path with the
+dump's path before/while a title runs, and watch the stderr log line
+"zk_set_amiibo_path: loaded an amiibo (UID ...)" (a decrypted dump also logs
+that it needs no keys). Without a second real game+amiibo combination the
+runtime side is verified by the synthetic unit tests only.
 
 ## Texture dump (existing upstream switches, no new FFI)
 

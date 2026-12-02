@@ -1,0 +1,176 @@
+diff --git a/crates/zakuro-core/src/amiibo.rs b/crates/zakuro-core/src/amiibo.rs
+index 615a758..ac00bf6 100644
+--- a/crates/zakuro-core/src/amiibo.rs
++++ b/crates/zakuro-core/src/amiibo.rs
+@@ -59,6 +59,8 @@ pub enum AmiiboError {
+     TagHmac,
+     /// the data HMAC did not check out: wrong keys, or a damaged dump
+     DataHmac,
++    /// a tag with neither a decrypted plaintext nor keys to decrypt a retail dump
++    NotDecrypted,
+ }
+ 
+ impl std::fmt::Display for AmiiboError {
+@@ -69,6 +71,7 @@ impl std::fmt::Display for AmiiboError {
+             AmiiboError::TagSize(size) => write!(f, "the tag dump is {size} bytes, not 540"),
+             AmiiboError::TagHmac => write!(f, "the tag HMAC does not check out (wrong keys or a damaged dump)"),
+             AmiiboError::DataHmac => write!(f, "the data HMAC does not check out (wrong keys or a damaged dump)"),
++            AmiiboError::NotDecrypted => write!(f, "the tag is neither decrypted nor has keys to decrypt it"),
+         }
+     }
+ }
+@@ -140,9 +143,12 @@ impl Keys {
+ /// an amiibo tag: the retail dump and the keys it can be decrypted with
+ #[derive(Clone)]
+ pub struct Tag {
++    /// the 540-byte dump: a retail one for an encrypted tag, or the first 540
++    /// bytes of the file for a plaintext one (the plaintext carries the data)
+     dump: [u8; TAG_SIZE],
+-    keys: Keys,
+-    /// the last verified plaintext, kept so reads do not decrypt again
++    /// the user's keys for a retail dump, none for an already plaintext one
++    keys: Option<Keys>,
++    /// the plaintext, kept so reads do not decrypt again
+     plain: Option<Box<[u8; INTERNAL_SIZE]>>,
+ }
+ 
+@@ -152,41 +158,79 @@ impl std::fmt::Debug for Tag {
+     }
+ }
+ 
++/// the layout a decrypted (plaintext) dump has: amiitool's decrypted output is
++/// the 520-byte internal plaintext followed by the tag's last configuration
++/// pages. The NFC module's own crypto works on the internal layout, and so do
++/// wumiibo's decrypted files, so a title sees the same data either way.
++pub fn plaintext_dump(dump: &[u8; TAG_SIZE]) -> [u8; INTERNAL_SIZE] {
++    let mut plain = [0u8; INTERNAL_SIZE];
++    plain.copy_from_slice(&dump[..INTERNAL_SIZE]);
++    plain
++}
++
++/// Does a 540-byte file look like the decrypted form instead of a retail dump?
++/// The internal plaintext has the page-4 magic (0xA5, set when a console sets
++/// the amiibo up) at 0x28 and the identification block's format version (0x02)
++/// at 0x1E3; an encrypted retail dump's same bytes are ciphertext, not those.
++pub fn looks_decrypted(dump: &[u8; TAG_SIZE]) -> bool {
++    dump[0x28] == 0xA5 && dump[0x1E3] == 0x02
++}
++
+ impl Tag {
+     /// makes a tag from a 540-byte retail dump and the user's keys
+     pub fn new(dump: [u8; TAG_SIZE], keys: Keys) -> Tag {
+-        Tag { dump, keys, plain: None }
++        Tag { dump, keys: Some(keys), plain: None }
++    }
++
++    /// makes a tag from a decrypted 540-byte dump (no keys needed): the first
++    /// 520 bytes are the internal plaintext, as amiitool's -d output and
++    /// wumiibo's decrypted files carry it
++    pub fn new_decrypted(dump: [u8; TAG_SIZE]) -> Tag {
++        Tag { dump, keys: None, plain: Some(Box::new(plaintext_dump(&dump))) }
+     }
+ 
+     pub fn dump(&self) -> &[u8; TAG_SIZE] {
+         &self.dump
+     }
+ 
+-    /// the 7-byte NFC UID from the dump's first pages
++    /// the 7-byte NFC UID: the retail dump's first pages, or the plaintext's
++    /// internal UID block when the tag came decrypted
+     pub fn uid(&self) -> [u8; 7] {
+         let mut uid = [0u8; 7];
+-        uid.copy_from_slice(&self.dump[0..7]);
++        match &self.plain {
++            Some(plain) => uid.copy_from_slice(&plain[UID_AT..UID_AT + 7]),
++            None => uid.copy_from_slice(&self.dump[0..7]),
++        }
+         uid
+     }
+ 
+-    /// decrypts and verifies the tag, returning the internal plaintext; the
+-    /// result is kept so later reads are cheap
++    /// returns the tag's plaintext, decrypting and verifying a retail dump the
++    /// first time; a decrypted tag already has it. The result is kept so later
++    /// reads are cheap.
+     pub fn plaintext(&mut self) -> Result<&[u8; INTERNAL_SIZE], AmiiboError> {
+         if self.plain.is_none() {
+-            let mut plain = [0u8; INTERNAL_SIZE];
+-            unpack(&self.keys, &self.dump, &mut plain)?;
+-            self.plain = Some(Box::new(plain));
++            match &self.keys {
++                Some(keys) => {
++                    let mut plain = [0u8; INTERNAL_SIZE];
++                    unpack(keys, &self.dump, &mut plain)?;
++                    self.plain = Some(Box::new(plain));
++                }
++                None => return Err(AmiiboError::NotDecrypted),
++            }
+         }
+         Ok(self.plain.as_deref().unwrap())
+     }
+ 
+-    /// writes appdata back into the plaintext and re-packs the dump (new
+-    /// HMACs), keeping the new dump for the next read; the write counters are
+-    /// left to the caller
++    /// writes appdata back into the plaintext; a retail tag is re-packed (new
++    /// HMACs) while a decrypted tag keeps the change in memory for the session
++    /// (there is no encrypted dump to put it back into). The write counters are
++    /// left to the caller.
+     pub fn store_plaintext(&mut self, plain: &[u8; INTERNAL_SIZE]) {
+-        let mut dump = [0u8; TAG_SIZE];
+-        pack(&self.keys, plain, &mut dump);
+-        self.dump = dump;
++        if let Some(keys) = &self.keys {
++            let mut dump = [0u8; TAG_SIZE];
++            pack(keys, plain, &mut dump);
++            self.dump = dump;
++        }
+         self.plain = Some(Box::new(*plain));
+     }
+ }
+diff --git a/crates/zakuro-core/src/services/nfc.rs b/crates/zakuro-core/src/services/nfc.rs
+index b095017..fea5028 100644
+--- a/crates/zakuro-core/src/services/nfc.rs
++++ b/crates/zakuro-core/src/services/nfc.rs
+@@ -527,7 +527,7 @@ fn events(system: &mut System) -> [ObjectId; 2] {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::amiibo::Keys;
++    use crate::amiibo::{Keys, Tag};
+ 
+     /// a synthetic key file (never real amiibo keys) and a synthetic plaintext
+     fn synthetic_keys() -> Keys {
+@@ -614,4 +614,32 @@ mod tests {
+         assert_eq!(amiibo::APP_DATA_LEN, 0xD8);
+         assert_eq!(amiibo::INTERNAL_SIZE, 520);
+     }
++
++    /// a decrypted (plaintext) amiibo file: amiitool's -d output is the internal
++    /// plaintext followed by the tag's last configuration bytes; no keys needed
++    #[test]
++    fn a_decrypted_amiibo_needs_no_keys() {
++        let plain = synthetic_plain();
++        let mut file = [0u8; amiibo::TAG_SIZE];
++        file[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
++        assert!(amiibo::looks_decrypted(&file), "the synthetic plaintext layout is recognised");
++
++        let mut tag = Tag::new_decrypted(file);
++        assert_eq!(tag.uid(), [1, 2, 3, 4, 5, 6, 7], "the UID comes from the plaintext's internal UID block");
++        let read = tag.plaintext().expect("a decrypted tag has its plaintext already");
++        assert_eq!(read[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8]);
++        assert_eq!(read[amiibo::APP_DATA_AT], plain[amiibo::APP_DATA_AT]);
++
++        // a write a title makes stays on the in-memory tag, nothing is re-packed
++        let mut changed = *read;
++        changed[amiibo::APP_DATA_AT] = 0xEE;
++        tag.store_plaintext(&changed);
++        assert_eq!(tag.plaintext().unwrap()[amiibo::APP_DATA_AT], 0xEE);
++
++        // an encrypted retail dump's bytes are not taken for plaintext
++        let keys = synthetic_keys();
++        let mut packed = [0u8; amiibo::TAG_SIZE];
++        amiibo::pack(&keys, &plain, &mut packed);
++        assert!(!amiibo::looks_decrypted(&packed), "an encrypted dump does not look decrypted");
++    }
+ }

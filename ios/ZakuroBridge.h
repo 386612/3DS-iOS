@@ -1000,14 +1000,21 @@ int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width,
 int32_t zk_clear_camera_frame(int32_t camera);
 
 /**
- * Loads the user's own amiibo, live: a 540-byte NTAG215 dump of an amiibo the
- * user owns, plus the user's own keys file next to it. The runtime never ships
- * or downloads amiibo keys: the keys are the user's console's own secrets and
- * stay in the App's Documents directory, read into memory here (never logged).
+ * Loads the user's own amiibo, live. Two input forms are accepted for the
+ * 540-byte dump:
+ * - a retail NTAG215 dump with the user's own `keys.bin` next to it (amiitool's
+ *   160-byte retail key file: the data master block then the tag block, raw or
+ *   as 320 hex characters), or
+ * - an already decrypted 540-byte dump with no keys.bin (amiitool's -d output,
+ *   which is the 520-byte internal plaintext followed by the tag's last
+ *   configuration pages; wumiibo-compatible decrypted files have the same
+ *   layout). This form needs no Nintendo keys at all, because the dump is
+ *   already plaintext.
  *
- * The keys file is `keys.bin` in the dump's folder: amiitool's 160-byte retail
- * key file (the data master block then the tag block), raw or as 320 hex
- * characters. The app does not parse either file; it hands the dump path over.
+ * The runtime never ships or downloads amiibo keys: a retail dump's keys are the
+ * user's console's own secrets, kept in the App's Documents directory and read
+ * into memory here (never logged). If neither a keys file nor the plaintext
+ * layout is present the call fails with a clear error instead of guessing.
  *
  * The tag is live: a title already running sees it on its next scan (the NFC
  * service finds the tag when it scans); clearing it takes the tag away. Writes
@@ -1017,7 +1024,8 @@ int32_t zk_clear_camera_frame(int32_t camera);
  * no tag loaded the NFC service scans but never finds one, which is how a title
  * shows "no amiibo". @param path NUL-terminated UTF-8 path to the 540-byte dump.
  * @return 0, or -1 (reason in zk_last_error(): unreadable dump, wrong size,
- *         missing/malformed keys, or HMAC failure).
+ *         neither keys.bin nor the decrypted layout, malformed keys, or a
+ *         retail dump whose HMACs do not verify).
  */
 int32_t zk_set_amiibo_path(const char *path);
 
