@@ -39,6 +39,11 @@ enum SharedFontSupport {
     /// "jp" or "sc"; the runtime picks the character set with this and defaults
     /// to jp when it is unset or invalid.
     static let languageEnvironmentKey = "ZAKURO_SHARED_FONT_LANG"
+    /// 0.5.0 final: the path of the user's own 3DS shared font block
+    /// (Documents/Fonts/shared_font.bin, gpu patch 0036). The block takes
+    /// priority over the bundled Noto fonts; the app sets it only while the
+    /// "Use console font file" setting is on.
+    static let blockEnvironmentKey = "ZAKURO_SHARED_FONT_BLOCK"
 
     // MARK: - Bundled resources (Resources root, copied by XcodeGen)
 
@@ -72,8 +77,28 @@ enum SharedFontSupport {
         let effective: SharedFontLanguage
         let japanesePath: String?
         let simplifiedChinesePath: String?
+        let consoleFontBlockEnabled: Bool
+        let consoleFontBlockPath: String?
         let warnings: [String]
         let commands: [EnvironmentCommand]
+
+        init(requested: SharedFontLanguage,
+             effective: SharedFontLanguage,
+             japanesePath: String?,
+             simplifiedChinesePath: String?,
+             warnings: [String],
+             commands: [EnvironmentCommand],
+             consoleFontBlockEnabled: Bool = false,
+             consoleFontBlockPath: String? = nil) {
+            self.requested = requested
+            self.effective = effective
+            self.japanesePath = japanesePath
+            self.simplifiedChinesePath = simplifiedChinesePath
+            self.warnings = warnings
+            self.commands = commands
+            self.consoleFontBlockEnabled = consoleFontBlockEnabled
+            self.consoleFontBlockPath = consoleFontBlockPath
+        }
     }
 
     // MARK: - Bundle lookup
@@ -146,22 +171,54 @@ enum SharedFontSupport {
 
     // MARK: - Apply
 
-    /// Resolves the bundled fonts, plans the environment and applies it. Call
-    /// before the first zk_create (App.init) so the runtime's shared-font loader
-    /// sees it; also called when the Settings value changes so a game loaded
-    /// before the runtime caches the font can still use the new language.
+    /// The console-font-block part of the environment (gpu patch 0036): the
+    /// runtime reads ZAKURO_SHARED_FONT_BLOCK once and prefers it over the
+    /// bundled fonts. Off or a missing/invalid file both leave it unset; an
+    /// enabled but missing file warns and falls back to the bundled fonts.
+    static func consoleFontBlockPlan(enabled: Bool,
+                                     path: String?) -> (commands: [EnvironmentCommand],
+                                                        warnings: [String]) {
+        guard enabled else {
+            return ([.unset(key: blockEnvironmentKey)], [])
+        }
+        guard let path else {
+            return ([.unset(key: blockEnvironmentKey)],
+                    ["the console font file is enabled but missing or invalid; the bundled shared font is used"])
+        }
+        return ([.set(key: blockEnvironmentKey, value: path)], [])
+    }
+
+    /// Resolves the bundled fonts and the console font block, plans the
+    /// environment and applies it. Call before the first zk_create (App.init) so
+    /// the runtime's shared-font loader sees it; also called when the Settings
+    /// values change so a game loaded before the runtime caches its font can
+    /// still use the new language or console block.
     @discardableResult
     static func configure(language: SharedFontLanguage,
+                          consoleFontBlockPath: String? = nil,
+                          consoleFontBlockEnabled: Bool = false,
                           bundle: Bundle = .main) -> Configuration {
-        let configuration = configuration(
+        let languageConfiguration = configuration(
             language: language,
             japanesePath: bundledFontPath(for: .japanese, bundle: bundle),
             simplifiedChinesePath: bundledFontPath(for: .simplifiedChinese, bundle: bundle)
         )
-        for command in configuration.commands {
+        let blockPlan = consoleFontBlockPlan(enabled: consoleFontBlockEnabled,
+                                             path: consoleFontBlockPath)
+        let commands = languageConfiguration.commands + blockPlan.commands
+        for command in commands {
             command.apply()
         }
-        return configuration
+        return Configuration(
+            requested: languageConfiguration.requested,
+            effective: languageConfiguration.effective,
+            japanesePath: languageConfiguration.japanesePath,
+            simplifiedChinesePath: languageConfiguration.simplifiedChinesePath,
+            warnings: languageConfiguration.warnings + blockPlan.warnings,
+            commands: commands,
+            consoleFontBlockEnabled: consoleFontBlockEnabled,
+            consoleFontBlockPath: consoleFontBlockPath
+        )
     }
 
     // MARK: - Diagnostics

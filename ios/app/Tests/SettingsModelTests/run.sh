@@ -25,6 +25,7 @@ swiftc -swift-version 5 -Onone -g -o "$OUT/settings-model-tests" \
     "$SOURCES/CameraFrameMath.swift" \
     "$SOURCES/AmiiboStore.swift" \
     "$SOURCES/SharedFontSupport.swift" \
+    "$SOURCES/ConsoleFontFile.swift" \
     "$SOURCES/Localization.swift" \
     "$DIR"/*.swift
 echo "running"

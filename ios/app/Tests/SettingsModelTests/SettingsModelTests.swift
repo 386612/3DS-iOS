@@ -27,6 +27,7 @@ func runSettingsModelTests() {
     runAmiiboKeysTests()
     runSystemProfileTests()
     runSharedFontTests()
+    runConsoleFontFileTests()
     runSnapshotTests()
     runTextureDumpTests()
     runTexturePackStatusTests()
@@ -728,6 +729,26 @@ func runSharedFontTests() {
         }
     }
 
+    tests.test("the console font block env is off by default and applies when enabled") {
+        let off = SharedFontSupport.consoleFontBlockPlan(enabled: false, path: "/app/shared_font.bin")
+        tests.expectEqual(off.commands, [.unset(key: SharedFontSupport.blockEnvironmentKey)])
+        tests.expect(off.warnings.isEmpty, "off has no warning")
+
+        let on = SharedFontSupport.consoleFontBlockPlan(enabled: true, path: "/app/shared_font.bin")
+        tests.expectEqual(on.commands, [
+            .set(key: SharedFontSupport.blockEnvironmentKey, value: "/app/shared_font.bin"),
+        ])
+        tests.expect(on.warnings.isEmpty, "an existing file has no warning")
+    }
+
+    tests.test("an enabled console font block without a file warns and falls back") {
+        let missing = SharedFontSupport.consoleFontBlockPlan(enabled: true, path: nil)
+        tests.expectEqual(missing.commands, [.unset(key: SharedFontSupport.blockEnvironmentKey)])
+        tests.expectEqual(missing.warnings.count, 1)
+        tests.expect(missing.warnings.first?.contains("bundled shared font") == true,
+                     missing.warnings.joined(separator: "; "))
+    }
+
     tests.test("a build without the font resources keeps the fallback and does not crash") {
         // The host test executable has no Resources: the lookups are nil, the
         // configuration warns and no setenv call is attempted for the fonts.
@@ -736,6 +757,108 @@ func runSharedFontTests() {
         let configuration = SharedFontSupport.configure(language: .japanese, bundle: .main)
         tests.expectNil(configuration.japanesePath)
         tests.expectEqual(configuration.warnings.count, 1)
+    }
+}
+
+// MARK: - Console font file (0.5.0 final)
+
+/// Builds a synthetic CFNU shared font block: header + magic + zero payload.
+private func makeConsoleFontBlock(status: UInt32 = 2,
+                                  version: UInt32 = 1,
+                                  blockSize: UInt32 = 0x1000,
+                                  magic: String = "CFNU",
+                                  fileSize: Int = 0x2000) -> Data {
+    func write(_ value: UInt32, at offset: Int, in data: inout Data) {
+        for index in 0..<4 {
+            data[offset + index] = UInt8((value >> (8 * index)) & 0xFF)
+        }
+    }
+    var data = Data(repeating: 0, count: max(fileSize, ConsoleFontFileStore.headerSize + 4))
+    write(status, at: 0, in: &data)
+    write(version, at: 4, in: &data)
+    write(blockSize, at: 8, in: &data)
+    let magicBytes = Array(magic.utf8.prefix(4))
+    for (index, byte) in magicBytes.enumerated() {
+        data[ConsoleFontFileStore.headerSize + index] = byte
+    }
+    return data
+}
+
+func runConsoleFontFileTests() {
+    tests.test("a valid CFNU block passes validation") {
+        let data = makeConsoleFontBlock()
+        let result = ConsoleFontFileStore.validate(header: data,
+                                                   fileSize: data.count,
+                                                   url: URL(fileURLWithPath: "/tmp/shared_font.bin"))
+        guard case .success(let file) = result else {
+            tests.fail("expected a valid block")
+            return
+        }
+        tests.expectEqual(file.blockSize, 0x1000)
+        tests.expectEqual(file.bytes, data.count)
+    }
+
+    tests.test("bad console font headers are rejected") {
+        let cases: [(String, Data, Int)] = [
+            ("status", makeConsoleFontBlock(status: 1), 0x2000),
+            ("version", makeConsoleFontBlock(version: 2), 0x2000),
+            ("size zero", makeConsoleFontBlock(blockSize: 0), 0x2000),
+            ("size too large", makeConsoleFontBlock(blockSize: 0x500000), 0x600000),
+            ("magic", makeConsoleFontBlock(magic: "XXXX"), 0x2000),
+            ("too short", makeConsoleFontBlock(), 0x40),
+            ("size does not fit", makeConsoleFontBlock(blockSize: 0x1FF0), 0x2000),
+        ]
+        for (label, data, fileSize) in cases {
+            let result = ConsoleFontFileStore.validate(header: data,
+                                                       fileSize: fileSize,
+                                                       url: URL(fileURLWithPath: "/tmp/shared_font.bin"))
+            if case .success = result {
+                tests.fail("expected " + label + " to be refused")
+            }
+        }
+    }
+
+    tests.test("import copies the block and remove deletes it") {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-consolefont-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("shared_font.bin")
+        let data = makeConsoleFontBlock()
+        try? data.write(to: source)
+
+        switch ConsoleFontFileStore.importFile(from: source, documents: documents) {
+        case .failure(let error):
+            tests.fail("import failed: " + error.message)
+        case .success:
+            break
+        }
+        tests.expect(ConsoleFontFileStore.status(documents: documents).isValid,
+                     "imported block should be valid")
+        tests.expectEqual(ConsoleFontFileStore.diagnosticsLine(enabled: false, documents: documents), "off")
+        tests.expect(ConsoleFontFileStore.diagnosticsLine(enabled: true, documents: documents)
+            .hasPrefix("applied:"), "enabled diagnostics")
+        tests.expectNil(ConsoleFontFileStore.remove(documents: documents))
+        tests.expectEqual(ConsoleFontFileStore.status(documents: documents), .missing)
+        tests.expectEqual(ConsoleFontFileStore.diagnosticsLine(enabled: true, documents: documents), "missing")
+    }
+
+    tests.test("an invalid console font file is refused on import") {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-badconsolefont-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("shared_font.bin")
+        try? Data(repeating: 0, count: 0x2000).write(to: source)
+        switch ConsoleFontFileStore.importFile(from: source, documents: documents) {
+        case .success:
+            tests.fail("an all-zero file must be refused")
+        case .failure:
+            break
+        }
+        tests.expectEqual(ConsoleFontFileStore.status(documents: documents), .missing)
     }
 }
 

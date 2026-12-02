@@ -421,6 +421,7 @@ enum DiagnosticsExporter {
         disable_right_eye=\(settings.disableRightEye ? 1 : 0)
         texture_dump=\(TextureDumpSupport.diagnosticsLine)
         \(SharedFontSupport.diagnosticsLine(language: settings.sharedFontLanguage))
+        shared_font_block=\(ConsoleFontFileStore.diagnosticsLine(enabled: settings.useConsoleFontFile, documents: StorageInspector.documentsURL))
         small_screen_position=\(settings.smallScreenPosition.rawValue)
         lock_side_menu=\(settings.lockSideMenu ? 1 : 0)
         new3ds_mode=\(settings.new3DSMode ? 1 : 0)

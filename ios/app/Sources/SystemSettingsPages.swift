@@ -21,6 +21,7 @@ import Foundation
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - System
 
@@ -58,10 +59,54 @@ struct SystemSettingsPage: View {
                     label: { $0.title }
                 )
                 .accessibilityIdentifier("settings-shared-font-language")
+
+                // 0.5.0 final: the user's own 3DS shared font block. The app
+                // never bundles this file; it only copies the user's own
+                // shared_font.bin and points the runtime at it with
+                // ZAKURO_SHARED_FONT_BLOCK, which takes priority over the
+                // bundled Noto subsets.
+                SettingsInfoRow(
+                    title: "Console font file",
+                    value: consoleFontStatusValue,
+                    description: LocalizedStringKey(consoleFontDescription)
+                )
+                .accessibilityIdentifier("settings-console-font-status")
+
+                SettingsActionRow(
+                    title: "Import console font file",
+                    description: "Import your own 3ds shared_font.bin (about 3 MB). The app never bundles or downloads this file.",
+                    systemImage: "square.and.arrow.down",
+                    identifier: "settings-console-font-import"
+                ) {
+                    consoleFontError = nil
+                    isConsoleFontImporterPresented = true
+                }
+
+                if consoleFontStatus.isValid {
+                    SettingsActionRow(
+                        title: "Remove console font file",
+                        description: "Delete the imported file and use the bundled shared font again.",
+                        systemImage: "trash",
+                        identifier: "settings-console-font-remove"
+                    ) {
+                        removeConsoleFont()
+                    }
+                }
+
+                SettingsToggleRow(
+                    title: "Use console font file",
+                    description: "Uses your own shared_font.bin for all console text, in place of the bundled fonts. Applies after the app is restarted.",
+                    restartRequired: true,
+                    hint: consoleFontStatus.isValid ? nil : L10n.tr("Import a console font file first."),
+                    isOn: persistedBinding(settings, \.useConsoleFontFile)
+                )
+                .disabled(!consoleFontStatus.isValid)
+                .opacity(consoleFontStatus.isValid ? 1 : 0.55)
+                .accessibilityIdentifier("settings-console-font-toggle")
             } header: {
                 Text("Shared font")
             } footer: {
-                Text("The home menu, applets and titles draw their own text with this character set. The runtime reads the bundled font once per app launch: a change applies after the app is restarted.")
+                Text("The home menu, applets and titles draw their own text with this character set. A console font file you import takes priority over the bundled fonts. The runtime reads these fonts once per app launch: changes apply after the app is restarted.")
             }
 
             Section {
@@ -209,6 +254,12 @@ struct SystemSettingsPage: View {
             // The device ID is read from the runtime (zk_console_id), never
             // stored: it is a fact about the configured console.
             consoleIDState = SystemSettingsBridge.consoleIDText()
+            refreshConsoleFontStatus()
+        }
+        .fileImporter(isPresented: $isConsoleFontImporterPresented,
+                      allowedContentTypes: [UTType(filenameExtension: "bin") ?? .data],
+                      allowsMultipleSelection: false) { result in
+            importConsoleFont(result)
         }
     }
 
@@ -279,6 +330,85 @@ struct SystemSettingsPage: View {
     private var consoleIDText: String { consoleIDState }
 
     @State private var consoleIDState = SystemProfile.formattedConsoleID(0)
+
+    // MARK: - Console font file (0.5.0 final)
+
+    @State private var consoleFontStatus: ConsoleFontFileStatus = .missing
+    @State private var consoleFontError: String? = nil
+    @State private var isConsoleFontImporterPresented = false
+
+    /// The status row's value: missing, invalid with the reason, or the loaded
+    /// file's size and payload size.
+    private var consoleFontStatusValue: String {
+        switch consoleFontStatus {
+        case .missing:
+            return L10n.tr("No console font file loaded")
+        case .invalid(let reason):
+            return L10n.format("Invalid: %@", reason)
+        case .valid(let file):
+            return L10n.format("Loaded (%@, block %@)",
+                               StorageFormat.size(UInt64(file.bytes)),
+                               StorageFormat.size(UInt64(file.blockSize)))
+        }
+    }
+
+    /// The status row's description: the import guidance, the last error, or
+    /// the ready hint.
+    private var consoleFontDescription: String {
+        if let consoleFontError { return consoleFontError }
+        switch consoleFontStatus {
+        case .missing:
+            return L10n.tr("Import your own 3ds shared_font.bin (about 3 MB). The app never bundles this file.")
+        case .invalid:
+            return L10n.tr("The file in Documents/Fonts/shared_font.bin is not a valid 3DS shared font block.")
+        case .valid:
+            return L10n.tr("Your own shared_font.bin is ready. Turn on Use console font file and restart the app to use it.")
+        }
+    }
+
+    private func refreshConsoleFontStatus() {
+        consoleFontStatus = ConsoleFontFileStore.status(documents: StorageInspector.documentsURL)
+        // Never claim the console font is in use when the file is gone or
+        // invalid: the runtime would silently fall back to the bundled fonts.
+        if settings.useConsoleFontFile, !consoleFontStatus.isValid {
+            settings.useConsoleFontFile = false
+            settings.persist()
+        }
+    }
+
+    private func importConsoleFont(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer {
+                if accessing { url.stopAccessingSecurityScopedResource() }
+            }
+            switch ConsoleFontFileStore.importFile(from: url,
+                                                   documents: StorageInspector.documentsURL) {
+            case .success:
+                consoleFontError = nil
+            case .failure(let error):
+                consoleFontError = error.message
+            }
+        case .failure(let error):
+            consoleFontError = error.localizedDescription
+        }
+        refreshConsoleFontStatus()
+    }
+
+    private func removeConsoleFont() {
+        if let error = ConsoleFontFileStore.remove(documents: StorageInspector.documentsURL) {
+            consoleFontError = error
+            return
+        }
+        consoleFontError = nil
+        if settings.useConsoleFontFile {
+            settings.useConsoleFontFile = false
+            settings.persist()
+        }
+        refreshConsoleFontStatus()
+    }
 }
 
 /// The console country table as a searchable radio list (133 entries).

@@ -28,7 +28,19 @@ struct ThreeDS2AppleApp: App {
         // before the first load). The Settings language picks jp or sc; a
         // missing font warns and keeps the ASCII fallback (missing SC falls back
         // to JP). The app never crashes for a missing font.
-        let sharedFont = SharedFontSupport.configure(language: launchSettings.sharedFontLanguage)
+        // The user's own 3DS shared font block takes priority over the bundled
+        // Noto fonts (gpu patch 0036). Only a validated
+        // Documents/Fonts/shared_font.bin is handed over: a broken or missing
+        // file falls back to the bundled fonts with a warning, never a crash.
+        let consoleFontStatus = ConsoleFontFileStore.status(documents: StorageInspector.documentsURL)
+        let consoleFontPath = consoleFontStatus.isValid
+            ? ConsoleFontFileStore.fileURL(documents: StorageInspector.documentsURL).path
+            : nil
+        let sharedFont = SharedFontSupport.configure(
+            language: launchSettings.sharedFontLanguage,
+            consoleFontBlockPath: consoleFontPath,
+            consoleFontBlockEnabled: launchSettings.useConsoleFontFile
+        )
         // Experimental renderer options from Settings (the Debug page). The
         // renderer reads both switches once, while it makes the Vulkan device
         // inside a game load, and this init is the only place the persisted
@@ -112,6 +124,9 @@ struct ThreeDS2AppleApp: App {
         // report carries the same facts for QA.
         AppLog.log("[3ds2apple] shared font: %@",
                    SharedFontSupport.diagnosticsLine(language: launchSettings.sharedFontLanguage))
+        AppLog.log("[3ds2apple] shared font block: %@",
+                   ConsoleFontFileStore.diagnosticsLine(enabled: launchSettings.useConsoleFontFile,
+                                                        documents: StorageInspector.documentsURL))
         for warning in sharedFont.warnings {
             AppLog.log("[3ds2apple] shared font: %@", warning)
         }

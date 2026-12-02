@@ -911,6 +911,12 @@ final class AppSettings: ObservableObject {
     /// applies after the app is restarted.
     @Published var sharedFontLanguage: SharedFontLanguage
 
+    /// 0.5.0 final: use the user's own 3DS shared font block
+    /// (Documents/Fonts/shared_font.bin) instead of the bundled Noto fonts.
+    /// App.init turns it into ZAKURO_SHARED_FONT_BLOCK; the runtime reads the
+    /// block once per app launch, so a change applies after the app is restarted.
+    @Published var useConsoleFontFile: Bool
+
     /// 0.5.0 final console profile (System page): user name, MAC address, play
     /// coins and hourly steps. All are applied by the next load; the device ID
     /// is read-only and comes from the runtime (zk_console_id).
@@ -1391,6 +1397,7 @@ final class AppSettings: ObservableObject {
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         sharedFontLanguage = SharedFontLanguage(rawValue: defaults.string(forKey: Keys.sharedFontLanguage) ?? "")
             ?? .japanese
+        useConsoleFontFile = Self.bool(defaults, Keys.useConsoleFontFile, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
         playCoins = SystemProfile.clampedPlayCoins(defaults.object(forKey: Keys.playCoins) as? Int
@@ -1525,6 +1532,7 @@ final class AppSettings: ObservableObject {
         }
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
         defaults.set(sharedFontLanguage.rawValue, forKey: Keys.sharedFontLanguage)
+        defaults.set(useConsoleFontFile, forKey: Keys.useConsoleFontFile)
         defaults.set(SystemProfile.sanitizedUsername(username), forKey: Keys.username)
         defaults.set(macAddress, forKey: Keys.macAddress)
         defaults.set(SystemProfile.clampedPlayCoins(playCoins), forKey: Keys.playCoins)
@@ -2179,6 +2187,8 @@ final class AppSettings: ObservableObject {
         static let new3DSMode = "UI.new3DSMode"
         /// 0.5.0 final: shared font language (jp/sc) for the console text.
         static let sharedFontLanguage = "UI.sharedFontLanguage"
+        /// 0.5.0 final: use the user's own shared font block (next app launch).
+        static let useConsoleFontFile = "UI.useConsoleFontFile"
         /// 0.5.0 final console profile (next game load).
         static let username = "UI.username"
         static let macAddress = "UI.macAddress"
