@@ -47,6 +47,16 @@ struct Pending {
     disable_right_eye: bool,
     /// the console model the next load reports: old 3DS or New 3DS
     new3ds: bool,
+    /// the console owner name, none keeps the runtime's default
+    username: Option<String>,
+    /// the console MAC address, none keeps the runtime's default
+    mac: Option<[u8; 6]>,
+    /// play coins written into the shared extra data's gamecoin.dat
+    play_coins: u16,
+    /// steps the pedometer history reports for every hour
+    steps_per_hour: u16,
+    /// the console id zk_console_id reports
+    console_id: u64,
 }
 
 impl Pending {
@@ -60,6 +70,11 @@ impl Pending {
             texture_sampling: 0,
             disable_right_eye: false,
             new3ds: false,
+            username: None,
+            mac: None,
+            play_coins: 42,
+            steps_per_hour: 0,
+            console_id: 0x5A4B_0000_0000_0001,
         }
     }
 }
@@ -86,6 +101,15 @@ pub(crate) fn apply(config: &mut Config) {
     config.texture_sampling = pending.texture_sampling;
     config.disable_right_eye = pending.disable_right_eye;
     config.new3ds = pending.new3ds;
+    if let Some(username) = pending.username {
+        config.username = username;
+    }
+    if let Some(mac) = pending.mac {
+        config.mac = mac;
+    }
+    config.play_coins = pending.play_coins;
+    config.steps_per_hour = pending.steps_per_hour;
+    config.console_id = pending.console_id;
 }
 
 /// The camera a zk_set_camera_frame / zk_clear_camera_frame index names, as the
@@ -190,6 +214,18 @@ pub(crate) fn log_applied() {
     }
     if pending.new3ds {
         parts.push("New 3DS model".to_owned());
+    }
+    if let Some(username) = &pending.username {
+        parts.push(format!("username {username}"));
+    }
+    if let Some(mac) = pending.mac {
+        parts.push(format!("MAC {}", format_mac(&mac)));
+    }
+    if pending.play_coins != 42 {
+        parts.push(format!("play coins {}", pending.play_coins));
+    }
+    if pending.steps_per_hour != 0 {
+        parts.push(format!("steps per hour {}", pending.steps_per_hour));
     }
     if !parts.is_empty() {
         eprintln!("zk_create: settings from the app: {}", parts.join(", "));
@@ -359,6 +395,150 @@ pub extern "C" fn zk_set_new3ds(enabled: i32) -> i32 {
         "zk_set_new3ds: the next load reports {}",
         if enabled { "New 3DS (extra cores, faster clock, extra memory)" } else { "old 3DS" }
     );
+    0
+}
+
+/// The MAC the runtime reports when the app never set one: the value the
+/// pinned core always used (games only show or hash it).
+const DEFAULT_MAC: [u8; 6] = [0x40, 0xF4, 0x07, 0x00, 0x00, 0x01];
+
+/// Formats a MAC as the App's setting page shows it.
+fn format_mac(mac: &[u8; 6]) -> String {
+    format!("{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5])
+}
+
+/// Parses the App's MAC text: six hex bytes separated by colons or dashes, or
+/// twelve hex digits; returns the reason the text names no MAC.
+fn parse_mac(text: &str) -> Result<[u8; 6], String> {
+    let trimmed = text.trim();
+    let compact: String = if trimmed.contains(':') || trimmed.contains('-') {
+        trimmed.split([':', '-']).collect()
+    } else {
+        trimmed.to_owned()
+    };
+    if compact.len() != 12 {
+        return Err(format!("MAC {text:?} is {} hex digits, not 12 (six bytes)", compact.len()));
+    }
+    let bytes = compact.as_bytes();
+    let mut mac = [0u8; 6];
+    for (i, byte) in mac.iter_mut().enumerate() {
+        let pair = std::str::from_utf8(&bytes[i * 2..i * 2 + 2]).map_err(|_| format!("MAC {text:?} is not ASCII"))?;
+        *byte = u8::from_str_radix(pair, 16).map_err(|_| format!("MAC {text:?} has a non-hex digit"))?;
+    }
+    Ok(mac)
+}
+
+/// Sets the console owner name the next load reports: cfg block 0x000A0000, the
+/// console Mii and any title showing the owner use it. Up to 10 UTF-16 code
+/// units (the console's limit); longer names, non-UTF-8 text or NULL are refused
+/// and the previous name stays. Returns 0, or -1 with the reason in
+/// zk_last_error.
+#[no_mangle]
+pub extern "C" fn zk_set_username(name: *const std::os::raw::c_char) -> i32 {
+    if name.is_null() {
+        let message = "zk_set_username: the name is NULL".to_owned();
+        eprintln!("{message}");
+        crate::set_last_error(message);
+        return -1;
+    }
+    // SAFETY: the caller promises a NUL-terminated string for the length of the call
+    let name = match unsafe { std::ffi::CStr::from_ptr(name) }.to_str() {
+        Ok(text) => text,
+        Err(_) => {
+            let message = "zk_set_username: the name is not UTF-8".to_owned();
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            return -1;
+        }
+    };
+    let units = name.encode_utf16().count();
+    if units > 10 {
+        let message = format!("zk_set_username: {units} UTF-16 units is more than the console's 10");
+        eprintln!("{message}");
+        crate::set_last_error(message);
+        return -1;
+    }
+    with_pending(|pending| pending.username = Some(name.to_owned()));
+    eprintln!("zk_set_username: the next load reports the owner's name {name:?}");
+    0
+}
+
+/// Sets the console MAC address the next load reports (the shared config page
+/// and the console Mii): six hex bytes as `XX:XX:XX:XX:XX:XX`, `XX-XX-...`
+/// or twelve digits. The default is 40:F4:07:00:00:01. Returns 0, or -1 with
+/// the reason in zk_last_error (the previous MAC stays).
+#[no_mangle]
+pub extern "C" fn zk_set_mac(mac: *const std::os::raw::c_char) -> i32 {
+    if mac.is_null() {
+        let message = "zk_set_mac: the MAC is NULL".to_owned();
+        eprintln!("{message}");
+        crate::set_last_error(message);
+        return -1;
+    }
+    // SAFETY: the caller promises a NUL-terminated string for the length of the call
+    let text = match unsafe { std::ffi::CStr::from_ptr(mac) }.to_str() {
+        Ok(text) => text,
+        Err(_) => {
+            let message = "zk_set_mac: the MAC is not UTF-8".to_owned();
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            return -1;
+        }
+    };
+    match parse_mac(text) {
+        Ok(mac) => {
+            with_pending(|pending| pending.mac = Some(mac));
+            eprintln!("zk_set_mac: the next load reports MAC {}", format_mac(&mac));
+            0
+        }
+        Err(message) => {
+            let message = format!("zk_set_mac: {message}");
+            eprintln!("{message}");
+            crate::set_last_error(message);
+            -1
+        }
+    }
+}
+
+/// The console id the runtime reports: the value cfg block 0x00090000 hands out
+/// and the local-wireless number a title shows as this console, 0x5A4B000000000001
+/// unless the runtime was built with another. No setter: the App only shows it.
+#[no_mangle]
+pub extern "C" fn zk_console_id() -> u64 {
+    with_pending(|pending| pending.console_id)
+}
+
+/// Sets the play coins the next load's shared extra data carries: 0-300 like
+/// the console's limit. The runtime writes them into the SharedExtdata
+/// `gamecoin.dat` a title reads through fs; there is no ptm play-coin command
+/// on the console (3dbrew PTM services), so this reaches titles through that
+/// file. Returns 0, or -1 for a value outside 0..=300.
+#[no_mangle]
+pub extern "C" fn zk_set_play_coins(coins: i32) -> i32 {
+    if !(0..=300).contains(&coins) {
+        let message = format!("zk_set_play_coins: {coins} is not 0..=300 (the console's play coin limit)");
+        eprintln!("{message}");
+        crate::set_last_error(message);
+        return -1;
+    }
+    with_pending(|pending| pending.play_coins = coins as u16);
+    eprintln!("zk_set_play_coins: the next load carries {coins} play coins");
+    0
+}
+
+/// Sets the steps the next load's pedometer reports for every hour, 0-65535:
+/// ptm:u GetStepHistory answers it per hour and GetTotalStepCount 24 hours of
+/// it. Returns 0, or -1 for a value outside 0..=65535.
+#[no_mangle]
+pub extern "C" fn zk_set_steps_per_hour(steps: i32) -> i32 {
+    if !(0..=65535).contains(&steps) {
+        let message = format!("zk_set_steps_per_hour: {steps} is not 0..=65535");
+        eprintln!("{message}");
+        crate::set_last_error(message);
+        return -1;
+    }
+    with_pending(|pending| pending.steps_per_hour = steps as u16);
+    eprintln!("zk_set_steps_per_hour: the next load's pedometer reports {steps} steps per hour");
     0
 }
 
@@ -854,6 +1034,85 @@ mod tests {
         assert_eq!(zk_set_new3ds(0), 0);
         assert!(!applied().new3ds, "back to the old 3DS");
         reset();
+    }
+
+    /// the system profile settings reach Config, with the console defaults kept
+    /// when the app never set them
+    #[test]
+    fn username_mac_and_console_id_reach_the_config() {
+        let _guard = test_lock();
+        reset();
+        assert_eq!(applied().username, "Zakuro", "the runtime's default name");
+        assert_eq!(applied().mac, DEFAULT_MAC, "the runtime's default MAC");
+        assert_eq!(applied().console_id, 0x5A4B_0000_0000_0001);
+        assert_eq!(zk_console_id(), 0x5A4B_0000_0000_0001, "the getter reports the value a load uses");
+
+        let name = std::ffi::CString::new("Player").unwrap();
+        assert_eq!(zk_set_username(name.as_ptr()), 0);
+        assert_eq!(applied().username, "Player");
+
+        // the console's 10 UTF-16 unit limit
+        crate::clear_last_error();
+        let long = std::ffi::CString::new("ABCDEFGHIJK").unwrap();
+        assert_eq!(zk_set_username(long.as_ptr()), -1);
+        assert!(last_error().unwrap_or_default().contains("more than the console's 10"));
+        assert_eq!(applied().username, "Player", "the refused name leaves the last one");
+
+        crate::clear_last_error();
+        assert_eq!(zk_set_username(std::ptr::null()), -1);
+        assert!(last_error().unwrap_or_default().contains("NULL"));
+
+        // six bytes, in the app's text forms
+        for (text, expected) in [
+            ("02:11:22:33:44:55", [0x02, 0x11, 0x22, 0x33, 0x44, 0x55]),
+            ("02-AA-bb-CC-dd-EE", [0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE]),
+            ("001122334455", [0x00, 0x11, 0x22, 0x33, 0x44, 0x55]),
+        ] {
+            let mac = std::ffi::CString::new(text).unwrap();
+            assert_eq!(zk_set_mac(mac.as_ptr()), 0, "MAC {text}");
+            assert_eq!(applied().mac, expected, "MAC {text}");
+        }
+        for bad in ["02:11:22", "02:11:22:33:44:55:66", "02:11:22:33:44:GG", "zz1122334455"] {
+            crate::clear_last_error();
+            let mac = std::ffi::CString::new(bad).unwrap();
+            assert_eq!(zk_set_mac(mac.as_ptr()), -1, "MAC {bad:?} is refused");
+            assert!(!last_error().unwrap_or_default().is_empty());
+        }
+        crate::clear_last_error();
+        assert_eq!(zk_set_mac(std::ptr::null()), -1);
+        assert!(last_error().unwrap_or_default().contains("NULL"));
+        // the previous good MAC is still what a load gets
+        assert_eq!(applied().mac, [0x00, 0x11, 0x22, 0x33, 0x44, 0x55]);
+        reset();
+        assert_eq!(applied().mac, DEFAULT_MAC);
+    }
+
+    /// the play coins and steps reach Config, in the console's ranges
+    #[test]
+    fn play_coins_and_steps_reach_the_config() {
+        let _guard = test_lock();
+        reset();
+        assert_eq!((applied().play_coins, applied().steps_per_hour), (42, 0), "the couch potato defaults");
+        assert_eq!(zk_set_play_coins(300), 0);
+        assert_eq!(zk_set_steps_per_hour(1500), 0);
+        assert_eq!((applied().play_coins, applied().steps_per_hour), (300, 1500));
+        assert_eq!(zk_set_play_coins(0), 0);
+        assert_eq!(zk_set_steps_per_hour(65535), 0);
+        assert_eq!((applied().play_coins, applied().steps_per_hour), (0, 65535));
+        crate::clear_last_error();
+        assert_eq!(zk_set_play_coins(301), -1);
+        assert!(last_error().unwrap_or_default().contains("0..=300"));
+        crate::clear_last_error();
+        assert_eq!(zk_set_play_coins(-1), -1);
+        assert!(last_error().unwrap_or_default().contains("0..=300"));
+        crate::clear_last_error();
+        assert_eq!(zk_set_steps_per_hour(65536), -1);
+        assert!(last_error().unwrap_or_default().contains("65535"));
+        crate::clear_last_error();
+        assert_eq!(zk_set_steps_per_hour(-1), -1);
+        assert_eq!((applied().play_coins, applied().steps_per_hour), (0, 65535), "refused values leave the last ones");
+        reset();
+        assert_eq!((applied().play_coins, applied().steps_per_hour), (42, 0));
     }
 
     /// Writes a synthetic (never real) amiibo dump and keys into a temp dir, the

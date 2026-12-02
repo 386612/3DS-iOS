@@ -242,6 +242,11 @@ The app-side thresholds, log lines and diagnostics fields are documented in
 | `zk_set_texture_sampling(mode)` | Host-GPU texture sampling for the next load: `0` as the game's texture parameters ask (default), `1` nearest, `2` linear. The game's wrapping/mip levels stay and texture-pack pictures keep their own filtering (0023–0029 unchanged). `0`, or `-1` outside `0..2` |
 | `zk_set_disable_right_eye(enabled)` | `1` forces 3D off as the title sees it and keeps the right eye out: the GSP top-screen right-eye buffer and stereo format bits are dropped and the 3D slider reads 0, so only the left eye shows and the presenter stays `StereoMode::Off`. A title that ignores the slider still runs its second-eye draws, but that picture is never read/shown (no per-draw right-eye skipping). `0` (default) leaves the title's 3D alone. Returns `0`. Process-wide, next load |
 | `zk_set_new3ds(enabled)` | `1` makes the next load report a New 3DS (extra cores, faster clock, extra memory), `0` (default) the old 3DS. Process-wide, read at load. Returns `0` |
+| `zk_set_username(name)` | The console owner's name for the next load (cfg block 0x000A0000, the console Mii, titles showing the owner): UTF-8, at most 10 UTF-16 code units. Default "Zakuro". `0`, or `-1` for NULL/non-UTF-8/too long (previous name stays, reason in `zk_last_error`) |
+| `zk_set_mac(mac)` | The console MAC address for the next load (shared config page and console Mii): six hex bytes as `XX:XX:XX:XX:XX:XX`, `XX-XX-...` or 12 digits. Default `40:F4:07:00:00:01`. `0`, or `-1` for a malformed MAC (previous one stays) |
+| `zk_console_id()` | Read-only console id (`uint64_t`): cfg block 0x00090000's value and the local-wireless number, 0x5A4B000000000001 in this runtime; the app only displays it |
+| `zk_set_play_coins(coins)` | Play coins for the next load, `0`–`300`: written into the SharedExtdata `gamecoin.dat` titles read through fs (the console has no ptm play-coin command). `0`, or `-1` outside the range |
+| `zk_set_steps_per_hour(steps)` | Steps the next load's pedometer reports for every hour, `0`–`65535`: ptm:u `GetStepHistory` per hour and `GetTotalStepCount` 24 hours of it. `0`, or `-1` outside the range |
 | `zk_set_camera_frame(camera, rgba, width, height)` | One camera's picture, **live**: `0` inner, `1` outer left, `2` outer right (the console's own order is outer right/inner/outer left and the runtime maps the index). RGBA8, copied inside the call, fitted to each frame a title asks for (centre cropped); a running title reads the new frame on its next camera capture, no reload needed. Limits per camera: 1–4096 per side and at most 32 MiB RGBA. A camera never set gives black frames (no physical camera exists); NULL clears just that camera. `0`, or `-1` for a bad camera index/size (that camera's previous picture stays) |
 | `zk_clear_camera_frame(camera)` | Clears one camera's picture (`0` inner, `1` outer left, `2` outer right: that camera gets black frames, live), or all three with `-1`. Returns `0`, or `-1` for an index outside `-1..2` |
 | `zk_set_amiibo_path(path)` | Loads the user's own amiibo, **live**: a 540-byte NTAG215 dump plus the user's own `keys.bin` (amiitool 160-byte retail key file, raw or 320 hex chars) in the same folder. The runtime ships/downloads no keys: the 540-byte dump is encrypted and the console's NFC module derives the tag keys from Nintendo's amiibo master keys, so without the user's own keys the call fails with a clear error and no fake tag appears. Writes a title makes stay on the in-memory tag for the session; the app's file is untouched. `0`, or `-1` (unreadable dump/wrong size/missing or bad keys/HMAC failure, reason in `zk_last_error`) |
@@ -856,8 +861,9 @@ cargo test -p zakuro-ios --lib dlc
 
 The 0.5.0 console settings have host tests in `src/settings.rs` (the region
 table and invalid values, country/language/clock/birthday reaching `Config`,
-texture sampling and the right eye reaching `Config`, the New 3DS switch, the
-camera frame mapping/copy/replace/clear/limits life cycle plus the live-frame
+texture sampling and the right eye reaching `Config`, the New 3DS switch,
+username/MAC/device id and play coins/steps reaching `Config` (and their
+invalid-value errors), the camera frame mapping/copy/replace/clear/limits life cycle plus the live-frame
 test (frames sent after a load reach the running camera source), the amiibo
 dump+keys load and live clear with synthetic keys/tags only, and the
 path/dump/keys/HMAC error reporting), plus the patched core/GPU's tests for the

@@ -32,6 +32,11 @@ thread (copy it there and then, like every zk_last_error() read).
 | int32_t zk_clear_camera_frame(int32_t camera) | 0/1/2 = one camera, -1 = all | Clears the picture(s): those cameras give black frames, live. |
 | int32_t zk_set_amiibo_path(const char *path) | path to a 540-byte dump, its folder holding keys.bin | Loads the user's own amiibo, live, see below. -1 on unreadable dump/wrong size/missing or bad keys/HMAC failure. |
 | int32_t zk_clear_amiibo(void) | none | Removes the loaded amiibo, live (the next scan finds none). |
+| int32_t zk_set_username(const char *name) | UTF-8, at most 10 UTF-16 code units | Config.username: cfg block 0x000A0000, the console Mii and any title showing the owner. -1 for NULL/non-UTF-8/too long (the previous name stays). |
+| int32_t zk_set_mac(const char *mac) | six hex bytes as XX:XX:XX:XX:XX:XX, XX-XX-..., or 12 digits | Config.mac: the shared config page and the console Mii. Default 40:F4:07:00:00:01. -1 for a malformed MAC (the previous one stays). |
+| uint64_t zk_console_id(void) | none | Read-only: the console id cfg block 0x00090000 reports (default 0x5A4B000000000001), for the app to display. |
+| int32_t zk_set_play_coins(int32_t coins) | 0..=300 | Config.play_coins: written into the SharedExtdata gamecoin.dat titles read through fs (there is no ptm play-coin command). -1 outside the range. |
+| int32_t zk_set_steps_per_hour(int32_t steps) | 0..=65535 | Config.steps_per_hour: ptm:u GetStepHistory answers it per hour, GetTotalStepCount 24 hours of it. -1 outside the range. |
 
 ## Region mapping
 
@@ -112,6 +117,44 @@ Config.new3ds value read at load, like the region; 0 (the default) reports the
 old 3DS. The app's UI should note that a title may behave differently (some
 titles run better, a few old ones are sensitive to the model), so the switch is
 a compatibility option, not only a speed one.
+
+## System profile: username, MAC, device id, play coins and steps
+
+These are the console's own identity values and the counters a home menu keeps.
+All of them are process-wide, apply to the next zk_create /
+zk_create_presented, and keep the runtime's previous defaults when the app never
+sets them (so nothing changes for an app that ignores them). They only pick
+values the guest reads; the AOT-only path is untouched.
+
+- **Username** (zk_set_username): the owner's name as cfg block 0x000A0000
+  reports it; the console's own Mii (the Mii selector's answer) uses the same
+  name. Up to 10 UTF-16 code units, the console's limit; a longer name, NULL or
+  non-UTF-8 text is refused and the previous name stays. The default is
+  "Zakuro".
+- **MAC address** (zk_set_mac): the shared config page (0x60) and the console
+  Mii report it; games only display or hash it. Six hex bytes, accepted as
+  XX:XX:XX:XX:XX:XX, XX-XX-... or 12 digits; the default is the pinned core's
+  old hardcoded 40:F4:07:00:00:01.
+- **Device id** (zk_console_id, read-only): the number cfg block 0x00090000
+  hands out and local wireless uses to tell consoles apart,
+  0x5A4B000000000001 in this runtime. There is no setter: the app displays it.
+- **Play coins** (zk_set_play_coins, 0..=300): written into the SharedExtdata
+  archive 0xf000000b's gamecoin.dat (20 bytes: magic 0x4F00, coins, coins taken
+  today, steps at the last coin, the day's steps, date). The console's PTM
+  service has no play-coin command (3dbrew PTM Services lists only pedometer,
+  battery, shell, alarm and play-history commands), so the file is how titles
+  see coins. The runtime refreshes it from the app's setting whenever a title
+  opens that archive, so the next load sees the new count. The file format is
+  the console's (see 3dbrew: Extdata, shared extdata 0xf000000b).
+- **Steps** (zk_set_steps_per_hour, 0..=65535): ptm:u GetStepHistory (0x000B)
+  answers the value for every hour asked, and GetTotalStepCount (0x000C) 24
+  hours of it (saturating u32). GetStepHistoryEntry (0x000A) and
+  GetStepHistoryAll (0x000F) are not implemented (they are not on the path
+  titles use for the normal pedometer reads); this is noted in the handoff.
+  The default 0 keeps the old "couch potato" answers.
+
+The gamecoin.dat steps fields are the day's total (steps per hour times 24),
+matching what the pedometer commands report.
 
 ## Amiibo (user's own dump and keys only)
 
@@ -207,7 +250,8 @@ cargo test -p zakuro-ios settings: the region table and the override beating
 the product code (loader test in the patched core), country/language/clock/
 birthday reaching Config - including the automatic country rule in the cfg
 service, texture sampling and the right eye reaching Config, the New 3DS switch
-reaching Config, the per-camera frame mapping/copy/replace/single-clear/limits
+reaching Config, username/MAC/device id and play coins/steps reaching Config
+(and their invalid-value errors), the per-camera frame mapping/copy/replace/single-clear/limits
 lifecycle plus the live-frame test (a camera source made before the frames sees
 them without a reload), the amiibo dump+keys load and live clear (synthetic keys
 and tags only, never real ones), path/dump/keys/HMAC error reporting, the
