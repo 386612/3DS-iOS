@@ -75,7 +75,8 @@
 - [x] **RT3+UI3 合并**（main 184c261）：patch 0032 系统资料（用户名/MAC/设备 ID/游戏币/步数）、patch 0033 已解密 amiibo dump、patch 0034 shared-font env；UI 系统页 + Amiibo keys UX。
 - [x] AR 日文 ? 根因（iOS 无日文字体）；OFL 日文字体子集已生成 4,290,364 B / 60186f09… → ios-ui task-45 打包+setenv、docs task-46 OFL 法务。
 - [x] **日文字体/OFL/UI4 合并**（main `5af61e3`）：App 内嵌 OFL 子集字体 + OFL 文本、App.init setenv、诊断 shared_font；NOTICE/THIRD_PARTY/licenses 已补。
-- [x] **含日文字体的最终 0.5.0 shell 构建并 pin**（main `2bc2c4c`）：IPA 11,478,319 B / `183f1cdb…`，内含 OFL 字体（4,290,364 B / `60186f09…`）+ OFL 文本；binary 含 5 系统资料 FFI + amiibo/new3ds；72/72 检查 PASS。
+- [x] **含 JP+SC 字体的最终 0.5.0 shell 构建并 pin**（main `2aa5140`）：IPA 14,440,511 B / `0afaefcc…`；内含 JP 字体（60186f09…）+ SC 字体（3,541,376 B / d5c1bbb…）+ OFL 文本；三个 shared-font env + 既有 FFI；77/77 检查 PASS。
+- [ ] launcher 三平台最终资产（task-35，源 2aa5140）→ qa（简中/日文渲染、AR 相机、系统项）→ docs 再刷资产数据 → tag/Release（需用户批准）。
 - [x] **最终三平台资产 + 发布门 PASS**（task-35，源 2bc2c4c）：374,117,505 B（Win 158,491,504 / `56352e57…`、mac 6,421,264 / `c7b9d356…`、Linux 209,204,737 / `622641b9…`），verify 34/0/0，包内法务含 amiitool + Noto OFL。
 - [x] docs 最终资产数值刷新 + release notes 定稿（task-48 `3fe8139` → main `3aa9adc`；12 条：新功能 9 + 修复 3；release notes 已用耐久副本刷新 10,785 B）。
 - [ ] docs media-kit.zip 重打包（task-49，进行中）+ qa 最终验收（AR 相机/日文字体/系统资料）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
