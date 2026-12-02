@@ -49,12 +49,13 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Rebuilt 0.5.0-beta1 build 1 ROM-free shell IPA from main 3df2b47
+    /// Rebuilt 0.5.0-beta1 build 1 ROM-free shell IPA from main 560fb5c
     /// (CFBundleShortVersionString 0.5.0, package label 0.5.0-beta1; includes the
     /// Zakuro runtime with patches 0001-0030: console settings, per-camera pictures,
-    /// 10x internal resolution and the 0.5.0 settings UI).
-    static let pinnedTemplateBytes: Int64 = 7_758_623
-    static let pinnedTemplateSHA256 = "a9c13dea4a40508a15072138df12fbc6f896bc3367c1f2c97f76b0a07f4c44ee"
+    /// 10x internal resolution, the 0.5.0 settings UI and the restored in-game
+    /// Edit layout entry).
+    static let pinnedTemplateBytes: Int64 = 7_760_217
+    static let pinnedTemplateSHA256 = "7c962db81c35e94669c24a462d47d6febca02938ccfa10fe791c09a6e3db6c3b"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.5.0"
