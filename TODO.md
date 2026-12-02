@@ -52,6 +52,11 @@
 - ❌ 排除：纹理滤镜（Anime4K/Bicubic/ScaleForce/xBRZ/MMPX，GPU 无对应 shader，属大工程）、异步加载自定义纹理、Skip Presenting Duplicate Frames、Limit frames ahead of GPU、CPU 时钟频率（core 固定 CPU 时钟，改动影响 AOT/计时模型）、VSync/GPU timing 模拟/调试渲染器、确定性异步操作、3GX/RPC/主机类型/AirPlay 副屏/立体 3D/LLE/Network/Cardboard VR/Artic Base/大屏占比/屏幕间隔。
 - 待补截图：系统时钟类型选项、CPU 时钟频率选项、摄像头「图像来源/摄像头/图像翻转」选项（`setting_layout/` 中尚无）。
 
+### 0.5.0-beta1 进度（2026-12-02）
+
+- [x] **task-28 ios-controls（手柄页/虚拟按键页/映射 store）**：已合并 main `5329e0a`（Gamepad 页、VirtualControlsOptionsPage、ControllerMappingStore、GameControllerInput 新路径；旧路径兼容）。待 ios-ui 接线（3 处）。
+- [ ] task-27 gpu（runtime patch 0030 + per-camera FFI）进行中；[ ] task-29 ios-ui 进行中。
+
 ### 0.4.1 发布后清理（2026-12-02）
 
 - [x] 仓库清理：删除可重建构建产物/缓存约 7.5 GiB（`out/launchers` staging、`builder/target`、`tools/devpush/target`、`launcher/windows/src|tests` 的 bin/obj、`out/shell-040`、`out/media-kit-040-work`、旧 0.4.0 构建输出）。
