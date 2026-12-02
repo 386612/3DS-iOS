@@ -59,7 +59,8 @@
 - [x] **task-29 ios-ui（系统/图形/布局页重做 + 三路摄像头 + 游戏内菜单 + 本地化）**：已合并 main `3092fe9`（150+ 新 key，en/zh 齐全）。
 - [x] **0.5.0-beta1 shell 构建 + pin**（main `425df1b`）：7,758,623 B / sha256 a9c13dea…，manifest 0.5.0/build1，patches 0001–0030 strict 29/29，xcodebuild BUILD SUCCEEDED，候选检查 46/46 PASS。
 - [x] **自检断言对齐 0.5.0 UI**（commit `81ce288`）：perf-selfcheck 528/0、library-selfcheck 121/0；15 项旧断言更新 + 文案/本地化修正。
-- [ ] launcher 三平台 0.5.0-beta1 资产 + 发布门预演（task-30）→ qa 真机验收（task-31）→ docs（task-32）→ 正式 0.5.0 发布门。
+- [x] **task-30 三平台 0.5.0-beta1 资产 + 发布门预演 PASS**：`out/release/v0.5.0-beta1/`（366,659,489 B，三资产 sha256 已记录），verify 34/0/0，Windows 原生 self-test 47/0/0，macOS 281/281，Linux 41 PASS；Windows shell staging 修复已提交。
+- [ ] qa 真机验收（task-31）→ docs（task-32）→ 正式 0.5.0 发布门。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
