@@ -5,13 +5,27 @@
 //  I3-T1: MFi / Xbox / DualSense controllers → InputState.
 //
 //  Every change recomputes the whole controller mask from each button's
-//  `isPressed` state, so there is no per-bit bookkeeping that can get out of
+//  isPressed state, so there is no per-bit bookkeeping that can get out of
 //  sync when controllers connect, disconnect or repeat events.
 //
 //  0.2.0 C adds a radial stick dead zone and physical-button → 3DS-button
 //  remapping. 0.2.0 final adds physical hotkey combinations: a 2–4 button
 //  combination triggers a GameView action once and its buttons are suppressed
 //  from the guest while the combination is held.
+//
+//  0.5.0-beta1 adds the controller-mapping model path. When the app connects a
+//  ControllerMappingStore (ROMSession → setMappingStore) the manager uses that
+//  store instead of AppSettings' legacy buttonMap/hotkeyMap:
+//  - Auto-Map ON applies the standard layout (buttons/dpad identity, left
+//    stick = Circle Pad, right stick = C-stick), exactly the stock behaviour;
+//  - Auto-Map OFF applies the store's per-row bindings (a console input bound
+//    to a button or a thumbstick direction, analog values pass through);
+//  - the Hotkeys list is a single physical input per action with the optional
+//    Hotkey Enable modifier; the Combo Button injects its configured 3DS
+//    buttons while it is held;
+//  - the binding sheet records the first new button press or stick movement.
+//  A nil store keeps the legacy path unchanged, so older callers are
+//  unaffected.
 //
 
 import Foundation
@@ -27,7 +41,7 @@ final class GameControllerManager {
     private var running = false
     /// Radial dead zone applied to both thumbsticks (0...0.35).
     private var deadzone: Float = 0.14
-    /// Physical button raw value -> GamepadAction raw value.
+    /// Physical button raw value -> GamepadAction raw value (legacy path).
     private var buttonMap: [String: String] = AppSettings.defaultControllerButtonMap
     /// Hotkey action raw value -> physical button raw values, parsed on refresh.
     private var hotkeyMap: [String: [String]] = [:]
@@ -35,6 +49,30 @@ final class GameControllerManager {
     private var activeHotkeyButtons: Set<String> = []
     /// UI hotkey recorder: receives the currently pressed physical buttons.
     private var recordingHandler: (([PhysicalControllerButton]) -> Void)?
+
+    // MARK: 0.5.0-beta1 mapping model
+
+    /// The Gamepad page's persisted mappings/hotkeys. nil keeps the legacy
+    /// AppSettings path above; GameControllerInput never creates one itself.
+    private var mappingStore: ControllerMappingStore?
+    /// Binding-sheet recorder: receives the first new physical input.
+    private var inputCaptureHandler: ((ControllerPhysicalInput) -> Void)?
+    /// Inputs already reported to the current capture handler.
+    private var capturedInputs: Set<ControllerPhysicalInput> = []
+    /// Hotkeys currently held in the mapping model, for edge detection.
+    private var activeMappingHotkeys: Set<ControllerHotkeyTarget> = []
+    /// Whether the Combo Button hotkey is held this refresh.
+    private var comboButtonActive = false
+    /// HOME edge detection: fires the in-game menu once per press.
+    private var homeWasActive = false
+    /// Human-readable name of the connected controller, if any.
+    private(set) var connectedControllerName: String?
+
+    /// Extra hotkey callbacks for the mapping model's actions that have no
+    /// legacy HotkeyAction equivalent: close game, pause/resume and Turbo Hold
+    /// (pressed true on the press and false on the release). GameView sets
+    /// this through ROMSession; nil drops those actions.
+    var onMappingHotkey: ((ControllerHotkeyTarget, Bool) -> Void)?
 
     init(input: InputState,
          onHotkey: ((HotkeyAction) -> Void)? = nil,
@@ -50,16 +88,54 @@ final class GameControllerManager {
         refresh()
     }
 
-    /// Replaces the physical button mapping (main thread).
+    /// Replaces the physical button mapping (main thread, legacy path).
     func setButtonMap(_ map: [String: String]) {
         buttonMap = map
         refresh()
     }
 
-    /// Replaces the hotkey combinations (main thread).
+    /// Replaces the hotkey combinations (main thread, legacy path).
     func setHotkeyMap(_ map: [String: [String]]) {
         hotkeyMap = map
         activeHotkeyButtons = []
+        refresh()
+    }
+
+    /// Connects (or disconnects, with nil) the Gamepad page's mapping store.
+    /// The store becomes the source of truth for the controller mask and
+    /// hotkeys; nil restores the legacy AppSettings path. The manager wires the
+    /// store's change notification and capture delegate so the pages work
+    /// without further coupling.
+    func setMappingStore(_ store: ControllerMappingStore?) {
+        if mappingStore !== store {
+            mappingStore?.changeHandler = nil
+            mappingStore?.updateControllerName(nil)
+        }
+        mappingStore = store
+        if let store {
+            store.changeHandler = { [weak self] in
+                self?.refresh()
+            }
+            store.captureDelegate = self
+        }
+        activeMappingHotkeys = []
+        comboButtonActive = false
+        homeWasActive = false
+        refresh()
+    }
+
+    /// Starts reporting the first new physical input for the Gamepad page's
+    /// binding sheet. Guest input stays released until endInputCapture.
+    func beginInputCapture(_ handler: @escaping (ControllerPhysicalInput) -> Void) {
+        inputCaptureHandler = handler
+        capturedInputs = []
+        refresh()
+    }
+
+    /// Stops reporting a capture and restores normal controller input.
+    func endInputCapture() {
+        inputCaptureHandler = nil
+        capturedInputs = []
         refresh()
     }
 
@@ -114,7 +190,18 @@ final class GameControllerManager {
         }
         observers.removeAll()
         recordingHandler = nil
+        inputCaptureHandler = nil
+        capturedInputs = []
         activeHotkeyButtons = []
+        activeMappingHotkeys = []
+        comboButtonActive = false
+        homeWasActive = false
+        connectedControllerName = nil
+        if let mappingStore {
+            mappingStore.changeHandler = nil
+            mappingStore.captureDelegate = nil
+            mappingStore.updateControllerName(nil)
+        }
         input.clearController()
     }
 
@@ -131,6 +218,9 @@ final class GameControllerManager {
         if let options = gamepad.buttonOptions {
             options.valueChangedHandler = handler
         }
+        if let home = gamepad.buttonHome {
+            home.valueChangedHandler = handler
+        }
         gamepad.leftThumbstick.valueChangedHandler = { [weak self] _, _, _ in
             self?.refresh()
         }
@@ -139,19 +229,20 @@ final class GameControllerManager {
         }
     }
 
-    /// Recomputes buttons + circle pad from the currently connected pads.
+    /// Recomputes buttons + sticks from the currently connected pads.
     /// Runs on the main thread (notification queue and input handlers).
     private func refresh() {
-        var mask: UInt32 = 0
+        var pressed: Set<PhysicalControllerButton> = []
+        var gamepads: [GCExtendedGamepad] = []
+        var controllerName: String?
         var stickX: Float = 0
         var stickY: Float = 0
         var cStickX: Float = 0
         var cStickY: Float = 0
-        var controllerName: String?
-        var pressed: Set<PhysicalControllerButton> = []
 
         for controller in GCController.controllers() {
             guard let gamepad = controller.extendedGamepad else { continue }
+            gamepads.append(gamepad)
             pressed.formUnion(pressedButtons(on: gamepad))
             if controllerName == nil {
                 controllerName = controller.vendorName
@@ -171,15 +262,45 @@ final class GameControllerManager {
                 )
             }
         }
+        connectedControllerName = controllerName
+        // Mirror the connection so the Gamepad page's binding sheet can show
+        // whether a controller can feed it right now.
+        mappingStore?.updateControllerName(controllerName)
 
-        // Recording mode: publish the pressed set to the recorder UI, but do
-        // not send any controller input to the guest and do not fire hotkeys.
+        // Gamepad page binding sheet: publish the first new button/stick input,
+        // but do not send any controller input to the guest while it is open.
+        if let inputCaptureHandler {
+            let active = Self.activePhysicalInputs(on: gamepads)
+            let newlyActive = active.subtracting(capturedInputs)
+            capturedInputs = active
+            input.setControllerButtons(0)
+            input.setControllerStick(x: 0, y: 0)
+            input.setControllerCStick(x: 0, y: 0)
+            onConnectionChange(controllerName)
+            if let captured = Self.preferredCapture(from: newlyActive) {
+                inputCaptureHandler(captured)
+            }
+            return
+        }
+
+        // Legacy hotkey recorder: publish the pressed set to the recorder UI,
+        // but do not send controller input to the guest and do not fire
+        // hotkeys.
         if let recordingHandler {
             recordingHandler(Array(pressed))
             input.setControllerButtons(0)
             input.setControllerStick(x: 0, y: 0)
             input.setControllerCStick(x: 0, y: 0)
             onConnectionChange(controllerName)
+            return
+        }
+
+        // The 0.5.0-beta1 Gamepad page model replaces the legacy mapping when
+        // the app connects it; otherwise the legacy path below is unchanged.
+        if let mappingStore {
+            refresh(mappingStore: mappingStore,
+                    gamepads: gamepads,
+                    controllerName: controllerName)
             return
         }
 
@@ -210,14 +331,157 @@ final class GameControllerManager {
             }
         }
 
-        for controller in GCController.controllers() {
-            guard let gamepad = controller.extendedGamepad else { continue }
+        var mask: UInt32 = 0
+        for gamepad in gamepads {
             mask |= buttonMask(from: gamepad)
         }
-
         input.setControllerButtons(mask)
         input.setControllerStick(x: stickX, y: stickY)
         input.setControllerCStick(x: cStickX, y: cStickY)
+        onConnectionChange(controllerName)
+    }
+
+    // MARK: - 0.5.0-beta1 mapping model
+
+    /// Builds the guest input from the Gamepad page's mapping store.
+    ///
+    /// Auto-Map ON: standard layout (buttons/D-pad identity, left stick is the
+    /// Circle Pad, right stick the C-stick) with the store's hotkeys applied.
+    /// Auto-Map OFF: every console input reads its own binding; a stick
+    /// direction binding passes its analog value through, a button binding
+    /// presses the input fully. Hotkey inputs are suppressed from the guest,
+    /// the Combo Button injects its button set while held, and a bound HOME
+    /// opens the in-game menu once per press.
+    private func refresh(mappingStore store: ControllerMappingStore,
+                         gamepads: [GCExtendedGamepad],
+                         controllerName: String?) {
+        let active = Self.activePhysicalInputs(on: gamepads)
+        var suppressed: Set<ControllerPhysicalInput> = []
+        var activeTargets: Set<ControllerHotkeyTarget> = []
+
+        let enableInput = store.hotkeyInput(for: .hotkeyEnable)
+        let enableHeld = enableInput.map { active.contains($0) } ?? true
+        if let enableInput, enableHeld {
+            suppressed.insert(enableInput)
+        }
+
+        for target in ControllerHotkeyTarget.allCases where target != .hotkeyEnable {
+            guard let physical = store.hotkeyInput(for: target) else { continue }
+            let triggered = active.contains(physical) && enableHeld
+            if triggered {
+                activeTargets.insert(target)
+                suppressed.insert(physical)
+                let wasActive = activeMappingHotkeys.contains(target)
+                if target.isHoldAction {
+                    if !wasActive { onMappingHotkey?(target, true) }
+                } else if target != .comboButton, !wasActive {
+                    if let legacy = target.legacyAction {
+                        onHotkey?(legacy)
+                    } else {
+                        onMappingHotkey?(target, true)
+                    }
+                }
+            } else if activeMappingHotkeys.contains(target), target.isHoldAction {
+                onMappingHotkey?(target, false)
+            }
+        }
+        activeMappingHotkeys = activeTargets
+        comboButtonActive = activeTargets.contains(.comboButton)
+
+        var mask: UInt32 = 0
+        var circleX: Float = 0
+        var circleY: Float = 0
+        var cStickX: Float = 0
+        var cStickY: Float = 0
+        var homeActive = false
+
+        if store.autoMapController {
+            // Standard layout: the stock 0.2.0+ behaviour, with hotkey inputs
+            // suppressed.
+            for gamepad in gamepads {
+                for button in PhysicalControllerButton.allCases where Self.isPressed(button, on: gamepad) {
+                    let physical = Self.physicalInput(for: button)
+                    guard !suppressed.contains(physical) else { continue }
+                    mask |= button.defaultAction.buttonBit
+                }
+                let left = Self.filterSuppressedStick(
+                    Self.applyDeadzone(x: gamepad.leftThumbstick.xAxis.value,
+                                       y: gamepad.leftThumbstick.yAxis.value,
+                                       deadzone: deadzone),
+                    negativeX: .leftStickLeft,
+                    positiveX: .leftStickRight,
+                    negativeY: .leftStickDown,
+                    positiveY: .leftStickUp,
+                    suppressed: suppressed
+                )
+                if circleX == 0 && circleY == 0 {
+                    circleX = left.0
+                    circleY = left.1
+                }
+                let right = Self.filterSuppressedStick(
+                    Self.applyDeadzone(x: gamepad.rightThumbstick.xAxis.value,
+                                       y: gamepad.rightThumbstick.yAxis.value,
+                                       deadzone: deadzone),
+                    negativeX: .rightStickLeft,
+                    positiveX: .rightStickRight,
+                    negativeY: .rightStickDown,
+                    positiveY: .rightStickUp,
+                    suppressed: suppressed
+                )
+                if cStickX == 0 && cStickY == 0 {
+                    cStickX = right.0
+                    cStickY = right.1
+                }
+            }
+            homeActive = active.contains(.buttonHome) && !suppressed.contains(.buttonHome)
+        } else {
+            for target in ControllerMappingTarget.allCases {
+                guard let physical = store.boundInput(for: target) else { continue }
+                guard !suppressed.contains(physical) else { continue }
+                switch target {
+                case .circleUp:
+                    circleY += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .circleDown:
+                    circleY -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .circleLeft:
+                    circleX -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .circleRight:
+                    circleX += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .cStickUp:
+                    cStickY += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .cStickDown:
+                    cStickY -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .cStickLeft:
+                    cStickX -= Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .cStickRight:
+                    cStickX += Self.analogValue(for: physical, on: gamepads, deadzone: deadzone)
+                case .home:
+                    homeActive = Self.isPhysicalInputActive(physical, on: gamepads)
+                default:
+                    guard let bit = target.buttonBit else { continue }
+                    if Self.isPhysicalInputActive(physical, on: gamepads) {
+                        mask |= bit
+                    }
+                }
+            }
+        }
+
+        if comboButtonActive {
+            for button in store.comboButtons {
+                mask |= button.buttonBit
+            }
+        }
+
+        if homeActive && !homeWasActive {
+            onHotkey?(.openMenu)
+        }
+        homeWasActive = homeActive
+
+        input.setControllerButtons(mask)
+        input.setControllerStick(x: Self.clampAxis(circleX),
+                                 y: Self.clampAxis(circleY))
+        input.setControllerCStick(x: Self.clampAxis(cStickX),
+                                  y: Self.clampAxis(cStickY))
         onConnectionChange(controllerName)
     }
 
@@ -231,6 +495,24 @@ final class GameControllerManager {
         let scaled = (magnitude - deadzone) / (1 - deadzone)
         let scale = scaled / magnitude
         return (x * scale, y * scale)
+    }
+
+    /// Removes the directions of a stick vector that a mapping hotkey holds:
+    /// a mapped hotkey's input is never sent to the guest, even when it is a
+    /// thumbstick direction.
+    private static func filterSuppressedStick(_ vector: (Float, Float),
+                                              negativeX: ControllerPhysicalInput,
+                                              positiveX: ControllerPhysicalInput,
+                                              negativeY: ControllerPhysicalInput,
+                                              positiveY: ControllerPhysicalInput,
+                                              suppressed: Set<ControllerPhysicalInput>) -> (Float, Float) {
+        var x = vector.0
+        var y = vector.1
+        if x < 0 && suppressed.contains(negativeX) { x = 0 }
+        if x > 0 && suppressed.contains(positiveX) { x = 0 }
+        if y < 0 && suppressed.contains(negativeY) { y = 0 }
+        if y > 0 && suppressed.contains(positiveY) { y = 0 }
+        return (x, y)
     }
 
     private func buttonMask(from gamepad: GCExtendedGamepad) -> UInt32 {
@@ -265,6 +547,7 @@ final class GameControllerManager {
         ]
         inputs.append(gamepad.buttonMenu)
         if let options = gamepad.buttonOptions { inputs.append(options) }
+        if let home = gamepad.buttonHome { inputs.append(home) }
         return inputs
     }
 
@@ -286,5 +569,158 @@ final class GameControllerManager {
         case .dpadLeft: return gamepad.dpad.left.isPressed
         case .dpadRight: return gamepad.dpad.right.isPressed
         }
+    }
+
+    /// The mapping-model input for one legacy physical button.
+    private static func physicalInput(for button: PhysicalControllerButton) -> ControllerPhysicalInput {
+        switch button {
+        case .a: return .buttonA
+        case .b: return .buttonB
+        case .x: return .buttonX
+        case .y: return .buttonY
+        case .l: return .buttonL
+        case .r: return .buttonR
+        case .zl: return .buttonZL
+        case .zr: return .buttonZR
+        case .start: return .buttonStart
+        case .select: return .buttonSelect
+        case .dpadUp: return .dpadUp
+        case .dpadDown: return .dpadDown
+        case .dpadLeft: return .dpadLeft
+        case .dpadRight: return .dpadRight
+        }
+    }
+
+    /// Whether a button-like physical input is pressed. Stick directions are
+    /// analog and go through analogValue/isPhysicalInputActive instead.
+    private static func isPressed(_ input: ControllerPhysicalInput,
+                                  on gamepad: GCExtendedGamepad) -> Bool {
+        switch input {
+        case .buttonA: return gamepad.buttonA.isPressed
+        case .buttonB: return gamepad.buttonB.isPressed
+        case .buttonX: return gamepad.buttonX.isPressed
+        case .buttonY: return gamepad.buttonY.isPressed
+        case .buttonL: return gamepad.leftShoulder.isPressed
+        case .buttonR: return gamepad.rightShoulder.isPressed
+        case .buttonZL: return gamepad.leftTrigger.isPressed
+        case .buttonZR: return gamepad.rightTrigger.isPressed
+        case .buttonStart: return gamepad.buttonMenu.isPressed
+        case .buttonSelect: return gamepad.buttonOptions?.isPressed == true
+        case .buttonHome: return gamepad.buttonHome?.isPressed == true
+        case .dpadUp: return gamepad.dpad.up.isPressed
+        case .dpadDown: return gamepad.dpad.down.isPressed
+        case .dpadLeft: return gamepad.dpad.left.isPressed
+        case .dpadRight: return gamepad.dpad.right.isPressed
+        case .leftStickUp, .leftStickDown, .leftStickLeft, .leftStickRight,
+             .rightStickUp, .rightStickDown, .rightStickLeft, .rightStickRight:
+            return false
+        }
+    }
+
+    /// Every physical input currently active across the connected pads.
+    /// Thumbstick directions count once the axis passes the capture threshold,
+    /// so the binding sheet reacts to "move" as well as to a button press.
+    private static func activePhysicalInputs(on gamepads: [GCExtendedGamepad]) -> Set<ControllerPhysicalInput> {
+        let stickThreshold: Float = 0.55
+        var result: Set<ControllerPhysicalInput> = []
+        for gamepad in gamepads {
+            for button in PhysicalControllerButton.allCases where isPressed(button, on: gamepad) {
+                result.insert(physicalInput(for: button))
+            }
+            if gamepad.buttonHome?.isPressed == true {
+                result.insert(.buttonHome)
+            }
+            let leftX = gamepad.leftThumbstick.xAxis.value
+            let leftY = gamepad.leftThumbstick.yAxis.value
+            if leftY > stickThreshold { result.insert(.leftStickUp) }
+            if leftY < -stickThreshold { result.insert(.leftStickDown) }
+            if leftX > stickThreshold { result.insert(.leftStickRight) }
+            if leftX < -stickThreshold { result.insert(.leftStickLeft) }
+            let rightX = gamepad.rightThumbstick.xAxis.value
+            let rightY = gamepad.rightThumbstick.yAxis.value
+            if rightY > stickThreshold { result.insert(.rightStickUp) }
+            if rightY < -stickThreshold { result.insert(.rightStickDown) }
+            if rightX > stickThreshold { result.insert(.rightStickRight) }
+            if rightX < -stickThreshold { result.insert(.rightStickLeft) }
+        }
+        return result
+    }
+
+    /// The first newly active input for the binding sheet: buttons win over
+    /// stick directions, and the declaration order keeps it deterministic.
+    private static func preferredCapture(from inputs: Set<ControllerPhysicalInput>) -> ControllerPhysicalInput? {
+        let buttons = ControllerPhysicalInput.allCases.filter {
+            inputs.contains($0) && !$0.isStickDirection
+        }
+        if let first = buttons.first { return first }
+        return ControllerPhysicalInput.allCases.first { inputs.contains($0) }
+    }
+
+    /// The 0...1 amount a physical input contributes to an analog target.
+    /// A stick direction returns its deadzoned axis component; a digital
+    /// button returns 1 while it is pressed. Values from several controllers
+    /// merge with max.
+    private static func analogValue(for input: ControllerPhysicalInput,
+                                    on gamepads: [GCExtendedGamepad],
+                                    deadzone: Float) -> Float {
+        var value: Float = 0
+        for gamepad in gamepads {
+            switch input {
+            case .leftStickUp:
+                value = max(value, positiveAxis(gamepad.leftThumbstick.yAxis.value, deadzone: deadzone))
+            case .leftStickDown:
+                value = max(value, positiveAxis(-gamepad.leftThumbstick.yAxis.value, deadzone: deadzone))
+            case .leftStickLeft:
+                value = max(value, positiveAxis(-gamepad.leftThumbstick.xAxis.value, deadzone: deadzone))
+            case .leftStickRight:
+                value = max(value, positiveAxis(gamepad.leftThumbstick.xAxis.value, deadzone: deadzone))
+            case .rightStickUp:
+                value = max(value, positiveAxis(gamepad.rightThumbstick.yAxis.value, deadzone: deadzone))
+            case .rightStickDown:
+                value = max(value, positiveAxis(-gamepad.rightThumbstick.yAxis.value, deadzone: deadzone))
+            case .rightStickLeft:
+                value = max(value, positiveAxis(-gamepad.rightThumbstick.xAxis.value, deadzone: deadzone))
+            case .rightStickRight:
+                value = max(value, positiveAxis(gamepad.rightThumbstick.xAxis.value, deadzone: deadzone))
+            default:
+                value = max(value, isPressed(input, on: gamepad) ? 1 : 0)
+            }
+        }
+        return min(value, 1)
+    }
+
+    /// One direction of an axis after the radial dead zone, 0...1.
+    private static func positiveAxis(_ raw: Float, deadzone: Float) -> Float {
+        let clamped = max(raw, 0)
+        guard clamped > deadzone else { return 0 }
+        let span = max(1 - deadzone, 0.001)
+        return min((clamped - deadzone) / span, 1)
+    }
+
+    /// Whether a physical input is active for a digital console target: a
+    /// button is pressed, or a stick direction is pushed at least halfway.
+    private static func isPhysicalInputActive(_ input: ControllerPhysicalInput,
+                                              on gamepads: [GCExtendedGamepad]) -> Bool {
+        if input.isStickDirection {
+            return analogValue(for: input, on: gamepads, deadzone: 0.2) >= 0.5
+        }
+        for gamepad in gamepads where isPressed(input, on: gamepad) {
+            return true
+        }
+        return false
+    }
+
+    private static func clampAxis(_ value: Float) -> Float {
+        min(max(value, -1), 1)
+    }
+}
+
+// MARK: - Binding-sheet capture
+
+extension GameControllerManager: ControllerInputCapturing {
+    /// A controller whose extended gamepad is attached can feed the binding
+    /// sheet; a controller without one (a remote or a keyboard) cannot.
+    var isControllerConnected: Bool {
+        GCController.controllers().contains { $0.extendedGamepad != nil }
     }
 }

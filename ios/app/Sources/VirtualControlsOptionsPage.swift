@@ -1,0 +1,355 @@
+//
+//  VirtualControlsOptionsPage.swift
+//  3ds2apple
+//
+//  The in-game menu's Virtual controls page (0.5.0-beta1): the existing
+//  on-screen-control settings collected on one page - show/hide the overlay,
+//  the per-control hidden list, overlay opacity, haptics, stick deadzone,
+//  control appearance and the controller skin.
+//
+//  The page reuses the in-game menu's card language (the same inset grouped
+//  cards, 29 pt coloured icon tiles, hairline dividers and system semantic
+//  colours as InGameMenuView) and deliberately has no NavigationStack of its
+//  own: InGameMenuView pushes it inside its NavigationStack, which also
+//  supplies the trailing padding and the page header. The existing
+//  ControlVisibilitySheet (per-control hide toggles) and SkinSettingsView
+//  (skin import/selection) are reused unchanged, so every setting keeps its
+//  old behaviour and Localizable.strings keys.
+//
+
+import SwiftUI
+
+struct VirtualControlsOptionsPage: View {
+    @ObservedObject var settings: AppSettings
+    /// The direction the in-game menu was opened in: the hidden-control set is
+    /// per direction, so the Toggle controls sheet edits this one.
+    let orientation: ControlLayoutOrientation
+
+    @State private var presentedSheet: VirtualControlsSheet? = nil
+
+    private let cardCornerRadius: CGFloat = 10
+    private let iconTileSize: CGFloat = 29
+    private let iconCornerRadius: CGFloat = 7
+    private let rowHorizontalPadding: CGFloat = 16
+    private let iconTitleSpacing: CGFloat = 12
+    private let cardSpacing: CGFloat = 20
+
+    // MARK: - In-game menu colours
+
+    private var cardBackground: Color { Color(.secondarySystemGroupedBackground) }
+    private var primaryText: Color { Color.primary }
+    private var secondaryText: Color { Color.secondary }
+    private var dividerColor: Color { Color(.separator) }
+    private var chevronColor: Color { Color(.tertiaryLabel) }
+
+    private var tintBlue: Color { Color(.systemBlue) }
+    private var tintGreen: Color { Color(.systemGreen) }
+    private var tintIndigo: Color { Color(.systemIndigo) }
+    private var tintOrange: Color { Color(.systemOrange) }
+    private var tintPink: Color { Color(.systemPink) }
+    private var tintPurple: Color { Color(.systemPurple) }
+    private var tintTeal: Color { Color(.systemTeal) }
+
+    /// The page's item-driven sheets: the per-control hidden list and the
+    /// controller skin management page.
+    private enum VirtualControlsSheet: String, Identifiable {
+        case hiddenControls
+        case skins
+
+        var id: String { rawValue }
+    }
+
+    init(settings: AppSettings, orientation: ControlLayoutOrientation) {
+        _settings = ObservedObject(wrappedValue: settings)
+        self.orientation = orientation
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: cardSpacing) {
+            visibilityCard
+            opacityCard
+            inputCard
+            skinCard
+        }
+        .sheet(item: $presentedSheet) { sheet in
+            switch sheet {
+            case .hiddenControls:
+                ControlVisibilitySheet(settings: settings, orientation: orientation)
+            case .skins:
+                NavigationStack {
+                    SkinSettingsView(settings: settings)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(L10n.tr("Done")) { presentedSheet = nil }
+                            }
+                        }
+                }
+            }
+        }
+        .accessibilityIdentifier("virtual-controls-options")
+    }
+
+    // MARK: - Cards
+
+    private var visibilityCard: some View {
+        card {
+            toggleRow(
+                L10n.tr("Show virtual controls"),
+                systemImage: "gamecontroller.fill",
+                tint: tintBlue,
+                identifier: "virtual-controls-show",
+                isOn: persisted(\.showTouchControls)
+            )
+            rowDivider
+            actionRow(
+                L10n.tr("Hidden controls"),
+                systemImage: "eye.slash",
+                tint: tintTeal,
+                identifier: "virtual-controls-hidden"
+            ) {
+                presentedSheet = .hiddenControls
+            }
+        }
+    }
+
+    private var opacityCard: some View {
+        card {
+            sliderRow(
+                L10n.tr("Overlay opacity"),
+                systemImage: "circle.lefthalf.filled",
+                tint: tintPurple,
+                identifier: "virtual-controls-opacity",
+                valueText: percentText(settings.controlsOpacity),
+                value: persisted(\.controlsOpacity),
+                range: 0.15...1.0,
+                step: 0.05
+            )
+        }
+    }
+
+    private var inputCard: some View {
+        card {
+            toggleRow(
+                L10n.tr("Haptics"),
+                systemImage: "hand.tap",
+                tint: tintPink,
+                identifier: "virtual-controls-haptics",
+                isOn: persisted(\.haptics)
+            )
+            rowDivider
+            sliderRow(
+                L10n.tr("Deadzone"),
+                systemImage: "arrow.up.and.down.and.arrow.left.and.right",
+                tint: tintOrange,
+                identifier: "virtual-controls-deadzone",
+                valueText: percentText(settings.analogDeadzone),
+                value: persisted(\.analogDeadzone),
+                range: 0...0.35,
+                step: 0.01
+            )
+            rowDivider
+            appearanceRow
+        }
+    }
+
+    private var skinCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            card {
+                skinRow
+                rowDivider
+                toggleRow(
+                    L10n.tr("Use skin artwork"),
+                    systemImage: "photo.fill",
+                    tint: tintGreen,
+                    identifier: "virtual-controls-skin-artwork",
+                    isOn: persisted(\.skinArtworkEnabled)
+                )
+            }
+            Text(L10n.tr("A skin's artwork mode places both console screens where the skin draws them; screen rotation, screen swapping, aspect and integer scaling are disabled while it is on."))
+                .font(.footnote)
+                .foregroundStyle(secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, rowHorizontalPadding)
+        }
+    }
+
+    // MARK: - Rows
+
+    private var appearanceRow: some View {
+        HStack(spacing: iconTitleSpacing) {
+            iconTile("paintbrush.fill", tint: tintIndigo)
+            Text(L10n.tr("Control appearance"))
+                .font(.body)
+                .foregroundStyle(primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Picker("Control appearance", selection: persisted(\.controlAppearance)) {
+                ForEach(ControlAppearance.allCases) { appearance in
+                    Text(appearance.title).tag(appearance)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+        }
+        .padding(.horizontal, rowHorizontalPadding)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("virtual-controls-appearance")
+    }
+
+    private var skinRow: some View {
+        Button {
+            presentedSheet = .skins
+        } label: {
+            HStack(spacing: iconTitleSpacing) {
+                iconTile("paintpalette.fill", tint: tintGreen)
+                Text(L10n.tr("Controller skins"))
+                    .font(.body)
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(currentSkinName)
+                    .font(.body)
+                    .foregroundStyle(secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(chevronColor)
+            }
+            .padding(.horizontal, rowHorizontalPadding)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("virtual-controls-skins")
+    }
+
+    private var currentSkinName: String {
+        settings.skinSourceName(for: orientation) ?? L10n.tr("Built-in")
+    }
+
+    private func percentText(_ value: Double) -> String {
+        L10n.format("%ld%%", Int((value * 100).rounded()))
+    }
+
+    // MARK: - Card pieces
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 0, content: content)
+            .background(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous)
+                .fill(cardBackground))
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(dividerColor)
+            .frame(height: 0.5)
+            .padding(.leading, rowHorizontalPadding + iconTileSize + iconTitleSpacing)
+    }
+
+    private func iconTile(_ systemImage: String, tint: Color) -> some View {
+        RoundedRectangle(cornerRadius: iconCornerRadius, style: .continuous)
+            .fill(tint)
+            .frame(width: iconTileSize, height: iconTileSize)
+            .overlay {
+                Image(systemName: systemImage)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.white)
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func toggleRow(_ title: String,
+                           systemImage: String,
+                           tint: Color,
+                           identifier: String,
+                           isOn: Binding<Bool>) -> some View {
+        HStack(spacing: iconTitleSpacing) {
+            iconTile(systemImage, tint: tint)
+            Text(title)
+                .font(.body)
+                .foregroundStyle(primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Toggle(isOn: isOn) { EmptyView() }
+                .labelsHidden()
+                .accessibilityLabel(Text(title))
+        }
+        .padding(.horizontal, rowHorizontalPadding)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func actionRow(_ title: String,
+                           systemImage: String,
+                           tint: Color,
+                           identifier: String,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: iconTitleSpacing) {
+                iconTile(systemImage, tint: tint)
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(primaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(chevronColor)
+            }
+            .padding(.horizontal, rowHorizontalPadding)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func sliderRow(_ title: String,
+                           systemImage: String,
+                           tint: Color,
+                           identifier: String,
+                           valueText: String,
+                           value: Binding<Double>,
+                           range: ClosedRange<Double>,
+                           step: Double) -> some View {
+        HStack(alignment: .center, spacing: iconTitleSpacing) {
+            iconTile(systemImage, tint: tint)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(primaryText)
+                    Spacer(minLength: 8)
+                    Text(valueText)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(secondaryText)
+                }
+                Slider(value: value, in: range, step: step)
+                    .tint(.accentColor)
+            }
+        }
+        .padding(.horizontal, rowHorizontalPadding)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier(identifier)
+    }
+
+    // MARK: - Persistence
+
+    /// Binding for one AppSettings value that stores the new value whenever a
+    /// control changes (the same contract as SettingsView's persistedBinding).
+    private func persisted<T>(_ keyPath: ReferenceWritableKeyPath<AppSettings, T>) -> Binding<T> {
+        Binding(
+            get: { settings[keyPath: keyPath] },
+            set: { newValue in
+                settings[keyPath: keyPath] = newValue
+                settings.persist()
+            }
+        )
+    }
+}
