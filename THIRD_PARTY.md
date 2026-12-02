@@ -13,7 +13,7 @@ is not vendored here.
 | [amiitool](https://github.com/socram8888/amiitool) | MIT (Copyright (c) 2015-2017 Marcos Del Sol Vives; (c) 2016 javiMaD; (c) 2016 Michael Armbruster) | Amiibo tag crypto reference: the Rust implementation in crates/zakuro-core/src/amiibo.rs (Zakuro patch 0031) ports its tag layout, AES-CTR, SHA256-HMAC and keygen HMAC-DRBG algorithms; source not vendored, algorithm reference only |
 | [Pocket Native](https://github.com/whovian64/pocket-native) v0.6.1 | MIT | Zakuro + 3dsrecomp AOT fork, reference only (not vendored, linked or redistributed): static Linked integration, GLES rendering and per-game profile reference for the iOS port |
 | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) 1.4.2 | Apache-2.0 | Vulkan → Metal compatibility layer for the PICA200 renderer. The pinned ios-arm64 dynamic framework (SHA-256 pinned in the shell template and the macOS launcher) is embedded in the iOS shell template and in the macOS launcher; a build/packaging input, not committed to git. 1.4.2 is the latest release (checked 2026-11-19); no upgrade is needed |
-| [Noto Sans CJK JP](https://github.com/notofonts/noto-cjk) (Noto Sans JP subset) | SIL OFL-1.1 (Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'; Noto Project Authors) | Glyph source for the emulated console's shared font: NotoSansJP-Regular-subset.otf is generated locally as a JIS X 0208 subset of Noto Sans CJK JP (no glyph outlines changed) and embedded in the iOS shell template; the upstream font file is not vendored, and the full OFL text is in licenses/noto-sans-jp/OFL.txt |
+| [Noto Sans CJK JP + SC](https://github.com/notofonts/noto-cjk) (Noto Sans JP / SC subsets) | SIL OFL-1.1 (Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'; Noto Project Authors) | Glyph source for the emulated console's shared fonts: NotoSansJP-Regular-subset.otf is a locally generated JIS X 0208 subset of Noto Sans CJK JP and NotoSansSC-Regular-subset.otf a GB2312 subset of Noto Sans CJK SC (no glyph outlines changed); both are embedded in the iOS shell template, the upstream font files are not vendored, and the full OFL text is in licenses/noto-sans-jp/OFL.txt |
 | [idevice](https://github.com/jkcoxson/idevice) | MIT | Rust usbmuxd/lockdownd/AFC/installation_proxy client used by tools/devpush (pinned to commit d32c8189c51c2789496b0768039419c3705498c3, the v0.1.68 release, 2026-11-19) |
 | [LLVM/Clang/LLD](https://llvm.org) 23.1.6 | Apache-2.0 WITH LLVM-exception | Local Windows/Linux GamePack cross-builder and the Windows launcher's only build path since 0.1.0 (tools/winbuild); official binaries SHA-256 pinned in tools/winbuild/llvm-manifest.json; no Apple SDK used |
 | [Impactor](https://github.com/claration/impactor) v2.7.3 + plumesign | MIT (Copyright 2025 Samara M) | Official signing/install tool bundled unmodified by the Windows launcher; SHA-256 pinned in launcher/windows/vendor/impactor/PINS.json |
@@ -93,13 +93,15 @@ amiitool (<https://github.com/socram8888/amiitool>) is used as an algorithm
 reference only: its source is not vendored in this repository, and the port
 contains no amiibo keys or tag dumps.
 
-### Noto Sans CJK JP (SIL OFL-1.1)
+### Noto Sans CJK JP + SC (SIL OFL-1.1)
 
-The emulated console's shared font is a locally generated JIS X 0208 subset of
-Noto Sans CJK JP (`NotoSansJP-Regular-subset.otf`): only the character set was reduced, no glyph
-outlines were changed, and the font is embedded in the iOS shell template only (not distributed as
-a separate release asset). Upstream: <https://github.com/notofonts/noto-cjk>. The full license text
-below is also kept in `licenses/noto-sans-jp/OFL.txt`.
+The emulated console's shared fonts are locally generated subsets of Noto Sans CJK JP
+(`NotoSansJP-Regular-subset.otf`, JIS X 0208, 7,038 characters) and Noto Sans CJK SC
+(`NotoSansSC-Regular-subset.otf`, GB2312, 7,787 characters): only the character sets were
+reduced, no glyph outlines were changed, and both fonts are embedded in the iOS shell template only
+(not distributed as separate release assets). Upstream: <https://github.com/notofonts/noto-cjk>. The
+single OFL text below covers both subsets and is also kept in
+`licenses/noto-sans-jp/OFL.txt`.
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
 
