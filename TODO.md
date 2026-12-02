@@ -42,7 +42,14 @@
 
 - [ ] **阶段 1 盘点与设计**：按截图逐项对照现有设置，产出「已存在 / 仅需 UI / 需 runtime FFI / 需 emulator-core / 排除」映射与子菜单截图清单。
 - [ ] **阶段 2 App 侧设置扩充**：布局（小屏幕位置、宽高比、自定义布局不透明度、背景色、Layouts to Cycle、纵向布局、副屏布局开关）、图形（整数缩放已有/线性过滤、纹理工具、立体 3D 侧并排选项、高级项）、系统（资料/时钟显示项）、游戏手柄（自动映射、按钮/热键/组合键子页）、调试（日志刷新、AOT/性能项归并）、游戏内菜单（Amiibo 入口、锁定侧滑菜单、快捷切换）。
-- [ ] **阶段 3 runtime/FFI 支持**：系统资料（区域/国家/语言/用户名/生日/游戏币/计步器/设备 ID/MAC/时钟类型与模拟时钟）、New 3DS 模式、异步文件系统、CIA 压缩、图形采样/滤镜/立体 3D、摄像头图像源、Amiibo NFC 服务——按 gpu 评估后分批排期。
+- [ ] **阶段 3 runtime/FFI 支持**：系统资料（区域/国家/语言/时钟类型/生日）、图形采样覆盖、摄像头图像源——按 gpu 评估后分批排期。
+
+**可行性评估结论（2026-12-02，基于 pinned Zakuro 14e5786 架构审计）**
+- ✅ 可做（App 侧）：布局小屏幕位置（8 档，用现有 custom viewport）、删除宽高比、游戏内旋转改开关、纵向布局入口、内部分辨率改名+扩展档位、纹理转储开关、自定义纹理状态、磁盘着色器缓存归位、手柄页重构（Auto-Map/按键/摇杆/十字/肩键/热键/Combo 多选）、游戏内菜单锁定侧滑/纵向布局/旋转开关、调试日志刷新。
+- ✅ 可做（需小 runtime patch）：区域（Config.region 已有）、语言（Config.language 已有）、系统时钟类型（Config.clock 已有）、国家/地区（cfg 需加 country 字段）、生日（cfg 现硬编码 1/1，需加字段）、**线性过滤/纹理采样覆盖**（hardware sampler 加全局覆盖）、禁用右眼渲染（强制 3D 关闭/仅左眼，需 GPU 侧确认）。
+- ⚠️ 可做但工作量大 / 需 core：摄像头图像源（core 有 Camera trait，iOS 需实现图片/AVFoundation 帧供给；三路摄像头共画面需 core 扩展）、Amiibo（core `nfc:u` 只有扫描状态、无 tag，完整生效需 amiibo tag 模拟）。
+- ❌ 排除：纹理滤镜（Anime4K/Bicubic/ScaleForce/xBRZ/MMPX，GPU 无对应 shader，属大工程）、异步加载自定义纹理、Skip Presenting Duplicate Frames、Limit frames ahead of GPU、CPU 时钟频率（core 固定 CPU 时钟，改动影响 AOT/计时模型）、VSync/GPU timing 模拟/调试渲染器、确定性异步操作、3GX/RPC/主机类型/AirPlay 副屏/立体 3D/LLE/Network/Cardboard VR/Artic Base/大屏占比/屏幕间隔。
+- 待补截图：系统时钟类型选项、CPU 时钟频率选项、摄像头「图像来源/摄像头/图像翻转」选项（`setting_layout/` 中尚无）。
 
 ### 0.4.1 发布后清理（2026-12-02）
 
