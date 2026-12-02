@@ -445,7 +445,7 @@ final class XcodeInstallBackend: InstallBackend {
             throw LauncherFailure(
                 code: "shell_runtime_source_missing",
                 message: "The MoltenVK runtime for hardware rendering and the Metal HUD was not found.",
-                hint: "Keep the launcher's embedded MoltenVK resource, the pinned out/shell-040/3ds2apple-shell.ipa template, or build/third_party/MoltenVK.framework in the checkout.",
+                hint: "Keep the launcher's embedded MoltenVK resource, the pinned out/shell-041/3ds2apple-shell.ipa template, or build/third_party/MoltenVK.framework in the checkout.",
                 detail: error.localizedDescription,
                 exitCode: nil
             )

@@ -80,7 +80,7 @@ fi
 echo "headless data root: $DATA_ROOT"
 
 echo "== embed MoltenVK.framework (hardware renderer + system Metal HUD) =="
-TEMPLATE="$ROOT/out/shell-040/3ds2apple-shell.ipa"
+TEMPLATE="$ROOT/out/shell-041/3ds2apple-shell.ipa"
 MOLTENVK_SHA="6cd5888490d08b36356d04c50c05e2eda5b9bcb3d0338ece693a28987de96aff"
 if [ ! -f "$TEMPLATE" ]; then
   echo "SHELL TEMPLATE MISSING: $TEMPLATE"

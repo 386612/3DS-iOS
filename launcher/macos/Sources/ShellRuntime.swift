@@ -19,12 +19,12 @@
 //       user-facing launcher is self-contained;
 //    2. <checkout>/build/third_party/MoltenVK.framework (the task-32 build
 //       input; also the xcframework path from scripts/README.md);
-//    3. <checkout>/out/shell-040/3ds2apple-shell.ipa - the pinned ROM-free shell
-//       template (0.4.0 build 1); Payload/*.app/Frameworks/MoltenVK.framework is
+//    3. <checkout>/out/shell-041/3ds2apple-shell.ipa - the pinned ROM-free shell
+//       template (0.4.1 build 1); Payload/*.app/Frameworks/MoltenVK.framework is
 //       extracted read-only to a system temporary directory.
 //
 //  The binary is pinned to MoltenVK 1.4.2 ios-arm64 (the one shipped in
-//  out/shell-040/3ds2apple-shell.ipa 0.4.0 build 1): 4,822,128 bytes, SHA-256
+//  out/shell-041/3ds2apple-shell.ipa 0.4.1 build 1): 4,822,128 bytes, SHA-256
 //  6cd58884... and a Mach-O arm64 dynamic library. The shell template itself is
 //  pinned by size+SHA-256 too. Anything else is refused, so a deploy can never
 //  silently end up on the software renderer.
@@ -47,15 +47,16 @@ enum ShellRuntime {
     static let expectedSHA256 = "6cd5888490d08b36356d04c50c05e2eda5b9bcb3d0338ece693a28987de96aff"
 
     /// Pinned ROM-free shell template that carries the verified framework
-    /// (shell 0.4.0 build 1, Metal HUD + Documents file sharing enabled).
-    static let pinnedTemplateRelativePath = "out/shell-040/3ds2apple-shell.ipa"
-    /// Rebuilt 0.4.0 build 1 ROM-free shell IPA from current main (CFBundleShortVersionString
-    /// and the package label are 0.4.0; includes the Zakuro v0.2.33 runtime and texture/CIA support).
-    static let pinnedTemplateBytes: Int64 = 7_396_879
-    static let pinnedTemplateSHA256 = "ecb908075f97212a307ccbd672b13d348fafa2a00349d6491722550088ea1a74"
+    /// (shell 0.4.1 build 1, Metal HUD + Documents file sharing enabled).
+    static let pinnedTemplateRelativePath = "out/shell-041/3ds2apple-shell.ipa"
+    /// Rebuilt 0.4.1 build 1 ROM-free shell IPA from current main (CFBundleShortVersionString
+    /// and the package label are 0.4.1; includes the Zakuro v0.2.33 runtime, texture/CIA support
+    /// and the 0.4.1 DLC/update runtime patches).
+    static let pinnedTemplateBytes: Int64 = 7_557_130
+    static let pinnedTemplateSHA256 = "bb9a81dbfbf60bc3dad3ea5e37e75a52c9a3a8ce0088f3976338734af031b555"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
-    static let expectedShellVersion = "0.4.0"
+    static let expectedShellVersion = "0.4.1"
     static let expectedShellBuild = "1"
 
     /// Info.plist keys the shell must keep: the Metal HUD build flag and the
