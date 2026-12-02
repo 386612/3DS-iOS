@@ -23,6 +23,9 @@ struct TexturePackInfo: Equatable {
     var sha256: String
     /// Absolute pack directory inside out/launcher-textures/<TITLEID>.
     var directory: String
+    /// Coverage diagnostics (T-D2): pack-side facts, optionally merged with the
+    /// runtime schema-1 report. Additive and UI-only; the GameInfo schema is unchanged.
+    var coverage: TexturePackCoverage? = nil
 }
 
 struct TexturePackFile: Equatable {
@@ -37,6 +40,180 @@ struct TexturePackManifest: Equatable {
     var info: TexturePackInfo
     var files: [TexturePackFile]
     var warnings: [String]
+}
+
+/// Coverage diagnostics for one pack (T-D2). Mirrors the launcher C# report and the
+/// runtime schema-1 contract in ios/zakuro-ios/docs/texture-coverage.md.
+struct TexturePackCoverage: Equatable {
+    var schema: Int = 1
+    var packPath: String = ""
+    var pictures: Int = 0
+    var duplicateFiles: Int = 0
+    var otherFormatFiles: Int = 0
+    var oversizePictures: Int = 0
+    var flippedPictures: Int = 0
+    var mappedMissingFiles: Int = 0
+    var hasPackJson: Bool = false
+    var runtime: Bool = false
+    var lookups: Int = 0
+    var matched: Int = 0
+    var missed: Int = 0
+    var missedShape: Int = 0
+    var missedFormat: Int = 0
+    var missedHdA4FontAtlas: Int = 0
+    var missedTooBig: Int = 0
+    var missedNoPicture: Int = 0
+    var requestedPictures: Int = 0
+    var usedPictures: Int = 0
+    var skippedHdA4FontAtlas: Int = 0
+    /// healthy / warning / error (shared with the C# launcher + QA scripts).
+    var health: String = "healthy"
+    var issues: [String] = []
+
+    var coveragePercent: Double { lookups <= 0 ? 0 : (Double(matched) * 1000 / Double(lookups)).rounded() / 10 }
+    var mappingCoveragePercent: Double { requestedPictures <= 0 ? 0 : (Double(usedPictures) * 1000 / Double(requestedPictures)).rounded() / 10 }
+}
+
+/// Pack-side coverage analysis + the runtime schema-1 report parser (report-only; it
+/// never changes which picture replaces which texture).
+enum TexturePackCoverageService {
+    static let healthy = "healthy"
+    static let warning = "warning"
+    static let error = "error"
+
+    /// Analyze the stored pack files (pack-side half). flipPngFiles and mappedNames
+    /// come from pack.json; files are the stored PNG/manifest entries.
+    static func analyze(directory: URL, files: [TexturePackFile], flipPngFiles: Bool, mappedNames: Set<String>) -> TexturePackCoverage {
+        var coverage = TexturePackCoverage(packPath: directory.path)
+        let manager = FileManager.default
+        if let enumerator = manager.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]) {
+            for case let url as URL in enumerator {
+                guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                      values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+                let lower = url.lastPathComponent.lowercased()
+                if lower.hasSuffix(".dds") || lower.hasSuffix(".ktx") || lower.hasSuffix(".ktx2") {
+                    coverage.otherFormatFiles += 1
+                }
+            }
+        }
+        var hashes = Set<String>()
+        var pictureNames = Set<String>()
+        var pngCount = 0
+        for file in files where !file.isManifest {
+            let name = (file.relativePath as NSString).lastPathComponent
+            if name == TexturePackService.manifestName || TexturePackService.isNormalMapPath(file.relativePath) { continue }
+            pngCount += 1
+            if let info = TexturePackService.tex1Info(name) {
+                hashes.insert(info.hash.lowercased())
+                if info.width > 8192 || info.height > 8192 { coverage.oversizePictures += 1 }
+            } else {
+                pictureNames.insert(name)
+            }
+        }
+        coverage.pictures = hashes.count + pictureNames.count
+        coverage.duplicateFiles = max(0, pngCount - coverage.pictures)
+        coverage.flippedPictures = flipPngFiles ? coverage.pictures : 0
+        coverage.hasPackJson = files.contains { $0.isManifest }
+        let existingNames = Set(files.map { ($0.relativePath as NSString).lastPathComponent })
+        for mapped in mappedNames where !existingNames.contains(mapped) {
+            coverage.mappedMissingFiles += 1
+        }
+        if coverage.pictures > 0 {
+            if coverage.duplicateFiles > 0 { coverage.issues.append("duplicate-hash") }
+            if coverage.otherFormatFiles > 0 { coverage.issues.append("other-format") }
+            if coverage.oversizePictures > 0 { coverage.issues.append("oversize") }
+            if coverage.mappedMissingFiles > 0 { coverage.issues.append("mapping-missing") }
+            if !coverage.hasPackJson { coverage.issues.append("no-pack-json") }
+        } else {
+            coverage.issues.append("pack-missing")
+            coverage.health = error
+            return coverage
+        }
+        recomputePackHealth(&coverage)
+        return coverage
+    }
+
+    /// Parse the runtime schema-1 report; nil when the file is malformed or the schema is unknown.
+    static func parseRuntimeReport(_ text: String) -> TexturePackCoverage? {
+        var values: [String: String] = [:]
+        for raw in text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            guard let equals = line.firstIndex(of: "=") else { continue }
+            let key = String(line[..<equals]).trimmingCharacters(in: .whitespaces)
+            let value = String(line[line.index(after: equals)...]).trimmingCharacters(in: .whitespaces)
+            values[key] = value
+        }
+        guard let schemaText = values["schema"], let schema = Int(schemaText), schema == 1 else { return nil }
+        var coverage = TexturePackCoverage(schema: schema, runtime: true)
+        coverage.packPath = values["pack"] ?? ""
+        let numeric: [(String, WritableKeyPath<TexturePackCoverage, Int>)] = [
+            ("pictures", \.pictures), ("lookups", \.lookups), ("matched", \.matched), ("missed", \.missed),
+            ("missed_shape", \.missedShape), ("missed_format", \.missedFormat),
+            ("missed_hd_a4_font_atlas", \.missedHdA4FontAtlas), ("missed_too_big", \.missedTooBig),
+            ("missed_no_picture", \.missedNoPicture), ("requested_pictures", \.requestedPictures),
+            ("used_pictures", \.usedPictures), ("skipped_hd_a4_font_atlas", \.skippedHdA4FontAtlas),
+            ("duplicate_files", \.duplicateFiles), ("other_format_files", \.otherFormatFiles),
+            ("oversize_pictures", \.oversizePictures), ("flipped_pictures", \.flippedPictures),
+        ]
+        for (field, keyPath) in numeric {
+            guard let raw = values[field] else { continue }
+            guard let number = Int(raw), number >= 0 else { return nil }
+            coverage[keyPath: keyPath] = number
+        }
+        if values["lookups"] == nil { return nil }
+        if values["missed"] == nil && coverage.lookups > 0 {
+            coverage.missed = max(0, coverage.lookups - coverage.matched)
+        }
+        recomputeRuntimeHealth(&coverage)
+        return coverage
+    }
+
+    /// Fold a runtime report into the pack-side report (runtime numbers win).
+    static func merge(pack: TexturePackCoverage, runtime: TexturePackCoverage) -> TexturePackCoverage {
+        var merged = runtime
+        merged.packPath = pack.packPath
+        merged.runtime = true
+        merged.health = pack.health
+        recomputeRuntimeHealth(&merged)
+        return merged
+    }
+
+    private static func recomputePackHealth(_ coverage: inout TexturePackCoverage) {
+        coverage.health = healthy
+        if coverage.pictures <= 0 {
+            coverage.health = error
+            return
+        }
+        if coverage.duplicateFiles > 0 || coverage.otherFormatFiles > 0 || coverage.oversizePictures > 0
+            || coverage.mappedMissingFiles > 0 {
+            coverage.health = warning
+        }
+    }
+
+    private static func recomputeRuntimeHealth(_ coverage: inout TexturePackCoverage) {
+        if coverage.lookups <= 0 {
+            coverage.health = coverage.health == error ? error : warning
+            if !coverage.issues.contains("runtime-empty") { coverage.issues.append("runtime-empty") }
+            return
+        }
+        if coverage.matched == 0 {
+            coverage.health = error
+            coverage.issues.append("runtime-error")
+            return
+        }
+        coverage.health = healthy
+        if coverage.coveragePercent < 75 || coverage.missedShape > 0 || coverage.missedFormat > 0 || coverage.missedTooBig > 0
+            || coverage.duplicateFiles > 0 || coverage.otherFormatFiles > 0 || coverage.oversizePictures > 0 {
+            coverage.health = warning
+        }
+        for (count, issue) in [(coverage.missedShape, "miss-shape"), (coverage.missedFormat, "miss-format"),
+                               (coverage.missedHdA4FontAtlas, "miss-hd-a4-font-atlas"),
+                               (coverage.missedTooBig, "miss-too-big"), (coverage.missedNoPicture, "miss-no-picture")]
+        where count > 0 && !coverage.issues.contains(issue) {
+            coverage.issues.append(issue)
+        }
+    }
 }
 
 enum TexturePackService {
@@ -150,7 +327,17 @@ enum TexturePackService {
         let digest = packageSHA(files)
         let source = config.name ?? fallbackName
         let name = sanitizeName(source)
-        let info = TexturePackInfo(name: name, pngFiles: pngFiles, bytes: totalBytes, sha256: digest, directory: directory.path)
+        var info = TexturePackInfo(name: name, pngFiles: pngFiles, bytes: totalBytes, sha256: digest, directory: directory.path)
+        let coverage = TexturePackCoverageService.analyze(
+            directory: directory,
+            files: files,
+            flipPngFiles: config.flipPngFiles,
+            mappedNames: config.mappedNames
+        )
+        info.coverage = coverage
+        for issue in coverage.issues {
+            warnings.append("texture coverage: " + issue)
+        }
         return TexturePackManifest(info: info, files: files, warnings: warnings)
     }
 
@@ -210,6 +397,33 @@ enum TexturePackService {
         return tex1NameIsValid(String(parts[0])) || (mappedNames?.contains(name) ?? false)
     }
 
+    /// Parsed tex1_<w>x<h>_<hash>_<format> name (coverage analysis only).
+    struct Tex1NameInfo {
+        var width: Int
+        var height: Int
+        var hash: String
+        var format: Int
+    }
+
+    static func tex1Info(_ fileName: String) -> Tex1NameInfo? {
+        let base = ((fileName as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard let expression = try? NSRegularExpression(
+            pattern: #"^tex1_([0-9]+)x([0-9]+)_(?:0[xX])?([0-9A-Fa-f]{1,16})_([0-9]+)"#
+        ) else { return nil }
+        let range = NSRange(base.startIndex..<base.endIndex, in: base)
+        guard let match = expression.firstMatch(in: base, range: range), match.numberOfRanges >= 5 else { return nil }
+        func group(_ index: Int) -> String? {
+            guard let range = Range(match.range(at: index), in: base) else { return nil }
+            return String(base[range])
+        }
+        guard let widthText = group(1), let heightText = group(2), let hash = group(3), let formatText = group(4),
+              let width = Int(widthText), let height = Int(heightText), let format = Int(formatText) else { return nil }
+        return Tex1NameInfo(width: width, height: height, hash: hash, format: format)
+    }
+
+    /// Public normal-map check used by the coverage analyzer.
+    static func isNormalMapPath(_ path: String) -> Bool { isNormalMap(path) }
+
     static func tex1NameIsValid(_ base: String) -> Bool {
         guard base.hasPrefix("tex1_") else { return false }
         guard let expression = try? NSRegularExpression(
@@ -248,7 +462,8 @@ enum TexturePackService {
     private struct PackJSONConfig {
         var name: String?
         var mappedNames: Set<String>
-        static let empty = PackJSONConfig(name: nil, mappedNames: [])
+        var flipPngFiles: Bool
+        static let empty = PackJSONConfig(name: nil, mappedNames: [], flipPngFiles: false)
     }
 
     private static func parsePackJSON(_ url: URL, warnings: inout [String]) throws -> PackJSONConfig {
@@ -272,6 +487,7 @@ enum TexturePackService {
                 warnings.append("pack.json name is not a string; using the source name")
             }
         }
+        var flipPngFiles = false
         if let options = root["options"] {
             guard let object = options as? [String: Any] else {
                 throw failure("texture_pack_manifest_invalid", "pack.json options must be an object.")
@@ -281,6 +497,7 @@ enum TexturePackService {
                     throw failure("texture_pack_manifest_invalid", "pack.json option " + key + " must be true or false.")
                 }
             }
+            if let flip = object["flip_png_files"] as? Bool { flipPngFiles = flip }
         }
         var mappedNames = Set<String>()
         if let textures = root["textures"] {
@@ -314,7 +531,7 @@ enum TexturePackService {
                 }
             }
         }
-        return PackJSONConfig(name: name, mappedNames: mappedNames)
+        return PackJSONConfig(name: name, mappedNames: mappedNames, flipPngFiles: flipPngFiles)
     }
 
     private static func leadingHex(_ text: String) -> UInt64? {

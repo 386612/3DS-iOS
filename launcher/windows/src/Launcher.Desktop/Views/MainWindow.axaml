@@ -100,6 +100,7 @@
                     <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="4">
                       <TextBlock Text="{Binding PackLine}" FontSize="12" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding TexturePackLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding TextureCoverageLine}" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding HasTextureCoverage}" />
                       <TextBlock Text="{Binding UpdateLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding DlcLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
                       <!-- Build status: cache label when current (accent) or the exact rebuild reason (warning). -->
@@ -119,6 +120,14 @@
                       <Button Content="{Binding TextureImportZipLabel}" Command="{Binding ImportTextureZipCommand}" Classes="ghost" Margin="0,0,8,6" />
                       <Button Content="{Binding TextureRemoveLabel}" Command="{Binding RemoveTexturePackCommand}" Classes="ghost" IsVisible="{Binding HasTexturePack}" Margin="0,0,8,6" />
                       <Button Content="{Binding TextureRepushLabel}" Command="{Binding RepushTexturePackCommand}" Classes="ghost" IsVisible="{Binding CanRepushTextures}" Margin="0,0,8,6" />
+                      <Button Content="{Binding TextureCoverageToggleLabel}" Command="{Binding ToggleTextureCoverageCommand}" Classes="ghost" IsVisible="{Binding HasTextureCoverage}" Margin="0,0,8,6" />
+                      <ItemsControl ItemsSource="{Binding TextureCoverageDetailLines}" IsVisible="{Binding ShowTextureCoverage}" Margin="0,0,0,6" MaxWidth="620" HorizontalAlignment="Left">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding}" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                       <Button Content="{Binding UpdateImportLabel}" Command="{Binding ImportUpdateCommand}" Classes="ghost" Margin="0,0,8,6" />
                       <Button Content="{Binding UpdateBuildLabel}" Command="{Binding BuildUpdateCommand}" Classes="ghost" IsVisible="{Binding HasUpdate}" Margin="0,0,8,6" />
                       <Button Content="{Binding UpdateRemoveLabel}" Command="{Binding RemoveUpdateCommand}" Classes="ghost" IsVisible="{Binding HasUpdate}" Margin="0,0,8,6" />

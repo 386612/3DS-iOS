@@ -151,6 +151,21 @@ public sealed class LauncherGameDataPusher : IGameDataPusher
                 "The imported update " + importedUpdate.UpdateTitleID + " of " + DisplayName(entry) + " has not been AOT-built yet.",
                 "Open Library, press Build update on the game, then deploy again. An update is never run through the CPU interpreter.");
         }
+        // Coverage diagnostics are recomputed on every push (import -> push -> re-push):
+        // report-only, it never blocks the push, and it keeps the UI summary current.
+        if (entry.TexturePack is not null)
+        {
+            var coverage = ThreeDsTwoApple.Launcher.Core.BuildPipeline.TexturePackService.RefreshCoverage(_workspace.Root, entry.TitleID);
+            if (coverage is not null)
+            {
+                entry.TexturePack.Coverage = coverage;
+                foreach (var issue in coverage.Issues)
+                {
+                    log?.Invoke("texture coverage: " + entry.TitleID + " " + issue);
+                }
+                _workspace.SaveState();
+            }
+        }
         // A game imported from a .32a stores the package in RomPath; push the embedded
         // GameRom copy instead of the archive itself.
         var rom = GameRomResolver.Resolve(entry, Path.Combine(Path.GetTempPath(), "3ds2apple-rom-cache"), out _);

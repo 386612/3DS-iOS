@@ -24,4 +24,11 @@ public sealed class TexturePackInfo
     public string Sha256 { get; set; } = string.Empty;
 
     public DateTimeOffset ImportedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Coverage diagnostics computed at import/push/re-push (pack-side facts plus the
+    /// optional runtime schema-1 report). Additive and UI/diagnostics-only: the GameInfo
+    /// texturePack block schema is unchanged.
+    /// </summary>
+    public TexturePackCoverageReport? Coverage { get; set; }
 }

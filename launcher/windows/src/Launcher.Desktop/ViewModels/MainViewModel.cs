@@ -43,6 +43,7 @@ public sealed class GameRow : ObservableObject
         RemoveDlcCommand = new AsyncRelayCommand(() => _owner.RemoveDlcAsync(this), () => !_owner.IsBusy && HasDlc);
         RemoveTexturePackCommand = new AsyncRelayCommand(() => _owner.RemoveTexturePackAsync(this), () => !_owner.IsBusy && HasTexturePack);
         RepushTexturePackCommand = new AsyncRelayCommand(() => _owner.RepushTexturePackAsync(this), () => !_owner.IsBusy && CanRepushTextures);
+        ToggleTextureCoverageCommand = new RelayCommand(ToggleTextureCoverage);
         Refresh();
     }
 
@@ -115,6 +116,92 @@ public sealed class GameRow : ObservableObject
         ? Loc.T("library.texture.none")
         : Loc.T("library.texture.status", Entry.TexturePack.Name, Entry.TexturePack.PngFiles.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.TexturePack.Bytes));
 
+    /// <summary>Coverage diagnostics summary (pack-side facts + optional runtime report).</summary>
+    public bool HasTextureCoverage => Entry.TexturePack?.Coverage is not null;
+
+    public bool ShowTextureCoverage { get; private set; }
+
+    public string TextureCoverageToggleLabel => ShowTextureCoverage
+        ? Loc.T("library.texture.coverage.hide")
+        : Loc.T("library.texture.coverage.show");
+
+    public string TextureCoverageLine => Entry.TexturePack?.Coverage is not { } coverage
+        ? Loc.T("library.texture.coverage.none")
+        : coverage.Runtime
+            ? Loc.T("library.texture.coverage.lineRuntime",
+                HealthLabel(coverage.Health),
+                coverage.CoveragePercent.ToString("0.0", CultureInfo.InvariantCulture),
+                coverage.Matched.ToString(CultureInfo.InvariantCulture),
+                coverage.Lookups.ToString(CultureInfo.InvariantCulture),
+                coverage.Pictures.ToString(CultureInfo.InvariantCulture))
+            : Loc.T("library.texture.coverage.linePack",
+                HealthLabel(coverage.Health),
+                coverage.Pictures.ToString(CultureInfo.InvariantCulture));
+
+    public IReadOnlyList<string> TextureCoverageDetailLines
+    {
+        get
+        {
+            if (Entry.TexturePack?.Coverage is not { } coverage)
+            {
+                return Array.Empty<string>();
+            }
+            var lines = new List<string>
+            {
+                Loc.T("library.texture.coverage.detailHealth", HealthLabel(coverage.Health)),
+                Loc.T("library.texture.coverage.detailPictures",
+                    coverage.Pictures.ToString(CultureInfo.InvariantCulture),
+                    coverage.DuplicateFiles.ToString(CultureInfo.InvariantCulture),
+                    coverage.FlippedPictures.ToString(CultureInfo.InvariantCulture)),
+            };
+            if (coverage.Runtime)
+            {
+                lines.Add(Loc.T("library.texture.coverage.detailRuntime",
+                    coverage.Matched.ToString(CultureInfo.InvariantCulture),
+                    coverage.Lookups.ToString(CultureInfo.InvariantCulture),
+                    coverage.CoveragePercent.ToString("0.0", CultureInfo.InvariantCulture)));
+                lines.Add(Loc.T("library.texture.coverage.detailMisses",
+                    coverage.MissedShape.ToString(CultureInfo.InvariantCulture),
+                    coverage.MissedFormat.ToString(CultureInfo.InvariantCulture),
+                    coverage.MissedHdA4FontAtlas.ToString(CultureInfo.InvariantCulture),
+                    coverage.MissedTooBig.ToString(CultureInfo.InvariantCulture),
+                    coverage.MissedNoPicture.ToString(CultureInfo.InvariantCulture)));
+                lines.Add(Loc.T("library.texture.coverage.detailUsage",
+                    coverage.UsedPictures.ToString(CultureInfo.InvariantCulture),
+                    coverage.RequestedPictures.ToString(CultureInfo.InvariantCulture),
+                    coverage.SkippedHdA4FontAtlas.ToString(CultureInfo.InvariantCulture)));
+            }
+            if (coverage.OtherFormatFiles > 0 || coverage.OversizePictures > 0 || coverage.MissingMappedFiles > 0)
+            {
+                lines.Add(Loc.T("library.texture.coverage.detailPackIssues",
+                    coverage.OtherFormatFiles.ToString(CultureInfo.InvariantCulture),
+                    coverage.OversizePictures.ToString(CultureInfo.InvariantCulture),
+                    coverage.MissingMappedFiles.ToString(CultureInfo.InvariantCulture)));
+            }
+            foreach (var issue in coverage.Issues)
+            {
+                lines.Add(Loc.T("library.texture.coverage.issue", issue));
+            }
+            return lines;
+        }
+    }
+
+    public RelayCommand ToggleTextureCoverageCommand { get; }
+
+    private static string HealthLabel(string health) => health switch
+    {
+        ThreeDsTwoApple.Launcher.Core.Models.TexturePackCoverageHealth.Healthy => Loc.T("library.texture.coverage.healthy"),
+        ThreeDsTwoApple.Launcher.Core.Models.TexturePackCoverageHealth.Warning => Loc.T("library.texture.coverage.warning"),
+        _ => Loc.T("library.texture.coverage.error"),
+    };
+
+    public void ToggleTextureCoverage()
+    {
+        ShowTextureCoverage = !ShowTextureCoverage;
+        OnPropertyChanged(nameof(ShowTextureCoverage));
+        OnPropertyChanged(nameof(TextureCoverageToggleLabel));
+    }
+
     public string TextureImportFolderLabel => Loc.T("library.texture.import.folder");
     public string TextureImportZipLabel => Loc.T("library.texture.import.zip");
     public string TextureRemoveLabel => Loc.T("library.texture.remove");
@@ -159,6 +246,9 @@ public sealed class GameRow : ObservableObject
     public RelayCommand ImportTextureZipCommand { get; }
     public AsyncRelayCommand RemoveTexturePackCommand { get; }
     public AsyncRelayCommand RepushTexturePackCommand { get; }
+
+    /// <summary>Show/hide the coverage breakdown on the card (QA/support diagnostics).</summary>
+    // ToggleTextureCoverageCommand is declared above with the coverage properties.
 
     /// <summary>"Build now": compile this game's GamePack ahead of a deploy (or reuse the cache).</summary>
     public AsyncRelayCommand BuildCommand { get; }
@@ -220,6 +310,11 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(DlcRemoveLabel));
         OnPropertyChanged(nameof(CanRepushTextures));
         OnPropertyChanged(nameof(TexturePackLine));
+        OnPropertyChanged(nameof(HasTextureCoverage));
+        OnPropertyChanged(nameof(TextureCoverageLine));
+        OnPropertyChanged(nameof(TextureCoverageDetailLines));
+        OnPropertyChanged(nameof(TextureCoverageToggleLabel));
+        OnPropertyChanged(nameof(ShowTextureCoverage));
         OnPropertyChanged(nameof(TextureImportFolderLabel));
         OnPropertyChanged(nameof(TextureImportZipLabel));
         OnPropertyChanged(nameof(TextureRemoveLabel));
@@ -235,6 +330,7 @@ public sealed class GameRow : ObservableObject
         ImportTextureZipCommand.RaiseCanExecuteChanged();
         RemoveTexturePackCommand.RaiseCanExecuteChanged();
         RepushTexturePackCommand.RaiseCanExecuteChanged();
+        ToggleTextureCoverageCommand.RaiseCanExecuteChanged();
         RemoveUpdateCommand.RaiseCanExecuteChanged();
         BuildUpdateCommand.RaiseCanExecuteChanged();
         ImportDlcCommand.RaiseCanExecuteChanged();
@@ -1298,6 +1394,18 @@ public sealed partial class MainViewModel : ObservableObject
         SetBusy(true, Loc.T("status.textureRepushing"));
         try
         {
+            // Re-push is also the diagnostics refresh point: recompute the pack coverage
+            // from the stored files (report-only; a finding never blocks the re-push).
+            var coverage = TexturePackService.RefreshCoverage(_services.Workspace.Root, row.TitleID);
+            if (coverage is not null && row.Entry.TexturePack is not null)
+            {
+                row.Entry.TexturePack.Coverage = coverage;
+                foreach (var issue in coverage.Issues)
+                {
+                    Log("texture coverage: " + row.TitleID + " " + issue);
+                }
+                _services.Workspace.SaveState();
+            }
             var resolvedRom = GameRomResolver.Resolve(
                 row.Entry,
                 Path.Combine(_services.Workspace.WorkDirectory, "texture-repush-rom-cache"),
@@ -1970,6 +2078,27 @@ public sealed partial class MainViewModel : ObservableObject
             Pack = new PackRecord(new string('a', 64), packBytes.Length, "macho"),
             State = "built",
         };
+        // Dev-only: seed a real texture pack so the UI smoke screenshot exercises the
+        // T-D2 coverage summary (duplicate hash + DDS + missing mapping => warning).
+        try
+        {
+            var textureSource = Path.Combine(fixtureDirectory, "texture-pack-source");
+            Directory.CreateDirectory(textureSource);
+            var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAADElEQVR4nGNgGB4AAADIAAGtQHYiAAAAAElFTkSuQmCC");
+            File.WriteAllBytes(Path.Combine(textureSource, "tex1_8x8_AAAAAAAAAAAAAAAA_0.png"), png);
+            File.WriteAllBytes(Path.Combine(textureSource, "tex1_8x8_AAAAAAAAAAAAAAAA_1.png"), png);
+            File.WriteAllBytes(Path.Combine(textureSource, "tex1_8x8_BBBBBBBBBBBBBBBB_2.png"), png);
+            File.WriteAllBytes(Path.Combine(textureSource, "legacy.dds"), new byte[] { 1, 2, 3, 4 });
+            File.WriteAllText(Path.Combine(textureSource, "pack.json"), """
+                {"name":"Example Textures","options":{"flip_png_files":true},"textures":{"0x01":"tex1_8x8_AAAAAAAAAAAAAAAA_0.png","0x02":"missing.png"}}
+                """);
+            var imported = TexturePackService.ImportAsync(_services.Workspace.Root, built.TitleID, textureSource).GetAwaiter().GetResult();
+            built.TexturePack = imported.Info;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TexturePackException)
+        {
+            // Dev smoke fixtures must never fail the smoke run; the card just shows no pack.
+        }
         var queued = new LibraryEntry
         {
             TitleID = "000400000011C500",
