@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/release-v0.4.0-brightgreen" alt="最新リリース: v0.4.0"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.4.1"><img src="https://img.shields.io/badge/release-v0.4.1-brightgreen" alt="最新リリース: v0.4.1"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.0/3ds2apple-0.4.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.4.1/3ds2apple-0.4.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.4.0</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.4.1</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -72,7 +72,13 @@
     <td align="center" width="25%">✏️<br><b>ゲーム内でコントロールを編集</b><br><sub>ポーズして画面の上でコントロールをドラッグし「完了」をタップ。ボタンごとの表示、10%〜200% のサイズ、透明度に対応。</sub></td>
     <td align="center" width="25%">💾<br><b>セーブとセーブステート</b><br><sub>バッテリーセーブはアプリのコンテナに保存、ゲームごとに 3 つのセーブステートスロット、セーブマネージャーでエクスポートとインポート、そしてコードごとに切り替えられる自分用の Citra/Azahar チートファイル。</sub></td>
     <td align="center" width="25%">⏩<br><b>早送り、パフォーマンスオーバーレイ、HUD</b><br><sub>2x 早送りトグル、編集可能なクイックセーブとクイックロード、任意のパフォーマンスオーバーレイ（画面の最上端に表示。FPS、フレーム時間、速度、アプリメモリ、空きメモリ。6 つの位置、行の切り替え、任意の背景）、システム Metal HUD（デフォルトはオフ）、ワンタップの診断エクスポート。</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows、macOS、Linux のランチャー</b><br><sub>1 つのウィンドウでインポート → ビルド → 署名 → インストール → プッシュ。Windows と Linux のランチャーが検証済みの経路です：Windows はゲームデータを保つ増分デプロイに対応し、Linux ランチャーは同じ UI を共有し、同梱の plumesign-linux で署名・インストールします（Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をローカルビルドでき、.32a のインポートも可）。ビルド済みゲームのエクスポートダイアログ 1 つで、完成済みビルドパッケージ（.32a）か署名可能パッケージ（未署名の自己完結型単体ゲーム IPA）を書き出せ、インポートで ROM を取り込み、.32a パッケージも取り込み直せます。インポートでは復号 CIA、復号ゲーム更新 CIA、ゲームごとの PNG テクスチャパックも受け付け、.32a パッケージも取り込み直せます。高度な AOT ビルド設定は設定ページにあります。</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows、macOS、Linux のランチャー</b><br><sub>1 つのウィンドウでインポート → ビルド → 署名 → インストール → プッシュ。Windows と Linux のランチャーが検証済みの経路です：Windows はゲームデータを保つ増分デプロイに対応し、Linux ランチャーは同じ UI を共有し、同梱の plumesign-linux で署名・インストールします（Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をローカルビルドでき、.32a のインポートも可）。ビルド済みゲームのエクスポートダイアログ 1 つで、完成済みビルドパッケージ（.32a）か署名可能パッケージ（未署名の自己完結型単体ゲーム IPA）を書き出せ、インポートで ROM を取り込み、.32a パッケージも取り込み直せます。インポートでは復号 CIA、復号ゲーム更新 CIA、復号 DLC CIA、ゲームごとの PNG テクスチャパックも受け付け、.32a パッケージも取り込み直せます。高度な AOT ビルド設定は設定ページにあります。</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">🛡️<br><b>安全なランチャー更新</b><br><sub>3 つのランチャーは Stable / Prerelease チャンネルで GitHub Releases を確認し、バージョンを比較して任意のバージョンをスキップできます。プラットフォームパッケージをダウンロードして宣言されたサイズと SHA-256 を検証し、独立した再起動ヘルパーで更新を適用します——実行中のバイナリは置き換えず、前のバージョンをロールバック用に保持します。オフライン、レート制限、チェックサム失敗でも明確なメッセージを表示し、ランチャーをブロックしません。</sub></td>
+    <td align="center" width="25%">🧩<br><b>ゲーム更新も AOT のまま</b><br><sub>復号したゲーム更新はベースタイトル向けに AOT で再ビルドされます。AOT ビルドが存在しない、または失敗した更新は有効化されず、失敗時は以前の GamePack を復元し、ライブラリカードに AOT 状態を表示します。端末がインタプリタにフォールバックすることはありません。</sub></td>
+    <td align="center" width="25%">🔍<br><b>テクスチャパックのカバレッジ</b><br><sub>インポートした各パックについて、異なる画像数、重複ファイル、無視される DDS/KTX などの形式、マッピング/反転の問題、未一致の理由、ヒット率の警告をレポートし、ライブラリカードでゲームごとに展開できます。ランタイムの schema-1 カバレッジレポートも解析して同じ詳細に統合でき、レポートがインポートを妨げることはありません。</sub></td>
+    <td align="center" width="25%">📀<br><b>データ専用の DLC</b><br><sub>自分が所有するゲーム用の復号 DLC CIA をインポートし、ベースタイトルに関連付けてゲームデータと一緒にプッシュできます。アプリの新しい「ゲームデータ」ページにベース、更新、DLC とランタイムの接続状態が表示されます。DLC はデータとしてのみ読み込まれ、実行も解釈もされません。</sub></td>
   </tr>
 </table>
 
@@ -135,6 +141,8 @@
 
 各ライブラリカードでは、ユーザー自身が用意した Citra/Azahar PNG テクスチャパックをフォルダーまたは `.zip` でインポートできます。ランチャーが検証してゲームごとに保存し、ゲームデータと一緒にプッシュします。カードには **テクスチャフォルダーをインポート**、**テクスチャ .zip をインポート**、**テクスチャパックを削除**、**テクスチャを再プッシュ** が並びます。アプリは既定でパックを読み込み、対応するのはカラー PNG のみです（DDS/KTX と normal map は無視されます）。HD に拡大された画像はメモリを抑えるため元のテクスチャサイズへダウンサンプルされ、パックのハッシュが実際に一致したテクスチャだけが置き換わります。パックは自分自身のローカルデータです。同梱もダウンロードもされず、署名済み IPA にも入りません。使用する権利のあるパックだけを使ってください。
 
+ランチャーはパックの**カバレッジ**もレポートします。パックに含まれる異なる画像数、重複ファイル、無視される DDS/KTX などの形式、長すぎる名前、`pack.json` のマッピング/反転の問題に加え、ライブラリカードにゲームごとのヒット率の行（`カバレッジ: 要確認 · 画像 2 枚…` または `… 85.5% ヒット`）を表示します。**カバレッジの詳細**を展開すると、ヘルス状態、画像/重複/反転の数、ランタイムの一致/検索数、未一致の理由、パックの問題、問題コードを確認できます。ランタイムの schema-1 カバレッジレポートも解析して同じ数値に統合できます。カバレッジは診断用で、インポートを拒否せず、置き換えるテクスチャも変えません。既存のフォールバック、HD A4/フォントのポリシー、GameInfo のテクスチャパックブロックは変わりません。
+
 ## ゲーム内でレイアウトを編集
 
 ゲームをポーズして **バーチャルコントローラー → レイアウトを編集** を開きます。各コントロールには独自のヒット領域があるため、掴んだコントロールだけをポーズ中の画面の上でドラッグでき、中央の **完了** で現在の向きを保存して再開します。同じカードでボタンごとの表示、10%〜200% のサイズ、透明度、**リセット** も扱えます。縦画面と横画面の位置は別々に保存されます。
@@ -177,10 +185,15 @@
 - **繰り返しビルド（macOS）** — macOS ランチャーはローカル AOT オブジェクトを `build/aot-cache/<game>` にキャッシュします。ウォームビルドは約 5 分から約 45 秒になり（コンパイル時間が約 90% 減）、コールドビルドは約 3–4% 増えるだけです。`THREEDS2APPLE_CC_CACHE=0` で無効化でき、キャッシュ異常時は実コンパイルにフォールバックします。
 - **カード操作** — 各カードに **今すぐビルド**、**エクスポート**、赤字の破壊的スタイルの **削除**（確認ダイアログ付き）が並びます。最小ウィンドウ幅ではボタン行が折り返し、はみ出しません。
 - **署名の更新 / Refresh signing** — 両方のランチャーの Deploy ページにある **署名の更新** ボタンは、直近にデプロイで構成した IPA、または単体ゲームとしてエクスポートした IPA をその場で再署名して上書きインストールし、無料 Apple ID の 7 日間の署名を更新します。Windows は同梱の Impactor/plumesign を使い、macOS はローカルの Apple Development 証明書と保存済みの entitlements/プロビジョニングプロファイルを再利用して `devicectl` で上書きインストールするため、同じアプリを更新します（置き換えではありません）。再コンパイル・再構成・ゲームの追加・GamePack の更新は行いません（それらはデプロイを使用）。インストール済みアプリのゲームデータとセーブは保持されます。IPA がまだ無いときはボタンが無効です（先にデプロイかエクスポートを一度実行）。macOS では前回署名した shell App も必要で、無い場合は先に一度デプロイするよう案内します。
+- **ランチャーの更新** — 3 つのランチャーの **設定 → ランチャーの更新** は GitHub Releases を **Stable** または **Prerelease** チャンネルで確認し、リリース状態を表示して **このバージョンをスキップ**（解除も可）を提供します。手動の **今すぐ確認** に加え、起動を妨げないバックグラウンド確認もあります。更新が見つかると現在のプラットフォーム用パッケージをダウンロードし、宣言されたサイズと SHA-256 を検証してからステージし、再度ハッシュを計算します。**再起動してインストール** は独立したヘルパーを起動し、実行中のランチャーが終了するのを待ってステージしたツリーを入れ替え再起動するため、実行中のバイナリは置き換えられません。前のバージョンは `launcher-updates/backup/<version>` に保存され、**ロールバック** は同じヘルパーで復元します。オフライン、GitHub の匿名 API レート制限（1 時間 60 リクエスト）、チェックサム失敗は明確な状態として表示され、ランチャーを壊しません。適用に失敗した場合は自動でロールバックします。確認は GitHub の公開 API を匿名で使用し、アカウントやトークンは不要です。
 
-## 復号 CIA とゲーム更新
+## 復号 CIA、ゲーム更新、DLC
 
-ROM と `.32a` ビルドパッケージに加えて、ランチャーは**復号 CIA のベースゲーム**（`.cia`）をインポートでき、既存ゲームに**復号ゲーム更新 CIA** を関連付けられます。ランチャーは更新を検査し、Windows と Linux では更新内容を使ってローカル AOT GamePack をビルドし、更新をベースゲームの隣へ `Documents/Games/<BASE_TITLEID>/update.cia` としてプッシュします。アプリは次回起動時に自動で検出して読み込みます。更新が別ゲームになることはなく、ベースゲームのデータも変更しません。暗号化 CIA と暗号化更新は明確なメッセージで拒否されます——ランチャーは復号を行いません。
+ROM と `.32a` ビルドパッケージに加えて、ランチャーは**復号 CIA のベースゲーム**（`.cia`）をインポートでき、既存ゲームに**復号ゲーム更新 CIA** と**復号 DLC CIA** を関連付けられます。ランチャー自身が復号を行うことはありません。
+
+- **ゲーム更新は再ビルドされ、解釈実行されません** — ランチャーは更新を検査し、Windows、macOS、Linux でベースタイトル向けのローカル AOT GamePack をビルドして、更新をベースゲームの隣へ `Documents/Games/<BASE_TITLEID>/update.cia` としてプッシュします。アプリは次回起動時に自動で検出して読み込みます。更新は実行可能コードなので、AOT ビルドが成功した場合にのみ有効化されます。ビルドが無い、または失敗した更新は拒否され（インタプリタのフォールバックなし）、再ビルド前に以前の GamePack をバックアップし、失敗時は復元します。ライブラリカードには更新の AOT 状態が表示されます。更新が別ゲームになることはなく、ベースゲームのデータも変更しません。
+- **DLC はデータ専用** — 自分が所有するゲーム用の復号 DLC CIA はベースタイトルに関連付けられ（DLC のタイトル ID がベースゲームと一致する必要があります）、`Documents/Games/<BASE_TITLEID>/dlc/<DLC_TITLEID>.cia` としてプッシュされます。`GameInfo.json` には任意の DLC ブロックが追加され、アプリが期待する内容を把握できます。アプリはゲーム起動前にファイルを検出してランタイムへ渡し、新しい**ゲームデータ**ページ（ライブラリカードの長押し項目、DLC がある場合はゲーム内メニューにも表示）がベース、更新、DLC のタイトル ID、バージョン、サイズ、コンテンツ数、ランタイムの接続状態または拒否理由を表示します。拒否された DLC がベースゲームを妨げることはありません。DLC はデータとして読み込まれ、実行されないため、インタプリタ経路を導入することも端末上でコードを実行することもありません。
+- **復号済みコンテンツのみ** — 暗号化 CIA、暗号化更新、暗号化 DLC は明確なメッセージで拒否されます。自分で復号したコンテンツだけを受け付け、何も同梱・ダウンロードせず、DLC の変更は次回デプロイ時にゲームデータと一緒にプッシュされます。
 
 ## スクリーンショット
 
@@ -279,11 +292,15 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 ### 自分で用意したテクスチャパックは使えますか？
 
-使えます（使用する権利がある場合）。ライブラリカードで Citra/Azahar のカラー PNG パック（フォルダーまたは zip）をインポートすると、ランチャーが検証してプッシュし、アプリは既定で読み込みます。DDS/KTX と normal map は無視され、HD 画像は元のテクスチャサイズへダウンサンプルされ、パックのハッシュが一致したテクスチャだけが置き換わります。パックの同梱・ダウンロードはありません。
+使えます（使用する権利がある場合）。ライブラリカードで Citra/Azahar のカラー PNG パック（フォルダーまたは zip）をインポートすると、ランチャーが検証してプッシュし、アプリは既定で読み込みます。DDS/KTX と normal map は無視され、HD 画像は元のテクスチャサイズへダウンサンプルされ、パックのハッシュが一致したテクスチャだけが置き換わります。ランチャーはパックのカバレッジ（異なる画像、重複、異種形式、マッピング/反転の問題、ヒット率）も表示しますが、インポートを拒否することはありません。パックの同梱・ダウンロードはありません。
 
 ### ゲーム更新は使えますか？
 
-復号済み更新のみ使えます。既存ゲームに復号 update CIA を関連付けて（Windows/Linux は「更新をインポート」、macOS は「ゲーム更新」）デプロイすると、更新がベースゲームの隣へプッシュされ、アプリが自動で読み込みます。Windows/Linux のローカル AOT ビルドは更新内容を使います。暗号化更新は拒否され、ランチャーは復号しません。
+復号済み更新のみ使えます。既存ゲームに復号 update CIA を関連付けて（Windows/Linux は「更新をインポート」、macOS は「ゲーム更新」）デプロイすると、ランチャーが更新をローカル AOT GamePack にビルドし、ベースゲームの隣へプッシュしてアプリが自動で読み込みます。更新は AOT ビルドが成功した場合にのみ有効化され、未ビルドまたは失敗した更新は拒否されてインタプリタは使われません。暗号化更新は拒否され、ランチャーは復号しません。
+
+### 自分の DLC は使えますか？
+
+使えます（自分でダンプした復号 DLC のみ）。ランチャーは復号 DLC CIA をベースゲームに関連付けてゲームデータと一緒にプッシュし、アプリは起動時にそれを検出して、ランタイムが実際に接続した内容をゲーム内の**ゲームデータ**ページに表示します。DLC はデータ専用で、実行も解釈もされず、暗号化 DLC は拒否されます。DLC の同梱・ダウンロードはありません。
 
 ### どのくらい大きなゲームまで動きますか？
 
@@ -357,7 +374,7 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 ### スマートフォン上のデータ、セーブ、制限
 
 - ゲームデータは `Documents/Games/<TITLEID>/` にあります（ファイル App で表示可能）。セーブとセーブステートはアプリのコンテナにあります。
-- テクスチャパックは `Documents/data/<TITLEID>/mods/<TITLEID>/textures`、ゲーム更新はゲームデータの隣の `Documents/Games/<BASE_TITLEID>/update.cia` にあります。どちらもユーザー自身のローカルデータで、アプリや IPA には同梱されず、完全なアンインストールで削除されます。
+- テクスチャパックは `Documents/data/<TITLEID>/mods/<TITLEID>/textures`、ゲーム更新はゲームデータの隣の `Documents/Games/<BASE_TITLEID>/update.cia`、復号 DLC は `Documents/Games/<BASE_TITLEID>/dlc/*.cia` にあります。いずれもユーザー自身のローカルデータで、アプリや IPA には同梱されず、完全なアンインストールで削除されます。
 - オンスクリーンコントロールはポーズメニューの **バーチャルコントローラー → レイアウトを編集** で編集します（ポーズ中の画面の上でドラッグし、**完了** をタップ）。画面レイアウトは **設定 → ディスプレイ → 画面レイアウト** にあります。プリセットは即時適用、カスタム画面レイアウトは次回のゲーム読み込みから適用されます。
 - 無料の Apple ID では 1 デバイスあたり 3 アプリ、署名は約 7 日間に制限されます。Windows では Deploy ページの **署名の更新** で直近の IPA をその場で更新でき（再ビルド不要、データ保持）、macOS でも同じ **署名の更新** ボタンを使います（ローカルの Apple Development 証明書で直近の IPA を再署名）。SideStore で入れたアプリは SideStore が更新します。有料の開発者アカウントならこの制限はありません。
 - アプリをアンインストールするとそのデータは削除されます。パソコン上の ROM は影響を受けません。
