@@ -904,6 +904,14 @@ final class AppSettings: ObservableObject {
     /// reloaded for it).
     @Published var new3DSMode: Bool
 
+    /// 0.5.0 final console profile (System page): user name, MAC address, play
+    /// coins and hourly steps. All are applied by the next load; the device ID
+    /// is read-only and comes from the runtime (zk_console_id).
+    @Published var username: String
+    @Published var macAddress: String
+    @Published var playCoins: Int
+    @Published var stepsPerHour: Int
+
     // MARK: Debug (0.5.0-beta1)
 
     /// Flush the in-app log file after every line (Settings -> Debug).
@@ -1374,6 +1382,12 @@ final class AppSettings: ObservableObject {
             cameraSettings = .shippedDefault
         }
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
+        username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
+        macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
+        playCoins = SystemProfile.clampedPlayCoins(defaults.object(forKey: Keys.playCoins) as? Int
+            ?? SystemProfile.playCoinsDefault)
+        stepsPerHour = SystemProfile.clampedStepsPerHour(defaults.object(forKey: Keys.stepsPerHour) as? Int
+            ?? SystemProfile.stepsPerHourDefault)
 
         // Debug: flush the log after every line (off by default).
         logFlush = Self.bool(defaults, Keys.logFlush, fallback: false)
@@ -1501,6 +1515,10 @@ final class AppSettings: ObservableObject {
             defaults.removeObject(forKey: Keys.cameraSettings)
         }
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
+        defaults.set(SystemProfile.sanitizedUsername(username), forKey: Keys.username)
+        defaults.set(macAddress, forKey: Keys.macAddress)
+        defaults.set(SystemProfile.clampedPlayCoins(playCoins), forKey: Keys.playCoins)
+        defaults.set(SystemProfile.clampedStepsPerHour(stepsPerHour), forKey: Keys.stepsPerHour)
         defaults.set(logFlush, forKey: Keys.logFlush)
         // The log flush switch applies at once: the log writer checks it on
         // every line (Settings -> Debug).
@@ -2056,7 +2074,11 @@ final class AppSettings: ObservableObject {
             birthdayDay: birthday.day,
             textureSampling: textureSampling,
             disableRightEye: disableRightEye,
-            new3DS: new3DSMode
+            new3DS: new3DSMode,
+            username: SystemProfile.sanitizedUsername(username),
+            macAddress: SystemProfile.normalizedMAC(macAddress) ?? SystemProfile.macDefault,
+            playCoins: SystemProfile.clampedPlayCoins(playCoins),
+            stepsPerHour: SystemProfile.clampedStepsPerHour(stepsPerHour)
         )
     }
 
@@ -2145,6 +2167,11 @@ final class AppSettings: ObservableObject {
         static let cameraSettings = "UI.cameraSettings"
         /// 0.5.0 final: New 3DS emulation mode (next game load).
         static let new3DSMode = "UI.new3DSMode"
+        /// 0.5.0 final console profile (next game load).
+        static let username = "UI.username"
+        static let macAddress = "UI.macAddress"
+        static let playCoins = "UI.playCoins"
+        static let stepsPerHour = "UI.stepsPerHour"
         static let logFlush = "UI.logFlush"
         /// Debug page's experimental renderer options: read once by App.init,
         /// applied on the next app launch.
@@ -2197,6 +2224,11 @@ final class AppSettings: ObservableObject {
     private static func bool(_ defaults: UserDefaults, _ key: String, fallback: Bool) -> Bool {
         guard defaults.object(forKey: key) != nil else { return fallback }
         return defaults.bool(forKey: key)
+    }
+
+    /// A stored string, or the fallback when the key was never written.
+    private static func string(_ defaults: UserDefaults, _ key: String, fallback: String) -> String {
+        defaults.string(forKey: key) ?? fallback
     }
 
     /// Clamps a render scale to the 1...10 both the drawable and the runtime's

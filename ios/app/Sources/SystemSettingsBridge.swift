@@ -47,6 +47,15 @@ enum SystemSettingsBridge {
         // 0.5.0 final: New 3DS emulation mode, read by the next load.
         check(zk_set_new3ds(snapshot.new3DS ? 1 : 0), "zk_set_new3ds")
 
+        // 0.5.0 final console profile, read by the next load: the user name the
+        // cfg block reports, the MAC address the shared config page reports,
+        // the play coins the fs writes into gamecoin.dat and the hourly steps
+        // ptm returns.
+        check(snapshot.username.withCString { zk_set_username($0) }, "zk_set_username")
+        check(snapshot.macAddress.withCString { zk_set_mac($0) }, "zk_set_mac")
+        check(zk_set_play_coins(Int32(snapshot.playCoins)), "zk_set_play_coins")
+        check(zk_set_steps_per_hour(Int32(snapshot.stepsPerHour)), "zk_set_steps_per_hour")
+
         // The three cameras are set separately (0 = inner, 1 = outer left,
         // 2 = outer right). Clear all of them first, then hand over the picture
         // of every camera whose source is Picture; a Blank camera stays cleared
@@ -81,7 +90,17 @@ enum SystemSettingsBridge {
             + " birthday=\(snapshot.birthdayMonth)/\(snapshot.birthdayDay)"
             + " sampling=\(snapshot.textureSampling.rawValue)"
             + " right_eye=\(snapshot.disableRightEye ? 1 : 0) new3ds=\(snapshot.new3DS ? 1 : 0)"
+            + " username=\(snapshot.username) mac=\(snapshot.macAddress)"
+            + " play_coins=\(snapshot.playCoins) steps_per_hour=\(snapshot.stepsPerHour)"
+            + " console_id=\(consoleIDText())"
             + " camera=\(camera)"
+    }
+
+    /// The console's read-only 64-bit device ID (zk_console_id), formatted as
+    /// the System row and diagnostics show it. Safe to call at any time: the
+    /// runtime returns the console id its next load would use.
+    static func consoleIDText() -> String {
+        SystemProfile.formattedConsoleID(zk_console_id())
     }
 
     /// 0.5.0 final live camera: pushes one captured frame for one camera while a
