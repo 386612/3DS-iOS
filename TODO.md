@@ -72,7 +72,7 @@
 - [x] **最终 0.5.0 三平台资产 + 完整发布门 PASS**（task-35，源 cc70a48）：366,866,559 B（Win 154,871,789 / `6575df75…`、mac 6,419,267 / `afd7befb…`、Linux 205,575,503 / `22d08a77…`），verify 34/0/0，包内 NOTICE/THIRD_PARTY 字节一致。
 - [x] docs 填最终资产 size/SHA + release notes 定稿（`00c7a0d` → main `8577c71`；TBD 0 / 0.4.1 0 / HTML parse OK）。
 - [x] docs 公开文案补实体摄像头/Amiibo/New3DS（`6027314` → main `7ce4558`；四语 README/docs EN/ZH/press/media-kit，0 TBD/0 0.4.1/0 旧说法）。
-- [ ] **用户新增（2026-12-02 21:1x）**：用相机的 ROM 已提供（`ROM/base/精灵宝可梦 AR探索者.cia`）；系统补充项全做（gpu task-42 / ios-ui task-43）；amiibo 对齐 Azahar 设计但**不分发 Nintendo key**（需用户 keys.bin+dump 才能真机验证）；摄像头映射认可。→ 完成后需再重建 shell/资产，并**再次刷新 docs 最终资产 size/SHA**（本次资产将失效）。
+- [ ] **用户新增（2026-12-02 21:1x）**：AR 相机 ROM 已解密/AOT/安装（Pokémon Dream Radar，title 0004000000073200）；系统补充项 gpu task-42 进行中；ios-ui task-43 ✅；amiibo 计划增加 **decrypted 540B dump** 输入路径（参考 wumiibo 行为，无需 Nintendo key；GPLv3 仅读架构）；AR 标题日文 `?` 待 gpu 评估 shared_font。完成后需再重建 shell/资产并再刷 docs 资产数据。
 - [ ] qa 最终冒烟（相机/amiibo 页 UI + New3DS + 回归；实体相机画面/amiibo 读取待用户素材→N/A）→ docs 公开文案补齐实体摄像头/Amiibo/New3DS（task-41，进行中）→ **tag v0.5.0 + Release + 上传（需用户批准）**。
 
 ### 0.4.1 发布后清理（2026-12-02）
