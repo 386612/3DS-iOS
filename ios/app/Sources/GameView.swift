@@ -181,6 +181,7 @@ struct GameView: View {
                 }
                 syncPresentedLayout(isLandscape)
                 autoHideDefaultControlsForSkinIfNeeded(isLandscape: isLandscape)
+                logSkinRendererDiagnostics(isLandscape: isLandscape)
                 // Headless screenshot hooks; inert in normal launches.
                 if DebugLaunch.previewPauseMenu {
                     isMenuPresented = true
@@ -331,19 +332,19 @@ struct GameView: View {
         let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
         let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
         return ZStack {
-            // 0.5.1 beta6 skin renderer: a normal skin's background is drawn
-            // BELOW the game picture (the picture is the top layer, no punched
-            // holes); a translucent overlay skin is drawn ABOVE it.
-            if skinArtwork, let layout = skinLayout, let directory = skinDirectory,
-               !layout.translucent {
-                skinBackgroundLayer(layout: layout, packageDirectory: directory)
-            }
-
+            // 0.5.1 beta6 skin renderer: the picture stage first (its Metal layer
+            // is opaque, so it must be the bottom-most skin layer). The skin
+            // background is drawn ABOVE the stage: a normal skin punches the two
+            // outputFrame rectangles out of it (the game picture shows through
+            // exactly where the skin's screens are), a translucent overlay skin
+            // keeps its own alpha instead. The skin item artwork is added later
+            // in this ZStack, so it stays above both.
             screenStage(isLandscape: isLandscape)
 
-            if skinArtwork, let layout = skinLayout, let directory = skinDirectory,
-               layout.translucent {
-                skinBackgroundLayer(layout: layout, packageDirectory: directory)
+            if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
+                skinBackgroundLayer(layout: layout,
+                                    packageDirectory: directory,
+                                    holes: SkinBackgroundComposition.holes(for: layout))
             }
 
             if isEditingControls, let controlDraft {
@@ -450,6 +451,45 @@ struct GameView: View {
         settings.persist()
     }
 
+    /// One syslog line per direction change that explains whether the skin
+    /// renderer is active and why not: selected skin, usable report, screens and
+    /// stage. QA uses it when a skin does not draw on the device.
+    private func logSkinRendererDiagnostics(isLandscape: Bool) {
+        let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
+        let stored = settings.storedSkinIdentifier(for: orientation)
+        guard settings.skinArtworkEnabled || stored != nil else { return }
+        let stage = presentationStage(isLandscape)
+        let selected = stored.flatMap {
+            ControllerSkins.shared.selectedSkin(identifier: $0, orientation: orientation)
+        }
+        let layout = stored.flatMap {
+            ControllerSkins.shared.artworkLayout(identifier: $0,
+                                                 orientation: orientation,
+                                                 stage: stage)
+        }
+        let errors = selected?.report.errors.map(\.code.rawValue).joined(separator: ",") ?? "-"
+        let warnings = selected?.report.warnings.map(\.code.rawValue).joined(separator: ",") ?? "-"
+        let variant = selected.map { selectedSkin -> String in
+            selectedSkin.selection.device.rawValue + "/" + selectedSkin.selection.variant.rawValue
+        } ?? "-"
+        AppLog.log(
+            "[3ds2apple] skin renderer: direction=%@ artworkSwitch=%@ stored=%@ selected=%@ variant=%@ reportErrors=%@ reportWarnings=%@ stage=%.0fx%.0f layout=%@ screens=%ld translucent=%@ background=%@ active=%@",
+            orientation.rawValue,
+            settings.skinArtworkEnabled ? "on" : "off",
+            stored ?? "none",
+            selected == nil ? "nil" : "ok",
+            variant,
+            errors,
+            warnings,
+            Double(stage.width), Double(stage.height),
+            layout == nil ? "nil" : "ok",
+            layout?.screens == nil ? 0 : 2,
+            layout?.translucent == true ? "yes" : "no",
+            layout?.backgroundAssetName ?? "-",
+            isSkinArtworkActive(isLandscape) ? "yes" : "no"
+        )
+    }
+
     /// A skin was selected/deselected or its artwork was toggled: hide the app's
     /// controls when skin artwork becomes active, and restore them when it goes
     /// away if they were only hidden automatically.
@@ -461,6 +501,7 @@ struct GameView: View {
             settings.showTouchControls = true
             settings.persist()
         }
+        logSkinRendererDiagnostics(isLandscape: isLandscape)
     }
 
     /// The skin background layer: below the picture for normal skins, above it
@@ -468,12 +509,14 @@ struct GameView: View {
     /// the item artwork layer.
     @ViewBuilder
     private func skinBackgroundLayer(layout: SkinLayout,
-                                     packageDirectory: URL) -> some View {
+                                     packageDirectory: URL,
+                                     holes: [CGRect]) -> some View {
         if let assetName = layout.backgroundAssetName {
             SkinBackgroundLayerView(layout: layout,
                                     assetName: assetName,
                                     packageDirectory: packageDirectory,
-                                    opacityScale: settings.controlsBackgroundOpacity)
+                                    opacityScale: settings.controlsBackgroundOpacity,
+                                    holes: holes)
                 .ignoresSafeArea()
                 .accessibilityIdentifier("skin-background-layer")
         }

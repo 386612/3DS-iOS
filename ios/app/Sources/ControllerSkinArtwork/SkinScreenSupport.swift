@@ -286,6 +286,27 @@ enum SkinArtworkPictureStage {
 }
 
 
+// MARK: - Background composition
+
+/// How the skin background is composited around the game picture (0.5.1 beta6).
+///
+/// The picture stage's Metal layer is opaque, so the skin background must be
+/// drawn ABOVE it. A normal skin is an opaque overlay around the picture, so the
+/// two outputFrame rectangles are punched out of the background (the picture
+/// shows through exactly where the skin's screens are). A translucent overlay
+/// skin keeps the whole layer and lets its own alpha show the picture through.
+enum SkinBackgroundComposition {
+    /// The rectangles to punch out of the background for this layout.
+    /// Empty for translucent overlay skins (or a layout without screens).
+    static func holes(for layout: SkinLayout) -> [CGRect] {
+        guard !layout.translucent,
+              let presentation = SkinScreenPresentation(layout: layout) else {
+            return []
+        }
+        return presentation.pictureRects(in: layout.frame.containerSize)
+    }
+}
+
 // MARK: - Default controls while a skin owns the look
 
 /// Position maths for the app's default controls when a skin owns the look and

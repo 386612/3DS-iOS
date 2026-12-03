@@ -159,6 +159,62 @@ func runControllerSkinArtworkTests() {
                      "the top picture should stay above the bottom one")
     }
 
+    tests.test("SkinScreenPresentation: real AtomicPurple screens stretch to the outputFrame") {
+        // Real ManicSkin 3DS values: DS-style inputFrames (400x240 / 300x400)
+        // must not affect the picture. The presentation must exist and the
+        // picture rectangles must be the skin outputFrames, so a background
+        // layer can punch exactly those rectangles.
+        let screens = [Fixtures.screen(x: 11, y: 51, width: 392, height: 234,
+                                       inputWidth: 400, inputHeight: 240),
+                       Fixtures.screen(x: 11, y: 285, width: 392, height: 293,
+                                       inputWidth: 300, inputHeight: 400)]
+        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(screens: screens)),
+              let presentation = SkinScreenPresentation(layout: layout) else {
+            return tests.fail("the AtomicPurple presentation must exist")
+        }
+        let container = Fixtures.container
+        let holes = presentation.pictureRects(in: container)
+        tests.expectEqual(holes.count, 2)
+        let scale = layout.frame.scale
+        let origin = layout.frame.origin
+        tests.expectClose(Double(holes[0].minX), Double(origin.x + 11 * scale), tolerance: 0.01)
+        tests.expectClose(Double(holes[0].minY), Double(origin.y + 51 * scale), tolerance: 0.01)
+        tests.expectClose(Double(holes[0].width), Double(392 * scale), tolerance: 0.01)
+        tests.expectClose(Double(holes[1].minY), Double(origin.y + 285 * scale), tolerance: 0.01)
+        tests.expectClose(Double(holes[1].height), Double(293 * scale), tolerance: 0.01)
+        tests.expect(!presentation.hasAspectMismatch,
+                     "a 4:3 outputFrame must not be flagged when the inputFrame is DS-shaped")
+    }
+
+    tests.test("SkinBackgroundComposition: normal skins punch the outputFrames, translucent skins keep the layer") {
+        // Normal skin: the background is above the opaque picture stage, so the
+        // two outputFrames are the holes that let the picture through.
+        guard let normal = Fixtures.layout(portrait: Fixtures.orientation(
+            screens: Fixtures.consoleScreens
+        )) else { return tests.fail("expected a layout") }
+        let holes = SkinBackgroundComposition.holes(for: normal)
+        tests.expectEqual(holes.count, 2)
+        guard let presentation = SkinScreenPresentation(layout: normal) else {
+            return tests.fail("expected a presentation")
+        }
+        tests.expectEqual(holes, presentation.pictureRects(in: Fixtures.container))
+
+        // Translucent overlay skin: its own alpha is the mask, no holes.
+        let translucent = SkinLayout(frame: normal.frame,
+                                     device: normal.device,
+                                     variant: normal.variant,
+                                     orientation: normal.orientation,
+                                     items: normal.items,
+                                     screens: normal.screens,
+                                     controlPlacements: normal.controlPlacements,
+                                     backgroundAssetName: normal.backgroundAssetName,
+                                     assets: normal.assets,
+                                     translucent: true,
+                                     warnings: normal.warnings)
+        tests.expect(SkinBackgroundComposition.holes(for: translucent).isEmpty,
+                     "a translucent skin keeps its whole background layer")
+    }
+
     // MARK: M5 presentation rules
 
     tests.test("SkinScreenMode: inactive by default and when artwork is off") {

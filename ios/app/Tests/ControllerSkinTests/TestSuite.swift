@@ -702,6 +702,58 @@ private func screenTests() {
         tests.expect(layout.warnings.contains { $0.code == .screenAspectMismatch }, "expected aspect warning")
     }
 
+    tests.test("AtomicPurple portrait screens with DS-style inputFrames are accepted") {
+        // 0.5.1 beta6 regression fixture: a real ManicSkin 3DS package mixes DS
+        // template inputFrames (top 400x240, bottom 300x400) with 4:3
+        // outputFrames. 3DS uses only the outputFrame: the inputFrame aspect must
+        // never reject the screens or the skin artwork.
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"x\":\"touchScreenX\",\"y\":\"touchScreenY\"}",
+                              x: 11, y: 285, width: 392, height: 293)
+            ], screens: [
+                Fixtures.screen(x: 11, y: 51, width: 392, height: 234,
+                                inputWidth: 400, inputHeight: 240),
+                Fixtures.screen(x: 11, y: 285, width: 392, height: 293,
+                                inputWidth: 300, inputHeight: 400, inputY: 240)
+            ]))))
+        guard let layout = makeLayout(json), let screens = layout.screens else {
+            tests.fail("the AtomicPurple screens must be accepted"); return
+        }
+        guard let report = report(json) else {
+            tests.fail("the AtomicPurple skin must validate"); return
+        }
+        tests.expect(report.isUsable, "the DS-style inputFrames must not make the skin unusable")
+        tests.expect(!report.errors.contains { $0.code == .badScreens },
+                     "the inputFrame shape must not raise a screens error")
+        tests.expectEqual(screens.hasAspectMismatch, false)
+        tests.expectClose(Double(screens.top.width), 392 * (375.0 / 414.0), tolerance: 0.01)
+        tests.expectClose(Double(screens.bottom.height), 293 * (812.0 / 896.0), tolerance: 0.01)
+        // The touch item hit area follows the lower outputFrame.
+        tests.expectEqual(layout.items.first?.hitFrame, screens.bottom)
+    }
+
+    tests.test("AtomicPurple landscape screens with DS-style inputFrames are accepted") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            landscape: Fixtures.orientation(mappingWidth: 896, mappingHeight: 414, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 827, y: 109, width: 46, height: 46)
+            ], screens: [
+                Fixtures.screen(x: 193, y: 36, width: 512, height: 306,
+                                inputWidth: 256, inputHeight: 192),
+                Fixtures.screen(x: 726, y: 271, width: 141, height: 105,
+                                inputWidth: 400, inputHeight: 300, inputY: 192)
+            ]))))
+        guard let layout = makeLayout(json,
+                                      orientation: .landscape,
+                                      container: landscapeContainer),
+              let screens = layout.screens else {
+            tests.fail("the AtomicPurple landscape screens must be accepted"); return
+        }
+        tests.expectEqual(screens.hasAspectMismatch, false)
+        tests.expectClose(Double(screens.normalizedTop.width), 512.0 / 896.0, tolerance: 0.001)
+        tests.expectClose(Double(screens.normalizedBottom.height), 105.0 / 414.0, tolerance: 0.001)
+    }
+
     tests.test("overlapping screens disable the skin screen layout") {
         let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
             portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
