@@ -195,7 +195,7 @@ enum ControlLayoutMode: String, CaseIterable, Identifiable {
         case .standard:
             return L10n.tr("Default uses the shipped positions of every control, so nothing covers the picture in portrait.")
         case .custom:
-            return L10n.tr("Custom lets you move and resize each control. Choosing Custom opens the full-screen editor for the direction the device is in now, with the current screen layout drawn behind the controls; each direction keeps its own layout.")
+            return L10n.tr("Custom: move/resize controls in the editor (layout shown behind); per-direction layout.")
         }
     }
 }
@@ -226,7 +226,7 @@ enum ScreenAspect: String, CaseIterable, Identifiable {
         case .fourThree:
             return L10n.tr("Fits the picture inside a 4:3 area, the classic TV shape. The extra space becomes black bars.")
         case .stretch:
-            return L10n.tr("Fills the whole area, stretching the picture if its shape differs. The 3DS aspect ratio is not kept.")
+            return L10n.tr("Fills the screen and stretches the picture; the 3DS aspect ratio is not kept.")
         }
     }
 }

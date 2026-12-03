@@ -53,7 +53,7 @@ struct GameDataView: View {
             } header: {
                 Text("Pushed data")
             } footer: {
-                Text("Launcher-pushed files in Documents/Games/<TITLEID>/; read in place.").lineLimit(2)
+                Text("Launcher-pushed files in Documents/Games/<TITLEID>/; read in place, never copied or modified.").lineLimit(2)
             }
 
             if entry.hasDLC {

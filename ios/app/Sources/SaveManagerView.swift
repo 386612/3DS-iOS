@@ -308,7 +308,7 @@ struct SaveManagerView: View {
 
                 emptyHint("A backup is a ZIP archive of the files above; importing one merges its files back.")
                 if model.isRuntimeActive {
-                    emptyHint("Exit to the home page before importing or deleting save data: the running game may hold these files open.")
+                    emptyHint("Exit to the home page first: the running game may hold save files open.")
                 }
             }
         }

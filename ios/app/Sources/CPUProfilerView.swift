@@ -116,13 +116,13 @@ struct CPUProfilerView: View {
 
     private var explanationSection: some View {
         Section {
-            Text("Sampling is cumulative: every guest step since you tapped Start sampling contributes, so Refresh shows totals, not a recent window.")
+            Text("Sampling is cumulative: Refresh shows totals since Start, not a recent window.")
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("The runtime never names guest functions: hot spots are raw guest PCs (thread 0xPC hits). Match an address against the symbol map of the game's libgame.a (the AOT GamePack build); addresses from a different build of that pack will not match.")
+            Text("No guest names: hot spots are raw PCs; match the same build's libgame.a symbols.")
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("The profiler stays on for the current game load and adds a small cost per guest step; it is for diagnosis only. Unload the game or relaunch the app to stop it.")
+            Text("On for this game load (small per-step cost); diagnosis only. Unload or relaunch to stop.")
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
         } header: {

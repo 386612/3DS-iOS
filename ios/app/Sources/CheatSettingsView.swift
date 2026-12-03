@@ -62,7 +62,7 @@ struct CheatsSettingsPage: View {
             } header: {
                 Text("Games")
             } footer: {
-                Text("Your own Citra/Azahar file in Documents/Cheats/<TITLEID>.txt; data patches only.").lineLimit(2)
+                Text("Data patches only; code patches can slow AOT. The app ships no codes. Back up saves.").lineLimit(2)
             }
         }
         .onAppear { reloadSummaries() }
@@ -159,7 +159,7 @@ struct CheatGamePage: View {
             Text("File")
         } footer: {
             if snapshot?.exists != true {
-                Text("No cheat file yet. Import one or paste codes with Edit text.").lineLimit(2)
+                Text("No cheat file yet. Import one from the Files app or paste codes with Edit text.").lineLimit(2)
             } else {
                 Text("Documents/Cheats/<TITLEID>.txt, not part of a game's save data.").lineLimit(2)
             }
@@ -269,7 +269,7 @@ struct CheatGamePage: View {
                 save()
             }
         } footer: {
-            Text("Files load at game start; changes apply on the next start.").lineLimit(2)
+            Text("Files load at game start; changes apply next start (use in-game Cheats while playing).").lineLimit(2)
         }
     }
 
@@ -464,7 +464,7 @@ struct CheatTextEditorSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Text("Paste codes: [name], optional *citra_enabled, then code lines.").lineLimit(2)
+                Text("Paste Citra/Azahar codes: [name], optional *citra_enabled, then XXXXXXXX YYYYYYYY.").lineLimit(2)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(12)

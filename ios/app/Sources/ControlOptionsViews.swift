@@ -100,7 +100,7 @@ struct ControlSizeSheet: View {
                         sizeRow(item)
                     }
                 } footer: {
-                    Text(L10n.tr("Scales each control (or the D-pad group); 100% is the layout's own size."))
+                    Text(L10n.tr("Scales each control (or D-pad group) in the running overlay; 100% is the layout's own size."))
                 }
             }
         .listStyle(.insetGrouped)

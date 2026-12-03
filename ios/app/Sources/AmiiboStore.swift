@@ -77,7 +77,7 @@ enum AmiiboStore {
             return .failure(AmiiboImportError(message: L10n.format("The amiibo file is %ld bytes; a 540-byte .bin dump is expected.", data.count)))
         }
         guard data.count == expectedDumpBytes else {
-            return .failure(AmiiboImportError(message: L10n.format("The amiibo file is %ld bytes; a 540-byte .bin dump is expected. Read the tag with an amiibo dump tool first.", data.count)))
+            return .failure(AmiiboImportError(message: L10n.format("The amiibo file is %ld bytes; read a 540-byte .bin dump from your tag.", data.count)))
         }
         let folder = folderURL(documents: documents)
         let fileManager = FileManager.default
