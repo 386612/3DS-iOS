@@ -197,8 +197,8 @@ check "Graphics page keeps the resolution setting" contains ios/app/Sources/Sett
 check "Graphics page no longer reports a renderer row" bash -c '! grep -Fq -- "settings-renderer" ios/app/Sources/SettingsPages.swift'
 check "Graphics page no longer links the screen layout page" \
   bash -c '! sed -n "/^struct GraphicsSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "ScreenLayoutSettingsView"'
-check "Layout page links the screen layout page" \
-  bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "ScreenLayoutSettingsView(settings: settings)"'
+check "Layout page has the landscape layout choice and both custom layouts" \
+  bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "\"Landscape screen layout\"" && sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "custom-layout-landscape" && sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "custom-layout-portrait"'
 check "Sound page keeps the audio buffer setting" contains ios/app/Sources/SettingsPages.swift 'audioBuffer'
 check "Debug page keeps the Save Manager link" contains ios/app/Sources/SettingsPages.swift 'SaveManagerView(model: model, saveStates: model.saveStates)'
 check "Debug page keeps its Save Manager identifier" contains ios/app/Sources/SettingsPages.swift 'settings-save-manager'
@@ -606,7 +606,7 @@ check "en strings cover the split layout pages" \
 check "zh-Hans strings cover the split layout pages" \
   bash -c 'grep -q "^\"Landscape screen layout\" = \"横向屏幕布局\"" ios/app/Resources/zh-Hans.lproj/Localizable.strings && grep -q "^\"Virtual controls\" = \"虚拟按键选项\"" ios/app/Resources/zh-Hans.lproj/Localizable.strings'
 check "no GPL project text copied into the new layout code" \
-  bash -c '! grep -riE "azahar|citra" ios/app/Sources/ControlLayout.swift ios/app/Sources/VirtualControlsView.swift ios/app/Sources/CustomScreenLayout.swift ios/app/Sources/ControlLayoutEditorView.swift ios/app/Sources/ScreenLayoutEditorView.swift ios/app/Sources/ScreenLayoutSettingsView.swift ios/app/Sources/ControlLayoutSettingsView.swift ios/app/Sources/ControlOptionsViews.swift ios/app/Sources/InGameControlEditOverlay.swift'
+  bash -c '! grep -riE "azahar|citra" ios/app/Sources/ControlLayout.swift ios/app/Sources/VirtualControlsView.swift ios/app/Sources/CustomScreenLayout.swift ios/app/Sources/ControlLayoutEditorView.swift ios/app/Sources/ScreenLayoutEditorView.swift ios/app/Sources/ControlLayoutSettingsView.swift ios/app/Sources/ControlOptionsViews.swift ios/app/Sources/InGameControlEditOverlay.swift'
 
 section 'GPU execution timing and renderer A/B switches (0.1.3)'
 check "perf exposes the GPU execution time" contains ios/zakuro-ios/src/perf.rs 'pub fn last_gpu_exec_micros_per_frame()'
