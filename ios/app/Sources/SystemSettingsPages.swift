@@ -678,11 +678,15 @@ private struct CameraSlotSection: View {
     /// The live camera note under the device picker: the chosen physical
     /// camera's name, and the one-camera-at-a-time limit.
     private var liveCameraHint: String? {
-        let role = slotSettings.device.resolved(for: slot)
-        guard let name = CameraCaptureService.deviceName(for: role) else {
+        // The settings page offers only Front/Back, so show the localized label
+        // of that choice (never AVCaptureDevice.localizedName, which is a
+        // hardware string and can stay English on a Chinese system).
+        let preference = displayedDevice
+        let role = preference.resolved(for: slot)
+        guard CameraCaptureService.hasDevice(for: role) else {
             return L10n.tr("This device does not have that camera; the default camera is used.")
         }
-        return L10n.format("Using %@ while the game runs.", name)
+        return L10n.format("Using %@ while the game runs.", preference.title)
     }
 
     private func refresh() {
