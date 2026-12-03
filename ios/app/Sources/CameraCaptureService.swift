@@ -24,6 +24,7 @@
 import AVFoundation
 import CoreVideo
 import Foundation
+import UIKit
 
 /// One camera slot's live-camera request.
 struct CameraCaptureRequest {
@@ -62,6 +63,15 @@ final class CameraCaptureService: NSObject {
     private var onFrame: ((CameraSlot, CameraRGBAFrame) -> Void)?
     private var lastDelivery: [CameraSlot: CFTimeInterval] = [:]
     private var hasLoggedOneCameraLimit = false
+
+    /// The interface orientation the camera picture is being shown in. Only
+    /// touched on the main thread (start() and the rotation observer); the
+    /// session queue receives it as a parameter when applying the connection
+    /// orientation.
+    private var currentOrientation: CameraInterfaceOrientation = .portrait
+    private var activeIsFrontCamera = false
+    private var orientationObserver: NSObjectProtocol?
+    private var activeObserver: NSObjectProtocol?
 
     // MARK: - Authorization
 
@@ -153,6 +163,42 @@ final class CameraCaptureService: NSObject {
 
     // MARK: - Lifecycle
 
+    override init() {
+        super.init()
+        // The camera picture follows the interface/device rotation. The device
+        // notifications make the next captured frame upright in the new
+        // orientation (no session restart needed); the current interface
+        // orientation is also read when capture starts.
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        orientationObserver = NotificationCenter.default.addObserver(
+            forName: UIDevice.orientationDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshOrientation()
+        }
+        // Moving the app to the foreground can expose a new interface
+        // orientation without a fresh device-rotation event (for example after
+        // a call or the app switcher); re-apply it to the live connection.
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshOrientation(force: true)
+        }
+    }
+
+    deinit {
+        if let orientationObserver {
+            NotificationCenter.default.removeObserver(orientationObserver)
+        }
+        if let activeObserver {
+            NotificationCenter.default.removeObserver(activeObserver)
+        }
+        UIDevice.current.endGeneratingDeviceOrientationNotifications()
+    }
+
     var isRunning: Bool {
         var running = false
         sessionQueue.sync { running = session.isRunning }
@@ -197,13 +243,18 @@ final class CameraCaptureService: NSObject {
         let slots = Dictionary(uniqueKeysWithValues: chosen.map { ($0.request.slot, $0.request.flip) })
         AppLog.log("[3ds2apple] camera: live capture from %@ for %ld camera(s)",
                    device.localizedName, slots.count)
+        // Read the interface orientation on the main thread (start() is called
+        // from the game session on the main thread) and hand it to the session
+        // queue with the configuration.
+        let orientation = Self.currentCameraOrientation()
+        currentOrientation = orientation
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.onFrame = onFrame
             self.activeRole = role
             self.activeSlots = slots
             self.lastDelivery = [:]
-            self.configureAndStart(device: device)
+            self.configureAndStart(device: device, orientation: orientation)
         }
         return nil
     }
@@ -230,7 +281,8 @@ final class CameraCaptureService: NSObject {
         }
     }
 
-    private func configureAndStart(device: AVCaptureDevice) {
+    private func configureAndStart(device: AVCaptureDevice,
+                                   orientation: CameraInterfaceOrientation) {
         session.beginConfiguration()
         for input in session.inputs { session.removeInput(input) }
         for output in session.outputs { session.removeOutput(output) }
@@ -259,15 +311,67 @@ final class CameraCaptureService: NSObject {
             return
         }
         session.addOutput(output)
-        if let connection = output.connection(with: .video), connection.isVideoOrientationSupported {
-            // The console is used landscape: deliver the camera picture in the
-            // same direction the 3DS cameras face. The Settings page and the
-            // game can still apply their own flip.
-            connection.videoOrientation = .landscapeRight
-        }
+        activeIsFrontCamera = device.position == .front
+        applyOrientationLocked(orientation)
         session.commitConfiguration()
         session.startRunning()
-        AppLog.log("[3ds2apple] camera: capture started")
+        AppLog.log("[3ds2apple] camera: capture started (%@, %@)",
+                   device.localizedName, orientation.rawValue)
+    }
+
+    // MARK: - Orientation
+
+    /// Reads the current interface orientation (main thread). The window scene
+    /// is authoritative for the app's UI; if there is no active scene yet, the
+    /// physical device orientation is used, then portrait.
+    private static func currentCameraOrientation() -> CameraInterfaceOrientation {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        if let scene = scenes.first(where: { $0.activationState == .foregroundActive })
+            ?? scenes.first {
+            switch scene.interfaceOrientation {
+            case .portrait: return .portrait
+            case .portraitUpsideDown: return .portraitUpsideDown
+            case .landscapeLeft: return .landscapeLeft
+            case .landscapeRight: return .landscapeRight
+            @unknown default: break
+            }
+        }
+        switch UIDevice.current.orientation {
+        case .portrait: return .portrait
+        case .portraitUpsideDown: return .portraitUpsideDown
+        case .landscapeLeft: return .landscapeLeft
+        case .landscapeRight: return .landscapeRight
+        default: return .portrait
+        }
+    }
+
+    /// Rotation observer, main thread: remember the new orientation and apply it
+    /// to the live connection on the session queue. Frames captured after this
+    /// are already upright in the new orientation.
+    private func refreshOrientation(force: Bool = false) {
+        let orientation = Self.currentCameraOrientation()
+        guard force || orientation != currentOrientation else { return }
+        currentOrientation = orientation
+        sessionQueue.async { [weak self] in
+            guard let self, self.session.isRunning else { return }
+            self.applyOrientationLocked(orientation)
+            AppLog.log("[3ds2apple] camera: orientation -> %@", orientation.rawValue)
+        }
+    }
+
+    /// Applies the pure orientation mapping to the video connection; called on
+    /// the session queue (after addOutput or on rotation).
+    private func applyOrientationLocked(_ orientation: CameraInterfaceOrientation) {
+        guard let connection = output.connection(with: .video) else { return }
+        let mapping = CameraOrientationMath.mapping(interface: orientation,
+                                                    isFrontCamera: activeIsFrontCamera)
+        if connection.isVideoOrientationSupported {
+            connection.videoOrientation = mapping.videoOrientation.avOrientation
+        }
+        if connection.isVideoMirroringSupported {
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = mapping.mirrorsHorizontally
+        }
     }
 
     // MARK: - Frames
@@ -330,6 +434,19 @@ extension CameraCaptureService: AVCaptureVideoDataOutputSampleBufferDelegate {
             onFrame(slot, CameraRGBAFrame(data: flipped,
                                           width: frame.width,
                                           height: frame.height))
+        }
+    }
+}
+
+// MARK: - Pure mapping to AVFoundation
+
+private extension CameraVideoOrientation {
+    var avOrientation: AVCaptureVideoOrientation {
+        switch self {
+        case .portrait: return .portrait
+        case .portraitUpsideDown: return .portraitUpsideDown
+        case .landscapeLeft: return .landscapeLeft
+        case .landscapeRight: return .landscapeRight
         }
     }
 }

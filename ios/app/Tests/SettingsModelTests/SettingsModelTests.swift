@@ -24,6 +24,7 @@ func runSettingsModelTests() {
     runCameraDeviceTests()
     runCameraDefaultTests()
     runCameraFrameMathTests()
+    runCameraOrientationMappingTests()
     runAmiiboStoreTests()
     runSystemProfileTests()
     runSharedFontTests()
@@ -458,6 +459,56 @@ func runCameraFrameMathTests() {
                                            width: 2)
         }
         tests.expectEqual(rgba, [30, 20, 10, 255, 60, 50, 40, 255])
+    }
+}
+
+// MARK: - Camera orientation mapping (0.5.1 beta3)
+
+func runCameraOrientationMappingTests() {
+    tests.test("portrait maps to portrait video orientation") {
+        let back = CameraOrientationMath.mapping(interface: .portrait, isFrontCamera: false)
+        tests.expectEqual(back.videoOrientation, .portrait)
+        tests.expect(!back.mirrorsHorizontally, "back camera is not mirrored")
+        let front = CameraOrientationMath.mapping(interface: .portrait, isFrontCamera: true)
+        tests.expectEqual(front.videoOrientation, .portrait)
+        tests.expect(front.mirrorsHorizontally, "front camera is mirrored")
+    }
+
+    tests.test("upside-down portrait maps to upside-down video") {
+        tests.expectEqual(
+            CameraOrientationMath.mapping(interface: .portraitUpsideDown, isFrontCamera: false).videoOrientation,
+            .portraitUpsideDown
+        )
+    }
+
+    tests.test("landscape interface orientations cross to the camera's video orientation") {
+        // The camera's landscapeLeft/Right are described from the camera's
+        // point of view, so the interface's left/right are crossed.
+        tests.expectEqual(
+            CameraOrientationMath.mapping(interface: .landscapeLeft, isFrontCamera: false).videoOrientation,
+            .landscapeRight
+        )
+        tests.expectEqual(
+            CameraOrientationMath.mapping(interface: .landscapeRight, isFrontCamera: false).videoOrientation,
+            .landscapeLeft
+        )
+    }
+
+    tests.test("the front camera keeps the same rotation and is mirrored in every orientation") {
+        for interface in CameraInterfaceOrientation.allCases {
+            let front = CameraOrientationMath.mapping(interface: interface, isFrontCamera: true)
+            let back = CameraOrientationMath.mapping(interface: interface, isFrontCamera: false)
+            tests.expectEqual(front.videoOrientation, back.videoOrientation)
+            tests.expect(front.mirrorsHorizontally, "front mirrored for \(interface.rawValue)")
+            tests.expect(!back.mirrorsHorizontally, "back not mirrored for \(interface.rawValue)")
+        }
+    }
+
+    tests.test("all interface orientations are mapped") {
+        tests.expectEqual(CameraInterfaceOrientation.allCases.count, 4)
+        tests.expectEqual(Set(CameraInterfaceOrientation.allCases.map {
+            CameraOrientationMath.mapping(interface: $0, isFrontCamera: false).videoOrientation
+        }).count, 4)
     }
 }
 

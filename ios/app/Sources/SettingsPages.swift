@@ -540,7 +540,9 @@ struct SettingsNavigationRow<Destination: View>: View {
 /// A row that performs an action (export, clear cache).
 struct SettingsActionRow: View {
     let title: LocalizedStringKey
-    let description: LocalizedStringKey
+    /// Optional: a missing description renders only the action title (the
+    /// font page keeps its two operations free of explanatory text).
+    let description: LocalizedStringKey?
     let systemImage: String
     let identifier: String
     let isEnabled: Bool
@@ -548,7 +550,7 @@ struct SettingsActionRow: View {
 
     init(
         title: LocalizedStringKey,
-        description: LocalizedStringKey,
+        description: LocalizedStringKey? = nil,
         systemImage: String,
         identifier: String,
         isEnabled: Bool = true,
@@ -569,11 +571,13 @@ struct SettingsActionRow: View {
                     Text(title)
                         .font(.body)
                         .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
-                    Text(description)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(SettingsStyle.explanationLineLimit)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let description {
+                        Text(description)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(SettingsStyle.explanationLineLimit)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 8)
                 Image(systemName: systemImage)

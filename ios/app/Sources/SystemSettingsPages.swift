@@ -54,7 +54,6 @@ struct SystemSettingsPage: View {
             Section {
                 SettingsActionRow(
                     title: "Import font file",
-                    description: "Copy your own 3ds shared_font.bin from the Files app.",
                     systemImage: "square.and.arrow.down",
                     identifier: "settings-console-font-import"
                 ) {

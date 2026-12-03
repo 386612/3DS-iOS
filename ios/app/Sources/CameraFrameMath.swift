@@ -13,6 +13,61 @@
 
 import Foundation
 
+// MARK: - Capture orientation mapping (0.5.1 beta3 fix)
+
+/// The interface/device orientation the live camera is being shown in. Kept
+/// Foundation-only so the mapping below is covered by the host unit tests; the
+/// capture service converts UIInterfaceOrientation/UIDeviceOrientation to it.
+enum CameraInterfaceOrientation: String, CaseIterable {
+    case portrait
+    case portraitUpsideDown
+    case landscapeLeft
+    case landscapeRight
+}
+
+/// The orientation to request from AVCaptureConnection for one interface
+/// orientation. This mirrors AVCaptureVideoOrientation's four values without
+/// importing AVFoundation in the test target.
+enum CameraVideoOrientation: String, CaseIterable {
+    case portrait
+    case portraitUpsideDown
+    case landscapeLeft
+    case landscapeRight
+}
+
+/// The AVFoundation connection settings for one camera/orientation pair.
+struct CameraOrientationMapping: Equatable {
+    let videoOrientation: CameraVideoOrientation
+    /// The front (selfie) camera is delivered mirrored, like a preview; the
+    /// outer/back cameras are not mirrored.
+    let mirrorsHorizontally: Bool
+}
+
+enum CameraOrientationMath {
+    /// Maps the interface orientation to the AVCaptureVideoOrientation that
+    /// makes the camera picture upright. The left/right values are deliberately
+    /// crossed: AVCaptureVideoOrientation is described from the camera's point
+    /// of view, while UIDevice/UIInterfaceOrientation is described from the
+    /// user's. The front camera is mirrored, matching the usual selfie preview;
+    /// the per-slot CameraFlip is applied after this, on the RGBA frame.
+    static func mapping(interface: CameraInterfaceOrientation,
+                        isFrontCamera: Bool) -> CameraOrientationMapping {
+        let video: CameraVideoOrientation
+        switch interface {
+        case .portrait:
+            video = .portrait
+        case .portraitUpsideDown:
+            video = .portraitUpsideDown
+        case .landscapeLeft:
+            video = .landscapeRight
+        case .landscapeRight:
+            video = .landscapeLeft
+        }
+        return CameraOrientationMapping(videoOrientation: video,
+                                        mirrorsHorizontally: isFrontCamera)
+    }
+}
+
 enum CameraFrameMath {
     /// Applies one flip to a tightly packed RGBA8 buffer (width * height * 4
     /// bytes, row 0 first). Returns nil when the buffer size does not match.
