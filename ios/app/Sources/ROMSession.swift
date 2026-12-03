@@ -342,6 +342,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// the layout preset; the presenter receives aspect-fitted normalised
     /// viewports when a custom presenter is configured.
     private var customScreenPlacement: CustomScreenPlacement?
+    /// True while skin artwork drives the picture: the custom viewports stretch
+    /// the console picture into each outputFrame instead of fitting its native
+    /// shape inside the user's rectangle.
+    private var customScreenStretches = false
 
     /// The on-screen Swap screens button's persisted setting (0.1.6-beta2).
     private var screenSwapped = false
@@ -1133,14 +1137,26 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         applyPresentedGeometry()
     }
 
+    /// Skin artwork mode stretches each console picture to the skin's
+    /// outputFrame; the user custom layout keeps fitting the native shape
+    /// inside the rectangle. Set together with the placement.
+    func setCustomScreenStretch(_ stretches: Bool) {
+        guard stretches != customScreenStretches else { return }
+        customScreenStretches = stretches
+        applyPresentedGeometry()
+    }
+
     /// The normalised viewports for a drawable of `size`, or nil while no custom
     /// placement has been recorded.
     private func customPresenterViewports(for size: CGSize) -> (top: CGRect, bottom: CGRect)? {
         guard let placement = customScreenPlacement, size.width >= 1, size.height >= 1 else {
             return nil
         }
-        return CustomScreenGeometry.presenterNormalisedViewports(available: size,
-                                                                placement: placement)
+        return CustomScreenGeometry.presenterNormalisedViewports(
+            available: size,
+            placement: placement,
+            stretchesToPlacement: customScreenStretches
+        )
     }
 
     /// Configures a presenter already set to layout 8 with the custom rects.

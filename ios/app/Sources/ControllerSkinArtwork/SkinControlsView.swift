@@ -415,7 +415,6 @@ struct SkinControllerOverlay: View {
     var deadzone: Double = 0.14
     var haptics: Bool = false
     var showsOnlySettings: Bool = false
-    var screenContent: SkinScreenContent = .holes
     var excludedControls: Set<SkinControlKey> = [.swapScreens]
     /// QA aid: outline every live skin hitFrame.
     var debugShowsHitFrames: Bool = false
@@ -433,13 +432,15 @@ struct SkinControllerOverlay: View {
 
     var body: some View {
         ZStack {
-            SkinArtworkView(layout: layout,
-                            packageDirectory: packageDirectory,
-                            renderer: renderer,
-                            opacityScale: opacityScale,
-                            isItemVisible: isItemVisible,
-                            screenContent: screenContent,
-                            interaction: interaction)
+            // 0.5.1 beta6: this overlay now carries only the item artwork; the
+            // background layer is composed around the game picture by GameView
+            // (below for normal skins, above for translucent overlay skins).
+            SkinItemsLayerView(layout: layout,
+                               packageDirectory: packageDirectory,
+                               renderer: renderer,
+                               opacityScale: opacityScale,
+                               isItemVisible: isItemVisible,
+                               interaction: interaction)
             if hitTestingEnabled {
                 SkinControlsView(layout: layout,
                                  interaction: $interaction,

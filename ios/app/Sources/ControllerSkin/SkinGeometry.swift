@@ -163,20 +163,21 @@ public struct SkinScreenLayout: Equatable {
     /// layout / presenter ABI 8 consumes).
     public let normalizedTop: SkinNormalizedRect
     public let normalizedBottom: SkinNormalizedRect
-    /// True when one of the output frames did not keep the console's aspect and
-    /// the importer corrected it (the validation report also warns about it).
-    public let correctedAspect: Bool
+    /// True when an outputFrame's aspect differs from the console screen. The
+    /// geometry keeps the skin's rectangle (the picture is stretched to it, the
+    /// format semantics); the flag only drives the importer warning.
+    public let hasAspectMismatch: Bool
 
     public init(top: CGRect,
                 bottom: CGRect,
                 normalizedTop: SkinNormalizedRect,
                 normalizedBottom: SkinNormalizedRect,
-                correctedAspect: Bool) {
+                hasAspectMismatch: Bool) {
         self.top = top
         self.bottom = bottom
         self.normalizedTop = normalizedTop
         self.normalizedBottom = normalizedBottom
-        self.correctedAspect = correctedAspect
+        self.hasAspectMismatch = hasAspectMismatch
     }
 }
 
@@ -209,6 +210,10 @@ public struct SkinLayoutItem: Equatable {
     public let assetName: String?
     public let selectedAssetName: String?
     public let thumbstick: SkinThumbstick?
+    /// ManicEMU switch-button animation, when the skin declares one.
+    public let animation: SkinItemAnimation?
+    /// ManicEMU switch-button behaviour: the pressed state is latched.
+    public let selfRetracting: Bool
     /// True when the item covers most of the bottom screen (for example a
     /// "reverse screens" button drawn over the touchscreen): it keeps its
     /// artwork but must not swallow touches.
@@ -222,6 +227,8 @@ public struct SkinLayoutItem: Equatable {
                 assetName: String?,
                 selectedAssetName: String?,
                 thumbstick: SkinThumbstick?,
+                animation: SkinItemAnimation? = nil,
+                selfRetracting: Bool = false,
                 isHiddenByScreenOverlap: Bool) {
         self.index = index
         self.kind = kind
@@ -231,6 +238,8 @@ public struct SkinLayoutItem: Equatable {
         self.assetName = assetName
         self.selectedAssetName = selectedAssetName
         self.thumbstick = thumbstick
+        self.animation = animation
+        self.selfRetracting = selfRetracting
         self.isHiddenByScreenOverlap = isHiddenByScreenOverlap
     }
 
@@ -282,6 +291,10 @@ public struct SkinLayout: Equatable {
     public let backgroundAssetName: String?
     /// The orientation-level assets, for callers that need the raw names.
     public let assets: SkinAssets?
+    /// True when the skin is an overlay above the game picture (Delta's
+    /// "controller opacity" skins): the renderer draws the background above the
+    /// picture. False/absent draws it below the picture.
+    public let translucent: Bool
     /// Geometry-level warnings that the schema validator does not report (for
     /// example "menu ignored because HOME exists", "D-pad shape unsupported").
     public let warnings: [SkinIssue]
@@ -295,6 +308,7 @@ public struct SkinLayout: Equatable {
                 controlPlacements: [SkinControlPlacement],
                 backgroundAssetName: String?,
                 assets: SkinAssets?,
+                translucent: Bool = false,
                 warnings: [SkinIssue]) {
         self.frame = frame
         self.device = device
@@ -305,7 +319,27 @@ public struct SkinLayout: Equatable {
         self.controlPlacements = controlPlacements
         self.backgroundAssetName = backgroundAssetName
         self.assets = assets
+        self.translucent = translucent
         self.warnings = warnings
+    }
+
+    /// Every control any item declares, independent of whether the item carries
+    /// artwork. Skin-artwork mode uses this to keep the app's own vector
+    /// controls away from skin-declared controls (the hit layer still owns the
+    /// input; an artless item relies on the skin's background art).
+    public var declaredControlKeys: Set<SkinControlKey> {
+        var keys = Set<SkinControlKey>()
+        for item in items {
+            switch item.kind {
+            case .button(let key), .analog(let key):
+                keys.insert(key)
+            case .dpad:
+                keys.formUnion([.dpadUp, .dpadDown, .dpadLeft, .dpadRight])
+            case .touch, .passive:
+                continue
+            }
+        }
+        return keys
     }
 }
 
@@ -390,6 +424,7 @@ public enum SkinGeometry {
                           controlPlacements: placements,
                           backgroundAssetName: background,
                           assets: orientation.assets,
+                          translucent: orientation.translucent ?? false,
                           warnings: warnings)
     }
 
@@ -404,9 +439,9 @@ public enum SkinGeometry {
                                    options: SkinGeometryOptions,
                                    warnings: inout [SkinIssue]) -> SkinLayoutItem {
         let field = "items[\(index)]"
-        let itemFrame = frame.rect(for: item.frame)
+        var itemFrame = frame.rect(for: item.frame)
         let edges = item.extendedEdges ?? orientation.extendedEdges ?? .zero
-        let hitFrame = SkinHitTesting.extendedRect(itemFrame, edges: edges, scale: frame.scale)
+        var hitFrame = SkinHitTesting.extendedRect(itemFrame, edges: edges, scale: frame.scale)
 
         var kind: SkinItemKind = .passive
         switch item.inputs {
@@ -451,6 +486,16 @@ public enum SkinGeometry {
             ))
         }
 
+        // 0.5.1 beta6: the touchscreen item's hit area is the lower screen's
+        // outputFrame, never the item frame: the picture, the presenter touch
+        // map and the hit area must share one rect (a skin's touch item frame
+        // is expected to equal that outputFrame, and older skins occasionally
+        // round it). The item frame is still validated/clamped by the importer.
+        if kind == .touch, let screens = screens {
+            itemFrame = screens.bottom
+            hitFrame = screens.bottom
+        }
+
         var hiddenByScreenOverlap = false
         if let screens = screens, kind != .touch {
             let bottom = screens.bottom
@@ -477,6 +522,8 @@ public enum SkinGeometry {
             assetName: item.asset?.normal,
             selectedAssetName: item.asset?.selected,
             thumbstick: item.thumbstick,
+            animation: item.animation,
+            selfRetracting: item.selfRetracting,
             isHiddenByScreenOverlap: hiddenByScreenOverlap
         )
     }
@@ -495,19 +542,19 @@ public enum SkinGeometry {
             return nil
         }
 
-        var corrected = false
-        top = correctedAspect(top,
-                              nativeAspect: topScreenAspect,
-                              tolerance: options.screenAspectTolerance,
-                              field: "screens[0].outputFrame",
-                              corrected: &corrected,
-                              warnings: &warnings)
-        bottom = correctedAspect(bottom,
-                                 nativeAspect: bottomScreenAspect,
-                                 tolerance: options.screenAspectTolerance,
-                                 field: "screens[1].outputFrame",
-                                 corrected: &corrected,
-                                 warnings: &warnings)
+        var mismatch = false
+        noteAspectMismatch(top,
+                           nativeAspect: topScreenAspect,
+                           tolerance: options.screenAspectTolerance,
+                           field: "screens[0].outputFrame",
+                           mismatch: &mismatch,
+                           warnings: &warnings)
+        noteAspectMismatch(bottom,
+                           nativeAspect: bottomScreenAspect,
+                           tolerance: options.screenAspectTolerance,
+                           field: "screens[1].outputFrame",
+                           mismatch: &mismatch,
+                           warnings: &warnings)
         top = clampedToStage(top, container: container, field: "screens[0].outputFrame", warnings: &warnings)
         bottom = clampedToStage(bottom, container: container, field: "screens[1].outputFrame", warnings: &warnings)
 
@@ -530,32 +577,32 @@ public enum SkinGeometry {
             bottom: bottom,
             normalizedTop: SkinNormalizedRect(rect: top, container: container),
             normalizedBottom: SkinNormalizedRect(rect: bottom, container: container),
-            correctedAspect: corrected
+            hasAspectMismatch: mismatch
         )
     }
 
-    private static func correctedAspect(_ rect: CGRect,
-                                        nativeAspect: CGFloat,
-                                        tolerance: Double,
-                                        field: String,
-                                        corrected: inout Bool,
-                                        warnings: inout [SkinIssue]) -> CGRect {
-        guard rect.height > 0, nativeAspect > 0 else { return rect }
+    /// 0.5.1 beta6: the format puts the inputFrame crop into outputFrame, i.e.
+    /// the picture is stretched to the skin's rectangle (Delta's own docs only
+    /// "strongly recommend" keeping the console aspect, they do not correct it).
+    /// Report a mismatch as a warning but never adjust the rectangle: adjusting
+    /// it would move the picture away from the skin's screen hole.
+    private static func noteAspectMismatch(_ rect: CGRect,
+                                           nativeAspect: CGFloat,
+                                           tolerance: Double,
+                                           field: String,
+                                           mismatch: inout Bool,
+                                           warnings: inout [SkinIssue]) {
+        guard rect.height > 0, nativeAspect > 0 else { return }
         let aspect = rect.width / rect.height
         if abs(Double(aspect / nativeAspect) - 1) <= tolerance {
-            return rect
+            return
         }
-        corrected = true
-        let height = rect.width / nativeAspect
+        mismatch = true
         warnings.append(.warning(
             .screenAspectMismatch,
             field,
-            "the screen keeps the console's aspect ratio; the skin's outputFrame is adjusted in height"
+            "the outputFrame aspect differs from the console screen; the picture is stretched to the skin rectangle"
         ))
-        return CGRect(x: rect.minX,
-                      y: rect.midY - height / 2,
-                      width: rect.width,
-                      height: height)
     }
 
     private static func clampedToStage(_ rect: CGRect,
@@ -749,20 +796,28 @@ public enum SkinHitTesting {
         return CGVector(dx: x, dy: y)
     }
 
-    /// Where the movable thumbstick artwork is drawn for a stick vector.
+    /// Where the movable thumbstick artwork is drawn for a stick vector and a
+    /// known travel range.
     ///
-    /// The artwork is the knob, not a container: it has to follow the finger
-    /// across the item's touch frame. The travel is therefore half the frame per
-    /// axis (a touch can reach the frame edge), not (frame - artSize)/2. Real
-    /// skins draw a knob as large as or larger than the hit frame (ManicSkin
-    /// AtomicPurple: 175 pt art inside a 98 pt frame), so the old formula
-    /// clamped the travel to zero and the knob stayed centred (the 0.5.1 beta3
-    /// no-animation bug).
+    /// 0.5.1 beta6: the knob artwork is a PDF/PNG that usually has transparent
+    /// padding, so the renderer measures the visible content and passes the
+    /// travel it allows inside the item frame. A zero travel still keeps the
+    /// knob centred (a skin whose knob is larger than its frame).
+    public static func thumbstickArtCenter(frame: CGRect,
+                                           travel: CGSize,
+                                           vector: CGVector) -> CGPoint {
+        CGPoint(x: frame.midX + CGFloat(vector.dx) * max(travel.width, 0),
+                y: frame.midY - CGFloat(vector.dy) * max(travel.height, 0))
+    }
+
+    /// Backwards-compatible centre when the knob's visible size is not known
+    /// yet: travel is half the touch frame per axis (a touch can reach the frame
+    /// edge), which also fixed the 0.5.1 beta3 zero-travel bug.
     public static func thumbstickArtCenter(frame: CGRect,
                                            vector: CGVector) -> CGPoint {
-        let travelX = max(frame.width, 1) / 2
-        let travelY = max(frame.height, 1) / 2
-        return CGPoint(x: frame.midX + CGFloat(vector.dx) * travelX,
-                       y: frame.midY - CGFloat(vector.dy) * travelY)
+        thumbstickArtCenter(frame: frame,
+                            travel: CGSize(width: max(frame.width, 1) / 2,
+                                           height: max(frame.height, 1) / 2),
+                            vector: vector)
     }
 }

@@ -2,25 +2,21 @@
 //  SkinArtworkView.swift
 //  3ds2apple
 //
-//  M4: the skin's background and item artwork, drawn between the Metal screen
-//  stage and the controls overlay (design 6.6, level 1-2):
-//  1. the background is drawn at the skinFrame and has the two console-screen
-//     picture rectangles punched out with an even-odd mask, so the game picture
-//     below shows through exactly where the GPU presenter draws it;
-//  2. every item with artwork is drawn at its skin frame; a thumbstick's artwork
-//     follows the live stick vector; pressed items get the pressed feedback;
-//  3. an item whose asset cannot be loaded falls back to a small vector control
-//     at the same frame instead of disappearing.
+//  The skin artwork layers (0.5.1 beta6 renderer):
+//  1. the background layer: one PDF/PNG scaled to the skin frame. Normal skins
+//     draw it BELOW the game picture; translucent overlay skins draw it ABOVE
+//     (Delta's translucent flag). It is never punched with holes: a normal skin
+//     simply puts the picture over the background.
+//  2. the item artwork layer: every item that has asset.normal/selected artwork
+//     or a movable thumbstick knob, drawn at the item frame. Artless items draw
+//     nothing: the skin's background art owns their look (items only define the
+//     hit area).
+//  The hit layer (SkinControlsView) is a separate view on top; this file is
+//  non-interactive. Everything is laid out in the skin stage the layout was
+//  computed for (the physical screen for edge-to-edge skins).
 //
-//  The artwork mode applies the global overlay-opacity multiplier only: per-item
-//  size scales and opacities are deliberately ignored (design D8) so the art
-//  keeps the skin's own geometry. Everything here is non-interactive; the hit
-//  layer is SkinControlsView.
-//
-//  The view must be placed on the whole game view (the same container the skin
-//  layout was computed for, full-bleed with no safe-area inset): skin geometry,
-//  the background holes and the presenter rectangles all share that coordinate
-//  space.
+//  No GPL code or text is copied; the renderer follows the public DeltaSkin /
+//  ManicSkin format documentation.
 //
 
 import CoreGraphics
@@ -29,15 +25,13 @@ import UIKit
 
 // MARK: - Screen content
 
-/// What the two console-screen rectangles do in an artwork layer.
+/// What the two console-screen rectangles do in the preview artwork layer.
 enum SkinScreenContent: Equatable {
-    /// Punch the screens out of the background so the game picture below shows
-    /// through (the in-game artwork layer).
-    case holes
     /// Draw neutral placeholders in the screen rectangles (settings preview,
     /// QA screenshots without a running game).
     case placeholder
-    /// Leave the background whole (no game picture below).
+    /// Leave the skin art whole (the game picture is provided by the screen
+    /// stage in game; the settings preview without placeholders).
     case none
 }
 
@@ -88,98 +82,93 @@ struct SkinInteractionState: Equatable {
     }
 }
 
-// MARK: - Artwork view
+// MARK: - Composite artwork view (preview / settings)
 
-/// The static skin artwork: background with screen holes, item artwork and
-/// thumbstick artwork. Never hit-testable; put SkinControlsView above it.
+/// Background + optional screen placeholders + item artwork. This composite is
+/// used by the settings preview; the in-game renderer composes the background
+/// layer, the picture and the item layer separately (so the background can be
+/// below or above the picture and the item layer stays on top of both).
 struct SkinArtworkView: View {
     let layout: SkinLayout
     /// The installed skin's package directory (the folder with info.json and the
-    /// assets; M2 SkinStore supplies SkinInstalledSkin.skinDirectoryURL).
+    /// assets; SkinStore supplies SkinInstalledSkin.skinDirectoryURL).
     let packageDirectory: URL
     var renderer: SkinAssetRenderer = .shared
     /// The global controls-opacity multiplier (Settings "overlay opacity").
     var opacityScale: Double = 1.0
-    /// Per-row visibility from the existing "Toggle controls" rows (see
-    /// SkinArtworkVisibility); a hidden item loses its artwork.
+    /// Per-row visibility from the existing "Toggle controls" rows.
     var isItemVisible: (SkinLayoutItem) -> Bool = { _ in true }
-    var screenContent: SkinScreenContent = .holes
+    var screenContent: SkinScreenContent = .none
     /// Press / stick state from SkinControlsView. Defaults to nothing pressed.
     var interaction: SkinInteractionState = SkinInteractionState()
 
-    @Environment(\.displayScale) private var displayScale
-
     private var container: CGSize { layout.frame.containerSize }
     private var presentation: SkinScreenPresentation? { SkinScreenPresentation(layout: layout) }
-    private var clampedOpacity: Double { min(max(opacityScale, 0), 1) }
-    private var artworkItems: [SkinLayoutItem] {
-        guard container.width >= 1, container.height >= 1 else { return [] }
-        return layout.items.filter { $0.hasArtwork && isItemVisible($0) }
-    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if container.width >= 1, container.height >= 1 {
                 Color.clear
-                if let backgroundName = layout.backgroundAssetName {
-                    SkinBackgroundArtworkView(layout: layout,
-                                              assetName: backgroundName,
-                                              packageDirectory: packageDirectory,
-                                              renderer: renderer,
-                                              screenContent: screenContent)
+                if layout.translucent {
+                    // Overlay skin: the skin art sits above the picture, so in
+                    // the preview the placeholders go below the background.
+                    placeholderIfNeeded
+                    background
+                } else {
+                    background
+                    placeholderIfNeeded
                 }
-                if screenContent == .placeholder {
-                    SkinScreenPlaceholderView(presentation: presentation, container: container)
-                }
-                ForEach(artworkItems, id: \.index) { item in
-                    artworkView(for: item)
-                }
+                SkinItemsLayerView(layout: layout,
+                                   packageDirectory: packageDirectory,
+                                   renderer: renderer,
+                                   opacityScale: opacityScale,
+                                   isItemVisible: isItemVisible,
+                                   interaction: interaction)
             }
         }
         .frame(width: max(container.width, 1),
                height: max(container.height, 1),
                alignment: .topLeading)
-        .opacity(clampedOpacity)
         .allowsHitTesting(false)
         .accessibilityIdentifier("skin-artwork")
     }
 
-    private func artworkView(for item: SkinLayoutItem) -> some View {
-        let extent = SkinArtworkGeometry.artworkExtent(for: item, skinScale: layout.frame.scale)
-        return SkinItemArtworkView(item: item,
-                                   skinScale: layout.frame.scale,
-                                   extent: extent,
-                                   packageDirectory: packageDirectory,
-                                   renderer: renderer,
-                                   isPressed: interaction.isPressed(item),
-                                   stickVector: interaction.vector(for: item))
-            .frame(width: max(extent.width, 1), height: max(extent.height, 1))
-            .position(x: extent.midX, y: extent.midY)
+    @ViewBuilder
+    private var background: some View {
+        if let backgroundName = layout.backgroundAssetName {
+            SkinBackgroundLayerView(layout: layout,
+                                    assetName: backgroundName,
+                                    packageDirectory: packageDirectory,
+                                    renderer: renderer,
+                                    opacityScale: opacityScale)
+        }
+    }
+
+    @ViewBuilder
+    private var placeholderIfNeeded: some View {
+        if screenContent == .placeholder {
+            SkinScreenPlaceholderView(presentation: presentation, container: container)
+        }
     }
 }
 
-// MARK: - Background
+// MARK: - Background layer
 
-/// The background artwork with the two screen pictures masked out. The image is
-/// loaded on a background task and fades in within 120 ms (design 6.6).
-private struct SkinBackgroundArtworkView: View {
+/// The background artwork alone. Normal skins draw it below the game picture
+/// (no holes: the picture is the top layer); translucent overlay skins draw it
+/// above the picture, so its own alpha lets the console picture show through.
+struct SkinBackgroundLayerView: View {
     let layout: SkinLayout
     let assetName: String
     let packageDirectory: URL
-    let renderer: SkinAssetRenderer
-    let screenContent: SkinScreenContent
+    var renderer: SkinAssetRenderer = .shared
+    var opacityScale: Double = 1.0
 
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
 
     private var container: CGSize { layout.frame.containerSize }
-    private var holes: [CGRect] {
-        guard screenContent == .holes,
-              let presentation = SkinScreenPresentation(layout: layout) else {
-            return []
-        }
-        return presentation.pictureRects(in: container)
-    }
+    private var clampedOpacity: Double { min(max(opacityScale, 0), 1) }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -197,16 +186,18 @@ private struct SkinBackgroundArtworkView: View {
         .frame(width: max(container.width, 1),
                height: max(container.height, 1),
                alignment: .topLeading)
-        .mask(SkinScreenHoleShape(holes: holes)
-                .fill(Color.white, style: FillStyle(eoFill: true)))
+        .opacity(clampedOpacity)
         .animation(.easeOut(duration: 0.12), value: image != nil)
         .task(id: loadKey) { await load() }
+        .allowsHitTesting(false)
         .accessibilityIdentifier("skin-background")
     }
 
     private var loadKey: String {
         let scale = Int((displayScale * 100).rounded())
-        return "\(assetName)|\(Int(container.width.rounded()))x\(Int(container.height.rounded()))|\(scale)"
+        let width = Int(container.width.rounded())
+        let height = Int(container.height.rounded())
+        return "\(assetName)|\(width)x\(height)|\(scale)"
     }
 
     private func load() async {
@@ -218,12 +209,54 @@ private struct SkinBackgroundArtworkView: View {
     }
 }
 
-/// The even-odd mask: the whole container minus the screen picture rectangles.
-private struct SkinScreenHoleShape: Shape {
-    let holes: [CGRect]
+// MARK: - Item artwork layer
 
-    func path(in rect: CGRect) -> Path {
-        Path(SkinArtworkGeometry.backgroundMaskPath(in: rect, holes: holes))
+/// Every skin item that carries artwork, plus its movable thumbstick knob.
+/// Artless items draw nothing (the background art / game picture is their look);
+/// the hit layer still handles their input.
+struct SkinItemsLayerView: View {
+    let layout: SkinLayout
+    let packageDirectory: URL
+    var renderer: SkinAssetRenderer = .shared
+    var opacityScale: Double = 1.0
+    var isItemVisible: (SkinLayoutItem) -> Bool = { _ in true }
+    var interaction: SkinInteractionState = SkinInteractionState()
+
+    private var container: CGSize { layout.frame.containerSize }
+    private var clampedOpacity: Double { min(max(opacityScale, 0), 1) }
+    private var artworkItems: [SkinLayoutItem] {
+        guard container.width >= 1, container.height >= 1 else { return [] }
+        return layout.items.filter { $0.hasArtwork && isItemVisible($0) }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if container.width >= 1, container.height >= 1 {
+                Color.clear
+                ForEach(artworkItems, id: \.index) { item in
+                    artworkView(for: item)
+                }
+            }
+        }
+        .frame(width: max(container.width, 1),
+               height: max(container.height, 1),
+               alignment: .topLeading)
+        .opacity(clampedOpacity)
+        .allowsHitTesting(false)
+        .accessibilityIdentifier("skin-item-artwork")
+    }
+
+    private func artworkView(for item: SkinLayoutItem) -> some View {
+        let extent = SkinArtworkGeometry.artworkExtent(for: item, skinScale: layout.frame.scale)
+        return SkinItemArtworkView(item: item,
+                                   skinScale: layout.frame.scale,
+                                   extent: extent,
+                                   packageDirectory: packageDirectory,
+                                   renderer: renderer,
+                                   isPressed: interaction.isPressed(item),
+                                   stickVector: interaction.vector(for: item))
+            .frame(width: max(extent.width, 1), height: max(extent.height, 1))
+            .position(x: extent.midX, y: extent.midY)
     }
 }
 
@@ -270,9 +303,10 @@ private struct SkinScreenPlaceholderView: View {
 
 // MARK: - One item
 
-/// One item's artwork: the static asset at the item frame and/or the movable
-/// thumbstick artwork. A failed asset load falls back to a small vector control
-/// at the same geometry so the control never disappears (design 6.5).
+/// One item's artwork: the normal or selected asset at the item frame and/or
+/// the movable thumbstick knob. A missing/unreadable asset draws nothing (the
+/// skin's own background is the look; we never paint our own button over a
+/// skin-declared item).
 private struct SkinItemArtworkView: View {
     let item: SkinLayoutItem
     let skinScale: CGFloat
@@ -285,23 +319,21 @@ private struct SkinItemArtworkView: View {
 
     @Environment(\.displayScale) private var displayScale
     @State private var baseImage: UIImage?
-    @State private var baseFailed = false
+    @State private var selectedImage: UIImage?
     @State private var thumbstickImage: UIImage?
-    @State private var thumbstickFailed = false
+    /// The visible (non-transparent) part of the knob artwork, in points. The
+    /// PDF/PNG pages carry transparent padding; the travel uses the visible
+    /// content so the knob stays inside the item frame like in Delta/ManicEMU.
+    @State private var knobVisibleSize: CGSize?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let baseImage {
-                Image(uiImage: baseImage)
+            if let image = displayedBaseImage {
+                Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: max(item.frame.width, 1), height: max(item.frame.height, 1))
                     .position(x: localFrame.midX, y: localFrame.midY)
-            } else if baseFailed {
-                SkinFallbackControlView(item: item,
-                                        localFrame: localFrame,
-                                        isPressed: isPressed,
-                                        stickVector: stickVector)
             }
             if let thumbstickImage, let artSize = thumbstickArtSize, let center = thumbstickCenter {
                 Image(uiImage: thumbstickImage)
@@ -309,20 +341,14 @@ private struct SkinItemArtworkView: View {
                     .interpolation(.high)
                     .frame(width: artSize.width, height: artSize.height)
                     .position(x: center.x, y: center.y)
-            } else if thumbstickFailed, let center = thumbstickCenter, let size = fallbackKnobSize {
-                Circle()
-                    .fill(Color.white.opacity(isPressed ? 0.42 : 0.24))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.30), lineWidth: 1))
-                    .frame(width: size.width, height: size.height)
-                    .position(x: center.x, y: center.y)
             }
         }
         .frame(width: max(extent.width, 1), height: max(extent.height, 1), alignment: .topLeading)
-        // Design 6.6 item 4: presses highlight buttons and the D-pad; the two
-        // thumbsticks have no pressed artwork (their art already follows the
-        // finger), so they keep a steady brightness and scale.
-        .brightness(isAnalog ? 0 : (isPressed ? 0.18 : 0))
-        .scaleEffect(isAnalog ? 1 : (isPressed ? 0.97 : 1))
+        // A skin with selected artwork gets the real pressed state; the press
+        // feedback below only applies when the skin has no selected art (the
+        // thumbsticks follow the finger instead).
+        .brightness(isAnalog || hasSelectedArtwork ? 0 : (isPressed ? 0.18 : 0))
+        .scaleEffect(isAnalog || hasSelectedArtwork ? 1 : (isPressed ? 0.97 : 1))
         .animation(.easeOut(duration: 0.08), value: isPressed)
         .task(id: loadKey) { await loadArtwork() }
     }
@@ -330,6 +356,15 @@ private struct SkinItemArtworkView: View {
     private var isAnalog: Bool {
         if case .analog = item.kind { return true }
         return false
+    }
+
+    private var hasSelectedArtwork: Bool {
+        item.selectedAssetName != nil
+    }
+
+    private var displayedBaseImage: UIImage? {
+        if isPressed, let selectedImage { return selectedImage }
+        return baseImage
     }
 
     private var localFrame: CGRect {
@@ -343,22 +378,19 @@ private struct SkinItemArtworkView: View {
 
     private var thumbstickCenter: CGPoint? {
         guard let artSize = thumbstickArtSize else { return nil }
+        let travel = SkinArtworkGeometry.thumbstickTravel(frame: item.frame,
+                                                         knobSize: knobVisibleSize)
         let center = SkinHitTesting.thumbstickArtCenter(frame: item.frame,
+                                                        travel: travel,
                                                         vector: stickVector)
         return CGPoint(x: center.x - extent.minX, y: center.y - extent.minY)
-    }
-
-    private var fallbackKnobSize: CGSize? {
-        guard let artSize = thumbstickArtSize else { return nil }
-        let side = max(min(artSize.width, artSize.height) * 0.34, 6)
-        return CGSize(width: side, height: side)
     }
 
     private var loadKey: String {
         let scale = Int((displayScale * 100).rounded())
         let width = Int(extent.width.rounded())
         let height = Int(extent.height.rounded())
-        return "\(item.index)|\(item.assetName ?? "-")|\(item.thumbstick?.name ?? "-")|\(width)x\(height)|\(scale)"
+        return "\(item.index)|\(item.assetName ?? "-")|\(item.selectedAssetName ?? "-")|\(item.thumbstick?.name ?? "-")|\(width)x\(height)|\(scale)"
     }
 
     private func loadArtwork() async {
@@ -370,7 +402,15 @@ private struct SkinItemArtworkView: View {
                                                 role: .item)
             guard !Task.isCancelled else { return }
             baseImage = rendered
-            baseFailed = rendered == nil
+        }
+        if let selectedAssetName = item.selectedAssetName, selectedAssetName != item.assetName {
+            let rendered = await renderer.image(named: selectedAssetName,
+                                                in: packageDirectory,
+                                                pointSize: item.frame.size,
+                                                displayScale: displayScale,
+                                                role: .item)
+            guard !Task.isCancelled else { return }
+            selectedImage = rendered
         }
         if let thumbstick = item.thumbstick {
             let artSize = SkinArtworkGeometry.thumbstickArtSize(thumbstick, skinScale: skinScale)
@@ -381,78 +421,54 @@ private struct SkinItemArtworkView: View {
                                                 role: .item)
             guard !Task.isCancelled else { return }
             thumbstickImage = rendered
-            thumbstickFailed = rendered == nil
-        }
-    }
-}
-
-// MARK: - Fallback artwork
-
-/// A minimal vector control at the skin item's own frame, used only when the
-/// item's asset is missing or unreadable (design 6.5 fallback). The hit layer
-/// still owns input; this only keeps the control visible.
-private struct SkinFallbackControlView: View {
-    let item: SkinLayoutItem
-    let localFrame: CGRect
-    let isPressed: Bool
-    let stickVector: CGVector
-
-    var body: some View {
-        switch item.kind {
-        case .analog:
-            analogFallback
-        default:
-            buttonFallback
+            knobVisibleSize = rendered.flatMap {
+                Self.visibleContentSize(of: $0, displayScale: displayScale)
+            }
         }
     }
 
-    private var symbol: String {
-        if case .button(let key) = item.kind {
-            return ControlElement(rawValue: key.rawValue)?.symbol ?? "?"
+    /// The visible (alpha > threshold) content of a rendered knob bitmap, in
+    /// game-view points. The skin PDFs/PNGs include large transparent margins
+    /// (AtomicPurple: a 220 pt page with a ~90 pt knob), so the travel must use
+    /// the real knob, not the page. Only called once per loaded knob; the 4 MP
+    /// cap matches the item pixel budget.
+    private static func visibleContentSize(of image: UIImage, displayScale: CGFloat) -> CGSize? {
+        guard let cgImage = image.cgImage else { return nil }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0, width * height <= 4_000_000 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress,
+                                          width: width,
+                                          height: height,
+                                          bitsPerComponent: 8,
+                                          bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return false
+            }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
         }
-        if case .dpad = item.kind { return "✛" }
-        return "◉"
-    }
-
-    private var buttonFallback: some View {
-        let side = max(min(localFrame.width, localFrame.height), 1)
-        return RoundedRectangle(cornerRadius: side * 0.42, style: .continuous)
-            .fill(Color.black.opacity(isPressed ? 0.62 : 0.42))
-            .overlay(
-                RoundedRectangle(cornerRadius: side * 0.42, style: .continuous)
-                    .strokeBorder(Color.white.opacity(isPressed ? 0.55 : 0.25), lineWidth: 1)
-            )
-            .overlay(
-                Text(symbol)
-                    .font(.system(size: max(min(side * 0.42, 20), 8),
-                                  weight: .semibold,
-                                  design: .rounded))
-                    .foregroundColor(.white.opacity(0.92))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            )
-            .frame(width: max(localFrame.width, 1), height: max(localFrame.height, 1))
-            .position(x: localFrame.midX, y: localFrame.midY)
-    }
-
-    private var analogFallback: some View {
-        let side = max(min(localFrame.width, localFrame.height), 1)
-        let knobSide = side * 0.42
-        let travel = max((side - knobSide) / 2, 0)
-        let offset = CGSize(width: stickVector.dx * travel, height: -stickVector.dy * travel)
-        return ZStack {
-            Circle()
-                .fill(Color.black.opacity(isPressed ? 0.62 : 0.42))
-            Circle()
-                .strokeBorder(Color.white.opacity(isPressed ? 0.55 : 0.28), lineWidth: 1)
-            Circle()
-                .fill(Color.white.opacity(0.26))
-                .frame(width: knobSide, height: knobSide)
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.32), lineWidth: 1))
-                .offset(offset)
+        guard drawn else { return nil }
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for y in 0..<height {
+            let row = y * width * 4
+            for x in 0..<width where pixels[row + x * 4 + 3] > 8 {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+            }
         }
-        .frame(width: side, height: side)
-        .position(x: localFrame.midX, y: localFrame.midY)
+        guard maxX >= minX, maxY >= minY else { return nil }
+        let scale = max(displayScale, 0.001)
+        return CGSize(width: CGFloat(maxX - minX + 1) / scale,
+                      height: CGFloat(maxY - minY + 1) / scale)
     }
 }
 

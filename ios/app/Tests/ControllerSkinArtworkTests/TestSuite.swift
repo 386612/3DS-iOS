@@ -98,72 +98,6 @@ func runControllerSkinArtworkTests() {
         }
     }
 
-    // MARK: Background mask
-
-    tests.test("backgroundMaskPath: screen picture rectangles become even-odd holes") {
-        let container = CGSize(width: 414, height: 896)
-        guard let layout = Fixtures.layout(portrait: Fixtures.orientation(
-            screens: Fixtures.consoleScreens
-        )), let presentation = SkinScreenPresentation(layout: layout) else {
-            return tests.fail("expected a screen presentation")
-        }
-        let holes = presentation.pictureRects(in: container)
-        tests.expectEqual(holes.count, 2)
-        let path = SkinArtworkGeometry.backgroundMaskPath(
-            in: CGRect(origin: .zero, size: container),
-            holes: holes
-        )
-        // Keep the corner of the background...
-        tests.expect(path.contains(CGPoint(x: 5, y: 5), using: .evenOdd),
-                     "the background corner should stay")
-        // ...and punch the top and bottom picture centres.
-        tests.expect(!path.contains(CGPoint(x: holes[0].midX, y: holes[0].midY), using: .evenOdd),
-                     "top screen hole")
-        tests.expect(!path.contains(CGPoint(x: holes[1].midX, y: holes[1].midY), using: .evenOdd),
-                     "bottom screen hole")
-        // Above the top screen and below the bottom screen the background stays.
-        tests.expect(path.contains(CGPoint(x: 5, y: 40), using: .evenOdd))
-        tests.expect(path.contains(CGPoint(x: 5, y: 700), using: .evenOdd))
-    }
-
-    tests.test("backgroundMaskPath: no screens leaves the whole background") {
-        let bounds = CGRect(x: 0, y: 0, width: 414, height: 896)
-        let path = SkinArtworkGeometry.backgroundMaskPath(in: bounds, holes: [])
-        tests.expect(path.contains(CGPoint(x: 207, y: 448), using: .evenOdd))
-    }
-
-    tests.test("backgroundMaskPath: a hole partly outside the stage is clipped") {
-        let bounds = CGRect(x: 0, y: 0, width: 414, height: 896)
-        let path = SkinArtworkGeometry.backgroundMaskPath(
-            in: bounds,
-            holes: [CGRect(x: 400, y: 880, width: 50, height: 50)]
-        )
-        tests.expect(!path.contains(CGPoint(x: 410, y: 890), using: .evenOdd),
-                     "the clipped hole should still be punched")
-        tests.expect(path.contains(CGPoint(x: 390, y: 890), using: .evenOdd),
-                     "outside the clipped hole the background stays")
-    }
-
-    // MARK: Screen picture fitting
-
-    tests.test("aspectFittedRect: the top screen keeps 5:3 inside the skin rectangle") {
-        let rect = CGRect(x: 0, y: 64, width: 414, height: 248)
-        let fitted = SkinArtworkGeometry.aspectFittedRect(rect, nativeAspect: 400.0 / 240.0)
-        tests.expectClose(Double(fitted.height), 248)
-        tests.expectClose(Double(fitted.width), 248 * 400.0 / 240.0)
-        tests.expectClose(Double(fitted.midX), Double(rect.midX))
-        tests.expectClose(Double(fitted.midY), Double(rect.midY))
-        tests.expect(fitted.width <= rect.width + 0.001)
-    }
-
-    tests.test("aspectFittedRect: a tall rectangle is fitted by width") {
-        let rect = CGRect(x: 0, y: 0, width: 100, height: 300)
-        let fitted = SkinArtworkGeometry.aspectFittedRect(rect, nativeAspect: 4.0 / 3.0)
-        tests.expectClose(Double(fitted.width), 100)
-        tests.expectClose(Double(fitted.height), 75)
-        tests.expectClose(Double(fitted.midY), 150)
-    }
-
     tests.test("SkinScreenPresentation: placements match the normalised skin screens") {
         guard let layout = Fixtures.layout(portrait: Fixtures.orientation(
             screens: Fixtures.consoleScreens
@@ -177,14 +111,16 @@ func runControllerSkinArtworkTests() {
         tests.expectClose(presentation.top.placement.height, screens.normalizedTop.height)
         tests.expectClose(presentation.bottom.placement.y, screens.normalizedBottom.y)
 
-        // The picture rectangles keep the console shapes and stay inside them.
+        // 0.5.1 beta6: the console picture is stretched to the skin outputFrame,
+        // so the picture rectangle is the placement rectangle (no aspect fit).
         let container = Fixtures.container
+        tests.expectEqual(presentation.top.pictureRect(in: container),
+                          presentation.top.placementRect(in: container))
+        tests.expectEqual(presentation.bottom.pictureRect(in: container),
+                          presentation.bottom.placementRect(in: container))
         let topPicture = presentation.top.pictureRect(in: container)
-        let topPlacement = presentation.top.placementRect(in: container)
-        tests.expectClose(Double(topPicture.width / topPicture.height), 400.0 / 240.0, tolerance: 0.002)
-        tests.expect(topPlacement.contains(topPicture))
-        let bottomPicture = presentation.bottom.pictureRect(in: container)
-        tests.expectClose(Double(bottomPicture.width / bottomPicture.height), 320.0 / 240.0, tolerance: 0.002)
+        tests.expectClose(Double(topPicture.width), Double(screens.top.width))
+        tests.expectClose(Double(topPicture.height), Double(screens.top.height))
     }
 
     tests.test("SkinScreenPresentation: a skin without screens has no presentation") {
@@ -194,15 +130,20 @@ func runControllerSkinArtworkTests() {
         tests.expectNil(SkinScreenPresentation(layout: layout))
     }
 
-    tests.test("SkinScreenPresentation: correctedAspect is carried through") {
-        // A 414x300 top screen is far from 5:3, so SkinGeometry corrects it.
+    tests.test("SkinScreenPresentation: aspect mismatch is reported but stretched, not corrected") {
+        // 0.5.1 beta6: a 414x300 top screen (far from 5:3) keeps its rectangle;
+        // the picture is stretched into it and the flag only reports the mismatch.
         let screens = [Fixtures.screen(x: 0, y: 40, width: 414, height: 300),
                        Fixtures.screen(x: 0, y: 400, width: 414, height: 311)]
         guard let layout = Fixtures.layout(portrait: Fixtures.orientation(screens: screens)),
               let presentation = SkinScreenPresentation(layout: layout) else {
             return tests.fail("expected a presentation")
         }
-        tests.expect(presentation.correctedAspect, "expected the aspect correction flag")
+        tests.expect(presentation.hasAspectMismatch, "expected the aspect mismatch flag")
+        let container = Fixtures.container
+        tests.expectClose(Double(presentation.top.pictureRect(in: container).height), 300)
+        tests.expectEqual(presentation.top.pictureRect(in: container),
+                          presentation.top.placementRect(in: container))
     }
 
     tests.test("SkinScreenPresentation: pictureRects returns both holes in stage points") {
@@ -365,6 +306,56 @@ func runControllerSkinArtworkTests() {
                           CGSize(width: 87.5, height: 45))
         tests.expectEqual(SkinArtworkGeometry.thumbstickArtSize(thumbstick, skinScale: 0),
                           CGSize(width: 0, height: 0))
+    }
+
+    tests.test("thumbstickTravel: uses the visible knob size inside the item frame") {
+        // AtomicPurple landscape: 118 pt touch frame, a 220 pt PDF page whose
+        // visible knob is about 90 pt. The knob may travel (118-90)/2 = 14 pt.
+        let frame = CGRect(x: 49, y: 72, width: 118, height: 118)
+        let travel = SkinArtworkGeometry.thumbstickTravel(
+            frame: frame,
+            knobSize: CGSize(width: 90, height: 90)
+        )
+        tests.expectClose(Double(travel.width), 14, tolerance: 0.01)
+        tests.expectClose(Double(travel.height), 14, tolerance: 0.01)
+        // A knob larger than the frame never gets a negative range.
+        let clamped = SkinArtworkGeometry.thumbstickTravel(
+            frame: frame,
+            knobSize: CGSize(width: 200, height: 200)
+        )
+        tests.expectEqual(clamped, CGSize(width: 0, height: 0))
+        // Without a measured knob the fallback is half the touch frame (the
+        // beta3/beta4 behaviour that keeps the knob following a finger).
+        let fallback = SkinArtworkGeometry.thumbstickTravel(frame: frame, knobSize: nil)
+        tests.expectClose(Double(fallback.width), 59, tolerance: 0.01)
+    }
+
+    tests.test("SkinDefaultControlCluster: centres the shipped default cluster") {
+        // Shipped defaults use edge positions (e.g. portrait x 0.02...0.98,
+        // y 0.03...0.95); the translation moves the bbox centre to the middle.
+        let translation = SkinDefaultControlCluster.centeringTranslation(
+            xs: [0.1, 0.9, 0.5],
+            ys: [0.2, 0.8]
+        )
+        tests.expectClose(translation.dx, 0, tolerance: 0.001)
+        tests.expectClose(translation.dy, 0, tolerance: 0.001)
+        let offCentre = SkinDefaultControlCluster.centeringTranslation(xs: [0.2, 0.4], ys: [0.1, 0.3])
+        tests.expectClose(offCentre.dx, 0.2, tolerance: 0.001)
+        tests.expectClose(offCentre.dy, 0.3, tolerance: 0.001)
+        let empty = SkinDefaultControlCluster.centeringTranslation(xs: [], ys: [])
+        tests.expectEqual(empty.dx, 0)
+        tests.expectEqual(empty.dy, 0)
+    }
+
+    tests.test("thumbstickArtCenter: travel-aware centre follows the stick vector") {
+        let frame = CGRect(x: 49, y: 72, width: 118, height: 118)
+        let centre = SkinHitTesting.thumbstickArtCenter(
+            frame: frame,
+            travel: CGSize(width: 14, height: 14),
+            vector: CGVector(dx: 1, dy: 1)
+        )
+        tests.expectClose(Double(centre.x), 49 + 59 + 14, tolerance: 0.01)
+        tests.expectClose(Double(centre.y), 72 + 59 - 14, tolerance: 0.01)
     }
 
     // MARK: Picture stage (0.5.1 beta4 bottom-screen misalignment)

@@ -128,17 +128,17 @@ extension SkinScreenMode {
         return L10n.tr("Screen layout and screen rotation are controlled by the active skin.")
     }
 
-    /// Whether the user's own virtual-control layout may still be edited in
-    /// this direction. Skin artwork mode pins the controls to the skin geometry,
-    /// so the in-game editor is disabled there (design 6.8.4); the per-row
-    /// visibility and the global opacity stay available.
+    /// Legacy query for callers outside GameView. 0.5.1 beta6: while skin
+    /// artwork is on the app's controls are hidden; if the user turns them back
+    /// on they are shown as a centred default cluster and GameView allows the
+    /// normal layout editor on them, so editing depends on the runtime
+    /// "Show virtual controls" switch rather than on the skin alone.
     func isControlEditingEnabled(for orientation: ControlLayoutOrientation) -> Bool {
         !isArtworkActive(for: orientation)
     }
 
-    /// The prompt shown instead of the virtual-control editor while the skin
-    /// draws the controls; nil when the user may still edit. English source text
-    /// is also the L10n key.
+    /// Legacy prompt for callers outside GameView; GameView decides the actual
+    /// editing availability from the "Show virtual controls" switch.
     func controlEditingNotice(for orientation: ControlLayoutOrientation) -> String? {
         guard isArtworkActive(for: orientation) else { return nil }
         return L10n.tr("Virtual controls follow the skin layout and cannot be edited while skin artwork is on.")
@@ -151,37 +151,19 @@ extension SkinScreenMode {
         !isArtworkActive(for: orientation)
     }
 
-    /// The 3DS controls the skin itself draws and hit-tests. VirtualControlsView
-    /// must skip them (its skippedElements parameter): the artwork layer draws
-    /// them and the mesh layer hits them, so a second vector control would paint
-    /// over the art or swallow the touch. Controls the skin does not draw are
-    /// left to VirtualControlsView at the skin-derived positions (P1-A fill-ins).
+    /// Every control the skin declares (with or without artwork) and hit-tests.
+    /// 0.5.1 beta6: the skin is the whole look while its artwork is on; the app's
+    /// vector controls are hidden automatically and only appear (centred) when
+    /// the user turns them back on. An input the skin does not declare at all has
+    /// no control while the app's buttons are hidden.
     func skinDrawnControlElements(for orientation: ControlLayoutOrientation) -> Set<ControlElement> {
+        // Every control the skin declares, with or without artwork: the skin's
+        // hit layer owns all of them, and an artless item's look comes from the
+        // skin's background art.
         guard let layout = artworkLayout(for: orientation) else { return [] }
-        // The first item mapped to a control wins (design 6.8.5): a duplicate
-        // later in the array keeps its artwork but never gets a vector control.
-        var claimed = Set<SkinControlKey>()
-        var elements = Set<ControlElement>()
-        for item in layout.items {
-            let keys: [SkinControlKey]
-            switch item.kind {
-            case .touch, .passive:
-                continue
-            case .button(let key), .analog(let key):
-                keys = [key]
-            case .dpad:
-                keys = [.dpadUp, .dpadDown, .dpadLeft, .dpadRight]
-            }
-            guard !keys.contains(where: { claimed.contains($0) }) else { continue }
-            claimed.formUnion(keys)
-            guard item.hasArtwork else { continue }
-            for key in keys {
-                if let element = ControlElement(rawValue: key.rawValue) {
-                    elements.insert(element)
-                }
-            }
-        }
-        return elements
+        return Set(layout.declaredControlKeys.compactMap {
+            ControlElement(rawValue: $0.rawValue)
+        })
     }
 
     /// Controls the artwork mode deliberately ignores even when the skin has an
