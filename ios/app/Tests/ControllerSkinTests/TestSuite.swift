@@ -605,7 +605,7 @@ private func geometryTests() {
         }
         tests.expectEqual(item.assetName, "a.pdf")
         tests.expectEqual(item.selectedAssetName, "a-selected.pdf")
-        tests.expect(item.hasArtwork)
+        tests.expect(item.hasArtwork, "the item with an asset must report artwork")
     }
 
     tests.test("layout exposes translucent and every declared control") {
@@ -626,11 +626,11 @@ private func geometryTests() {
         guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
         tests.expect(layout.translucent, "translucent must reach the renderer")
         let declared = layout.declaredControlKeys
-        tests.expect(declared.contains(.buttonA))
+        tests.expect(declared.contains(.buttonA), "the A button item declares buttonA")
         tests.expect(declared.contains(.buttonZL), "an artless item still declares its control")
-        tests.expect(declared.contains(.dpadUp) && declared.contains(.dpadLeft))
-        tests.expect(declared.contains(.circlePad))
-        tests.expect(!declared.contains(.cStick))
+        tests.expect(declared.contains(.dpadUp) && declared.contains(.dpadLeft), "the dpad item declares the dpad directions")
+        tests.expect(declared.contains(.circlePad), "the stick item declares the circle pad")
+        tests.expect(!declared.contains(.cStick), "nothing declares the C-stick")
     }
 
     tests.test("touch item hit area uses the lower screen outputFrame") {
