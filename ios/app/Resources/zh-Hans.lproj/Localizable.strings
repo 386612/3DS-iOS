@@ -1361,3 +1361,14 @@
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "六个渲染开关默认关闭，重启生效；画面异常时逐项关闭。";
 "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID." = "版本/设备/GPU、AOT/运行时、皮肤、设置、日志；不含 Apple ID/UDID、序列号/供应商 ID。";
 "Restores default positions and hidden controls; sizes return to 100% in both orientations." = "恢复默认位置和隐藏状态；两个方向的大小都回到 100%。";
+"Uses Simplified Chinese on Chinese systems and Japanese otherwise." = "中文系统使用简体中文，其他系统使用日文。";
+"Bundled font character set; Automatic follows the system language." = "内置字体字符集；“自动”跟随系统语言。";
+"Tap a .bin below, put one in Documents/Amiibo, or import one." = "在下方点选 .bin、放入 Documents/Amiibo，或导入一个。";
+"No .bin files in Documents/Amiibo." = "Documents/Amiibo 里没有 .bin 文件。";
+"Put a decrypted 540-byte .bin there, or import one below." = "把解密的 540 字节 .bin 放进去，或在下方导入。";
+"Import .bin file" = "导入 .bin 文件";
+"That file is not in Documents/Amiibo." = "该文件不在 Documents/Amiibo 中。";
+"That amiibo file is missing." = "找不到该 amiibo 文件。";
+"Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart." = "中文汉化：选简体中文；缺符号可导入主机字体；重启。";
+"Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys." = "Documents/Amiibo 中的解密 540 字节 .bin 文件；点选即加载。导入会复制到此；不处理 keys。";
+"Each camera can use blank, a picture or the live camera; only one is live at a time." = "每路摄像头可用空白、图片或实时摄像头；同一时间只有一个实时摄像头。";

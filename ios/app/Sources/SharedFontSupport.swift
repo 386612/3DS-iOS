@@ -122,12 +122,17 @@ enum SharedFontSupport {
     /// cover the jp/sc mapping and the SC-missing fallback on any machine.
     static func configuration(language: SharedFontLanguage,
                               japanesePath: String?,
-                              simplifiedChinesePath: String?) -> Configuration {
-        var effective = language
+                              simplifiedChinesePath: String?,
+                              systemLanguageIdentifiers: [String] = SharedFontLanguage.systemLanguageIdentifiers())
+        -> Configuration {
+        // Automatic follows the system/App language before the bundled-font
+        // environment is planned (zh* -> Simplified Chinese, else Japanese).
+        let resolvedLanguage = language.resolved(systemLanguageIdentifiers: systemLanguageIdentifiers)
+        var effective = resolvedLanguage
         var warnings: [String] = []
         var commands: [EnvironmentCommand] = []
 
-        switch language {
+        switch resolvedLanguage {
         case .japanese:
             if let japanesePath {
                 commands.append(.set(key: environmentKey, value: japanesePath))
@@ -137,6 +142,9 @@ enum SharedFontSupport {
             commands.append(.set(key: languageEnvironmentKey,
                                  value: SharedFontLanguage.japanese.rawValue))
             commands.append(.unset(key: cjkEnvironmentKey))
+        case .automatic:
+            // resolved() never returns automatic; kept for exhaustiveness.
+            break
         case .simplifiedChinese:
             if let simplifiedChinesePath {
                 commands.append(.set(key: cjkEnvironmentKey, value: simplifiedChinesePath))
@@ -161,7 +169,7 @@ enum SharedFontSupport {
             }
         }
 
-        return Configuration(requested: language,
+        return Configuration(requested: resolvedLanguage,
                              effective: effective,
                              japanesePath: japanesePath,
                              simplifiedChinesePath: simplifiedChinesePath,
@@ -240,12 +248,16 @@ enum SharedFontSupport {
     static func diagnosticsLine(language: SharedFontLanguage,
                                 japanesePath: String?,
                                 simplifiedChinesePath: String?,
-                                environment: [String: String]) -> String {
+                                environment: [String: String],
+                                systemLanguageIdentifiers: [String] = SharedFontLanguage.systemLanguageIdentifiers()) -> String {
         let languageValue = environment[languageEnvironmentKey] ?? "unset"
-        let effective = languageValue == SharedFontLanguage.simplifiedChinese.rawValue
+        let environmentLanguage = languageValue == SharedFontLanguage.simplifiedChinese.rawValue
             ? SharedFontLanguage.simplifiedChinese.rawValue
             : SharedFontLanguage.japanese.rawValue
-        return "shared_font_lang=\(language.rawValue) effective=\(effective)"
+        let effective = environmentLanguage
+        let resolved = language.resolved(systemLanguageIdentifiers: systemLanguageIdentifiers)
+        return "shared_font_setting=\(language.rawValue) resolved=\(resolved.rawValue)"
+            + " shared_font_lang=\(language.rawValue) effective=\(effective)"
             + " jp=\(pathStatus(bundledPath: japanesePath, environmentValue: environment[environmentKey]))"
             + " sc=\(pathStatus(bundledPath: simplifiedChinesePath, environmentValue: environment[cjkEnvironmentKey]))"
     }

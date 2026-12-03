@@ -494,6 +494,10 @@ enum SystemProfile {
 /// a game; the runtime reads it once per app launch, so a change applies after
 /// the app is restarted.
 enum SharedFontLanguage: String, Codable, CaseIterable, Identifiable {
+    /// The shipped default: follow the system/App language. Chinese systems use
+    /// the Simplified Chinese bundled font, Japanese systems the Japanese one;
+    /// every other language uses Japanese (the console default).
+    case automatic = "auto"
     case japanese = "jp"
     case simplifiedChinese = "sc"
 
@@ -501,6 +505,7 @@ enum SharedFontLanguage: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .automatic: return L10n.tr("Automatic")
         case .japanese: return L10n.tr("Japanese")
         case .simplifiedChinese: return L10n.tr("Simplified Chinese")
         }
@@ -508,11 +513,32 @@ enum SharedFontLanguage: String, Codable, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .automatic:
+            return L10n.tr("Uses Simplified Chinese on Chinese systems and Japanese otherwise.")
         case .japanese:
             return L10n.tr("The console's own text uses the JIS X 0208 Japanese character set.")
         case .simplifiedChinese:
             return L10n.tr("The GB2312 Chinese character set, for Chinese fan translations.")
         }
+    }
+
+    /// The language the runtime should use for this setting. Automatic follows
+    /// the first system/App language: zh* -> Simplified Chinese, everything else
+    /// (including ja*) -> Japanese.
+    static func systemLanguageIdentifiers() -> [String] {
+        Locale.preferredLanguages
+    }
+
+    func resolved(systemLanguageIdentifiers: [String] = SharedFontLanguage.systemLanguageIdentifiers())
+        -> SharedFontLanguage {
+        guard self == .automatic else { return self }
+        guard let identifier = systemLanguageIdentifiers
+            .first(where: { !$0.isEmpty })?
+            .lowercased() else {
+            return .japanese
+        }
+        if identifier.hasPrefix("zh") { return .simplifiedChinese }
+        return .japanese
     }
 }
 
@@ -863,7 +889,32 @@ struct CameraSettings: Codable, Equatable {
         self.outerRight = outerRight
     }
 
-    static let shippedDefault = CameraSettings()
+    /// 0.5.1 default: every camera starts on the live front camera, so a phone
+    /// lying flat still has a picture for testing. No slot is forced to the back
+    /// camera: each camera can explicitly choose Default/Front/Back (and back
+    /// lenses when present) in Settings. The capture layer still captures one
+    /// physical camera at a time.
+    static let shippedDefault = CameraSettings(
+        inner: CameraSlotSettings(source: .device, device: .front),
+        outerLeft: CameraSlotSettings(source: .device, device: .front),
+        outerRight: CameraSlotSettings(source: .device, device: .front)
+    )
+
+    /// The pre-0.5.1 shipped default (all cameras blank), used to migrate a
+    /// stored default untouched by the user to the new live-camera default.
+    static let legacyShippedDefault = CameraSettings()
+
+    /// 0.5.1 migration: a slot left at the old blank default (possibly because
+    /// the user only ever configured the inner camera) gets the new default for
+    /// that slot; explicit non-blank choices are kept. This is what makes the
+    /// outer cameras usable for AR titles without the user visiting Settings.
+    static func migratingBlankSlots(_ settings: CameraSettings) -> CameraSettings {
+        var migrated = settings
+        for slot in CameraSlot.allCases where migrated[slot] == CameraSlotSettings() {
+            migrated[slot] = shippedDefault[slot]
+        }
+        return migrated
+    }
 
     subscript(slot: CameraSlot) -> CameraSlotSettings {
         get {

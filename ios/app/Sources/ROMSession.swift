@@ -753,8 +753,18 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 cameraFrames[slot] = frame
             }
         }
-        let amiiboPath = AmiiboStore.currentFile(documents: documentsDirectory)?.url.path
-        amiiboFileName = amiiboPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+        // The Amiibo page keeps several dumps in Documents/Amiibo; the last
+        // loaded one is applied again on this load. An unknown/stale name falls
+        // back to the first dump.
+        let storedAmiiboName = AppSettings.shared.amiiboFileName
+        let storedAmiibo = storedAmiiboName.flatMap {
+            AmiiboStore.file(named: $0, documents: documentsDirectory)
+        }
+        let amiiboFile = (storedAmiibo?.bytes == AmiiboStore.expectedDumpBytes ? storedAmiibo : nil)
+            ?? AmiiboStore.availableFiles(documents: documentsDirectory)
+                .first(where: { $0.bytes == AmiiboStore.expectedDumpBytes })
+        let amiiboPath = amiiboFile?.url.path
+        amiiboFileName = amiiboFile?.name
         let launch = GameLaunch(
             entry: game,
             cartridgeURL: cartridgeURL,
@@ -1687,7 +1697,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         switch result {
         case .success(let file):
             if let error = applyAmiiboPath(file.url.path) { return error }
-            amiiboFileName = file.name
+            rememberAmiibo(file)
             AppLog.log("[3ds2apple] amiibo: loaded %@ (%ld bytes)", file.name, file.bytes)
             return nil
         case .failure(let error):
@@ -1695,15 +1705,47 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    /// The in-game Amiibo page: removes the current dump and clears the runtime.
+    /// The in-game Amiibo page: loads one of the dumps already in
+    /// Documents/Amiibo (the tapped list row) without copying it again.
+    func loadAmiiboFile(_ url: URL) -> String? {
+        guard AmiiboStore.contains(url: url, documents: documentsDirectory) else {
+            return L10n.tr("That file is not in Documents/Amiibo.")
+        }
+        let name = url.lastPathComponent
+        guard let file = AmiiboStore.file(named: name, documents: documentsDirectory) else {
+            return L10n.tr("That amiibo file is missing.")
+        }
+        guard file.bytes == AmiiboStore.expectedDumpBytes else {
+            return L10n.format("The amiibo file is %ld bytes; a 540-byte .bin dump is expected.", file.bytes)
+        }
+        if let error = applyAmiiboPath(file.url.path) { return error }
+        rememberAmiibo(file)
+        AppLog.log("[3ds2apple] amiibo: loaded %@ (%ld bytes)", file.name, file.bytes)
+        return nil
+    }
+
+    /// The in-game Amiibo page: removes the loaded dump (other dumps stay) and
+    /// clears the runtime.
     func removeAmiibo() -> String? {
-        let removalError = AmiiboStore.removeCurrent(documents: documentsDirectory)
+        let loadedName = amiiboFileName
+        let removalError = loadedName.flatMap {
+            AmiiboStore.removeFile(named: $0, documents: documentsDirectory)
+        }
         let clearError = clearAmiiboOnRuntime()
         if clearError == nil {
             amiiboFileName = nil
+            AppSettings.shared.amiiboFileName = nil
+            AppSettings.shared.persist()
             AppLog.log("[3ds2apple] amiibo: removed")
         }
         return clearError ?? removalError
+    }
+
+    /// Records the loaded dump for the page, diagnostics and the next load.
+    private func rememberAmiibo(_ file: AmiiboFile) {
+        amiiboFileName = file.name
+        AppSettings.shared.amiiboFileName = file.name
+        AppSettings.shared.persist()
     }
 
     /// Applies one amiibo path on the runtime queue (the FFI is process-wide and

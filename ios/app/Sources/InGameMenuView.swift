@@ -53,10 +53,13 @@ struct InGameMenuView: View {
     let dlcReport: DLCLoadReport?
     /// A warning from the DLC launch path, nil when the list applied cleanly.
     let dlcWarning: String?
-    /// 0.5.0 final Amiibo page: applies one picked .bin to the runtime (returns a
-    /// user-facing error), and removes the loaded amiibo.
+    /// 0.5.1 Amiibo page: imports a picked .bin (copy + load), loads one of the
+    /// files already in Documents/Amiibo, removes the loaded dump, and the loaded
+    /// file name for the list's checkmark.
     let onLoadAmiibo: (URL) -> String?
+    let onSelectAmiibo: (URL) -> String?
     let onRemoveAmiibo: () -> String?
+    let amiiboFileName: String?
     let orientation: ControlLayoutOrientation
     @ObservedObject var settings: AppSettings
     @ObservedObject var saveStates: SaveStateSupport
@@ -395,7 +398,10 @@ struct InGameMenuView: View {
         case .portraitLayout:
             portraitLayoutContent
         case .amiibo:
-            AmiiboPageView(onLoad: onLoadAmiibo, onRemove: onRemoveAmiibo)
+            AmiiboPageView(onLoad: onLoadAmiibo,
+                           onSelect: onSelectAmiibo,
+                           onRemove: onRemoveAmiibo,
+                           loadedName: amiiboFileName)
         }
     }
 
