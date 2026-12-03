@@ -391,7 +391,7 @@ public struct SkinThumbstick: Equatable, Decodable {
 
 // MARK: - Items / screens / representations
 
-public struct SkinItem: Equatable, Decodable {
+public struct SkinItem: Equatable {
     public let frame: SkinRect
     public let inputs: SkinItemInputs
     public let asset: SkinItemAsset?
@@ -435,7 +435,7 @@ public struct SkinItem: Equatable, Decodable {
     }
 }
 
-extension SkinItem {
+extension SkinItem: Decodable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         frame = try container.decode(SkinRect.self, forKey: .frame)

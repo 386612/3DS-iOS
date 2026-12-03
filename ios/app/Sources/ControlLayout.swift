@@ -424,6 +424,37 @@ struct ControlLayoutProfile: Codable, Equatable {
         )
     }
 
+    /// Whether the profile still matches the shipped defaults exactly.
+    func isShippedDefault(for orientation: ControlLayoutOrientation) -> Bool {
+        let defaults = Self.defaultPlacements(for: orientation)
+        for (key, expected) in defaults where placements[key] != expected {
+            return false
+        }
+        return true
+    }
+
+    /// The shipped default translated so the whole cluster is centred on the
+    /// screen. 0.5.1 beta6: while skin artwork owns the look the skin already
+    /// covers the skin-declared control positions, so the app's default controls
+    /// only appear when the user manually turns them back on; they appear as one
+    /// centred cluster that the normal layout editor can then move/scale (the
+    /// editor saves a regular custom profile).
+    static func centeredDefault(for orientation: ControlLayoutOrientation) -> ControlLayoutProfile {
+        let defaults = Self.defaultPlacements(for: orientation)
+        let translation = SkinDefaultControlCluster.centeringTranslation(
+            xs: defaults.values.map(\.x),
+            ys: defaults.values.map(\.y)
+        )
+        var moved: [String: ControlPlacement] = [:]
+        for (key, placement) in defaults {
+            var movedPlacement = placement
+            movedPlacement.x = min(max(placement.x + translation.dx, 0), 1)
+            movedPlacement.y = min(max(placement.y + translation.dy, 0), 1)
+            moved[key] = movedPlacement
+        }
+        return ControlLayoutProfile(version: currentVersion, placements: moved)
+    }
+
     func encoded() -> Data? {
         try? JSONEncoder().encode(self)
     }

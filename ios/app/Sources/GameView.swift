@@ -58,6 +58,9 @@ struct GameView: View {
     /// paused and the on-screen controls are dragged over the frozen picture.
     @State private var isEditingControls = false
     @State private var controlDraft: ControlLayoutProfile?
+    /// True while the app's default controls were hidden because a skin owns the
+    /// look (0.5.1 beta6); turning the skin off restores them.
+    @State private var autoHiddenControlsForSkin = false
     /// The direction whose profile is being edited (fixed when edit mode opens).
     @State private var editingOrientation: ControlLayoutOrientation = .portrait
     @State private var sheet: GameSheet?
@@ -177,6 +180,7 @@ struct GameView: View {
                     handleMappingHotkey(target, pressed: pressed)
                 }
                 syncPresentedLayout(isLandscape)
+                autoHideDefaultControlsForSkinIfNeeded(isLandscape: isLandscape)
                 // Headless screenshot hooks; inert in normal launches.
                 if DebugLaunch.previewPauseMenu {
                     isMenuPresented = true
@@ -211,12 +215,20 @@ struct GameView: View {
             }
             .onChange(of: settings.skinArtworkEnabled) { _ in
                 syncPresentedLayout(isLandscape)
+                skinControlsModeDidChange(isLandscape: isLandscape)
             }
             .onChange(of: settings.skinPortraitIdentifier) { _ in
                 syncPresentedLayout(isLandscape)
+                skinControlsModeDidChange(isLandscape: isLandscape)
             }
             .onChange(of: settings.skinLandscapeIdentifier) { _ in
                 syncPresentedLayout(isLandscape)
+                skinControlsModeDidChange(isLandscape: isLandscape)
+            }
+            .onChange(of: settings.showTouchControls) { shown in
+                // The user turned the app's controls on manually: the next skin
+                // deselection must not "restore" them again.
+                if shown { autoHiddenControlsForSkin = false }
             }
             .onChange(of: settings.customScreenLayout) { _ in
                 syncPresentedLayout(isLandscape)
@@ -357,9 +369,17 @@ struct GameView: View {
                     skinControllerOverlay(layout: layout,
                                           packageDirectory: directory,
                                           orientation: orientation)
-                    if settings.skinMissingControlsFallback {
+                    // 0.5.1 beta6: while the skin owns the look the app's own
+                    // controls stay hidden (entering skin artwork mode turns the
+                    // "Show virtual controls" switch off). If the user turns it
+                    // back on manually, the shipped defaults appear as one
+                    // centred cluster on top of the skin art and can be edited;
+                    // a skin input that the skin does not declare at all simply
+                    // has no control while the app's buttons are hidden.
+                    if settings.showTouchControls {
                         controlsOverlay(isLandscape: isLandscape,
-                                        skippedElements: skinDeclaredControlElements(layout: layout))
+                                        skippedElements: [],
+                                        profile: skinVectorControlsProfile(isLandscape: isLandscape))
                     }
                 } else {
                     controlsOverlay(isLandscape: isLandscape)
@@ -409,11 +429,39 @@ struct GameView: View {
         return ControllerSkins.shared.installedSkin(identifier: identifier)
     }
 
-    /// Every control any skin item declares (with or without artwork). The
-    /// vector overlay skips these and is only used to fill in controls the skin
-    /// does not declare at all; the skin's hit layer owns all declared input.
-    private func skinDeclaredControlElements(layout: SkinLayout) -> Set<ControlElement> {
-        Set(layout.declaredControlKeys.compactMap { ControlElement(rawValue: $0.rawValue) })
+    /// The app's default controls while a skin owns the look: the shipped
+    /// defaults centred as one cluster (the skin art already occupies the
+    /// skin-declared positions), or the user's custom profile once they have
+    /// edited it (the editor saves controlLayoutMode = .custom).
+    private func skinVectorControlsProfile(isLandscape: Bool) -> ControlLayoutProfile {
+        let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
+        if settings.controlLayoutMode == .custom {
+            return settings.storedControlLayout(for: orientation)
+        }
+        return ControlLayoutProfile.centeredDefault(for: orientation)
+    }
+
+    /// Entering skin artwork mode turns the app's own controls off (the skin is
+    /// the whole look). The switch state is persisted so the in-game virtual
+    /// controls page shows it off; the user can turn it back on at any time.
+    private func autoHideDefaultControlsForSkinIfNeeded(isLandscape: Bool) {
+        guard isSkinArtworkActive(isLandscape), settings.showTouchControls else { return }
+        autoHiddenControlsForSkin = true
+        settings.showTouchControls = false
+        settings.persist()
+    }
+
+    /// A skin was selected/deselected or its artwork was toggled: hide the app's
+    /// controls when skin artwork becomes active, and restore them when it goes
+    /// away if they were only hidden automatically.
+    private func skinControlsModeDidChange(isLandscape: Bool) {
+        if isSkinArtworkActive(isLandscape) {
+            autoHideDefaultControlsForSkinIfNeeded(isLandscape: isLandscape)
+        } else if autoHiddenControlsForSkin {
+            autoHiddenControlsForSkin = false
+            settings.showTouchControls = true
+            settings.persist()
+        }
     }
 
     /// The skin background layer: below the picture for normal skins, above it
@@ -460,7 +508,10 @@ struct GameView: View {
             hitTestingEnabled: !model.isPaused,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             haptics: settings.haptics,
-            showsOnlySettings: !settings.showTouchControls,
+            // 0.5.1 beta6: "Show virtual controls" now only controls the APP's
+            // own buttons; the skin's hit layer is always live (the skin is the
+            // whole control UI while its artwork is on).
+            showsOnlySettings: false,
             onButton: { bit, pressed in model.setOverlayButton(bit, pressed: pressed) },
             onCirclePad: { x, y in model.setOverlayStick(x: x, y: y) },
             onCStick: { x, y in model.setOverlayCStick(x: x, y: y) },
@@ -541,13 +592,14 @@ struct GameView: View {
     /// hiding them never moves the picture. `skippedElements` is passed through
     /// while skin artwork draws those controls itself (P1-B).
     private func controlsOverlay(isLandscape: Bool,
-                                 skippedElements: Set<ControlElement> = []) -> some View {
+                                 skippedElements: Set<ControlElement> = [],
+                                 profile: ControlLayoutProfile? = nil) -> some View {
         // Turning "Show virtual controls" off hides every button except the
         // Settings button: it stays in its HOME slot and keeps opening the
         // in-game menu. While the menu is paused the whole layer stays hidden.
         let settingsOnly = !settings.showTouchControls
         return VirtualControlsView(
-            profile: settings.controlLayout(for: isLandscape ? .landscape : .portrait),
+            profile: profile ?? settings.controlLayout(for: isLandscape ? .landscape : .portrait),
             opacityScale: settings.controlsBackgroundOpacity,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             highContrast: settings.effectiveControlAppearance(titleID: presentationTitleID) == .highContrast,
@@ -752,14 +804,21 @@ struct GameView: View {
     /// runtime, so this only closes the menu and keeps that pause in place.
     private func beginControlEditing(isLandscape: Bool) {
         let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
-        guard !isSkinArtworkActive(isLandscape) else {
-            // P1-B: the skin's own layer draws and hit-tests the controls; the
-            // vector editor would desync the artwork from the layout.
-            quickSaveToast = L10n.tr("Virtual controls follow the skin layout and cannot be edited while skin artwork is on.")
-            return
+        if isSkinArtworkActive(isLandscape) {
+            // 0.5.1 beta6: while the skin owns the look the app controls are
+            // hidden; the user can turn them on (they appear centred) and then
+            // move/resize them. With the controls still hidden there is nothing
+            // to edit.
+            guard settings.showTouchControls else {
+                quickSaveToast = L10n.tr("Virtual controls follow the skin layout and cannot be edited while skin artwork is on.")
+                return
+            }
+            editingOrientation = orientation
+            controlDraft = skinVectorControlsProfile(isLandscape: isLandscape)
+        } else {
+            editingOrientation = orientation
+            controlDraft = settings.controlLayout(for: orientation)
         }
-        editingOrientation = orientation
-        controlDraft = settings.controlLayout(for: orientation)
         withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             isMenuPresented = false
         }

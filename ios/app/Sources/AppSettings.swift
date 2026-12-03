@@ -793,12 +793,6 @@ final class AppSettings: ObservableObject {
     /// still drawn by the app).
     @Published var skinArtworkEnabled: Bool = true
 
-    /// 0.5.1 beta6: while skin artwork is on, a control the skin does not declare
-    /// AT ALL can fall back to the app's default vector control. Items the skin
-    /// declares without artwork never get an app-drawn control (the skin's own
-    /// background art owns their look). Default OFF: the skin is the whole look.
-    @Published var skinMissingControlsFallback: Bool = false
-
     @Published var frameCap: FrameRateCap
 
     /// Show the system Metal Performance HUD (FPS / GPU time / memory) over the
@@ -1462,9 +1456,6 @@ final class AppSettings: ObservableObject {
             ? storedSkinLandscape
             : nil
         skinArtworkEnabled = Self.bool(defaults, Keys.skinArtworkEnabled, fallback: true)
-        skinMissingControlsFallback = Self.bool(defaults,
-                                                Keys.skinMissingControlsFallback,
-                                                fallback: false)
     }
 
     /// Stores the current values. Called by the settings UI after a change.
@@ -1584,7 +1575,6 @@ final class AppSettings: ObservableObject {
             defaults.removeObject(forKey: Keys.skinLandscapeIdentifier)
         }
         defaults.set(skinArtworkEnabled, forKey: Keys.skinArtworkEnabled)
-        defaults.set(skinMissingControlsFallback, forKey: Keys.skinMissingControlsFallback)
         // In-game virtual-control options (per-direction hidden rows since
         // 0.1.6-beta2, global size scales).
         defaults.set(hiddenControlItemsPortrait.map(\.rawValue).sorted(),
@@ -2255,7 +2245,6 @@ final class AppSettings: ObservableObject {
         static let skinPortraitIdentifier = "UI.skinPortraitIdentifier"
         static let skinLandscapeIdentifier = "UI.skinLandscapeIdentifier"
         static let skinArtworkEnabled = "UI.skinArtworkEnabled"
-        static let skinMissingControlsFallback = "UI.skinMissingControlsFallback"
         static let skinHiddenDefaultsMigrated = "UI.skinHiddenDefaultsMigrated"
         // Keys already used by earlier builds; kept so existing installs keep
         // their preference.

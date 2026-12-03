@@ -139,55 +139,6 @@ enum SkinArtworkGeometry {
         return url
     }
 
-    // MARK: Background screen holes
-
-    /// The path that keeps the whole background except the screen holes. Callers
-    /// fill it with the even-odd rule: the full rectangle is drawn, each screen
-    /// rectangle turns into a transparent hole, so the Metal picture below the
-    /// artwork layer shows through exactly where the presenter puts it.
-    static func backgroundMaskPath(in bounds: CGRect, holes: [CGRect]) -> CGPath {
-        let path = CGMutablePath()
-        guard bounds.width > 0, bounds.height > 0,
-              bounds.origin.x.isFinite, bounds.origin.y.isFinite,
-              bounds.size.width.isFinite, bounds.size.height.isFinite else {
-            return path
-        }
-        path.addRect(bounds)
-        for hole in holes {
-            guard hole.origin.x.isFinite, hole.origin.y.isFinite,
-                  hole.size.width.isFinite, hole.size.height.isFinite,
-                  hole.width > 0, hole.height > 0 else { continue }
-            let clipped = hole.intersection(bounds)
-            guard !clipped.isNull, clipped.width > 0, clipped.height > 0 else { continue }
-            path.addRect(clipped)
-        }
-        return path
-    }
-
-    // MARK: Screen picture fitting
-
-    /// Fits a console picture of nativeAspect inside a skin screen rectangle,
-    /// centred. This is the same rule CustomScreenGeometry.presenterNormalisedViewports
-    /// applies inside the user's custom rectangle, so the background holes line
-    /// up with what the GPU presenter (ABI 8) actually draws and with the touch
-    /// mapping zk_present_custom_touch_map uses.
-    static func aspectFittedRect(_ rect: CGRect, nativeAspect: CGFloat) -> CGRect {
-        let width = Double(rect.width)
-        let height = Double(rect.height)
-        let aspect = Double(nativeAspect)
-        guard rect.origin.x.isFinite, rect.origin.y.isFinite,
-              width.isFinite, height.isFinite, aspect.isFinite,
-              width > 0, height > 0, aspect > 0 else {
-            return rect
-        }
-        let fittedWidth = min(width, height * aspect)
-        let fittedHeight = fittedWidth / aspect
-        return CGRect(x: Double(rect.midX) - fittedWidth / 2,
-                      y: Double(rect.midY) - fittedHeight / 2,
-                      width: fittedWidth,
-                      height: fittedHeight)
-    }
-
     // MARK: Item artwork canvas
 
     /// The size of a movable thumbstick's artwork in game-view points: the

@@ -75,6 +75,20 @@ audio advances behind it.
   for geometry only (ModernFS in portrait, ModernHybrid in landscape), a
   hand-edited layout can move them in-game, and the layout reflows when the device
   rotates.
+- Controller skins (ManicSkin/DeltaSkin): the skin's own background art, two
+  screen rectangles (outputFrame, picture stretched to them), PDF/PNG item
+  artwork at the skin's frames with normal/selected pressed states and movable
+  thumbstick knobs are rendered in the skin's coordinate space; normal skins put
+  the background below the game picture, ManicEMU translucent overlay skins put
+  it above. A skin item the skin declares without artwork draws nothing (the
+  skin's background art owns its look) and its hit area still works. While skin
+  artwork is on the app's own virtual controls are hidden (the in-game "Show
+  virtual controls" switch is turned off when a skin starts controlling the
+  look); if the user turns that switch back on, the app's shipped default
+  controls appear as one centred cluster and can be moved/resized with the normal
+  layout editor. Inputs the skin does not declare at all have no control while
+  the app's buttons are hidden. With skin artwork off, or with no skin, the
+  app's default virtual controls are unchanged.
 - Audio through `zk_take_audio` and AVAudioEngine, with volume, mute and an IO
   buffer size preference.
 - Instant save states: three slots per game, one file per slot under
@@ -1553,11 +1567,12 @@ Instant save states:
   top-centre fill-in row (y=0.13, x 0.28/0.39/0.50/0.61/0.72) and ship hidden;
   the skins' volume keys are not implemented. The D-pad is one cross-shaped
   control (the four directions stay separate elements for input, visibility and
-  size). The skins are read only for numbers; their artwork is not used. The
-  reference layout app's behaviour rows (slide buttons, relative stick centre,
-  D-pad slide, Combo Button) are future work; the available options are
-  visibility, size scale, opacity and reset.
-- Hidden controls are not drawn in the in-game editor either: re-enable a row in
+  size). Those shipped defaults read the reference skins for numbers only;
+  imported skins now also render their own artwork (see the controller-skin
+  bullet above). The reference layout app's behaviour rows (slide buttons,
+  relative stick centre, D-pad slide, Combo Button) are future work; the
+  available options are visibility, size scale, opacity and reset.
+- Toggled-off controls are not drawn in the in-game editor either: re-enable a row
   **Toggle controls** before moving it. The per-row size scale is global (one
   value for both orientations) while visibility is per orientation.
 - The two Custom layouts ignore the display-format box (they place each screen by

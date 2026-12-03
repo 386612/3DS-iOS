@@ -1194,7 +1194,6 @@
 "Right stick down" = "右摇杆下";
 "Right stick left" = "右摇杆左";
 "Right stick right" = "右摇杆右";
-"Hidden controls" = "隐藏的按键";
 "Inner camera" = "内置摄像头";
 "Outer left camera" = "外置左摄像头";
 "Outer right camera" = "外置右摄像头";
@@ -1280,7 +1279,7 @@
 "Only for this game; Use global rows fall back to the global settings." = "仅对本游戏生效；“使用全局”项回退到全局设置。";
 "DLC adds data, never code; changes apply on the next game launch." = "DLC 只增加数据，不增加代码；修改在下次启动游戏时生效。";
 "Percentages of the game view (0–100); applied from the next game load." = "相对于游戏视图的百分比（0–100）；下次加载游戏时生效。";
-"Hidden controls are not drawn or touchable; the D-pad toggles as one group." = "隐藏的控件不显示也不响应触摸；十字键作为一个整体切换。";
+"Controls toggled off are not drawn or touchable; the D-pad toggles as one group." = "关闭的控件不显示也不响应触摸；十字键作为一个整体切换。";
 "Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art." = "最近邻过滤：锐利、块状像素。适合像素风游戏。";
 "Linear filtering: smoother texels. Helps harsh-looking textures." = "线性过滤：更平滑的纹理。可改善生硬的纹理。";
 "Fits the 3DS picture at the largest whole scale the screen can show." = "以屏幕能显示的最大整数倍适配 3DS 画面。";
@@ -1324,7 +1323,7 @@
 "Custom: move/resize controls in the editor (layout shown behind); per-direction layout." = "自定义：在编辑器中移动/缩放按键（显示当前布局）；每个方向各存一套。";
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "六个渲染开关默认关闭，重启生效；画面异常时逐项关闭。";
 "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID." = "版本/设备/GPU、AOT/运行时、皮肤、设置、日志；不含 Apple ID/UDID、序列号/供应商 ID。";
-"Restores default positions and hidden controls; sizes return to 100% in both orientations." = "恢复默认位置和隐藏状态；两个方向的大小都回到 100%。";
+"Restores default positions and toggled-off controls; sizes return to 100% in both orientations." = "恢复默认位置和切换控制状态；两个方向的大小都回到 100%。";
 "Uses Simplified Chinese on Chinese systems and Japanese otherwise." = "中文系统使用简体中文，其他系统使用日文。";
 "That file is not in Documents/Amiibo." = "该文件不在 Documents/Amiibo 中。";
 "That amiibo file is missing." = "找不到该 amiibo 文件。";

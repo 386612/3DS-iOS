@@ -195,8 +195,9 @@ struct SkinBackgroundLayerView: View {
 
     private var loadKey: String {
         let scale = Int((displayScale * 100).rounded())
-        return assetName + "|" + String(Int(container.width.rounded())) + "x"
-            + String(Int(container.height.rounded())) + "|" + String(scale)
+        let width = Int(container.width.rounded())
+        let height = Int(container.height.rounded())
+        return "\(assetName)|\(width)x\(height)|\(scale)"
     }
 
     private func load() async {
@@ -320,6 +321,10 @@ private struct SkinItemArtworkView: View {
     @State private var baseImage: UIImage?
     @State private var selectedImage: UIImage?
     @State private var thumbstickImage: UIImage?
+    /// The visible (non-transparent) part of the knob artwork, in points. The
+    /// PDF/PNG pages carry transparent padding; the travel uses the visible
+    /// content so the knob stays inside the item frame like in Delta/ManicEMU.
+    @State private var knobVisibleSize: CGSize?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -373,7 +378,10 @@ private struct SkinItemArtworkView: View {
 
     private var thumbstickCenter: CGPoint? {
         guard let artSize = thumbstickArtSize else { return nil }
+        let travel = SkinArtworkGeometry.thumbstickTravel(frame: item.frame,
+                                                         knobSize: knobVisibleSize)
         let center = SkinHitTesting.thumbstickArtCenter(frame: item.frame,
+                                                        travel: travel,
                                                         vector: stickVector)
         return CGPoint(x: center.x - extent.minX, y: center.y - extent.minY)
     }
@@ -382,10 +390,7 @@ private struct SkinItemArtworkView: View {
         let scale = Int((displayScale * 100).rounded())
         let width = Int(extent.width.rounded())
         let height = Int(extent.height.rounded())
-        return String(item.index) + "|" + (item.assetName ?? "-") + "|"
-            + (item.selectedAssetName ?? "-") + "|"
-            + (item.thumbstick?.name ?? "-") + "|"
-            + String(width) + "x" + String(height) + "|" + String(scale)
+        return "\(item.index)|\(item.assetName ?? "-")|\(item.selectedAssetName ?? "-")|\(item.thumbstick?.name ?? "-")|\(width)x\(height)|\(scale)"
     }
 
     private func loadArtwork() async {
@@ -416,7 +421,54 @@ private struct SkinItemArtworkView: View {
                                                 role: .item)
             guard !Task.isCancelled else { return }
             thumbstickImage = rendered
+            knobVisibleSize = rendered.flatMap {
+                Self.visibleContentSize(of: $0, displayScale: displayScale)
+            }
         }
+    }
+
+    /// The visible (alpha > threshold) content of a rendered knob bitmap, in
+    /// game-view points. The skin PDFs/PNGs include large transparent margins
+    /// (AtomicPurple: a 220 pt page with a ~90 pt knob), so the travel must use
+    /// the real knob, not the page. Only called once per loaded knob; the 4 MP
+    /// cap matches the item pixel budget.
+    private static func visibleContentSize(of image: UIImage, displayScale: CGFloat) -> CGSize? {
+        guard let cgImage = image.cgImage else { return nil }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0, width * height <= 4_000_000 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress,
+                                          width: width,
+                                          height: height,
+                                          bitsPerComponent: 8,
+                                          bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return false
+            }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for y in 0..<height {
+            let row = y * width * 4
+            for x in 0..<width where pixels[row + x * 4 + 3] > 8 {
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { return nil }
+        let scale = max(displayScale, 0.001)
+        return CGSize(width: CGFloat(maxX - minX + 1) / scale,
+                      height: CGFloat(maxY - minY + 1) / scale)
     }
 }
 

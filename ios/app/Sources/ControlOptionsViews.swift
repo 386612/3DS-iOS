@@ -58,7 +58,7 @@ struct ControlVisibilitySheet: View {
                         .accessibilityIdentifier("control-visibility-\(item.rawValue)")
                     }
                 } footer: {
-                    Text(L10n.tr("Hidden controls are not drawn or touchable; the D-pad toggles as one group."))
+                    Text(L10n.tr("Controls toggled off are not drawn or touchable; the D-pad toggles as one group."))
                 }
             }
         .listStyle(.insetGrouped)

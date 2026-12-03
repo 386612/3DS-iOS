@@ -1192,7 +1192,6 @@
 "Right stick down" = "Right stick down";
 "Right stick left" = "Right stick left";
 "Right stick right" = "Right stick right";
-"Hidden controls" = "Hidden controls";
 "Inner camera" = "Inner camera";
 "Outer left camera" = "Outer left camera";
 "Outer right camera" = "Outer right camera";
@@ -1278,7 +1277,7 @@
 "Only for this game; Use global rows fall back to the global settings." = "Only for this game; Use global rows fall back to the global settings.";
 "DLC adds data, never code; changes apply on the next game launch." = "DLC adds data, never code; changes apply on the next game launch.";
 "Percentages of the game view (0–100); applied from the next game load." = "Percentages of the game view (0–100); applied from the next game load.";
-"Hidden controls are not drawn or touchable; the D-pad toggles as one group." = "Hidden controls are not drawn or touchable; the D-pad toggles as one group.";
+"Controls toggled off are not drawn or touchable; the D-pad toggles as one group." = "Controls toggled off are not drawn or touchable; the D-pad toggles as one group.";
 "Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art." = "Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art.";
 "Linear filtering: smoother texels. Helps harsh-looking textures." = "Linear filtering: smoother texels. Helps harsh-looking textures.";
 "Fits the 3DS picture at the largest whole scale the screen can show." = "Fits the 3DS picture at the largest whole scale the screen can show.";
@@ -1322,7 +1321,7 @@
 "Custom: move/resize controls in the editor (layout shown behind); per-direction layout." = "Custom: move/resize controls in the editor (layout shown behind); per-direction layout.";
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ.";
 "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID." = "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID.";
-"Restores default positions and hidden controls; sizes return to 100% in both orientations." = "Restores default positions and hidden controls; sizes return to 100% in both orientations.";
+"Restores default positions and toggled-off controls; sizes return to 100% in both orientations." = "Restores default positions and toggled-off controls; sizes return to 100% in both orientations.";
 "Uses Simplified Chinese on Chinese systems and Japanese otherwise." = "Uses Simplified Chinese on Chinese systems and Japanese otherwise.";
 "That file is not in Documents/Amiibo." = "That file is not in Documents/Amiibo.";
 "That amiibo file is missing." = "That amiibo file is missing.";

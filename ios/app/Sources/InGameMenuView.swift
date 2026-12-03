@@ -203,7 +203,7 @@ struct InGameMenuView: View {
             }
             Button(L10n.tr("Cancel"), role: .cancel) {}
         } message: {
-            Text(L10n.tr("Restores default positions and hidden controls; sizes return to 100% in both orientations."))
+            Text(L10n.tr("Restores default positions and toggled-off controls; sizes return to 100% in both orientations."))
         }
         .onAppear {
             // The slot refresh publishes new @Published state. Doing it inside

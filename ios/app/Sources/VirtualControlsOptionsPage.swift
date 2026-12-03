@@ -118,7 +118,7 @@ struct VirtualControlsOptionsPage: View {
             )
             rowDivider
             actionRow(
-                L10n.tr("Hidden controls"),
+                L10n.tr("Toggle controls"),
                 systemImage: "eye.slash",
                 tint: tintTeal,
                 identifier: "virtual-controls-hidden"
