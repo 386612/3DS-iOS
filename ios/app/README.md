@@ -38,7 +38,7 @@ views do not carry duplicated strings.
 | **Settings** | A system-Settings-app style page (0.2.1): a large title, one inset-grouped card of nine category rows with coloured rounded-square SF Symbol tiles (General, System, Gamepad, Cheats, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
 | **Save Manager** | A game picker over the whole library (the selection is remembered; opened from the in-game menu it starts on the running game): the selected game's battery save files (size, date, export as ZIP, import, delete), its three instant save-state slots (delete without the game, save/load only while that game runs) and the container usage. The page re-reads the selected game's files when it opens, when the library changes and after every action; there is no refresh button. |
 | **About** | Product page: app icon, name, version and build, one-line positioning, links (repository, releases, issues, README, licence, third-party notices), acknowledgements and the legal notice. A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the log and the diagnostics. |
-| **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; since 0.2.1-beta3 it is the only app-menu button, and since 0.2.1-beta5 it can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows, and light/dark follow the system. Since 0.2.1-beta3 the presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation (the card and the backdrop keep no transition of their own), and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons; quick save/load live in the Save state sub-page. The rows follow the reference emulator's in-game menu: **Save state**, **Virtual controls**, **Screen layout**, **Swap screens** (toggle), **Rotate screen clockwise**, **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native NavigationStack(path:) push/pop (Save state, Virtual controls, Screen layout, Per-Application Settings, Cheats): content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Export logs / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
+| **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; since 0.2.1-beta3 it is the only app-menu button, and since 0.2.1-beta5 it can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows, and light/dark follow the system. Since 0.2.1-beta3 the presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation (the card and the backdrop keep no transition of their own), and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons; quick save/load live in the Save state sub-page. The rows follow the reference emulator's in-game menu: **Save state**, **Virtual controls**, **Landscape screen layout**, **Portrait screen layout**, **Swap screens** (toggle), **Rotate screen clockwise**, **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native NavigationStack(path:) push/pop (Save state, Virtual controls, Landscape screen layout, Per-Application Settings, Cheats): content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Export logs / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
 
 Opening the in-game menu pauses emulation: the frame loop and the audio engine
 are stopped, the runtime handle and the last frame stay, and Resume continues the
@@ -128,9 +128,9 @@ audio advances behind it.
   overlay. Everything else (AOT state, renderer path, CPU/present/read timings,
   Metal HUD state) stays in the device log and the diagnostics export. See
   "In-game performance overlay" below.
-- Display settings: separate landscape and portrait screen layout choices (six
-  landscape presets, three portrait presets, plus two numeric custom layout
-  pages), screen rotation and interface orientation. Every layout preset is drawn
+- Display settings: the Landscape screen layout choice (six presets) grouped with
+  the two numeric custom layout pages, the separate portrait screen layout choice
+  (three presets), screen rotation and interface orientation. Every layout preset is drawn
   by the `CAMetalLayer` presenter (round 3 adds the Large screen / Hybrid /
   portrait Default arrangements, presenter ABI 5–7) and applies immediately; only
   the two Custom layouts use the readback path and apply from the next game load.
@@ -317,11 +317,12 @@ The shell can be driven headlessly without tapping:
   accepted; an absolute path must stay inside the app container).
 - `-openAOTTitleID <TITLEID>` starts that library game 0.5 s after the home
   page appears, through the same path a card tap uses.
-- `-openLayoutPage` opens the screen layout page (Settings → Layout: the
-  landscape and portrait preset rows and the two custom layout rows) straight
+- `-openLayoutPage` opens the Layout page (Settings → Layout: the
+  Landscape screen layout choice row and the two custom layout rows) straight
   away, for headless screenshots.
-- `-openLayoutPicker landscape|portrait` opens that direction's screen layout
-  radio picker straight away, for headless screenshots of the picker itself.
+- `-openLayoutPicker landscape|portrait` opens that direction's layout radio
+  picker straight away, for headless screenshots of the picker itself (the
+  picker is otherwise hosted by the Settings choice row and the in-game menu).
 - `-openCustomLayoutPage landscape|portrait` opens the numeric custom layout
   page for that direction, for headless screenshots of the percent fields.
 - `-openLayoutEditor screen|control` opens one of the two full-screen layout
@@ -429,8 +430,7 @@ that project's GPL code/text is not used (reference only).
   frames (no auto slowdown, audio muted, same heat/battery warning). **Default
   speed** is 1× / 2× / 3× / 4× (`settings.playbackSpeed`). The old
   Fast-forward and read-only Frame limiter rows are gone.
-- **Layout**: the screen layout page entry (landscape/portrait preset rows and
-  the two numeric custom pages), **Screen rotation**, **Orientation lock**
+- **Layout**: the **Landscape screen layout** choice row grouped with the two numeric **Landscape custom layout** / **Portrait custom layout** pages, the separate **Portrait screen layout** row, **Small screen position**, **Screen rotation**, **Orientation lock**
   (`settings.orientation`), the **Swap screens** switch (`settings.swapScreens`)
   and a **Performance monitoring** group with the **Performance overlay** page
   (master switch, background, six positions and the five line switches;
@@ -520,7 +520,7 @@ running game.
 
 | Setting | Values | Behaviour |
 |---|---|---|
-| Landscape screen layout | Large screen (default) / Single screen / Side by side / Hybrid / Original / Custom layout | The **landscape** choice, selected from a radio picker the row opens. All six choices apply immediately; the first five are `CAMetalLayer` presenter arrangements: **Large screen** = upper screen 400x240 at the left with the lower screen scaled by 1/2.25 at its upper right (ABI 5); **Single screen** = upper screen maximised; **Side by side** = both screens side by side at their native sizes; **Hybrid** = upper screen 400x240 at the left with the small upper screen above the small lower screen in the right column (ABI 6); **Original** = native stack. Every landscape arrangement is top-aligned in the game view (no black band above the screens) and horizontally centred; aspect ratio and integer scaling are unchanged. **Custom layout** uses the numeric custom rectangles on the readback path, so it applies from the next game load. The arrangements are described under "Editable layouts". |
+| Landscape screen layout | Large screen (default) / Single screen / Side by side / Hybrid / Original / Custom layout | The **landscape** choice, selected inline from the row's picker; the in-game Landscape screen layout page shows the same six choices plus both custom layout entries. All six choices apply immediately; the first five are `CAMetalLayer` presenter arrangements: **Large screen** = upper screen 400x240 at the left with the lower screen scaled by 1/2.25 at its upper right (ABI 5); **Single screen** = upper screen maximised; **Side by side** = both screens side by side at their native sizes; **Hybrid** = upper screen 400x240 at the left with the small upper screen above the small lower screen in the right column (ABI 6); **Original** = native stack. Every landscape arrangement is top-aligned in the game view (no black band above the screens) and horizontally centred; aspect ratio and integer scaling are unchanged. **Custom layout** uses the numeric custom rectangles on the readback path, so it applies from the next game load. The arrangements are described under "Editable layouts". |
 | Portrait screen layout | Default (default) / Original / Custom layout | The separate **portrait** choice, selected from its own radio picker. **Default** is the top-full-width presenter arrangement (upper 400x240 above the lower screen scaled to 400x300, ABI 7); **Original** uses the presenter's native stack; both apply immediately. **Custom layout** uses the numeric custom rectangles on the readback path and applies from the next game load. |
 | Custom layouts | Landscape custom layout / Portrait custom layout | Each row opens a numeric page for that direction: sections **Upper screen** and **Lower screen**, each with **X position**, **Y position**, **Width** and **Height** as integer percentages of the game view (0–100). The page edits the existing `CustomScreenLayout` archive (archive version 3; older archives migrate on read) and applies from the next game load; **Edit by dragging** opens the full-screen drag editor for the same direction. The shipped defaults are the placements measured from the reference screenshots. |
 | Screen rotation | Upright, 90° clockwise, upside down, 90° counter-clockwise | Immediately. Turns the screens inside their area, e.g. the stacked console becomes two columns (480×400) a quarter turn clockwise. The touchscreen is mapped back into the screen's own pixels. |
@@ -565,10 +565,12 @@ Toggle controls, Adjust size, Adjust opacity and Reset virtual controls. See
 
 Requirement 7 (complete virtual controls) and requirement 8 (screen layout) are
 two areas. Controls are edited in-game from the pause menu's **Virtual controls**
-card; the screen layout was split in round 2 into an independent landscape
-choice (six options) and an independent portrait choice (three options), each
-selected from its own radio picker, with the numeric custom pages and the
-round-4 drag editor described below.
+card; the screen layout keeps an independent landscape choice (six options), an
+independent portrait choice (three options), and the two numeric custom pages;
+0.5.1 groups the landscape choice and both custom pages in one Layout card and
+mirrors those three entries on the in-game menu's Landscape screen layout page,
+while the portrait choice stays its own row. The radio picker view remains the
+headless-screenshot host, and the round-4 drag editor is described below.
 
 - **Default control layout (0.2.1 Delta reference skins).** The shipped
   positions follow the two Delta `.deltaskin` skins used as the 0.2.1 geometry
@@ -696,8 +698,8 @@ hint sits above it and the empty area stays inert) saves the current direction's
   moves it to the iOS grouped style (system semantic colours, slide/scale-in over
   a dimmed background, tap outside to resume). 0.2.0 keeps that look and adopts
   the reference emulator's in-game option set: Save state, Virtual controls,
-  Screen layout, Swap screens, Rotate screen clockwise, Global Settings,
-  Per-Application Settings and Close game, with the top icon actions unchanged.
+  Landscape screen layout, Portrait screen layout, Swap screens, Rotate screen clockwise,
+  Global Settings, Per-Application Settings and Close game, with the top icon actions unchanged.
   A single-game build (`autoLaunch`) omits Per-Application Settings and Close game
   (there is no second game and no library to return to).
   0.2.1-beta2 restyles the rows with the same system-Settings-app language
@@ -723,8 +725,9 @@ hint sits above it and the empty area stays inert) saves the current direction's
   its right stick feeds the C-stick; on-screen and controller vectors add up and
   clamp to 1.0.
 - **Screens: landscape choice.** Settings → Layout → **Landscape screen layout**
-  shows the current landscape choice; tapping the row opens a radio
-  picker with the six landscape layouts in this order:
+  shows the current landscape choice (the in-game menu's Landscape screen layout
+  page hosts the same six choices plus both custom layout entries); the row's
+  picker offers the six landscape layouts in this order:
   - **Large screen** (default) - the upper screen 400x240 at the left and the
     lower screen scaled by 1/2.25 at its upper right (presenter
     `.largeTopRight`, ABI 5);
@@ -987,7 +990,7 @@ localized.
   off, and there is no floating pause fallback since 0.2.1 because the
   button can never be hidden). The in-game menu keeps the
   same z-order above the picture, the controls and the HUD.
-- The in-game menu's **Screen layout** page and **Settings → Graphics** both show the
+- The in-game menu's **Landscape screen layout** page and **Settings → Graphics** both show the
   **Resolution** row with a **Restart required** badge and the note **Takes effect
   after restarting the game.**: the presented drawable resizes at once, while the
   guest 3D renderer's internal scale is read when a system loads.
@@ -1171,7 +1174,7 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `HomeView.swift` | Home page: the Documents/Games library grid (two columns on iPhone, three on iPad; square 1:1 SMDH cover art that fills the card edge to edge with no icon frame, an attention-state badge in the corner (no AOT badge on a ready game); compact title/publisher/size/last-played text; no explanatory paragraph under the grid), last-played dates, the exact per-game validation error on tap, the launcher empty state, a long-press context menu with the Delete Game action, its second confirmation and result banner, pull-to-refresh, settings entry. |
 | `GameView.swift` | Running game: full-bleed picture from the split landscape / portrait screen layout choices, the floating full-screen on-screen controls (per-row visibility and size scale), the optional in-game performance overlay (at the top edge, six places), the always-visible Settings button as the only in-game menu entry (with Show virtual controls off the overlay renders only that button, in place), the slide-up in-game menu (its runtime pause waits for the animation), the status-bar-hidden full-bleed picture (top-aligned in both orientations), round-4 in-game control edit mode and the 3DS software-keyboard overlay; also the ROM-free `-previewGameView` path. |
 | `GameViewPreview.swift` | Synthetic TOP / BOTTOM test images (gradient, 1 px grid, 400×240 and 320×240) for the ROM-free `-previewGameView` screenshots. |
-| `InGameMenuView.swift` | The 0.2.1 in-game menu: system-Settings-app styled inset-grouped cards (29 pt coloured rounded-square SF Symbol tiles, regular-weight titles, footnote secondary explanations, the system Toggle / menu picker / segmented control and semantic colours), in a bottom sheet in portrait / centred card in landscape, with the running game's name and only power (exit) / restart (reset) / X (resume) buttons, tap-outside-to-resume, and the reference emulator's rows — Save state, Virtual controls, Screen layout, Swap screens, Rotate screen clockwise, Global Settings, Per-Application Settings (per-title-ID overrides) and Close game; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game; secondary pages (Save state, Virtual controls, Screen layout, Per-Application Settings) use a native NavigationStack(path:) push/pop. The card has no transition of its own: GameView owns the single slide-up (move from the bottom edge + opacity) container animation and the runtime pause is deferred until it has started; the backdrop and the onAppear row refresh add no parallel animation. |
+| `InGameMenuView.swift` | The 0.2.1 in-game menu: system-Settings-app styled inset-grouped cards (29 pt coloured rounded-square SF Symbol tiles, regular-weight titles, footnote secondary explanations, the system Toggle / menu picker / segmented control and semantic colours), in a bottom sheet in portrait / centred card in landscape, with the running game's name and only power (exit) / restart (reset) / X (resume) buttons, tap-outside-to-resume, and the reference emulator's rows — Save state, Virtual controls, Landscape screen layout, Portrait screen layout, Swap screens, Rotate screen clockwise, Global Settings, Per-Application Settings (per-title-ID overrides) and Close game; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game; secondary pages (Save state, Virtual controls, Screen layout, Per-Application Settings) use a native NavigationStack(path:) push/pop. The card has no transition of its own: GameView owns the single slide-up (move from the bottom edge + opacity) container animation and the runtime pause is deferred until it has started; the backdrop and the onAppear row refresh add no parallel animation. |
 | `SettingsView.swift` | Settings main page in the 0.2.1 system-Settings-app style: a large title, one inset-grouped card of the eight category rows with a coloured rounded-square SF Symbol tile (29 pt, white glyph) and a separate card with the destructive **Reset All Settings** action, with the real reset (confirmation, `removePersistentDomain` for the app bundle and a relaunch prompt), the persisted-setting binding and the in-game quick display sheet. The category pages themselves live in `SettingsPages.swift`. |
 | `SettingsPages.swift` | The eight 0.2.1 settings category pages and their shared system-Settings-app rows (`SettingsChoiceRow` pushes a radio selection page with the system blue checkmark; switches and sliders keep the system style; the resolution choices stay an inline segmented picker), with semantic colours so light/dark follow the system. General page order: the Speed card (Run speed limit, Default speed, Turbo limit, Turbo speed) then the Updates card (Check for updates, Update channel, Update status; the option set is unchanged), then Layout (screen layout entry, rotation, orientation lock, swap screens and the Performance monitoring group), Gamepad, Graphics (resolution, Screen aspect, Integer scaling, the two experimental GPU switches; no Renderer row), System (Appearance + device/app info), Sound, Debug and Other (storage/version/language and the About page, moved from System). |
 | `CPUProfilerView.swift` | The debug CPU profiler page: starts guest-PC sampling while a game runs and lists hot spots. Diagnosis only. |
@@ -1209,7 +1212,8 @@ MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" scripts/package-ipa.sh \
 | `CustomScreenLayout.swift` | Custom screen layout model (archive v3 with the ratio-lock flag; older archives migrate to the round-2 measured defaults) plus `CustomScreenGeometry`: per-orientation screen rectangles, rotation, integer scaling. |
 | `ScreenLayoutEditorView.swift` | Full-screen custom screen layout drag editor (one direction per editor, opened from the numeric custom page's "Edit by dragging"): full-screen game-view canvas with the current control layout overlaid for reference, direct screen drag, a ≥44 pt corner handle or pinch to resize, edge snapping and one clear Done pill centered on the screen (round-8; hint above it, no bottom toolbar). |
 | `CustomScreenLayoutValuesView.swift` | The numeric custom screen layout page of one direction: Upper screen / Lower screen sections with X position, Y position, Width and Height as integer percentages of the game view, a live centered preview canvas (blue TOP / purple BOTTOM) under them, editing the CustomScreenLayout archive; also the "Edit by dragging" entry. |
-| `ScreenLayoutSettingsView.swift` | The screen layout page under Settings → Layout: the landscape six-choice row, the portrait three-choice row (each opening a radio picker sheet), the two custom layout rows and no reset / "how it works" section. |
+| `LayoutPresetPickerView.swift` | The radio picker of one screen direction's layout choices, kept as the headless-screenshot host (`-openLayoutPicker landscape|portrait`); a normal launch shows the Settings → Layout **Landscape screen layout** choice row (its system choice row pushes the same radio page) and the in-game **Landscape screen layout** page's menu picker instead. |
+| `CustomTexturesPage.swift` | Settings → Graphics → **Custom textures**: lists the games that have a replacement texture pack in `Documents/data/<TITLEID>/mods/<TITLEID>/textures` (the Citra/Azahar layout the launcher pushes), shows each pack's texture count and `pack.json` marker, toggles one game's pack by renaming the folder to `textures.disabled` (which the runtime never reads, so the state survives and applies on the next game load), and shows an empty state pointing at the desktop launcher. |
 | `GameControllerInput.swift` | GameController-to-3DS bridge: observes connect/disconnect, recomputes the button mask from each physical button through the user's remapping, applies the radial deadzone to both thumbsticks, forwards Circle Pad/C-stick vectors to InputState, detects 2–4 button hotkey combinations (suppressing their buttons from the guest while held) and exposes a recording callback for the Hotkeys page. |
 | `AudioOutput.swift` | Ring buffer and AVAudioEngine output (volume, mute, buffer duration). |
 | `FrameTiming.swift` | Per-phase frame timing for the diagnostics report and the fast-forward auto-fallback. |
