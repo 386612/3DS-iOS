@@ -174,9 +174,10 @@
 - [x] **ROM mmap / 流式加载（0.4.0 最终 payload 三游戏 PASS）**：Plan A patch 0021 + 多窗口 patch 0022 merged；最终 shell 7,399,535 B sha256 53025a88…，launcher tar c0254448…。QA task-58：安装/大 ROM hash 修复/jetsam/MHXX 带包 >10min/多窗口/AOT 0 fallback/60fps 全 PASS；Mario/Zelda 冒烟 PASS。纹理命中率仍 0.65%，task-59 修复映射；（评估文档已随旧 `.internal` 清理删除。）
 - [x] **启动器版本检查与更新（P1）已随 0.4.1 发布**：三平台 GitHub Releases 检查（semver、Stable/Prerelease、跳过版本）、资产 SHA256/大小/平台校验、staged 更新 + detached helper（等待 PID 退出、备份、回滚）、离线/限流/无 token 降级、UI i18n；验收七状态 + Windows 原生 self-test 47 PASS。
 
-### KBR 复测（2026-12-03：非 runtime bug，无需产品修复）
+### KBR 复测（2026-12-03 完成：ROM 重解密后启动 PASS；扫描 N/A）
 
 - [x] **KBR 崩溃根因（2026-12-03）**：不是 runtime/FS bug——qa 的 kbr-dec.cia 解密输出 0x77E0000 后 42,088,832 B 全零（RomFS 322 文件受影响，含 Sound/Setting.bin.cmp），游戏读到空配置 → `rom:/` panic。**无需 patch 0038**；qa 正在 Windows VM 重新解密 base+update 并做零尾校验。
-- [ ] qa 重新解密 KBR base+update（校验零尾）→ 重建 GamePack → 设备复测 KBR 启动 + amiibo 扫描（无需重建 shell/资产）。
+- [x] qa 重新解密 KBR base+update（kbr-dec2 4db7dfe4… / upd-dec e756c2cf…，check-cia PASS）→ 重建 GamePack（base 99b8a7cd… / update 8a42f362…）→ **设备启动 PASS**（update v5.3.0、140,834 entries/0 fallbacks、fps60、无 fatal）。
+- [ ] KBR 游戏内 amiibo 扫描 N/A（WDA 合成触摸无法稳定进 Collection→amiibo；非产品缺陷，待人工/输入注入改进后补验）。
 - [ ] wumiibo identity-only amiibo 已真机加载 PASS；游戏内 scan 待 KBR 修复后复测。
 - [ ] Amiibo 页状态只按文件存在显示（runtime 拒绝时仍显示已加载）→ UI 显示 runtime 结果（低优先）。
