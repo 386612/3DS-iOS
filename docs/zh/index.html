@@ -290,7 +290,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="9" rx="4"/><path d="M8 11v3M6.5 12.5h3M16 11.5h.01M18 14h.01"/></svg>
           <h3>主机系统设置与摄像头</h3>
-          <p><b>系统</b>页设置模拟 3DS 对外报告的资料——区域（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日（月与日）、系统时钟（设备时钟，或可编辑日期的模拟时钟）与 <b>New 3DS 模式</b>开关——页面会说明重新加载游戏后生效；<b>共享字体语言</b>默认自动（中文系统使用内置简体中文字体，其他语言使用日文主机默认字体，重启 App 生效），<b>Console font file</b> 可导入你自备的 3DS <code>shared_font.bin</code>，重启后优先于内置字体。<b>共享字体语言</b>默认<b>自动</b>（中文系统使用内置简体中文字体，其他语言使用日文主机默认字体；修改后需重启 App 生效），<b>Console font file</b> 可导入你自备的 3DS <code>shared_font.bin</code>，重启后优先于内置字体。<b>摄像头</b>页为内置、外置左、外置右三路摄像头分别设置<b>摄像头图像来源</b>——空白、从相册选择的图片，或<b>本设备摄像头的实时画面</b>——<b>图像翻转</b>（无、水平翻转、垂直翻转、双向翻转），实时摄像头还可选择实体<b>摄像头设备</b>（前置、后置、后置超广角、后置长焦）；出厂默认为内置摄像头空白、两路外置摄像头使用实时前置画面。实时摄像头会请求相机权限，随游戏启动，以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此内置与某个外置摄像头都使用实时摄像头时以后置为准。图片类来源从下次加载游戏起生效。</p>
+          <p><b>系统</b>页设置模拟 3DS 对外报告的资料——区域（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表（该行显示当前选择，未选时为<b>自动</b>）、12 种主机语言、生日（月与日）、系统时钟（设备时钟，或可编辑日期的模拟时钟）与 <b>New 3DS 模式</b>开关——页面会说明重新加载游戏后生效。<b>字体</b> 分组包含 <b>Font language</b>（默认<b>自动</b>：中文系统使用内置简体中文字体，其他语言使用日文主机默认字体；修改后需重启 App）与 <b>Console font file</b>（导入/移除你自备的 3DS <code>shared_font.bin</code>；有效文件自动启用、没有单独开关，并优先于内置字体直到移除）。<b>摄像头</b>页为内置、外置左、外置右三路摄像头分别设置<b>摄像头图像来源</b>——空白、从相册选择的图片，或<b>本设备摄像头的实时画面</b>——<b>图像翻转</b>（无、水平翻转、垂直翻转、双向翻转），实时摄像头还可选择实体<b>摄像头设备</b>（前置、后置、后置超广角、后置长焦）；出厂默认为内置摄像头空白、两路外置摄像头使用实时前置画面。实时摄像头会请求相机权限，随游戏启动，以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此内置与某个外置摄像头都使用实时摄像头时以后置为准。图片类来源从下次加载游戏起生效。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 5v2M12 17v2M5 12h2M17 12h2"/><circle cx="12" cy="12" r="2.5"/></svg>
@@ -300,7 +300,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/><path d="m4 3 16 18"/></svg>
           <h3>图形由你掌控</h3>
-          <p><b>内部分辨率</b>从自动（屏幕大小）、原生 400×240 到 2x–10x，5x–10x 会标注「非常耗性能与内存」。<b>纹理采样</b>可保持由游戏控制，或强制最近邻/线性过滤；<b>禁用右眼渲染</b>让 3D 保持关闭；<b>纹理转储</b>会把真实 PNG 与 hash 清单写到 <code>Documents/dump/textures</code>（重启 App 后生效），并显示已转储文件数；<b>自定义纹理</b>显示上一款游戏加载的纹理包；<b>磁盘着色器缓存</b>有独立状态与清除操作；<b>整数缩放</b>与六个实验性渲染器开关仍在同一页。</p>
+          <p><b>内部分辨率</b>从自动（屏幕大小）、原生 400×240 到 2x–10x，5x–10x 会标注「非常耗性能与内存」。<b>纹理采样</b>可保持由游戏控制，或强制最近邻/线性过滤；<b>禁用右眼渲染</b>让 3D 保持关闭；<b>自定义纹理</b>打开子菜单，列出已安装替换纹理包的游戏，各带启用开关与空态提示；<b>磁盘着色器缓存</b>有独立状态与清除操作；<b>整数缩放</b>与六个实验性渲染器开关仍在同一页。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="9" rx="4"/><path d="M8 11v3M6.5 12.5h3M16 11.5h.01M18 14h.01"/><path d="M12 2v3"/></svg>
@@ -351,7 +351,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">屏幕布局</p>
         <h2>横向六种，纵向三种。</h2>
-        <p><strong>设置 → 布局 → 屏幕布局</strong> 里横竖各自独立；游戏内菜单也会打开同一组页面（含纵向屏幕布局与 8 档小屏幕位置）。所有排列——预设与自定义矩形——都由 GPU presenter 绘制，并支持屏幕旋转与交换。</p>
+        <p><strong>设置 → 布局</strong> 把 <b>横向屏幕布局</b>、<b>横向自定义布局</b>与<b>纵向自定义布局</b>放在同一组；游戏内菜单的<b>横向屏幕布局</b>页也提供同样三项。所有排列——预设与自定义矩形——都由 GPU presenter 绘制，并支持屏幕旋转与交换。</p>
       </div>
 
       <div class="layout-block">
@@ -377,7 +377,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <h3>纵向 <span class="count">3 种预设</span></h3>
         <p>纵向时整组虚拟按键位于画面下方的空白带，不会遮挡屏幕；默认纵向画面与 HOME 槽设置按钮见上方虚拟按键一节。</p>
       </div>
-      <p class="fine">屏幕旋转与方向保留，自定义布局现在也随 GPU presenter 旋转与交换；若无法创建 GPU presenter，会回退到屏幕回读路径。<b>内部分辨率</b>（自动 / 原生 400×240 / 2x–10x；5x–10x 非常耗性能与内存）从下次加载游戏起生效；<b>整数缩放</b>位于 设置 → 图形，旧的「画面比例」设置已移除，渲染器自动选择。横屏「大屏幕」布局新增<b>小屏幕位置</b>，可在 8 个位置中放置小屏幕，默认保持出厂的右下位置。游戏内菜单的旋转控件改为开关，<b>锁定侧滑菜单</b>可禁用竖屏时从屏幕左缘打开菜单的手势。</p>
+      <p class="fine">屏幕旋转与方向保留，自定义布局现在也随 GPU presenter 旋转与交换；若无法创建 GPU presenter，会回退到屏幕回读路径。<b>内部分辨率</b>（自动 / 原生 400×240 / 2x–10x；5x–10x 非常耗性能与内存）从下次加载游戏起生效；<b>整数缩放</b>位于 设置 → 图形，旧的「画面比例」设置已移除，渲染器自动选择。横屏「大屏幕」布局新增<b>小屏幕位置</b>，可在 8 个位置中放置小屏幕，默认保持出厂的右下位置。游戏内菜单的旋转控件改为开关；<b>虚拟按键选项</b>页在内容较长时可滚动。</p>
     </div>
   </section>
 
@@ -411,7 +411,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
           </ul>
           <div class="vc-card">
             <h3>暂停菜单 → 虚拟按键选项</h3>
-            <p><b>显示虚拟按键</b>、打开<b>隐藏的按键</b>、设置<b>覆盖层透明度</b>、开关<b>触感反馈</b>、调整摇杆<b>死区</b>、选择<b>控件外观</b>（Standard 或 High contrast）并打开控制器皮肤设置（含使用皮肤美术）；<b>编辑布局</b>可在暂停画面上拖动每个控件，大小与透明度范围 10%–200% 并支持重置。关闭虚拟按键后，除始终显示的设置按钮外所有虚拟控件都会隐藏；设置按钮仍打开游戏内菜单，默认隐藏集为 ZL、ZR、C 杆、快进与交换上下屏。竖屏时从屏幕左缘侧滑也可打开游戏内菜单，开启<b>锁定侧滑菜单</b>后禁用该手势。</p>
+            <p><b>显示虚拟按键</b>、打开<b>隐藏的按键</b>、设置<b>覆盖层透明度</b>、开关<b>触感反馈</b>、调整摇杆<b>死区</b>、选择<b>控件外观</b>（Standard 或 High contrast）并打开控制器皮肤设置（含使用皮肤美术）；<b>编辑布局</b>可在暂停画面上拖动每个控件，大小与透明度范围 10%–200% 并支持重置。关闭虚拟按键后，除始终显示的设置按钮外所有虚拟控件都会隐藏；设置按钮仍打开游戏内菜单，默认隐藏集为 ZL、ZR、C 杆、快进与交换上下屏。该页在内容较长时可滚动。</p>
             <div class="vc-shots">
               <figure><img src="../assets/screenshots/controls-visibility.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成切换控制页面：列表中不再出现设置按钮。"><figcaption>切换控制 · 不含设置</figcaption></figure>
               <figure><img src="../assets/screenshots/controls-size.png" width="800" height="1734" loading="lazy" decoding="async" alt="合成调整大小页面：列表末尾仍保留设置按钮。"><figcaption>调整大小 · 含设置</figcaption></figure>
@@ -542,7 +542,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>可以修改主机的区域、语言或时钟吗？</summary>
-          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日、设备时钟或可编辑日期的模拟时钟，以及 <b>New 3DS 模式</b>开关。运行中的游戏在重新加载后生效，诊断导出也会记录 New 3DS 状态。</p></div>
+          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日、设备时钟或可编辑日期的模拟时钟，以及 <b>New 3DS 模式</b>开关；<b>字体</b> 分组提供 <b>Font language</b>（默认自动：中文系统用内置简中字体，其余用日文主机默认，重启 App 生效）与 <b>Console font file</b>（导入/移除自备 <code>shared_font.bin</code>，有效文件自动启用并优先于内置字体）。运行中的游戏在重新加载后生效，诊断导出也会记录 New 3DS 状态。</p></div>
         </details>
         <details>
           <summary>摄像头可以使用自己的图片吗？</summary>
