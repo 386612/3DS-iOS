@@ -62,7 +62,7 @@ enum ShellRuntime {
     static let pinnedTemplateSHA256 = "ae9b269bd7bfb5198533956cad7609beda87c67601ead9981a852db2c4204fbb"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
-    static let expectedShellVersion = "0.5.0"
+    static let expectedShellVersion = "0.5.1"
     static let expectedShellBuild = "1"
 
     /// Info.plist keys the shell must keep: the Metal HUD build flag and the
