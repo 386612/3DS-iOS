@@ -69,12 +69,13 @@ struct CustomScreenLayoutValuesView: View {
                     Label(L10n.tr("Edit by dragging"), systemImage: "hand.draw")
                 }
                 .accessibilityIdentifier("custom-layout-drag-editor")
-                Text(L10n.tr("Values are percentages of the game view (0-100). The custom layout applies from the next game load."))
+                Text(L10n.tr("Percentages of the game view (0–100); applied from the next game load."))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

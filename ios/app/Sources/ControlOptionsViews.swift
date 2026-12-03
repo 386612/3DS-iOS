@@ -58,9 +58,10 @@ struct ControlVisibilitySheet: View {
                         .accessibilityIdentifier("control-visibility-\(item.rawValue)")
                     }
                 } footer: {
-                    Text(L10n.tr("Hidden controls are not drawn and do not respond to touches. The D-pad is toggled as one group."))
+                    Text(L10n.tr("Hidden controls are not drawn or touchable; the D-pad toggles as one group."))
                 }
             }
+        .listStyle(.insetGrouped)
             .navigationTitle(L10n.tr("Toggle controls"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -99,9 +100,10 @@ struct ControlSizeSheet: View {
                         sizeRow(item)
                     }
                 } footer: {
-                    Text(L10n.tr("The size scale multiplies each control (or the D-pad group) in the running overlay. 100% is the layout's own size."))
+                    Text(L10n.tr("Scales each control (or the D-pad group); 100% is the layout's own size."))
                 }
             }
+        .listStyle(.insetGrouped)
             .navigationTitle(L10n.tr("Adjust size"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -165,6 +167,7 @@ struct ControlOpacitySheet: View {
                     Text(L10n.tr("The opacity applies to every on-screen control, including the sticks."))
                 }
             }
+        .listStyle(.insetGrouped)
             .navigationTitle(L10n.tr("Adjust opacity"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -115,6 +115,7 @@ struct LauncherStrings {
     var texturePackStatusFormat: String
     var texturePackNone: String
     var texturePackMenu: String
+    var texturePackImport: String
     var texturePackImportFolder: String
     var texturePackImportZip: String
     var texturePackRemove: String
@@ -138,6 +139,7 @@ struct LauncherStrings {
     var texturePackCoverageDetailPackIssues: String
     var updateMenu: String
     var updateImport: String
+    var updateReplace: String
     var updateRemove: String
     var updateNone: String
     var updateStatusFormat: String
@@ -155,6 +157,7 @@ struct LauncherStrings {
     // Optional decrypted DLC (data-only; pushed to Documents/Games/<BASE_TITLEID>/dlc/)
     var dlcMenu: String
     var dlcImport: String
+    var dlcReplace: String
     var dlcRemove: String
     var dlcNone: String
     var dlcStatusFormat: String
@@ -435,6 +438,7 @@ struct LauncherStrings {
         texturePackStatusFormat = t("Texture pack: %@ · %d PNG · %@", "纹理包：%@ · %d 张 PNG · %@")
         texturePackNone = t("No texture pack imported", "未导入纹理包")
         texturePackMenu = t("Texture pack", "纹理包")
+        texturePackImport = t("Import texture…", "导入纹理…")
         texturePackImportFolder = t("Import texture folder", "导入纹理文件夹")
         texturePackImportZip = t("Import texture .zip", "导入纹理 .zip")
         texturePackRemove = t("Remove texture pack", "移除纹理包")
@@ -456,7 +460,8 @@ struct LauncherStrings {
         texturePackCoverageDetailMisses = t("Misses: shape %d, format %d, HD A4/font atlas %d, too big %d, no picture %d", "未命中：尺寸 %d，格式 %d，HD A4/字体图集 %d，过大 %d，无对应图片 %d")
         texturePackCoverageDetailPackIssues = t("Pack issues: %d other-format, %d oversized, %d missing mapped file(s)", "包问题：%d 个其他格式，%d 张超大，%d 个缺失映射文件")
         updateMenu = t("Game update", "游戏更新")
-        updateImport = t("Import decrypted update .cia", "导入解密的更新 .cia")
+        updateImport = t("Import update…", "导入更新…")
+        updateReplace = t("Replace update…", "替换更新…")
         updateRemove = t("Remove update", "移除更新")
         updateNone = t("No update imported", "未导入更新")
         updateStatusFormat = t("Update: %@ v%u · %@", "更新：%@ v%u · %@")
@@ -471,7 +476,8 @@ struct LauncherStrings {
         updateBuildFailed = t("Update AOT build failed", "更新 AOT 构建失败")
         updateBuildFirst = t("Build the update first (Update menu → Build update). An update is never run through the CPU interpreter.", "请先构建更新（更新菜单 → 构建更新）。更新绝不通过 CPU 解释器运行。")
         dlcMenu = t("DLC", "DLC 内容")
-        dlcImport = t("Import decrypted DLC .cia", "导入解密的 DLC .cia")
+        dlcImport = t("Import DLC…", "导入 DLC…")
+        dlcReplace = t("Replace DLC…", "替换 DLC…")
         dlcRemove = t("Remove DLC", "移除 DLC")
         dlcNone = t("No DLC imported", "未导入 DLC")
         dlcStatusFormat = t("DLC: %@ v%u · %d content(s)", "DLC：%@ v%u · %d 个内容")

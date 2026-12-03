@@ -35,6 +35,25 @@ import Foundation
 import SwiftUI
 import UIKit
 
+// MARK: - Shared metrics (iOS 26 system Settings look)
+
+/// One place for the system-Settings metrics every page uses: the 29 pt
+/// coloured icon tile, its 7 pt corner, the icon/title spacing, the grouped-card
+/// corner and the two-line cap on explanations. Keeping these here is what makes
+/// the pages (and the in-game menu's card pages) look like one iOS 26 settings
+/// app instead of each page carrying its own numbers.
+enum SettingsStyle {
+    static let iconSize: CGFloat = 29
+    static let iconCornerRadius: CGFloat = 7
+    static let iconFontSize: CGFloat = 16
+    static let iconTitleSpacing: CGFloat = 12
+    static let cardCornerRadius: CGFloat = 10
+    static let rowSpacing: CGFloat = 12
+    static let textSpacing: CGFloat = 2
+    /// Explanations are capped at two lines on every settings row/footer.
+    static let explanationLineLimit = 2
+}
+
 // MARK: - Categories
 
 /// One row of the Settings main page.
@@ -189,14 +208,15 @@ struct SettingsRowShell<Control: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center, spacing: SettingsStyle.rowSpacing) {
+            VStack(alignment: .leading, spacing: SettingsStyle.textSpacing) {
                 Text(title)
                     .font(.body)
                     .foregroundStyle(.primary)
                 Text(description)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .lineLimit(SettingsStyle.explanationLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
                 if restartRequired {
                     SettingsRestartBadge()
@@ -206,6 +226,7 @@ struct SettingsRowShell<Control: View>: View {
                     Text(hint)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .lineLimit(SettingsStyle.explanationLineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -434,8 +455,8 @@ struct SettingsInfoRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .firstTextBaseline, spacing: SettingsStyle.rowSpacing) {
+            VStack(alignment: .leading, spacing: SettingsStyle.textSpacing) {
                 Text(title)
                     .font(.body)
                     .foregroundStyle(.primary)
@@ -443,6 +464,7 @@ struct SettingsInfoRow: View {
                     Text(description)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .lineLimit(SettingsStyle.explanationLineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -542,14 +564,15 @@ struct SettingsActionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center, spacing: SettingsStyle.rowSpacing) {
+                VStack(alignment: .leading, spacing: SettingsStyle.textSpacing) {
                     Text(title)
                         .font(.body)
                         .foregroundStyle(isEnabled ? Color.accentColor : Color.secondary)
                     Text(description)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .lineLimit(SettingsStyle.explanationLineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
@@ -833,10 +856,10 @@ struct LayoutSettingsPage: View {
     /// Why the system Metal HUD switch cannot work right now, if it cannot.
     private var hudUnavailableText: String? {
         if !model.buildEnablesSystemMetalHUD {
-            return L10n.tr("This build does not enable the Metal HUD; rebuild the shell with scripts/build-ios-app.sh.")
+            return L10n.tr("This build has no Metal HUD; rebuild it with the standard script.")
         }
         if settings.systemMetalHUD && model.isRuntimeLoaded && !model.displayPath.usesMetalLayer {
-            return L10n.tr("The game is on the CPU readback path, so the HUD has no Metal layer to attach to.")
+            return L10n.tr("The game uses the CPU readback path, so the HUD has no Metal layer.")
         }
         return nil
     }
@@ -1113,7 +1136,7 @@ struct GraphicsSettingsPage: View {
             Section {
                 SettingsToggleRow(
                     title: "Texture dump",
-                    description: "Write each texture the game reads as a PNG plus a hash list, under Documents/dump/textures.",
+                    description: "Saves every texture as a PNG with a hash list under Documents/dump/textures.",
                     restartRequired: true,
                     hint: L10n.tr("Restart the app to apply; the folder is visible in the Files app."),
                     isOn: persistedBinding(settings, \.textureDumpEnabled)
@@ -1147,7 +1170,7 @@ struct GraphicsSettingsPage: View {
                     value: cacheBytes == 0
                         ? L10n.tr("Empty")
                         : StorageFormat.size(cacheBytes),
-                    description: "Compiled pipelines are cached on disk, so later loads and first uses skip the compiles."
+                    description: "Compiled pipelines are cached, so later loads skip the compiles."
                 )
                 .accessibilityIdentifier("settings-shader-cache")
 
@@ -1210,7 +1233,7 @@ struct GraphicsSettingsPage: View {
             } header: {
                 Text("Renderer optimisations")
             } footer: {
-                Text("Experimental: all six ship off and need an app relaunch. They change how the hardware renderer draws; if a game shows graphical differences, turn them off one by one.")
+                Text("Off by default, needs a relaunch; turn off if graphics look wrong.").lineLimit(2)
             }
 
             if model.isRuntimeLoaded {
@@ -1415,7 +1438,7 @@ struct DebugSettingsPage: View {
             Section {
                 SettingsToggleRow(
                     title: "Flush log after every message",
-                    description: "Write each log line to the file at once, so a crash cannot lose the latest lines.",
+                    description: "Writes each log line to disk at once, so a crash keeps the latest lines.",
                     isOn: persistedBinding(settings, \.logFlush)
                 )
                 .accessibilityIdentifier("settings-log-flush")
@@ -1469,7 +1492,7 @@ struct DebugSettingsPage: View {
                             .textSelection(.enabled)
                             .accessibilityIdentifier("settings-diagnostics-clipboard-hint")
                     }
-                    Text("The report includes the app version, device model, GPU, AOT/runtime statistics, skins, settings and recent logs; it has no Apple ID, UDID, serial number or vendor identifier.")
+                    Text("Version, device, GPU, runtime stats and logs; no Apple ID, UDID or serial.").lineLimit(2)
                         .accessibilityIdentifier("settings-diagnostics-privacy")
                 }
             }

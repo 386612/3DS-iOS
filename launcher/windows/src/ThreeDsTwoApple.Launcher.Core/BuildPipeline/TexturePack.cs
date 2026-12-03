@@ -66,6 +66,181 @@ public static class TexturePackService
         return Path.Combine(PacksRoot(workspaceRoot), normalized);
     }
 
+    /// <summary>
+    /// Fast structural pre-flight of a user-selected texture pack before importing it: the
+    /// source must exist, be a folder or a .zip, contain at least one usable colour PNG
+    /// (valid PNG signature), optionally a readable pack.json, and stay inside the import
+    /// limits. The full byte-level validation still runs inside ImportAsync; this lets the
+    /// UI reject an obviously wrong selection with a clear error while keeping the
+    /// previously imported pack (and its Remove entry) untouched.
+    /// </summary>
+    public static void ValidateSource(string sourcePath, TexturePackLimits? limits = null)
+    {
+        limits ??= new TexturePackLimits();
+        var source = Path.GetFullPath(sourcePath);
+        if (!File.Exists(source) && !Directory.Exists(source))
+        {
+            throw new TexturePackException("texture_pack_source_missing", "The texture pack source does not exist: " + source);
+        }
+        if (File.Exists(source))
+        {
+            if (!string.Equals(Path.GetExtension(source), ".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new TexturePackException("texture_pack_source_unsupported",
+                    "Choose a texture pack folder or a .zip file, got: " + source);
+            }
+            ValidateZipSource(source, limits);
+            return;
+        }
+        ValidateFolderSource(source, limits);
+    }
+
+    private static void ValidateFolderSource(string root, TexturePackLimits limits)
+    {
+        var files = 0;
+        long totalBytes = 0;
+        var pngFiles = 0;
+        var enumeration = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = false,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            ReturnSpecialDirectories = false,
+        };
+        foreach (var path in Directory.EnumerateFiles(root, "*", enumeration))
+        {
+            files++;
+            if (files > limits.MaxFiles)
+            {
+                throw new TexturePackException("texture_pack_too_many_files", "The texture pack contains too many files.");
+            }
+            var info = new FileInfo(path);
+            if (info.Length > limits.MaxFileBytes)
+            {
+                throw new TexturePackException("texture_pack_file_too_large", "Texture pack file is too large: " + Path.GetFileName(path));
+            }
+            totalBytes += info.Length;
+            if (totalBytes > limits.MaxBytes)
+            {
+                throw new TexturePackException("texture_pack_too_large", "The texture pack exceeds the size limit.");
+            }
+            var name = Path.GetFileName(path);
+            if (string.Equals(name, ManifestFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                ValidateManifestSource(path, limits);
+            }
+            else if (IsColourPngName(name))
+            {
+                ValidatePngSignature(path, name);
+                pngFiles++;
+            }
+        }
+        if (pngFiles == 0)
+        {
+            throw new TexturePackException("texture_pack_no_png",
+                "The texture pack contains no usable PNG textures. A pack needs at least one colour PNG (DDS/KTX and normal maps are not supported).");
+        }
+    }
+
+    private static void ValidateZipSource(string path, TexturePackLimits limits)
+    {
+        using var archive = ZipFile.OpenRead(path);
+        var files = 0;
+        long totalBytes = 0;
+        var pngFiles = 0;
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.Name.Length == 0)
+            {
+                continue;
+            }
+            files++;
+            if (files > limits.MaxFiles)
+            {
+                throw new TexturePackException("texture_pack_too_many_files", "The texture pack contains too many files.");
+            }
+            var relative = entry.FullName.Replace('\\', '/');
+            if (relative.StartsWith('/') || relative.Contains("../", StringComparison.Ordinal) || relative.StartsWith("../", StringComparison.Ordinal))
+            {
+                throw new TexturePackException("texture_pack_unsafe_path", "The texture pack .zip contains an unsafe path: " + entry.FullName);
+            }
+            if (entry.Length > limits.MaxFileBytes)
+            {
+                throw new TexturePackException("texture_pack_file_too_large", "Texture pack file is too large: " + entry.FullName);
+            }
+            totalBytes += entry.Length;
+            if (totalBytes > limits.MaxBytes)
+            {
+                throw new TexturePackException("texture_pack_too_large", "The texture pack exceeds the size limit.");
+            }
+            var name = Path.GetFileName(relative);
+            if (string.Equals(name, ManifestFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                using var stream = entry.Open();
+                ValidateManifestStream(stream, entry.Length, limits, entry.FullName);
+            }
+            else if (IsColourPngName(name))
+            {
+                using var stream = entry.Open();
+                ValidatePngSignature(stream, entry.FullName);
+                pngFiles++;
+            }
+        }
+        if (pngFiles == 0)
+        {
+            throw new TexturePackException("texture_pack_no_png",
+                "The texture pack .zip contains no usable PNG textures. A pack needs at least one colour PNG (DDS/KTX and normal maps are not supported).");
+        }
+    }
+
+    private static void ValidateManifestSource(string path, TexturePackLimits limits)
+    {
+        using var stream = File.OpenRead(path);
+        ValidateManifestStream(stream, stream.Length, limits, path);
+    }
+
+    private static void ValidateManifestStream(Stream stream, long length, TexturePackLimits limits, string label)
+    {
+        if (length > limits.MaxManifestBytes)
+        {
+            throw new TexturePackException("texture_pack_manifest_too_large", "pack.json is too large: " + label);
+        }
+        try
+        {
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            var text = reader.ReadToEnd();
+            if (Util.Json.TryParse(text) is null)
+            {
+                throw new TexturePackException("texture_pack_manifest_invalid", "pack.json is not valid JSON: " + label);
+            }
+        }
+        catch (IOException exception)
+        {
+            throw new TexturePackException("texture_pack_manifest_unreadable", "Could not read pack.json (" + label + "): " + exception.Message);
+        }
+    }
+
+    private static bool IsColourPngName(string name) =>
+        name.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+        && !name.Contains(".norm.", StringComparison.OrdinalIgnoreCase);
+
+    private static void ValidatePngSignature(string path, string label)
+    {
+        using var stream = File.OpenRead(path);
+        ValidatePngSignature(stream, label);
+    }
+
+    private static void ValidatePngSignature(Stream stream, string label)
+    {
+        Span<byte> header = stackalloc byte[8];
+        if (stream.Read(header) != header.Length
+            || header[0] != 0x89 || header[1] != 0x50 || header[2] != 0x4E || header[3] != 0x47
+            || header[4] != 0x0D || header[5] != 0x0A || header[6] != 0x1A || header[7] != 0x0A)
+        {
+            throw new TexturePackException("texture_pack_invalid_png", "Not a valid PNG texture: " + label);
+        }
+    }
+
     /// <summary>Import a folder or a .zip file, replacing the previous pack for the game.</summary>
     public static async Task<TexturePackImportResult> ImportAsync(
         string workspaceRoot,

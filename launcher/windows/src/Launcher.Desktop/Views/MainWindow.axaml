@@ -80,8 +80,24 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Classes="card" Width="330" Margin="0,0,14,14">
-                  <Grid RowDefinitions="Auto,*,Auto">
+                <Border Classes="card" Width="330" Margin="0,0,14,14" VerticalAlignment="Top"
+                        ToolTip.Tip="{Binding ContextHint}">
+                  <Border.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="{Binding TextureImportLabel}" Command="{Binding ImportTextureCommand}" />
+                      <MenuItem Header="{Binding TextureRemoveLabel}" Command="{Binding RemoveTexturePackCommand}" IsVisible="{Binding HasTexturePack}" />
+                      <MenuItem Header="{Binding TextureRepushLabel}" Command="{Binding RepushTexturePackCommand}" IsVisible="{Binding CanRepushTextures}" />
+                      <MenuItem Header="{Binding TextureCoverageToggleLabel}" Command="{Binding ToggleTextureCoverageCommand}" IsVisible="{Binding HasTextureCoverage}" />
+                      <Separator />
+                      <MenuItem Header="{Binding UpdateImportLabel}" Command="{Binding ImportUpdateCommand}" />
+                      <MenuItem Header="{Binding UpdateBuildLabel}" Command="{Binding BuildUpdateCommand}" IsVisible="{Binding HasUpdate}" />
+                      <MenuItem Header="{Binding UpdateRemoveLabel}" Command="{Binding RemoveUpdateCommand}" IsVisible="{Binding HasUpdate}" />
+                      <Separator />
+                      <MenuItem Header="{Binding DlcImportLabel}" Command="{Binding ImportDlcCommand}" />
+                      <MenuItem Header="{Binding DlcRemoveLabel}" Command="{Binding RemoveDlcCommand}" IsVisible="{Binding HasDlc}" />
+                    </ContextMenu>
+                  </Border.ContextMenu>
+                  <Grid RowDefinitions="Auto,Auto,Auto">
                     <Grid ColumnDefinitions="Auto,*">
                       <!-- ROM icon extracted from the SMDH (cover.png); placeholder when the ROM has no icon.
                            The display name is read-only: it comes from the ROM's localized titles, never user input. -->
@@ -98,11 +114,11 @@
                       </StackPanel>
                     </Grid>
                     <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="4">
-                      <TextBlock Text="{Binding PackLine}" FontSize="12" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding TexturePackLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding PackLine}" FontSize="12" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" IsVisible="{Binding HasPack}" />
+                      <TextBlock Text="{Binding TexturePackLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" IsVisible="{Binding HasTexturePack}" />
                       <TextBlock Text="{Binding TextureCoverageLine}" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding HasTextureCoverage}" />
-                      <TextBlock Text="{Binding UpdateLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding DlcLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding UpdateLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" IsVisible="{Binding HasUpdate}" />
+                      <TextBlock Text="{Binding DlcLine}" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap" IsVisible="{Binding HasDlc}" />
                       <!-- Build status: cache label when current (accent) or the exact rebuild reason (warning). -->
                       <TextBlock Text="{Binding BuildStatusText}" FontSize="11" TextWrapping="Wrap"
                                  Foreground="{DynamicResource AppAccentBrush}" IsVisible="{Binding IsBuildCurrent}" />
@@ -111,28 +127,11 @@
                       <TextBlock Text="{Binding TitleIdLine}" Classes="caption" />
                       <TextBlock Text="{Binding RomLine}" Classes="caption" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <!-- One Export button (format/location dialog) + destructive Remove; WrapPanel
-                         keeps the row inside the 330 px card at the minimum window width. -->
+                    <!-- Card actions stay minimal: Build/Export/Remove here; texture pack, update
+                         and DLC import/handle actions live in the right-click context menu. -->
                     <WrapPanel Grid.Row="2" Orientation="Horizontal" Margin="0,14,0,0">
                       <Button Content="{Binding BuildNowLabel}" Command="{Binding BuildCommand}" Classes="primary" ToolTip.Tip="{Binding BuildStatusText}" Margin="0,0,8,6" />
                       <Button Content="{Binding ExportLabel}" Command="{Binding ExportCommand}" Classes="ghost" ToolTip.Tip="{Binding BuildStatusText}" Margin="0,0,8,6" />
-                      <Button Content="{Binding TextureImportFolderLabel}" Command="{Binding ImportTextureFolderCommand}" Classes="ghost" Margin="0,0,8,6" />
-                      <Button Content="{Binding TextureImportZipLabel}" Command="{Binding ImportTextureZipCommand}" Classes="ghost" Margin="0,0,8,6" />
-                      <Button Content="{Binding TextureRemoveLabel}" Command="{Binding RemoveTexturePackCommand}" Classes="ghost" IsVisible="{Binding HasTexturePack}" Margin="0,0,8,6" />
-                      <Button Content="{Binding TextureRepushLabel}" Command="{Binding RepushTexturePackCommand}" Classes="ghost" IsVisible="{Binding CanRepushTextures}" Margin="0,0,8,6" />
-                      <Button Content="{Binding TextureCoverageToggleLabel}" Command="{Binding ToggleTextureCoverageCommand}" Classes="ghost" IsVisible="{Binding HasTextureCoverage}" Margin="0,0,8,6" />
-                      <ItemsControl ItemsSource="{Binding TextureCoverageDetailLines}" IsVisible="{Binding ShowTextureCoverage}" Margin="0,0,0,6" MaxWidth="620" HorizontalAlignment="Left">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate>
-                            <TextBlock Text="{Binding}" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" />
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                      <Button Content="{Binding UpdateImportLabel}" Command="{Binding ImportUpdateCommand}" Classes="ghost" Margin="0,0,8,6" />
-                      <Button Content="{Binding UpdateBuildLabel}" Command="{Binding BuildUpdateCommand}" Classes="ghost" IsVisible="{Binding HasUpdate}" Margin="0,0,8,6" />
-                      <Button Content="{Binding UpdateRemoveLabel}" Command="{Binding RemoveUpdateCommand}" Classes="ghost" IsVisible="{Binding HasUpdate}" Margin="0,0,8,6" />
-                      <Button Content="{Binding DlcImportLabel}" Command="{Binding ImportDlcCommand}" Classes="ghost" Margin="0,0,8,6" />
-                      <Button Content="{Binding DlcRemoveLabel}" Command="{Binding RemoveDlcCommand}" Classes="ghost" IsVisible="{Binding HasDlc}" Margin="0,0,8,6" />
                       <Button Content="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" Classes="danger" Margin="0,0,0,6" />
                     </WrapPanel>
                   </Grid>
