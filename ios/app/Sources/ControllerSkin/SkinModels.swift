@@ -348,6 +348,25 @@ public struct SkinItemAsset: Equatable, Decodable {
     }
 }
 
+/// ManicEMU's optional switch-button animation: a spring whose begin/end
+/// frames are relative to the item frame (mapping points). Decoded so the
+/// importer can report it; the 3DS skins in the wild do not use it yet.
+public struct SkinItemAnimation: Equatable, Decodable {
+    public let type: String?
+    public let begin: SkinRect?
+    public let end: SkinRect?
+
+    public init(type: String? = nil, begin: SkinRect? = nil, end: SkinRect? = nil) {
+        self.type = type
+        self.begin = begin
+        self.end = end
+    }
+
+    public var isSupported: Bool {
+        (type ?? "spring") == "spring" && begin != nil && end != nil
+    }
+}
+
 /// A movable thumbstick: the artwork is drawn at this size and follows the
 /// finger inside the item frame.
 public struct SkinThumbstick: Equatable, Decodable {
@@ -378,17 +397,55 @@ public struct SkinItem: Equatable, Decodable {
     public let asset: SkinItemAsset?
     public let thumbstick: SkinThumbstick?
     public let extendedEdges: SkinExtendedEdges?
+    /// ManicEMU switch-button animation (optional, not used by 3DS skins yet).
+    public let animation: SkinItemAnimation?
+    /// ManicEMU switch-button behaviour: the pressed state lasts until the next
+    /// press (optional; only meaningful with a switch animation/selected art).
+    public let selfRetracting: Bool
+    /// ManicEMU sound effect name (optional; the app does not play skin sounds).
+    public let sound: String?
 
     public init(frame: SkinRect,
                 inputs: SkinItemInputs,
                 asset: SkinItemAsset? = nil,
                 thumbstick: SkinThumbstick? = nil,
-                extendedEdges: SkinExtendedEdges? = nil) {
+                extendedEdges: SkinExtendedEdges? = nil,
+                animation: SkinItemAnimation? = nil,
+                selfRetracting: Bool = false,
+                sound: String? = nil) {
         self.frame = frame
         self.inputs = inputs
         self.asset = asset
         self.thumbstick = thumbstick
         self.extendedEdges = extendedEdges
+        self.animation = animation
+        self.selfRetracting = selfRetracting
+        self.sound = sound
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case frame
+        case inputs
+        case asset
+        case thumbstick
+        case extendedEdges
+        case animation
+        case selfRetracting
+        case sound
+    }
+}
+
+extension SkinItem {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        frame = try container.decode(SkinRect.self, forKey: .frame)
+        inputs = try container.decode(SkinItemInputs.self, forKey: .inputs)
+        asset = try container.decodeIfPresent(SkinItemAsset.self, forKey: .asset)
+        thumbstick = try container.decodeIfPresent(SkinThumbstick.self, forKey: .thumbstick)
+        extendedEdges = try container.decodeIfPresent(SkinExtendedEdges.self, forKey: .extendedEdges)
+        animation = try container.decodeIfPresent(SkinItemAnimation.self, forKey: .animation)
+        selfRetracting = try container.decodeIfPresent(Bool.self, forKey: .selfRetracting) ?? false
+        sound = try container.decodeIfPresent(String.self, forKey: .sound)
     }
 }
 

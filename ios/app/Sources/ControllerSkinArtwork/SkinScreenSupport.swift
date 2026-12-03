@@ -8,13 +8,14 @@
 //  SkinScreenIntegration.swift and this file runs in the macOS swiftc test
 //  runner.
 //
-//  The important rule (design 6.7.2, decisions D3/D5/D9):
+//  The important rule (0.5.1 beta6 skin renderer):
 //  - the skin's outputFrame rectangles become a CustomScreenPlacement, which the
 //    existing custom GPU presenter (ABI 8) + zk_present_custom_touch_map already
-//    consume, so no runtime change is needed;
-//  - the presenter keeps each console picture's native shape inside that
-//    rectangle, so the background art must punch the fitted picture rectangle,
-//    not the raw skin rectangle;
+//    consume, so no runtime/FFI change is needed;
+//  - the console picture is stretched to the outputFrame exactly (DeltaSkin
+//    semantics); there is no aspect-fit and the background is not punched with
+//    holes: normal skins draw the background below the picture, translucent
+//    overlay skins draw it above;
 //  - skin artwork mode forces upright rotation, swap off, aspect ignored and
 //    integer scaling off, and disables the screen-layout editor.
 //
@@ -30,14 +31,16 @@ enum SkinScreenSlot: String, CaseIterable, Equatable {
     case bottom
 }
 
-/// One console screen in skin artwork mode: the rectangle the skin designed
-/// (placement, fed to the custom presenter) and the rectangle the presenter
-/// actually fills with the console picture (picture, the placement rectangle
-/// aspect-fitted to the console's native shape; the background hole).
+/// One console screen in skin artwork mode. 0.5.1 beta6: the picture fills the
+/// skin's outputFrame exactly (stretch, DeltaSkin semantics), so placement and
+/// picture are the same rectangle. Kept as two properties because callers and
+/// tests conceptually distinguish "where the skin puts the screen" from "where
+/// the console picture is drawn".
 struct SkinScreenRectPair: Equatable {
     /// The skin's outputFrame, normalised to the game view (0...1).
     let placement: SkinNormalizedRect
     /// The picture rectangle the presenter draws in, normalised to the game view.
+    /// Equal to placement (the format stretches the inputFrame crop into it).
     let picture: SkinNormalizedRect
 
     func placementRect(in container: CGSize) -> CGRect {
@@ -54,8 +57,10 @@ struct SkinScreenRectPair: Equatable {
 struct SkinScreenPresentation: Equatable {
     let top: SkinScreenRectPair
     let bottom: SkinScreenRectPair
-    /// True when SkinGeometry corrected one screen's aspect (6.7.1).
-    let correctedAspect: Bool
+    /// True when a skin outputFrame's aspect differs from the console screen.
+    /// The picture is stretched to the skin rectangle either way; this is only
+    /// diagnostic information carried from SkinGeometry.
+    let hasAspectMismatch: Bool
 
     init?(layout: SkinLayout) {
         guard let screens = layout.screens,
@@ -65,35 +70,19 @@ struct SkinScreenPresentation: Equatable {
               layout.frame.containerSize.height > 0 else {
             return nil
         }
-        let container = layout.frame.containerSize
-        top = SkinScreenRectPair(
-            placement: screens.normalizedTop,
-            picture: SkinNormalizedRect(
-                rect: SkinArtworkGeometry.aspectFittedRect(
-                    screens.top,
-                    nativeAspect: SkinArtworkGeometry.topScreenAspect
-                ),
-                container: container
-            )
-        )
-        bottom = SkinScreenRectPair(
-            placement: screens.normalizedBottom,
-            picture: SkinNormalizedRect(
-                rect: SkinArtworkGeometry.aspectFittedRect(
-                    screens.bottom,
-                    nativeAspect: SkinArtworkGeometry.bottomScreenAspect
-                ),
-                container: container
-            )
-        )
-        correctedAspect = screens.correctedAspect
+        _ = layout.frame.containerSize
+        top = SkinScreenRectPair(placement: screens.normalizedTop,
+                                 picture: screens.normalizedTop)
+        bottom = SkinScreenRectPair(placement: screens.normalizedBottom,
+                                    picture: screens.normalizedBottom)
+        hasAspectMismatch = screens.hasAspectMismatch
     }
 
     func pair(for slot: SkinScreenSlot) -> SkinScreenRectPair {
         slot == .top ? top : bottom
     }
 
-    /// The two background holes (the picture rectangles), in game-view points.
+    /// The two picture rectangles (the skin outputFrames), in game-view points.
     func pictureRects(in container: CGSize) -> [CGRect] {
         [top.pictureRect(in: container), bottom.pictureRect(in: container)]
     }

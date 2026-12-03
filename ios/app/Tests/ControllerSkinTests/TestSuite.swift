@@ -593,6 +593,79 @@ private func geometryTests() {
         tests.expectEqual(layout.backgroundAssetName, "background.pdf")
         tests.expectEqual(layout.assets?.resizable, "background.pdf")
     }
+
+    tests.test("selected item artwork is kept for the pressed state") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 300, y: 700, width: 54, height: 54,
+                              asset: "a.pdf", selectedAsset: "a-selected.pdf")
+            ]))))
+        guard let layout = makeLayout(json), let item = layout.items.first else {
+            tests.fail("layout failed"); return
+        }
+        tests.expectEqual(item.assetName, "a.pdf")
+        tests.expectEqual(item.selectedAssetName, "a-selected.pdf")
+        tests.expect(item.hasArtwork)
+    }
+
+    tests.test("layout exposes translucent and every declared control") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 300, y: 700, width: 54, height: 54),
+                Fixtures.item(inputs: "[\"l2\"]", x: 10, y: 10, width: 30, height: 30),
+                Fixtures.item(inputs: "{\"up\":\"up\",\"down\":\"down\",\"left\":\"left\",\"right\":\"right\"}",
+                              x: 100, y: 700, width: 100, height: 100),
+                Fixtures.item(inputs: "{\"up\":\"leftThumbstickUp\",\"down\":\"leftThumbstickDown\",\"left\":\"leftThumbstickLeft\",\"right\":\"leftThumbstickRight\"}",
+                              x: 20, y: 600, width: 100, height: 100),
+                Fixtures.item(inputs: "{\"x\":\"touchScreenX\",\"y\":\"touchScreenY\"}",
+                              x: 0, y: 300, width: 400, height: 400)
+            ], screens: [
+                Fixtures.screen(x: 0, y: 64, width: 414, height: 248),
+                Fixtures.screen(x: 0, y: 312, width: 414, height: 311)
+            ], translucent: true))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expect(layout.translucent, "translucent must reach the renderer")
+        let declared = layout.declaredControlKeys
+        tests.expect(declared.contains(.buttonA))
+        tests.expect(declared.contains(.buttonZL), "an artless item still declares its control")
+        tests.expect(declared.contains(.dpadUp) && declared.contains(.dpadLeft))
+        tests.expect(declared.contains(.circlePad))
+        tests.expect(!declared.contains(.cStick))
+    }
+
+    tests.test("touch item hit area uses the lower screen outputFrame") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"x\":\"touchScreenX\",\"y\":\"touchScreenY\"}",
+                              x: 10, y: 10, width: 50, height: 50)
+            ], screens: [
+                Fixtures.screen(x: 0, y: 64, width: 414, height: 248),
+                Fixtures.screen(x: 40, y: 273, width: 295, height: 221)
+            ]))))
+        guard let layout = makeLayout(json), let touch = layout.items.first,
+              let bottom = layout.screens?.bottom else {
+            tests.fail("layout failed"); return
+        }
+        tests.expectEqual(touch.kind, .touch)
+        tests.expectEqual(touch.frame, bottom)
+        tests.expectEqual(touch.hitFrame, bottom)
+    }
+
+    tests.test("ManicEMU switch animation and sound fields are decoded") {
+        let animation = "{\"type\":\"spring\",\"begin\":{\"x\":0,\"y\":2,\"width\":20,\"height\":20},\"end\":{\"x\":0,\"y\":18,\"width\":20,\"height\":20}}"
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"menu\"]", x: 200, y: 700, width: 40, height: 20,
+                              animation: animation, selfRetracting: true, sound: "click")
+            ]))))
+        guard let layout = makeLayout(json), let item = layout.items.first else {
+            tests.fail("layout failed"); return
+        }
+        tests.expectEqual(item.animation?.type, "spring")
+        tests.expectEqual(item.animation?.isSupported, true)
+        tests.expectEqual(item.selfRetracting, true)
+        tests.expectEqual(item.animation?.end?.y, 18)
+    }
 }
 
 // MARK: - Screens
@@ -606,11 +679,14 @@ private func screenTests() {
         tests.expectClose(screens.normalizedTop.height, 248.0 / 896.0)
         tests.expectClose(screens.normalizedBottom.y, 312.0 / 896.0)
         tests.expectClose(screens.normalizedBottom.height, 311.0 / 896.0)
-        tests.expectEqual(screens.correctedAspect, false)
+        tests.expectEqual(screens.hasAspectMismatch, false)
         tests.expectEqual(screens.top, CGRect(x: 0, y: 64, width: 414, height: 248))
     }
 
-    tests.test("wrong aspect is corrected to the console shape") {
+    tests.test("an aspect mismatch is reported but the skin rectangle is kept") {
+        // 0.5.1 beta6: the format stretches the picture into outputFrame; the
+        // importer must never move/resize the skin's rectangle (that moved the
+        // picture away from the skin art). A warning is still recorded.
         let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
             portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
                 Fixtures.screen(x: 0, y: 0, width: 400, height: 300),
@@ -619,9 +695,10 @@ private func screenTests() {
         guard let layout = makeLayout(json), let screens = layout.screens else {
             tests.fail("layout failed"); return
         }
-        tests.expectEqual(screens.correctedAspect, true)
-        tests.expectClose(Double(screens.top.height), 400.0 / (400.0 / 240.0), "top keeps 5:3")
-        tests.expectClose(Double(screens.top.width), 400)
+        tests.expectEqual(screens.hasAspectMismatch, true)
+        tests.expectClose(Double(screens.top.width), 400, "the skin rectangle width is kept")
+        tests.expectClose(Double(screens.top.height), 300, "the skin rectangle height is kept")
+        tests.expectClose(Double(screens.top.minY), 0, "the skin rectangle origin is kept")
         tests.expect(layout.warnings.contains { $0.code == .screenAspectMismatch }, "expected aspect warning")
     }
 

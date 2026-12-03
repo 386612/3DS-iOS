@@ -198,6 +198,25 @@ enum SkinArtworkGeometry {
                       height: CGFloat(thumbstick.height) * scale)
     }
 
+    /// How far a movable thumbstick's knob artwork can travel inside the item
+    /// frame, per axis, in game-view points.
+    ///
+    /// The PDF/PNG knob usually carries transparent padding (AtomicPurple: a
+    /// 220 pt page whose visible knob is about 90 pt), so the renderer measures
+    /// the visible content and passes it here. If the knob is larger than the
+    /// frame (or the size is not known yet) the per-axis range clamps to 0 /
+    /// half the frame, never negative.
+    static func thumbstickTravel(frame: CGRect, knobSize: CGSize?) -> CGSize {
+        guard let knobSize,
+              knobSize.width.isFinite, knobSize.height.isFinite,
+              knobSize.width > 0, knobSize.height > 0 else {
+            return CGSize(width: max(frame.width, 1) / 2,
+                          height: max(frame.height, 1) / 2)
+        }
+        return CGSize(width: max(0, (frame.width - knobSize.width) / 2),
+                      height: max(0, (frame.height - knobSize.height) / 2))
+    }
+
     /// One item's artwork extent in game-view points: the item's own frame
     /// unioned with its movable thumbstick artwork over its whole travel (a
     /// thumbstick may be larger than its range frame, e.g. the Atomic circle

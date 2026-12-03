@@ -592,14 +592,20 @@ enum CustomScreenGeometry {
         }
     }
 
+    /// - Parameter stretchesToPlacement: true for skin artwork mode: the skin's
+    ///   outputFrame is the exact picture rectangle (DeltaSkin semantics), so
+    ///   the console picture is stretched into it. false keeps the user custom
+    ///   layout behaviour (native shape fitted inside the rectangle).
     static func presenterNormalisedViewports(
         available: CGSize,
-        placement: CustomScreenPlacement
+        placement: CustomScreenPlacement,
+        stretchesToPlacement: Bool = false
     ) -> (top: CGRect, bottom: CGRect) {
         guard available.width >= 1, available.height >= 1 else { return (.zero, .zero) }
         func fitted(_ source: ScreenRect, native: CGSize) -> CGRect {
             let placed = source.cgRect(in: available)
             guard placed.width > 0, placed.height > 0 else { return .zero }
+            if stretchesToPlacement { return placed }
             let scale = min(placed.width / native.width, placed.height / native.height)
             let size = CGSize(width: native.width * scale, height: native.height * scale)
             return CGRect(x: placed.midX - size.width / 2,

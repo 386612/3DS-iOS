@@ -674,8 +674,12 @@ struct GameView: View {
         let stage = presentationStage(isLandscape)
         let placement = settings.effectiveCustomScreenPlacement(for: orientation,
                                                                 stage: stage)
+        // 0.5.1 beta6: skin outputFrames are the exact picture rectangles
+        // (stretched); the user's own custom layout keeps the native-shape fit.
+        let skinArtwork = isSkinArtworkActive(isLandscape)
+        model.setCustomScreenStretch(skinArtwork)
         model.setCustomScreenPlacement(placement)
-        if isSkinArtworkActive(isLandscape) {
+        if skinArtwork {
             // Device diagnosis for the skin screen-rectangle report: the two
             // normalised rectangles the presenter and the artwork mask share,
             // and the stage they were computed against.

@@ -105,8 +105,12 @@ enum Fixtures {
     static func item(inputs: String,
                      x: Double, y: Double, width: Double, height: Double,
                      asset: String? = nil,
+                     selectedAsset: String? = nil,
                      thumbstick: (name: String, width: Double, height: Double)? = nil,
-                     edges: (top: Double, bottom: Double, left: Double, right: Double)? = nil) -> String {
+                     edges: (top: Double, bottom: Double, left: Double, right: Double)? = nil,
+                     animation: String? = nil,
+                     selfRetracting: Bool? = nil,
+                     sound: String? = nil) -> String {
         var fields: [(String, String)] = [
             ("frame", jsonObject([
                 ("x", number(x)), ("y", number(y)),
@@ -115,7 +119,20 @@ enum Fixtures {
             ("inputs", inputs)
         ]
         if let asset = asset {
-            fields.append(("asset", jsonObject([("normal", "\"\(asset)\"")])))
+            var assetFields: [(String, String)] = [("normal", "\"\(asset)\"")]
+            if let selectedAsset = selectedAsset {
+                assetFields.append(("selected", "\"\(selectedAsset)\""))
+            }
+            fields.append(("asset", jsonObject(assetFields)))
+        }
+        if let animation = animation {
+            fields.append(("animation", animation))
+        }
+        if let selfRetracting = selfRetracting {
+            fields.append(("selfRetracting", selfRetracting ? "true" : "false"))
+        }
+        if let sound = sound {
+            fields.append(("sound", "\"\(sound)\""))
         }
         if let thumbstick = thumbstick {
             fields.append(("thumbstick", jsonObject([
@@ -158,7 +175,8 @@ enum Fixtures {
                             items: [String],
                             screens: [String]? = nil,
                             assets: String? = nil,
-                            extendedEdges: String? = nil) -> String {
+                            extendedEdges: String? = nil,
+                            translucent: Bool? = nil) -> String {
         var fields: [(String, String)] = [
             ("mappingSize", jsonObject([
                 ("width", number(mappingWidth)), ("height", number(mappingHeight))
@@ -171,6 +189,9 @@ enum Fixtures {
         }
         if let extendedEdges = extendedEdges {
             fields.append(("extendedEdges", extendedEdges))
+        }
+        if let translucent = translucent {
+            fields.append(("translucent", translucent ? "true" : "false"))
         }
         return jsonObject(fields)
     }
