@@ -1,0 +1,194 @@
+diff --git a/crates/zakuro-core/src/amiibo.rs b/crates/zakuro-core/src/amiibo.rs
+index ac00bf6..978d68d 100644
+--- a/crates/zakuro-core/src/amiibo.rs
++++ b/crates/zakuro-core/src/amiibo.rs
+@@ -168,12 +168,63 @@ pub fn plaintext_dump(dump: &[u8; TAG_SIZE]) -> [u8; INTERNAL_SIZE] {
+     plain
+ }
+ 
++/// The signature wumiibo's identity-only ("generic") decrypted bins carry at
++/// 0x02: they are a 540-byte file with almost everything zero, the identity
++/// block filled in, and no keys at all.
++const WUMIIBO_MARKER: [u8; 2] = [0x0F, 0xE0];
++
++/// Is this one of wumiibo's identity-only decrypted bins? Its shape is strict on
++/// purpose: the marker at 0x02, the identity block's format version 2 at 0x1E3,
++/// a real character id, and every other byte zero (no page-4 magic 0xA5, no
++/// UID, no appdata or settings). A retail encrypted dump or an arbitrary 540-byte
++/// file has bytes elsewhere and is refused.
++pub fn wumiibo_identity_only(dump: &[u8; TAG_SIZE]) -> bool {
++    if dump[0x02..0x04] != WUMIIBO_MARKER {
++        return false;
++    }
++    // the identity block: a character id, at least, and the format version
++    let identity = &dump[ID_BLOCK_AT..ID_BLOCK_AT + 8];
++    if identity[7] != 2 || (u16::from_le_bytes([identity[0], identity[1]]) == 0) {
++        return false;
++    }
++    dump.iter().enumerate().all(|(at, &byte)| {
++        byte == 0 || (0x02..0x04).contains(&at) || (ID_BLOCK_AT..ID_BLOCK_AT + 8).contains(&at)
++    })
++}
++
+ /// Does a 540-byte file look like the decrypted form instead of a retail dump?
+-/// The internal plaintext has the page-4 magic (0xA5, set when a console sets
+-/// the amiibo up) at 0x28 and the identification block's format version (0x02)
+-/// at 0x1E3; an encrypted retail dump's same bytes are ciphertext, not those.
++/// Two forms are accepted: a full amiitool -d plaintext, which has the page-4
++/// magic (0xA5, set when a console sets the amiibo up) at 0x28 and the
++/// identification block's format version (0x02) at 0x1E3, and wumiibo's
++/// identity-only bin (see wumiibo_identity_only). An encrypted retail dump's
++/// same bytes are ciphertext, not those.
+ pub fn looks_decrypted(dump: &[u8; TAG_SIZE]) -> bool {
+-    dump[0x28] == 0xA5 && dump[0x1E3] == 0x02
++    let full = dump[0x28] == 0xA5 && dump[0x1E3] == 0x02;
++    full || wumiibo_identity_only(dump)
++}
++
++/// wumiibo gives an identity-only decrypted tag a random UID instead of the
++/// zero one its file carries; mix the time, a counter and the identity so two
++/// loads never share a UID.
++fn generated_uid(dump: &[u8; TAG_SIZE]) -> [u8; 8] {
++    use std::sync::atomic::{AtomicU64, Ordering};
++    static COUNTER: AtomicU64 = AtomicU64::new(0);
++    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
++    let nanos = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .map(|elapsed| elapsed.as_nanos() as u64)
++        .unwrap_or(0);
++    let mut hasher = Sha256::new();
++    hasher.update(nanos.to_le_bytes());
++    hasher.update(count.to_le_bytes());
++    hasher.update(&dump[ID_BLOCK_AT..ID_BLOCK_AT + 8]);
++    let digest = hasher.finalize();
++    let mut uid = [0u8; 8];
++    uid.copy_from_slice(&digest[..8]);
++    if uid.iter().all(|&byte| byte == 0) {
++        uid[0] = 1;
++    }
++    uid
+ }
+ 
+ impl Tag {
+@@ -184,9 +235,15 @@ impl Tag {
+ 
+     /// makes a tag from a decrypted 540-byte dump (no keys needed): the first
+     /// 520 bytes are the internal plaintext, as amiitool's -d output and
+-    /// wumiibo's decrypted files carry it
++    /// wumiibo's decrypted files carry it. wumiibo's identity-only bins have no
++    /// UID, so one is generated for them (wumiibo does the same) and the
++    /// appdata/settings stay zero for a title to set up.
+     pub fn new_decrypted(dump: [u8; TAG_SIZE]) -> Tag {
+-        Tag { dump, keys: None, plain: Some(Box::new(plaintext_dump(&dump))) }
++        let mut plain = plaintext_dump(&dump);
++        if wumiibo_identity_only(&dump) {
++            plain[UID_AT..UID_AT + 8].copy_from_slice(&generated_uid(&dump));
++        }
++        Tag { dump, keys: None, plain: Some(Box::new(plain)) }
+     }
+ 
+     pub fn dump(&self) -> &[u8; TAG_SIZE] {
+diff --git a/crates/zakuro-core/src/services/nfc.rs b/crates/zakuro-core/src/services/nfc.rs
+index fea5028..3510cc3 100644
+--- a/crates/zakuro-core/src/services/nfc.rs
++++ b/crates/zakuro-core/src/services/nfc.rs
+@@ -642,4 +642,99 @@ mod tests {
+         amiibo::pack(&keys, &plain, &mut packed);
+         assert!(!amiibo::looks_decrypted(&packed), "an encrypted dump does not look decrypted");
+     }
++
++    /// one of wumiibo's identity-only bins: 540 zero bytes with the 0x0FE0 marker
++    /// at 0x02 and the identity block filled in
++    fn wumiibo_bin(identity: [u8; 8]) -> [u8; amiibo::TAG_SIZE] {
++        let mut dump = [0u8; amiibo::TAG_SIZE];
++        dump[0x02] = 0x0F;
++        dump[0x03] = 0xE0;
++        dump[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8].copy_from_slice(&identity);
++        dump
++    }
++
++    /// Marth / Link / Toon Link identities from the user's wumiibo bin names
++    fn wumiibo_identities() -> [([u8; 8], &'static str); 3] {
++        [
++            ([0x21, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x02], "Marth 000000000b00"),
++            ([0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02], "Link 000000000400"),
++            ([0x01, 0x00, 0x01, 0x00, 0x00, 0x16, 0x00, 0x02], "Toon Link 000100001600"),
++        ]
++    }
++
++    /// wumiibo's identity-only bins are accepted as decrypted tags: their identity
++    /// reaches the plaintext, appdata/settings stay zero and a random UID is made
++    #[test]
++    fn wumiibo_identity_only_bins_are_decrypted_tags() {
++        for (identity, name) in wumiibo_identities() {
++            let dump = wumiibo_bin(identity);
++            assert!(amiibo::looks_decrypted(&dump), "{name} is recognised as a decrypted bin");
++
++            let mut tag = Tag::new_decrypted(dump);
++            let uid = tag.uid();
++            assert!(uid.iter().any(|&byte| byte != 0), "{name} gets a random UID");
++            let plain = tag.plaintext().expect("a wumiibo bin has its plaintext already");
++            assert_eq!(&plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], &identity, "{name} identity");
++            assert_eq!(plain[amiibo::APP_DATA_AT], 0, "{name} appdata starts zero");
++            assert_eq!(plain[amiibo::SETTINGS_AT], 0, "{name} settings start zero");
++            assert!(plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter().any(|&byte| byte != 0));
++
++            // two loads do not share a UID (wumiibo makes a new one each time)
++            let mut other = Tag::new_decrypted(wumiibo_bin(identity));
++            assert_ne!(other.uid(), uid, "{name} loads get different random UIDs");
++
++            // a title's appdata write stays on the in-memory tag
++            let mut changed = *plain;
++            changed[amiibo::APP_DATA_AT] = 0xEE;
++            tag.store_plaintext(&changed);
++            assert_eq!(tag.plaintext().unwrap()[amiibo::APP_DATA_AT], 0xEE);
++            assert_eq!(tag.uid(), uid, "the random UID survives the write");
++        }
++    }
++
++    /// the strict rule still refuses everything else: encrypted dumps, random
++    /// bytes and look-alikes with a bad identity or extra data
++    #[test]
++    fn decrypted_detection_refuses_encrypted_random_and_bad_identity() {
++        // a full amiitool -d plaintext is still accepted
++        let plain = synthetic_plain();
++        let mut full = [0u8; amiibo::TAG_SIZE];
++        full[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
++        assert!(amiibo::looks_decrypted(&full), "the full 0xA5 plaintext is unchanged");
++
++        // an encrypted retail dump is not plaintext
++        let keys = synthetic_keys();
++        let mut packed = [0u8; amiibo::TAG_SIZE];
++        amiibo::pack(&keys, &plain, &mut packed);
++        assert!(!amiibo::looks_decrypted(&packed), "a retail encrypted dump stays refused");
++
++        // random bytes are not plaintext
++        let mut random = [0u8; amiibo::TAG_SIZE];
++        for (i, byte) in random.iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
++        }
++        assert!(!amiibo::looks_decrypted(&random), "random 540 bytes stay refused");
++
++        let good = wumiibo_bin(wumiibo_identities()[0].0);
++        let mut no_marker = good;
++        no_marker[0x02] = 0;
++        no_marker[0x03] = 0;
++        assert!(!amiibo::looks_decrypted(&no_marker), "the 0x0FE0 marker is required");
++
++        let mut bad_version = good;
++        bad_version[amiibo::ID_BLOCK_AT + 7] = 1;
++        assert!(!amiibo::looks_decrypted(&bad_version), "the identity format version must be 2");
++
++        let mut no_identity = good;
++        no_identity[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8].fill(0);
++        assert!(!amiibo::looks_decrypted(&no_identity), "a zeroed identity is refused");
++
++        let mut extra_data = good;
++        extra_data[amiibo::APP_DATA_AT] = 0x11;
++        assert!(!amiibo::looks_decrypted(&extra_data), "a wumiibo look-alike with appdata is refused");
++
++        let mut nonzero_uid = good;
++        nonzero_uid[amiibo::UID_AT] = 1;
++        assert!(!amiibo::looks_decrypted(&nonzero_uid), "a wumiibo look-alike with a UID is refused");
++    }
+ }

@@ -165,8 +165,8 @@ AES-CTR app-data encryption and the app data open/read/write flow.
 
 What the app hands over: a 540-byte dump in one of two forms.
 
-1. **A decrypted dump (needs no keys)**: amiitool's `-d` output, or a
-   wumiibo-compatible decrypted file. It is the 520-byte internal plaintext
+1. **A full decrypted dump (needs no keys)**: amiitool's `-d` output, or a
+   wumiibo-compatible full decrypted file. It is the 520-byte internal plaintext
    followed by the tag's last configuration pages (540 bytes total; the UID and
    identity block are already plaintext). The runtime recognises it by the
    page-4 magic 0xA5 at 0x28 and the identification block's format version 0x02
@@ -175,7 +175,15 @@ What the app hands over: a 540-byte dump in one of two forms.
    obtained from the user's own decrypted amiibo material; nothing secret is
    read by the runtime here. App-data writes a title makes stay on the
    in-memory tag for the session (there is no encrypted dump to re-pack).
-2. **A retail (encrypted) dump plus `keys.bin`** in the same folder: the
+2. **A wumiibo identity-only ("generic") dump (needs no keys)**: a 540-byte
+   file with almost everything zero, the marker 0x0FE0 at 0x02 and the
+   identity block (format version 2) at 0x1DC, and no page-4 magic, UID,
+   appdata or settings. This is what wumiibo's generic bins carry: just the
+   amiibo's identity. The runtime generates the random UID wumiibo would, keeps
+   appdata/settings zero (a title can initialize them) and recognises the form
+   strictly (marker + a real identity + every other byte zero), so an encrypted
+   dump or an arbitrary file is still refused.
+3. **A retail (encrypted) dump plus `keys.bin`** in the same folder: the
    user's own console's amiibo keys in amiitool's 160-byte retail format (the
    data master block of 80 bytes, then the tag block of 80), either raw or as
    320 hex characters (whitespace is ignored). The runtime verifies the tag and
@@ -190,10 +198,10 @@ module uses Nintendo's amiibo master keys to derive a tag's AES/HMAC keys (see
 decrypted form above is the way to use an amiibo; otherwise the runtime refuses
 instead of making something up:
 
-- no keys file and the dump is not the decrypted layout: zk_set_amiibo_path
-  returns -1 and logs "no amiibo keys ... and the dump is not the decrypted
-  (plaintext) format" (the App shows: this needs your own key file or a
-  decrypted dump);
+- no keys file and the dump is neither decrypted form: zk_set_amiibo_path
+  returns -1 and logs "no amiibo keys ... and the dump is not a decrypted
+  (amiitool -d or wumiibo identity-only) format" (the App shows: this needs
+  your own key file or a decrypted dump);
 - malformed keys file: -1 and the parse reason;
 - wrong keys or a damaged retail dump: -1 and "the dump does not verify" (the
   tag HMAC or data HMAC failed);
