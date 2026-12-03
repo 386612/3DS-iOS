@@ -1391,14 +1391,15 @@ final class AppSettings: ObservableObject {
         ) ?? .shippedDefault
         lockSideMenu = Self.bool(defaults, Keys.lockSideMenu, fallback: false)
 
-        // Camera (0.5.1): every camera defaults to the live front camera, so a
-        // phone lying flat still has a picture for testing; no slot is forced to
-        // the back camera (each slot can pick Default/Front/Back explicitly).
-        // Blank slots in stored settings migrate to the new default; explicit
-        // non-blank choices are kept.
+        // Camera (0.5.1): the real CAMU slots show AR titles reading the outer
+        // cameras, so the default is inner blank + both outer slots live front;
+        // each camera can pick Front/Back explicitly and no slot is forced to the
+        // back. Old shipped defaults (all blank / all live-front) and the old
+        // "only inner live" setup migrate to it; explicit non-blank choices are
+        // kept and blank outer slots are filled.
         if let data = defaults.data(forKey: Keys.cameraSettings),
            let decoded = try? JSONDecoder().decode(CameraSettings.self, from: data) {
-            cameraSettings = CameraSettings.migratingBlankSlots(decoded)
+            cameraSettings = CameraSettings.migratingLegacyConfiguration(decoded)
         } else {
             cameraSettings = .shippedDefault
         }

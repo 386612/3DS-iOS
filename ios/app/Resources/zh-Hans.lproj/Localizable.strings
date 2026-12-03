@@ -1371,4 +1371,4 @@
 "That amiibo file is missing." = "找不到该 amiibo 文件。";
 "Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart." = "中文汉化：选简体中文；缺符号可导入主机字体；重启。";
 "Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys." = "Documents/Amiibo 中的解密 540 字节 .bin 文件；点选即加载。导入会复制到此；不处理 keys。";
-"Each camera can use blank, a picture or the live camera; only one is live at a time." = "每路摄像头可用空白、图片或实时摄像头；同一时间只有一个实时摄像头。";
+"Each camera can be blank, a picture or live; one live at a time (camera permission)." = "每路可选空白、图片或实时；同一时间一个实时（需相机权限）。";
