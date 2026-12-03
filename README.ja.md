@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-brightgreen" alt="最新リリース: v0.5.0"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/release-v0.5.1-brightgreen" alt="最新リリース: v0.5.1"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.5.0</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.5.1</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -141,8 +141,8 @@
 
 **設定 → レイアウト → コントローラースキン** では、自分で用意したスキンをインポートできます。**スキンをインポート…** をタップし、ファイル App から `.deltaskin` / `.manicskin` パッケージを選びます。また、ファイル App、AirDrop、その他の App から「3ds2apple で開く」でパッケージを渡すこともできます。パッケージはインポート待ちに入り、設定 → レイアウト → コントローラースキン を開くと自動でインポートが始まります。スキンは縦画面・横画面のどちらか一方だけでも、両方でも使えます。ページにはインストール済みスキンの識別子・元ファイル・サイズ・対応方向・インポート時の注意が表示され、縦画面と横画面それぞれに使うスキンの選択、ファイルの検証、削除ができます。各行にはスキンの小さなプレビューと iPhone/iPad・縦画面/横画面のバッジが表示され、詳細ページの上部にはアートワークと画面レイアウトの大きな読み取り専用プレビューがあります（ゲーム画面は含みません）。
 
-- **コントロールレイアウト**——スキンを選ぶと、その方向のパッドはスキンの位置とサイズに従い、アプリ自身のベクターボタンがそこに描画されます（出荷時の既定レイアウトも同じ方法で導出しています）。スキンが描かないコントロールは組み込みの位置と従来の「非表示のコントロール」「サイズを調整」を使います。表示設定を一度も変更していない場合、スキンを初めて有効にしたときに、そのスキンが描かないコントロールが非表示になります。
-- **スキンのアートワーク**——**スキンのアートワークを使用** をオンにすると、スキンの背景とボタンのアートワークがフルブリードのステージに描画され、2 つのゲーム画面がスキンの描く矩形に配置されます（画面部分はアートワークをくり抜きます）。この間、画面はスキンの矩形に従います。画面の回転と上下画面の入れ替えは使えず、画面アスペクトと整数スケーリングは無視され、バーチャルコントロールは編集できません——スキン自身のヒット領域が使われ、サイズ変更はスキンが描かないコントロールだけに効きます。自分の画面レイアウト設定は保持され、オフにすると再び適用されます。スキンは引き続きコントロールの位置だけを提供します。
+- **コントロールレイアウト**——スキンを選ぶと、その方向のパッドはスキンの位置とサイズに従い、入力はスキン自身のヒット領域が担当します。スキンが宣言するだけでアートワークを持たないコントロールはアプリのベクターボタンにフォールバックせず、何も描画しません（スキンの背景アートが外観を担います）。アプリのベクターボタンは、スキンがまったく宣言しないコントロール向けの任意のフォールバック（既定はオフ）です。表示設定を一度も変更していない場合、スキンを初めて有効にしたときにスキンが覆うアプリ側コントロールが非表示になります。
+- **スキンのアートワーク**——**スキンのアートワークを使用** をオンにすると完全なスキンレンダラーになります：スキンの背景が画面の周囲に描画され（通常スキンは outputFrame で 2 画面分をくり抜き、半透明オーバーレイスキンは自身のアルファを保ちます）、ゲーム画面はその outputFrame へ正確にストレッチされ（アスペクト不一致は警告のみで補正しません）、スキンの PDF/PNG コントロールアートが通常/選択状態で描画され、サムスティックの knob は見えている内容に基づいて移動します。ManicEMU の切り替えフィールド（spring、selfRetracting、sound）とスキンの十字キー方向名も認識されます。アートワークモードが外観を所有し、有効にするとアプリの **バーチャルコントロールを表示** はオフになり、スキンが宣言しないコントロールにはアプリのボタンがありません。有効中は画面の回転・画面の入れ替え・カスタム画面レイアウトは使えません（レイアウト設定は保持され、オフにすると再適用されます）。画面アスペクトと整数スケーリングは無視されます。手動で **バーチャルコントロールを表示** をオンに戻すと、出荷時の既定コントロールが中央に 1 つのクラスタとして表示され、移動・サイズ変更できます。アートワークモードをオフにすると自動非表示状態に戻ります。タッチ判定は下画面の outputFrame を使います。
 - **自分のファイルを、この端末の中だけに**——アプリはスキンを同梱せず、ダウンロードも配布も行いません。インポートしたパッケージはアプリ自身のデータコンテナ（iCloud バックアップ対象外）に保存され、インポート時に検証されます（ZIP の安全性、`info.json` スキーマ、1 パッケージ 64 MiB / 展開後 128 MiB / 256 エントリの上限、最大 50 スキン）。一覧にはスキンが対応する端末（iPhone / iPad）が表示され、方向ごとのレイアウトがないスキンはその方向で有効にできません。画面を覆うスキン項目はタッチ入力を奪わず、未対応・不明なスキン入力は無視されてインポート時の注意に表示されます。インポートするスキンの使用権があることを確認してください。
 
 ## テクスチャパック
@@ -175,7 +175,7 @@
 
 ## カメラ画像とデバイスカメラ
 
-**設定 → カメラ** には、エミュレートされた 3 つのカメラそれぞれのグループがあります——**内側カメラ**、**外側左カメラ**、**外側右カメラ**。カメラごとに **カメラ画像ソース**——**空白**（黒いフレーム）、写真ライブラリから選ぶ **画像**、このデバイスの **カメラ** のライブ映像——と **画像の反転**（なし、左右反転、上下反転、両方）、およびライブカメラ用の実カメラ **カメラデバイス**（前面、背面、背面超広角、背面望遠。出荷時の既定は内側カメラが空白、2 つの外側カメラがライブの前面カメラ）を設定できます。画像は端末上でデコード・反転され、ゲーム読み込み時にランタイムへ渡されるため、変更は次回の読み込みから反映されます。ライブカメラは初回使用時にカメラ権限を要求し、ゲームと同時に開始して約 12fps で表示し、ゲーム終了またはアプリがバックグラウンドへ移ると停止します。権限が拒否された場合は黒いフレームのままになり、ページからシステム設定へのショートカットを開けます。このデバイスは同時に 1 つの実カメラしかキャプチャできないため、内側と外側のカメラの両方がライブカメラを使う場合は背面カメラが優先され、もう一方は黒いフレームになります——両方必要なときは一方に画像を使ってください。アップロードは行いません。画像もライブ映像も端末内に留まります。
+**設定 → カメラ** には、エミュレートされた 3 つのカメラそれぞれのグループがあります——**内側カメラ**、**外側左カメラ**、**外側右カメラ**。カメラごとに **カメラ画像ソース**——**空白**（黒いフレーム）、写真ライブラリから選ぶ **画像**、このデバイスの **カメラ** のライブ映像——と **画像の反転**（なし、左右反転、上下反転、両方）、およびライブカメラ用の実カメラ **カメラデバイス**（前面、背面、背面超広角、背面望遠。出荷時の既定は内側カメラが空白、2 つの外側カメラがライブの前面カメラ）を設定できます。画像は端末上でデコード・反転され、ゲーム読み込み時にランタイムへ渡されるため、変更は次回の読み込みから反映されます。ライブカメラは初回使用時にカメラ権限を要求し、ゲームと同時に開始して約 12fps で表示し、ゲーム終了またはアプリがバックグラウンドへ移ると停止します。権限が拒否された場合は黒いフレームのままになり、ページからシステム設定へのショートカットを開けます。このデバイスは同時に 1 つの実カメラしかキャプチャできないため、内側と外側のカメラの両方がライブカメラを使う場合は背面カメラが優先され、もう一方は黒いフレームになります——両方必要なときは一方に画像を使ってください。カメラ映像はインターフェースの回転に追従します。アップロードは行いません。画像もライブ映像も端末内に留まります。
 
 ## Amiibo
 

@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-brightgreen" alt="最新版本：v0.5.0"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/release-v0.5.1-brightgreen" alt="最新版本：v0.5.1"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.5.0</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.5.1</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -138,8 +138,8 @@
 
 **设置 → 布局 → 控制器皮肤** 可导入你自备的皮肤：点 **导入皮肤…**，从「文件」App 选择 `.deltaskin` 或 `.manicskin` 包。也可以在「文件」、AirDrop 或其他 App 里选择「用 3ds2apple 打开」把包交给 App：它会进入导入队列，之后打开 设置 → 布局 → 控制器皮肤 就会自动开始导入。一个皮肤可以只为竖屏或横屏之一提供布局，也可以两者都有；页面会列出已安装皮肤的标识、来源文件、大小、支持的方向与导入说明，并可为竖屏、横屏分别选择皮肤、校验文件或删除。每一行都显示皮肤的小预览图与 iPhone/iPad、竖屏/横屏徽标；详情页顶部是只读的大预览（皮肤美术与屏幕布局，不含游戏画面）。
 
-- **按键布局**——选中皮肤后，该方向的虚拟按键位置与尺寸改用皮肤几何，App 仍在这些位置绘制自己的矢量按钮（当前出厂默认布局也是用同样方式换算的）。皮肤没画的控件保留内置位置与原有的「隐藏的按键」「调整大小」选项；若你从未改动过显隐设置，首次启用皮肤时，该皮肤没画的那些控件会一并隐藏。
-- **皮肤美术**——打开 **使用皮肤美术** 后，皮肤背景与按键美术会铺在整屏舞台上，两块游戏屏幕放到皮肤绘制的矩形里，美术在屏幕处挖空。开启期间画面跟随皮肤矩形：屏幕旋转与上下屏交换不可用，画面比例适配与整数缩放被忽略，虚拟按键不可编辑——改用皮肤自带的命中区，大小缩放只作用于皮肤没画的控件。你自己的屏幕布局设置会保留，关闭开关后重新生效；此时皮肤仍只提供按键位置。
+- **按键布局**——选中皮肤后，该方向的虚拟按键位置与尺寸改用皮肤几何，输入由皮肤自带的命中区负责。皮肤只声明、不提供美术的控件不再回退 App 矢量按钮（由皮肤背景美术决定外观）；App 矢量按钮只作为皮肤完全未声明控件的可选回退（默认关闭）。若你从未改动过显隐设置，首次启用皮肤时会隐藏被皮肤覆盖的 App 控件。
+- **皮肤美术**——打开 **使用皮肤美术** 即启用完整皮肤渲染：皮肤背景绘制在画面周围（普通皮肤按 outputFrame 为两块屏幕挖洞，半透明覆盖皮肤保留自身透明度），游戏画面精确拉伸到该 outputFrame（宽高比不符只报告警告、不修正）；皮肤内的 PDF/PNG 控件美术按普通/按下状态绘制，摇杆 knob 按可见内容计算并移动；ManicEMU 的切换字段（spring、selfRetracting、sound）与皮肤十字键方向名会被识别。美术模式接管外观：进入时会关闭 App 的 **显示虚拟按键** 开关，皮肤未声明的控件没有 App 按钮；开启期间屏幕旋转、上下屏交换与自定义屏幕布局不可用（你的布局设置会保留，关闭后再生效），画面比例与整数缩放被忽略。若手动重新打开 **显示虚拟按键**，App 会以居中的默认按键簇显示，可移动与调整大小；关闭美术模式后恢复自动隐藏状态。触摸命中使用下屏的 outputFrame。
 - **自备文件、只留在本机**——App 不内置、不下载也不分发任何皮肤。导入的包保存在 App 自己的数据容器内（不参与 iCloud 备份），导入时会完整校验（ZIP 安全性、`info.json` schema、单包 64 MiB / 解压后 128 MiB / 256 个条目的上限，最多安装 50 个皮肤）。列表会标明皮肤覆盖 iPhone / iPad 中的哪些设备；没有对应方向布局的皮肤无法在该方向启用；覆盖在下屏上的皮肤条目不会抢走触屏；不支持或未知的皮肤输入会被忽略并写进导入说明。请确保你拥有所导入皮肤的使用权。
 
 ## 纹理包
@@ -171,7 +171,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ## 摄像头图片与实体摄像头
 
-**设置 → 摄像头** 为三路模拟摄像头各提供一组——**内置摄像头**、**外置左摄像头**、**外置右摄像头**。三路出厂均为**空白**；每路都可选自己的**摄像头图像来源**（相册**图片**或本设备**摄像头**实时画面）与**图像翻转**（无、水平翻转、垂直翻转、双向翻转）。选择实时画面时每路还可选**前置 / 后置**（内置默认前置，两路外置默认后置）。相机权限只在选择实时画面时请求，页面打开时没有常驻提示或权限状态行；被拒绝时该路保持空白并提供系统设置入口。图片在设备上解码、翻转，并在游戏加载时交给运行时，因此图片改动从下次加载起生效。实时摄像头随游戏启动，以约 12fps 显示画面，游戏关闭或 App 进入后台即停止。本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准、另一路显示空白画面——两路都需要时请给其中一路使用图片。所有内容都不会上传：图片和实时画面只留在你的设备上。
+**设置 → 摄像头** 为三路模拟摄像头各提供一组——**内置摄像头**、**外置左摄像头**、**外置右摄像头**。三路出厂均为**空白**；每路都可选自己的**摄像头图像来源**（相册**图片**或本设备**摄像头**实时画面）与**图像翻转**（无、水平翻转、垂直翻转、双向翻转）。选择实时画面时每路还可选**前置 / 后置**（内置默认前置，两路外置默认后置）。相机权限只在选择实时画面时请求，页面打开时没有常驻提示或权限状态行；被拒绝时该路保持空白并提供系统设置入口。图片在设备上解码、翻转，并在游戏加载时交给运行时，因此图片改动从下次加载起生效。实时摄像头随游戏启动，以约 12fps 显示画面，游戏关闭或 App 进入后台即停止。本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准、另一路显示空白画面——两路都需要时请给其中一路使用图片。相机画面会跟随界面方向旋转。所有内容都不会上传：图片和实时画面只留在你的设备上。
 
 ## Amiibo
 
