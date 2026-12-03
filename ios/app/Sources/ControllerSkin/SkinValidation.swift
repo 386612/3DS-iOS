@@ -547,6 +547,10 @@ public enum SkinValidator {
                                      "only one screen is mapped; the artwork screen layout is unavailable"))
         }
 
+        // 3DS: only outputFrame is validated/used. inputFrame is a DS-style
+        // framebuffer crop in many 3DS skins (e.g. 300x400) and must never be
+        // compared with the console aspect or reject the skin (0.5.1 beta6
+        // regression).
         for (index, screen) in screens.enumerated() {
             let screenField = field + "[\(index)].outputFrame"
             let rect = screen.outputFrame
@@ -568,7 +572,7 @@ public enum SkinValidator {
             if rect.aspect > 0, abs(rect.aspect / expected - 1) > options.screenAspectTolerance {
                 warnings.append(.warning(
                     .screenAspectMismatch, screenField,
-                    "aspect \(String(format: "%.3f", rect.aspect)) differs from the console's \(String(format: "%.3f", expected)); the importer corrects it"
+                    "aspect \(String(format: "%.3f", rect.aspect)) differs from the console's \(String(format: "%.3f", expected)); the picture is stretched to the skin rectangle"
                 ))
             }
         }

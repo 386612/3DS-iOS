@@ -530,6 +530,13 @@ public enum SkinGeometry {
 
     // MARK: Screens
 
+    /// 3DS screen rectangles. Only outputFrame is authoritative: the format's
+    /// inputFrame describes a crop of a single emulator framebuffer (DS-style
+    /// values appear in real 3DS ManicSkins, e.g. a 300x400 bottom inputFrame),
+    /// while the 3DS renders the two screens as independent textures. The
+    /// inputFrame is therefore decoded for diagnostics and never used for
+    /// geometry or aspect checks (0.5.1 beta6 regression: an inputFrame aspect
+    /// must never reject an otherwise valid skin).
     private static func screenLayout(orientation: SkinOrientation,
                                      frame: SkinFrame,
                                      container: CGSize,

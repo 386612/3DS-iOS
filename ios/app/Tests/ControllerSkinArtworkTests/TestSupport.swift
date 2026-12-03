@@ -131,8 +131,15 @@ enum Fixtures {
                                    options: options)
     }
 
-    static func screen(x: Double, y: Double, width: Double, height: Double) -> SkinScreen {
-        SkinScreen(outputFrame: SkinRect(x: x, y: y, width: width, height: height))
+    static func screen(x: Double, y: Double, width: Double, height: Double,
+                       inputWidth: Double? = nil, inputHeight: Double? = nil) -> SkinScreen {
+        let output = SkinRect(x: x, y: y, width: width, height: height)
+        guard let inputWidth = inputWidth, let inputHeight = inputHeight else {
+            return SkinScreen(outputFrame: output)
+        }
+        return SkinScreen(outputFrame: output,
+                          inputFrame: SkinRect(x: 0, y: 0,
+                                               width: inputWidth, height: inputHeight))
     }
 
     static func buttonItem(x: Double, y: Double, width: Double, height: Double,

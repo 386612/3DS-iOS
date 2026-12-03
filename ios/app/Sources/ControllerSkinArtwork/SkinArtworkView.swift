@@ -163,12 +163,20 @@ struct SkinBackgroundLayerView: View {
     let packageDirectory: URL
     var renderer: SkinAssetRenderer = .shared
     var opacityScale: Double = 1.0
+    /// The skin outputFrames to punch out of the background (normal skins: the
+    /// skin art is an opaque overlay around the game picture, so the picture
+    /// must show through those holes). Empty means "draw the whole background"
+    /// (translucent overlay skins: their own alpha lets the picture through).
+    var holes: [CGRect] = []
 
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
 
     private var container: CGSize { layout.frame.containerSize }
     private var clampedOpacity: Double { min(max(opacityScale, 0), 1) }
+    private var clampedHoles: [CGRect] {
+        holes.filter { $0.width > 0.5 && $0.height > 0.5 && $0.width.isFinite && $0.height.isFinite }
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -186,6 +194,7 @@ struct SkinBackgroundLayerView: View {
         .frame(width: max(container.width, 1),
                height: max(container.height, 1),
                alignment: .topLeading)
+        .mask(SkinBackgroundHoleMask(holes: clampedHoles))
         .opacity(clampedOpacity)
         .animation(.easeOut(duration: 0.12), value: image != nil)
         .task(id: loadKey) { await load() }
@@ -206,6 +215,38 @@ struct SkinBackgroundLayerView: View {
                                                       displayScale: displayScale)
         guard !Task.isCancelled else { return }
         image = rendered
+    }
+}
+
+/// The even-odd mask for a normal skin's background: the whole layer minus the
+/// two skin outputFrame rectangles (where the stretched game picture is drawn).
+/// Translucent overlay skins pass no holes and keep the whole layer so their own
+/// alpha shows the picture through.
+private struct SkinBackgroundHoleMask: View {
+    let holes: [CGRect]
+
+    var body: some View {
+        if holes.isEmpty {
+            Rectangle().fill(Color.white)
+        } else {
+            SkinHolesShape(holes: holes).fill(Color.white, style: FillStyle(eoFill: true))
+        }
+    }
+}
+
+private struct SkinHolesShape: Shape {
+    let holes: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(rect)
+        for hole in holes {
+            let clipped = hole.intersection(rect)
+            if !clipped.isNull, clipped.width > 0, clipped.height > 0 {
+                path.addRect(clipped)
+            }
+        }
+        return path
     }
 }
 
