@@ -324,7 +324,8 @@ The shell can be driven headlessly without tapping:
   away, for headless screenshots.
 - `-openLayoutPicker landscape|portrait` opens that direction's layout radio
   picker straight away, for headless screenshots of the picker itself (the
-  picker is otherwise hosted by the Settings choice row and the in-game menu).
+  picker is otherwise hosted by the Settings choice row; the in-game Landscape
+  screen layout page draws the same six choices inline).
 - `-openCustomLayoutPage landscape|portrait` opens the numeric custom layout
   page for that direction, for headless screenshots of the percent fields.
 - `-openLayoutEditor screen|control` opens one of the two full-screen layout
@@ -520,7 +521,7 @@ running game.
 
 | Setting | Values | Behaviour |
 |---|---|---|
-| Landscape screen layout | Large screen (default) / Single screen / Side by side / Hybrid / Original / Custom layout | The **landscape** choice, selected inline from the row's picker; the in-game Landscape screen layout page shows the same six choices plus both custom layout entries. All six choices apply immediately; the first five are `CAMetalLayer` presenter arrangements: **Large screen** = upper screen 400x240 at the left with the lower screen scaled by 1/2.25 at its upper right (ABI 5); **Single screen** = upper screen maximised; **Side by side** = both screens side by side at their native sizes; **Hybrid** = upper screen 400x240 at the left with the small upper screen above the small lower screen in the right column (ABI 6); **Original** = native stack. Every landscape arrangement is top-aligned in the game view (no black band above the screens) and horizontally centred; aspect ratio and integer scaling are unchanged. **Custom layout** uses the numeric custom rectangles on the readback path, so it applies from the next game load. The arrangements are described under "Editable layouts". |
+| Landscape screen layout | Large screen (default) / Single screen / Side by side / Hybrid / Original / Custom layout | The **landscape** choice, selected inline from the row's picker; the in-game Landscape screen layout page shows the same six choices; the custom layout entries live only on the Settings → Layout page. All six choices apply immediately; the first five are `CAMetalLayer` presenter arrangements: **Large screen** = upper screen 400x240 at the left with the lower screen scaled by 1/2.25 at its upper right (ABI 5); **Single screen** = upper screen maximised; **Side by side** = both screens side by side at their native sizes; **Hybrid** = upper screen 400x240 at the left with the small upper screen above the small lower screen in the right column (ABI 6); **Original** = native stack. Every landscape arrangement is top-aligned in the game view (no black band above the screens) and horizontally centred; aspect ratio and integer scaling are unchanged. **Custom layout** uses the numeric custom rectangles on the readback path, so it applies from the next game load. The arrangements are described under "Editable layouts". |
 | Portrait screen layout | Default (default) / Original / Custom layout | The separate **portrait** choice, selected from its own radio picker. **Default** is the top-full-width presenter arrangement (upper 400x240 above the lower screen scaled to 400x300, ABI 7); **Original** uses the presenter's native stack; both apply immediately. **Custom layout** uses the numeric custom rectangles on the readback path and applies from the next game load. |
 | Custom layouts | Landscape custom layout / Portrait custom layout | Each row opens a numeric page for that direction: sections **Upper screen** and **Lower screen**, each with **X position**, **Y position**, **Width** and **Height** as integer percentages of the game view (0–100). The page edits the existing `CustomScreenLayout` archive (archive version 3; older archives migrate on read) and applies from the next game load; **Edit by dragging** opens the full-screen drag editor for the same direction. The shipped defaults are the placements measured from the reference screenshots. |
 | Rotate screen clockwise | off / on | Immediately. Turns the screens inside their area, e.g. the stacked console becomes two columns (480×400) a quarter turn clockwise. The touchscreen is mapped back into the screen's own pixels; the same stored switch is shown in the in-game menu. |
@@ -726,7 +727,7 @@ hint sits above it and the empty area stays inert) saves the current direction's
   clamp to 1.0.
 - **Screens: landscape choice.** Settings → Layout → **Landscape screen layout**
   shows the current landscape choice (the in-game menu's Landscape screen layout
-  page hosts the same six choices plus both custom layout entries); the row's
+  page hosts the same six choices; the two custom layout pages are on the Settings page only); the row's
   picker offers the six landscape layouts in this order:
   - **Large screen** (default) - the upper screen 400x240 at the left and the
     lower screen scaled by 1/2.25 at its upper right (presenter
