@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -88,6 +89,32 @@ public partial class App : Application
                         {
                             viewModel.SeedDeveloperSmokeFixtures(smokeFixture);
                             await Task.Delay(200);
+                        }
+                        // 0.5.1 card rules: update and DLC imports must always report the same
+                        // enabled state (one greyed while the other is clickable was the bug).
+                        if (viewModel.Games.Count > 0)
+                        {
+                            var row = viewModel.Games[0];
+                            var parity = row.ImportUpdateCommand.CanExecute(null) == row.ImportDlcCommand.CanExecute(null);
+                            Console.Out.WriteLine("ui-smoke: update/DLC import rule parity " + (parity ? "OK" : "MISMATCH"));
+                        }
+                        if (string.Equals(Environment.GetEnvironmentVariable("THREEDS2APPLE_UI_SMOKE_OPEN_MENU"), "1", StringComparison.Ordinal)
+                            && desktop.MainWindow is { } menuWindow)
+                        {
+                            var card = menuWindow.GetVisualDescendants().OfType<Border>().FirstOrDefault(border => border.ContextMenu is not null);
+                            if (card?.ContextMenu is { } menu)
+                            {
+                                menu.Open(card);
+                                await Task.Delay(200);
+                                foreach (var item in menu.Items.OfType<MenuItem>())
+                                {
+                                    Console.Out.WriteLine("ui-smoke: menu '" + item.Header + "' enabled=" + item.IsEnabled + " visible=" + item.IsVisible);
+                                }
+                            }
+                            else
+                            {
+                                Console.Out.WriteLine("ui-smoke: context menu not found on a card");
+                            }
                         }
                         if (string.Equals(Environment.GetEnvironmentVariable("THREEDS2APPLE_UI_SMOKE_OPEN_EXPORT"), "1", StringComparison.Ordinal))
                         {

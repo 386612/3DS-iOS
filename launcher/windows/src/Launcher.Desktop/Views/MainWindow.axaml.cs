@@ -1,4 +1,6 @@
 using System.Collections.Specialized;
+using Avalonia;
+using Avalonia.Layout;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
@@ -194,8 +196,13 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Library texture pack: a folder or a .zip file, chosen by the button that was pressed.</summary>
-    private async void OnTexturePackImportRequested(GameRow row, bool zip)
+    /// <summary>
+    /// Library texture pack: ONE entry point. The user picks the source kind (folder or
+    /// .zip) in a small dialog, then the native picker; the pre-flight validation and the
+    /// final import happen in the view model, so a bad pack fails with a clear error while
+    /// the previous pack (and its context-menu Remove item) stays untouched.
+    /// </summary>
+    private async void OnTexturePackImportRequested(GameRow row)
     {
         try
         {
@@ -203,11 +210,17 @@ public partial class MainWindow : Window
             {
                 return;
             }
-            if (zip)
+            var kind = await ChooseTexturePackSourceAsync(viewModel);
+            if (kind is null)
+            {
+                return;
+            }
+            string? path = null;
+            if (kind == "zip")
             {
                 var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                 {
-                    Title = viewModel.L.TextureImportZipLabel,
+                    Title = viewModel.L.TextureImportChooseZip,
                     AllowMultiple = false,
                     FileTypeFilter = new[]
                     {
@@ -215,28 +228,78 @@ public partial class MainWindow : Window
                         FilePickerFileTypes.All,
                     },
                 });
-                if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
-                {
-                    await viewModel.ImportTexturePackAsync(row, path);
-                }
+                path = files.Count > 0 ? files[0].TryGetLocalPath() : null;
             }
             else
             {
                 var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
                 {
-                    Title = viewModel.L.TextureImportFolderLabel,
+                    Title = viewModel.L.TextureImportChooseFolder,
                     AllowMultiple = false,
                 });
-                if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path)
-                {
-                    await viewModel.ImportTexturePackAsync(row, path);
-                }
+                path = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+            }
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await viewModel.ImportTexturePackAsync(row, path);
             }
         }
         catch (Exception exception)
         {
             ViewModel?.Log("texture pack picker failed: " + exception.Message);
         }
+    }
+
+    /// <summary>Small source-kind chooser for the single "Import texture…" action.</summary>
+    private async Task<string?> ChooseTexturePackSourceAsync(MainViewModel viewModel)
+    {
+        var dialog = new Window
+        {
+            Title = viewModel.L.TextureImportChooseTitle,
+            Width = 380,
+            Height = 230,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        string? choice = null;
+        var folder = new Button
+        {
+            Content = viewModel.L.TextureImportChooseFolder,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        folder.Click += (_, _) => { choice = "folder"; dialog.Close(); };
+        var zip = new Button
+        {
+            Content = viewModel.L.TextureImportChooseZip,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        zip.Click += (_, _) => { choice = "zip"; dialog.Close(); };
+        var cancel = new Button
+        {
+            Content = viewModel.L.ExportCancel,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        cancel.Click += (_, _) => dialog.Close();
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(18),
+            Spacing = 10,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = viewModel.L.TextureImportChooseTitle,
+                    FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                },
+                folder,
+                zip,
+                cancel,
+            },
+        };
+        await dialog.ShowDialog(this);
+        return choice;
     }
 
     private async void OnBrowseExportDestinationRequested(bool isIpa)

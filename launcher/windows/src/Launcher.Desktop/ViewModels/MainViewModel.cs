@@ -34,12 +34,14 @@ public sealed class GameRow : ObservableObject
         RemoveCommand = new AsyncRelayCommand(() => _owner.RemoveGameAsync(this), () => !_owner.IsBusy);
         BuildCommand = new AsyncRelayCommand(() => _owner.BuildGameAsync(this), () => !_owner.IsBusy);
         ExportCommand = new RelayCommand(() => _owner.OpenExportDialog(this), () => !_owner.IsBusy && HasRealPack);
-        ImportTextureFolderCommand = new RelayCommand(() => _owner.RequestTexturePackImport(this, zip: false), () => !_owner.IsBusy);
-        ImportTextureZipCommand = new RelayCommand(() => _owner.RequestTexturePackImport(this, zip: true), () => !_owner.IsBusy);
-        ImportUpdateCommand = new RelayCommand(() => _owner.RequestUpdateImport(this), () => !_owner.IsBusy);
+        ImportTextureCommand = new RelayCommand(() => _owner.RequestTexturePackImport(this), () => !_owner.IsBusy);
+        // Update and DLC imports share one rule (LibrarySideDataPolicy) and both commands are
+        // refreshed together in RaiseCommandStates, so they can never show one greyed and one
+        // clickable for the same card state.
+        ImportUpdateCommand = new RelayCommand(() => _owner.RequestUpdateImport(this), () => LibrarySideDataPolicy.CanImport(_owner.IsBusy));
         RemoveUpdateCommand = new AsyncRelayCommand(() => _owner.RemoveUpdateAsync(this), () => !_owner.IsBusy && HasUpdate);
         BuildUpdateCommand = new AsyncRelayCommand(() => _owner.BuildUpdateAsync(this), () => !_owner.IsBusy && HasUpdate);
-        ImportDlcCommand = new RelayCommand(() => _owner.RequestDlcImport(this), () => !_owner.IsBusy);
+        ImportDlcCommand = new RelayCommand(() => _owner.RequestDlcImport(this), () => LibrarySideDataPolicy.CanImport(_owner.IsBusy));
         RemoveDlcCommand = new AsyncRelayCommand(() => _owner.RemoveDlcAsync(this), () => !_owner.IsBusy && HasDlc);
         RemoveTexturePackCommand = new AsyncRelayCommand(() => _owner.RemoveTexturePackAsync(this), () => !_owner.IsBusy && HasTexturePack);
         RepushTexturePackCommand = new AsyncRelayCommand(() => _owner.RepushTexturePackAsync(this), () => !_owner.IsBusy && CanRepushTextures);
@@ -98,6 +100,8 @@ public sealed class GameRow : ObservableObject
 
     public bool IsPushed => Entry.PushedAt is not null;
 
+    public bool HasPack => Entry.Pack is not null;
+
     public string PackLine => Entry.Pack is null
         ? string.Empty
         : Entry.Pack.IsPlaceholder
@@ -105,6 +109,9 @@ public sealed class GameRow : ObservableObject
             : Loc.T("library.card.pack.built", FormatBytes(Entry.Pack.Bytes));
 
     public string RemoveLabel => Loc.T("library.card.remove");
+
+    /// <summary>One-line hint for the right-click menu.</summary>
+    public string ContextHint => Loc.T("library.card.contextHint");
 
     /// <summary>Optional Citra/Azahar texture pack; local user data pushed next to the ROM.</summary>
     public bool HasTexturePack => Entry.TexturePack is not null;
@@ -202,8 +209,8 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(TextureCoverageToggleLabel));
     }
 
-    public string TextureImportFolderLabel => Loc.T("library.texture.import.folder");
-    public string TextureImportZipLabel => Loc.T("library.texture.import.zip");
+    /// <summary>One texture entry point: the handler lets the user pick a folder or a .zip.</summary>
+    public string TextureImportLabel => Loc.T("library.texture.import");
     public string TextureRemoveLabel => Loc.T("library.texture.remove");
     public string TextureRepushLabel => Loc.T("library.texture.repush");
 
@@ -216,7 +223,7 @@ public sealed class GameRow : ObservableObject
               ? Loc.T("library.update.aotPending")
               : Loc.T("library.update.aotBuilt", Entry.Update.AotPackSha256 is { Length: >= 12 } sha ? sha[..12] : "?"));
 
-    public string UpdateImportLabel => Loc.T("library.update.import");
+    public string UpdateImportLabel => Loc.T(LibrarySideDataPolicy.ImportLabelKey("update", HasUpdate));
     public string UpdateRemoveLabel => Loc.T("library.update.remove");
     public string UpdateBuildLabel => Loc.T("library.update.build");
 
@@ -232,18 +239,17 @@ public sealed class GameRow : ObservableObject
             Entry.Dlc[0].Version.ToString(CultureInfo.InvariantCulture),
             FormatBytes(Entry.Dlc.Sum(item => item.CiaBytes)));
 
-    public string DlcImportLabel => Loc.T("library.dlc.import");
+    public string DlcImportLabel => Loc.T(LibrarySideDataPolicy.ImportLabelKey("dlc", HasDlc));
     public string DlcRemoveLabel => Loc.T("library.dlc.remove");
 
     public AsyncRelayCommand RemoveCommand { get; }
 
-    public RelayCommand ImportTextureFolderCommand { get; }
+    public RelayCommand ImportTextureCommand { get; }
     public RelayCommand ImportUpdateCommand { get; }
     public AsyncRelayCommand RemoveUpdateCommand { get; }
     public AsyncRelayCommand BuildUpdateCommand { get; }
     public RelayCommand ImportDlcCommand { get; }
     public AsyncRelayCommand RemoveDlcCommand { get; }
-    public RelayCommand ImportTextureZipCommand { get; }
     public AsyncRelayCommand RemoveTexturePackCommand { get; }
     public AsyncRelayCommand RepushTexturePackCommand { get; }
 
@@ -282,6 +288,7 @@ public sealed class GameRow : ObservableObject
         RefreshCover();
         RefreshBuildStatus();
         OnPropertyChanged(nameof(StateLabel));
+        OnPropertyChanged(nameof(HasPack));
         OnPropertyChanged(nameof(PackLine));
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(DisplayNameText));
@@ -298,6 +305,8 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(BuildNowLabel));
         OnPropertyChanged(nameof(ExportLabel));
         OnPropertyChanged(nameof(HasTexturePack));
+        OnPropertyChanged(nameof(TextureImportLabel));
+        OnPropertyChanged(nameof(ContextHint));
         OnPropertyChanged(nameof(HasUpdate));
         OnPropertyChanged(nameof(UpdateLine));
         OnPropertyChanged(nameof(UpdateImportLabel));
@@ -315,8 +324,6 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(TextureCoverageDetailLines));
         OnPropertyChanged(nameof(TextureCoverageToggleLabel));
         OnPropertyChanged(nameof(ShowTextureCoverage));
-        OnPropertyChanged(nameof(TextureImportFolderLabel));
-        OnPropertyChanged(nameof(TextureImportZipLabel));
         OnPropertyChanged(nameof(TextureRemoveLabel));
         OnPropertyChanged(nameof(TextureRepushLabel));
     }
@@ -326,8 +333,8 @@ public sealed class GameRow : ObservableObject
         RemoveCommand.RaiseCanExecuteChanged();
         BuildCommand.RaiseCanExecuteChanged();
         ExportCommand.RaiseCanExecuteChanged();
-        ImportTextureFolderCommand.RaiseCanExecuteChanged();
-        ImportTextureZipCommand.RaiseCanExecuteChanged();
+        ImportTextureCommand.RaiseCanExecuteChanged();
+        ImportUpdateCommand.RaiseCanExecuteChanged();
         RemoveTexturePackCommand.RaiseCanExecuteChanged();
         RepushTexturePackCommand.RaiseCanExecuteChanged();
         ToggleTextureCoverageCommand.RaiseCanExecuteChanged();
@@ -712,7 +719,7 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action<bool>? BrowseExportDestinationRequested;
 
     /// <summary>Raised by a Library texture-pack import button; the view opens the matching picker.</summary>
-    public event Action<GameRow, bool>? TexturePackImportRequested;
+    public event Action<GameRow>? TexturePackImportRequested;
 
     /// <summary>Raised by a Library update-CIA import button; the view opens the file picker.</summary>
     public event Action<GameRow>? UpdateImportRequested;
@@ -1296,7 +1303,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Ask the view to open the texture-pack folder/zip picker for one game.</summary>
-    public void RequestTexturePackImport(GameRow row, bool zip) => TexturePackImportRequested?.Invoke(row, zip);
+    public void RequestTexturePackImport(GameRow row) => TexturePackImportRequested?.Invoke(row);
 
     /// <summary>Validate/copy one texture pack into the per-game workspace storage.</summary>
     public async Task ImportTexturePackAsync(GameRow row, string sourcePath)
@@ -1308,6 +1315,10 @@ public sealed partial class MainViewModel : ObservableObject
         SetBusy(true, Loc.T("status.textureImporting"));
         try
         {
+            // Fail fast on an obviously wrong selection (structure/file types/required PNG)
+            // before copying anything; a failed import keeps the previous pack and its Remove
+            // entry, and the error is surfaced on the status line + log.
+            TexturePackService.ValidateSource(sourcePath);
             var result = await TexturePackService.ImportAsync(_services.Workspace.Root, row.TitleID, sourcePath).ConfigureAwait(true);
             row.Entry.TexturePack = result.Info;
             _services.Workspace.SaveState();

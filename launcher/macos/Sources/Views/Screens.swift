@@ -296,24 +296,7 @@ private struct GameCard: View {
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(model.isBusy || !game.packIsReal)
                 .help(game.packIsReal ? strings.exportButton : strings.buildPackageNeedsPack)
-                Button(strings.texturePackMenu) {
-                    texturePackMenu()
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(model.isBusy)
-                .help(game.texturePack.map { $0.name } ?? strings.texturePackNone)
-                Button(strings.updateMenu) {
-                    updateMenu()
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(model.isBusy)
-                .help(game.update.map { $0.updateTitleID } ?? strings.updateNone)
-                Button(strings.dlcMenu) {
-                    dlcMenu()
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(model.isBusy)
-                .help(game.dlc.first.map { $0.dlcTitleID } ?? strings.dlcNone)
+                // Texture/update/DLC actions moved to the card's right-click menu (0.5.1).
                 Spacer(minLength: 0)
                 Button(role: .destructive) {
                     showingRemove = true
@@ -327,6 +310,35 @@ private struct GameCard: View {
             }
         }
         .launcherCard()
+        // 0.5.1: same right-click entry as the Windows/Linux launcher. Update and DLC use
+        // one availability rule (both replace-capable, disabled only while busy).
+        .contextMenu {
+            Button(strings.texturePackImport) { chooseTexturePackCombined() }
+            if game.texturePack != nil {
+                Button(strings.texturePackRemove) { model.removeTexturePack(titleID: game.titleID) }
+            }
+            if game.texturePack?.coverage != nil {
+                Button(strings.texturePackCoverageMenu) { showTextureCoverageDetails() }
+            }
+            if game.texturePack != nil || game.isOnDevice {
+                Button(strings.texturePackRepush) {
+                    Task { await model.repushTexturePack(titleID: game.titleID) }
+                }
+            }
+            Divider()
+            Button(game.update == nil ? strings.updateImport : strings.updateReplace) { chooseUpdate() }
+            if game.update != nil {
+                Button(strings.updateBuild) {
+                    Task { await model.buildUpdate(titleID: game.titleID) }
+                }
+                Button(strings.updateRemove) { model.removeUpdate(titleID: game.titleID) }
+            }
+            Divider()
+            Button(game.dlc.isEmpty ? strings.dlcImport : strings.dlcReplace) { chooseDlc() }
+            if !game.dlc.isEmpty {
+                Button(strings.dlcRemove) { model.removeDlc(titleID: game.titleID) }
+            }
+        }
         .alert(strings.removeConfirmTitle, isPresented: $showingRemove) {
             Button(strings.cancel, role: .cancel) {}
             Button(strings.removeConfirmAction, role: .destructive) {
@@ -410,6 +422,29 @@ private struct GameCard: View {
         if index >= 0 && index < actions.count {
             actions[index]()
         }
+    }
+
+    /// One texture entry point (0.5.1): the panel accepts a folder or a .zip. The selection is
+    /// validated before it replaces the current pack, so a bad choice shows a banner error and
+    /// keeps the previous pack + its right-click Remove item.
+    private func chooseTexturePackCombined() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = strings.texturePackImport
+        if panel.runModal() == .OK, let url = panel.urls.first {
+            Task { await model.importTexturePack(titleID: game.titleID, sourcePath: url.path) }
+        }
+    }
+
+    private func showTextureCoverageDetails() {
+        guard let coverage = game.texturePack?.coverage else { return }
+        let details = NSAlert()
+        details.messageText = strings.texturePackCoverageDetailsTitle
+        details.informativeText = strings.texturePackCoverageDetails(coverage)
+        details.addButton(withTitle: strings.cancel)
+        _ = details.runModal()
     }
 
     private func chooseUpdate() {
