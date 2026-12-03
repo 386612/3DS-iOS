@@ -461,8 +461,29 @@ struct GameView: View {
     /// The picture area: the whole game view, plain black, with no card styling.
     private func screenStage(isLandscape: Bool) -> some View {
         GeometryReader { geometry in
-            screenContent(available: geometry.size, isLandscape: isLandscape)
-                .onAppear { updateScreenStageSize(geometry.size) }
+            let skinArtwork = isSkinArtworkActive(isLandscape)
+            let artworkStage = skinArtwork ? presentationStage(isLandscape) : .zero
+            // 0.5.1 beta4: the picture box must be exactly the stage the skin
+            // rectangles and the artwork layer use. The safe-area expansion can
+            // make this GeometryReader report a larger frame than the physical
+            // screen; normalising the presenter against it moved the bottom screen
+            // off the skin's hole. The physical stage wins for the skin path; the
+            // normal layout keeps the measured content box.
+            let available = SkinArtworkPictureStage.pictureBox(physicalStage: artworkStage,
+                                                               measuredFrame: geometry.size)
+            screenContent(available: available, isLandscape: isLandscape)
+                .onAppear {
+                    updateScreenStageSize(geometry.size)
+                    if skinArtwork,
+                       !SkinArtworkPictureStage.isAligned(pictureBox: available,
+                                                          artworkStage: geometry.size) {
+                        AppLog.log(
+                            "[3ds2apple] skin picture box: %.0fx%.0f measured frame %.0fx%.0f",
+                            Double(available.width), Double(available.height),
+                            Double(geometry.size.width), Double(geometry.size.height)
+                        )
+                    }
+                }
                 .onChange(of: geometry.size) { updateScreenStageSize($0) }
         }
         .background(Color.black)
@@ -592,34 +613,19 @@ struct GameView: View {
         let metricsStage = GameViewDeviceMetrics.current()
             .screenPointSize(for: presentationOrientation(isLandscape))
         if isSkinArtworkActive(isLandscape) {
-            // Skin artwork maps the skin onto the whole physical screen, so the
-            // metrics value is the expected stage. 0.5.1 beta3: the artwork holes
-            // and the game pictures must share one box; once the screen layer has
-            // reported a stage of the same shape as the physical direction, use
-            // that measured box for the artwork/mask placement too, so a
-            // safe-area/rotation pass can never leave them on different scales.
-            if Self.stageMatchesDirection(screenStageSize, metricsStage) {
-                return screenStageSize
-            }
+            // 0.5.1 beta4: skin mappings are authored against the physical screen
+            // of their size class, and the artwork layer is laid out in that same
+            // box. Never derive the skin stage from the measured screen-stage
+            // frame: the edge-to-edge modifier can report a safe-area inflated box
+            // (device log: 375x856 portrait / 856x375 landscape instead of
+            // 375x812 / 812x375), which stretched the picture away from the skin's
+            // screen holes. The picture box uses this same value in screenStage.
             return metricsStage
         }
         if screenStageSize.width >= 1, screenStageSize.height >= 1 {
             return screenStageSize
         }
         return metricsStage
-    }
-
-    /// Whether a measured stage describes the same physical direction as the
-    /// expected full-screen stage (same aspect, 2% tolerance). A stale value from
-    /// the previous direction or orientation is rejected.
-    private static func stageMatchesDirection(_ measured: CGSize, _ expected: CGSize) -> Bool {
-        guard measured.width >= 1, measured.height >= 1,
-              expected.width >= 1, expected.height >= 1 else { return false }
-        let expectedAspect = expected.width / expected.height
-        guard expectedAspect > 0, expectedAspect.isFinite else { return false }
-        let aspect = measured.width / measured.height
-        guard aspect.isFinite else { return false }
-        return abs(aspect - expectedAspect) / expectedAspect <= 0.02
     }
 
     /// Skin artwork mode forces the picture presentation the skin rectangles

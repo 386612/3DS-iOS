@@ -260,3 +260,38 @@ extension SkinScreenMode {
         )
     }
 }
+
+// MARK: - Picture stage
+
+/// The stage the GPU picture must use while a skin's artwork drives the screens.
+///
+/// The skin mappingSize is authored against the physical screen of its device
+/// size class, and the skin artwork layer is laid out in exactly that box. The
+/// SwiftUI screen-stage frame can report a larger box than the physical screen:
+/// the edge-to-edge modifier expands a GeometryReader by a safe-area inset on
+/// the long axis (0.5.1 beta4 device log: portrait 375x856, landscape 856x375,
+/// physical 375x812 / 812x375). Normalising the presenter viewports against the
+/// larger measured box scaled the picture by 856/812 along that axis and moved
+/// the bottom screen off the skin's screen hole.
+///
+/// The physical stage always wins when it is valid; the measured frame is only
+/// a fallback for a missing metrics value (for example before the first layout
+/// pass has completed).
+enum SkinArtworkPictureStage {
+    static func pictureBox(physicalStage: CGSize, measuredFrame: CGSize) -> CGSize {
+        guard physicalStage.width >= 1, physicalStage.height >= 1 else {
+            return measuredFrame
+        }
+        return physicalStage
+    }
+
+    /// True when the picture box and the artwork container are the same box
+    /// (within tolerance points). QA and diagnostics use this to detect the
+    /// safe-area expansion mismatch without a screenshot.
+    static func isAligned(pictureBox: CGSize,
+                          artworkStage: CGSize,
+                          tolerance: CGFloat = 0.5) -> Bool {
+        abs(pictureBox.width - artworkStage.width) <= tolerance
+            && abs(pictureBox.height - artworkStage.height) <= tolerance
+    }
+}
