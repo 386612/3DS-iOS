@@ -58,7 +58,7 @@ struct InGameMenuView: View {
     /// 0.5.1 Amiibo page: imports a picked .bin (copy + load), loads one of the
     /// files already in Documents/Amiibo, removes the loaded dump, and the loaded
     /// file name for the list's checkmark.
-    let onLoadAmiibo: (URL) -> String?
+    let onImportAmiibo: (URL) -> String?
     let onSelectAmiibo: (URL) -> String?
     let onRemoveAmiibo: () -> String?
     let amiiboFileName: String?
@@ -426,7 +426,7 @@ struct InGameMenuView: View {
         case .portraitLayout:
             portraitLayoutContent
         case .amiibo:
-            AmiiboPageView(onLoad: onLoadAmiibo,
+            AmiiboPageView(onImport: onImportAmiibo,
                            onSelect: onSelectAmiibo,
                            onRemove: onRemoveAmiibo,
                            loadedName: amiiboFileName)

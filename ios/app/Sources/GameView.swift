@@ -126,7 +126,7 @@ struct GameView: View {
                         game: model.currentGame,
                         dlcReport: model.dlcLoadReport,
                         dlcWarning: model.dlcLaunchWarning,
-                        onLoadAmiibo: { model.loadAmiibo($0) },
+                        onImportAmiibo: { model.importAmiibo($0) },
                         onSelectAmiibo: { model.loadAmiiboFile($0) },
                         onRemoveAmiibo: { model.removeAmiibo() },
                         amiiboFileName: model.amiiboFileName,

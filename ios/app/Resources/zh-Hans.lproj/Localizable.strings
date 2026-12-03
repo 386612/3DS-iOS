@@ -1127,7 +1127,6 @@
 "%ld× (%ld×%ld)" = "%ld 倍（%ld×%ld）";
 "Very heavy on performance and memory. Expect a much lower frame rate." = "非常耗性能与内存，帧率会明显下降。";
 "Internal resolution" = "内部分辨率";
-"How many pixels the 3D renderer draws; applies after the game is reloaded." = "3D 渲染器绘制的像素数；重新加载游戏后生效。";
 "very heavy" = "非常耗性能与内存";
 "Current load: %ldx." = "当前加载：%ld 倍。";
 "Whole-pixel scaling for the picture; presets only." = "画面按整数倍缩放；仅预设布局。";
@@ -1239,9 +1238,7 @@
 "Emulation" = "模拟";
 "New 3DS mode" = "New 3DS 模式";
 "Amiibo" = "Amiibo";
-"No amiibo loaded" = "未加载 amiibo";
 "Load a .bin dump from the Files app to use an amiibo." = "从“文件”App 选择一个 .bin 转储以使用 amiibo。";
-"Load amiibo" = "加载 amiibo";
 "Remove amiibo" = "移除 amiibo";
 "An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs." = "amiibo 是将标签的 540 字节 .bin 转储复制到 Documents/Amiibo。加载或移除在游戏运行时立即生效。";
 "The amiibo file could not be read: %@" = "无法读取 amiibo 文件：%@";
@@ -1298,7 +1295,6 @@
 "Sharper but costs GPU time; applies after reloading the game." = "更清晰但更耗 GPU；重新加载游戏后生效。";
 "The shipped arrangement: small screen at the lower right." = "默认布局：小屏位于右下角。";
 "The cameras see the chosen picture; applies after reloading the game." = "摄像头显示所选图片；重新加载游戏后生效。";
-"Load a decrypted 540-byte .bin from the Files app." = "从“文件”App 加载已解密的 540 字节 .bin。";
 "User name, MAC and read-only device ID; applied after reloading the game." = "用户名、MAC 和只读设备 ID；重新加载游戏后生效。";
 "Documents/Fonts/shared_font.bin is not a valid 3DS shared font block." = "Documents/Fonts/shared_font.bin 不是有效的 3DS 共享字体块。";
 "Documents/Cheats/<TITLEID>.txt, not part of a game's save data." = "Documents/Cheats/<TITLEID>.txt，不属于游戏存档。";
@@ -1342,13 +1338,8 @@
 "Restores default positions and hidden controls; sizes return to 100% in both orientations." = "恢复默认位置和隐藏状态；两个方向的大小都回到 100%。";
 "Uses Simplified Chinese on Chinese systems and Japanese otherwise." = "中文系统使用简体中文，其他系统使用日文。";
 "Bundled font character set; Automatic follows the system language." = "内置字体字符集；“自动”跟随系统语言。";
-"Tap a .bin below, put one in Documents/Amiibo, or import one." = "在下方点选 .bin、放入 Documents/Amiibo，或导入一个。";
-"No .bin files in Documents/Amiibo." = "Documents/Amiibo 里没有 .bin 文件。";
-"Put a decrypted 540-byte .bin there, or import one below." = "把解密的 540 字节 .bin 放进去，或在下方导入。";
-"Import .bin file" = "导入 .bin 文件";
 "That file is not in Documents/Amiibo." = "该文件不在 Documents/Amiibo 中。";
 "That amiibo file is missing." = "找不到该 amiibo 文件。";
-"Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys." = "Documents/Amiibo 中的解密 540 字节 .bin 文件；点选即加载。导入会复制到此；不处理 keys。";
 "Each camera can be blank, a picture or live; one live at a time (camera permission)." = "每路可选空白、图片或实时；同一时间一个实时（需相机权限）。";
 "Font" = "字体";
 "Font language" = "字体语言";
@@ -1370,3 +1361,4 @@
 "A disabled copy of this texture pack already exists." = "该纹理包已存在禁用副本。";
 "Texture pack" = "纹理包";
 "The country the console reports. Automatic uses the region's default country." = "主机上报的国家/地区。“自动”使用区域的默认国家/地区。";
+"Internal 3D render scale; 5×+ is heavy on GPU/memory. Applies after reloading the game." = "内部 3D 渲染倍率；5× 以上很耗性能和内存。重新加载游戏后生效。";

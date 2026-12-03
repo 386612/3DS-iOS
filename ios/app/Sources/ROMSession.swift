@@ -1690,15 +1690,15 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         }
     }
 
-    /// The in-game Amiibo page: copies the picked .bin into Documents/Amiibo and
-    /// points the running/next runtime at it. Returns a user-facing error.
-    func loadAmiibo(_ url: URL) -> String? {
+    /// The in-game Amiibo page's Load button: copies the picked .bin into
+    /// Documents/Amiibo only. The file is not applied to the runtime here; the
+    /// page's list rows are what load/apply an amiibo. Returns a user-facing
+    /// error, nil when the copy succeeded.
+    func importAmiibo(_ url: URL) -> String? {
         let result = AmiiboStore.importFile(from: url, documents: documentsDirectory)
         switch result {
         case .success(let file):
-            if let error = applyAmiiboPath(file.url.path) { return error }
-            rememberAmiibo(file)
-            AppLog.log("[3ds2apple] amiibo: loaded %@ (%ld bytes)", file.name, file.bytes)
+            AppLog.log("[3ds2apple] amiibo: copied %@ (%ld bytes) into Documents/Amiibo", file.name, file.bytes)
             return nil
         case .failure(let error):
             return error.message

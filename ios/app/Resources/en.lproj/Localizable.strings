@@ -1125,7 +1125,6 @@
 "%ld× (%ld×%ld)" = "%ld× (%ld×%ld)";
 "Very heavy on performance and memory. Expect a much lower frame rate." = "Very heavy on performance and memory. Expect a much lower frame rate.";
 "Internal resolution" = "Internal resolution";
-"How many pixels the 3D renderer draws; applies after the game is reloaded." = "How many pixels the 3D renderer draws; applies after the game is reloaded.";
 "very heavy" = "very heavy";
 "Current load: %ldx." = "Current load: %ldx.";
 "Whole-pixel scaling for the picture; presets only." = "Whole-pixel scaling for the picture; presets only.";
@@ -1237,9 +1236,7 @@
 "Emulation" = "Emulation";
 "New 3DS mode" = "New 3DS mode";
 "Amiibo" = "Amiibo";
-"No amiibo loaded" = "No amiibo loaded";
 "Load a .bin dump from the Files app to use an amiibo." = "Load a .bin dump from the Files app to use an amiibo.";
-"Load amiibo" = "Load amiibo";
 "Remove amiibo" = "Remove amiibo";
 "An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs." = "An amiibo is the tag's 540-byte .bin dump copied into Documents/Amiibo. Loading or removing it applies while the game runs.";
 "The amiibo file could not be read: %@" = "The amiibo file could not be read: %@";
@@ -1296,7 +1293,6 @@
 "Sharper but costs GPU time; applies after reloading the game." = "Sharper but costs GPU time; applies after reloading the game.";
 "The shipped arrangement: small screen at the lower right." = "The shipped arrangement: small screen at the lower right.";
 "The cameras see the chosen picture; applies after reloading the game." = "The cameras see the chosen picture; applies after reloading the game.";
-"Load a decrypted 540-byte .bin from the Files app." = "Load a decrypted 540-byte .bin from the Files app.";
 "User name, MAC and read-only device ID; applied after reloading the game." = "User name, MAC and read-only device ID; applied after reloading the game.";
 "Documents/Fonts/shared_font.bin is not a valid 3DS shared font block." = "Documents/Fonts/shared_font.bin is not a valid 3DS shared font block.";
 "Documents/Cheats/<TITLEID>.txt, not part of a game's save data." = "Documents/Cheats/<TITLEID>.txt, not part of a game's save data.";
@@ -1340,13 +1336,8 @@
 "Restores default positions and hidden controls; sizes return to 100% in both orientations." = "Restores default positions and hidden controls; sizes return to 100% in both orientations.";
 "Uses Simplified Chinese on Chinese systems and Japanese otherwise." = "Uses Simplified Chinese on Chinese systems and Japanese otherwise.";
 "Bundled font character set; Automatic follows the system language." = "Bundled font character set; Automatic follows the system language.";
-"Tap a .bin below, put one in Documents/Amiibo, or import one." = "Tap a .bin below, put one in Documents/Amiibo, or import one.";
-"No .bin files in Documents/Amiibo." = "No .bin files in Documents/Amiibo.";
-"Put a decrypted 540-byte .bin there, or import one below." = "Put a decrypted 540-byte .bin there, or import one below.";
-"Import .bin file" = "Import .bin file";
 "That file is not in Documents/Amiibo." = "That file is not in Documents/Amiibo.";
 "That amiibo file is missing." = "That amiibo file is missing.";
-"Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys." = "Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys.";
 "Each camera can be blank, a picture or live; one live at a time (camera permission)." = "Each camera can be blank, a picture or live; one live at a time (camera permission).";
 "Font" = "Font";
 "Font language" = "Font language";
@@ -1368,3 +1359,4 @@
 "A disabled copy of this texture pack already exists." = "A disabled copy of this texture pack already exists.";
 "Texture pack" = "Texture pack";
 "The country the console reports. Automatic uses the region's default country." = "The country the console reports. Automatic uses the region's default country.";
+"Internal 3D render scale; 5×+ is heavy on GPU/memory. Applies after reloading the game." = "Internal 3D render scale; 5×+ is heavy on GPU/memory. Applies after reloading the game.";
