@@ -729,7 +729,7 @@ private func screenTests() {
                      "the inputFrame shape must not raise a screens error")
         tests.expectEqual(screens.hasAspectMismatch, false)
         tests.expectClose(Double(screens.top.width), 392 * (375.0 / 414.0), tolerance: 0.01)
-        tests.expectClose(Double(screens.bottom.height), 293 * (812.0 / 896.0), tolerance: 0.01)
+        tests.expectClose(Double(screens.bottom.height), 293 * (375.0 / 414.0), tolerance: 0.01)
         // The touch item hit area follows the lower outputFrame.
         tests.expectEqual(layout.items.first?.hitFrame, screens.bottom)
     }
