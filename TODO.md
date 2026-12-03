@@ -190,3 +190,13 @@
 - [x] shell 0.5.0 ae9b269b… 14,466,355 B；patches 0001–0037；发布门 verify 34/0/0、Windows VM 47/0/0、macOS 281/281、Linux 41 PASS
 - [x] 本机清理：删除 out/release/v0.4.1、out/release/v0.5.0-beta1、release-notes-0.4.1.md、verification-0.5.0-beta1/；删除已合并本地分支与残留 worktree
 - [ ] 0.5.1 候选：KBR 游戏内 amiibo 扫描（输入注入）、Amiibo 页 runtime 状态显示、KBR update 设备复测
+
+
+## 0.5.1 已发布（2026-12-04）
+
+- [x] annotated tag v0.5.1（tag object 308c9946…，发布提交 a3896ee）→ https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.1
+- [x] 三资产已上传并核对 size/sha256：Windows b25b9dda… 161,470,449 B；macOS 53d5db66… 6,427,836 B；Linux 603680a6… 212,180,073 B（GitHub Latest；Pages 200 且显示 v0.5.1）
+- [x] shell 0.5.1 d693caf8… 14,444,171 B（Info.plist 0.5.1/1/0.5.1）；patches 0001–0039；发布门 34/0/0、Win VM 47/0/0、mac 281/281、Linux 41 PASS；VM 皮肤单测 26+94
+- [x] docs：四语 README/docs/press + media-kit 0.5.1、release notes 0.5.1（资产数字已填、TBD=0）；CI/Pages success
+- [x] 本机清理：旧 out/release/v0.5.0、v0.5.1-beta1…beta7、release-notes-0.5.0.md 删除（0.5.0 备份 /mnt/data/tmp/050-release-old/）
+- [ ] 0.5.2 候选：皮肤长尾（Manic animation/selfRetracting/音效、debug hitbox、screens filters、iPad splitView、非皮肤 stage 统一、自由缩放/翻转）、KBR 游戏内 amiibo 扫描输入注入、Amiibo 页 runtime 状态显示等
