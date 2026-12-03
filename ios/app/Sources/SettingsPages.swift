@@ -1113,7 +1113,7 @@ struct GraphicsSettingsPage: View {
             Section {
                 SettingsChoiceRow(
                     title: "Internal resolution",
-                    description: "How many pixels the 3D renderer draws; applies after the game is reloaded.",
+                    description: "Internal 3D render scale; 5×+ is heavy on GPU/memory. Applies after reloading the game.",
                     hint: resolutionHint,
                     choices: RenderResolution.allCases,
                     selection: persistedBinding(settings, \.renderResolution),
@@ -1282,13 +1282,10 @@ struct GraphicsSettingsPage: View {
     }
 
     private var resolutionHint: String? {
-        var parts: [String] = []
-        parts.append(settings.renderResolution.detail)
         let scale = settings.effectiveRenderScale(
             isLandscape: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
         )
-        parts.append(L10n.format("Current load: %ldx.", scale))
-        return parts.joined(separator: " ")
+        return L10n.format("Current load: %ldx.", scale)
     }
 
     // MARK: - Experimental renderer switches
