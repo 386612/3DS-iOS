@@ -366,4 +366,49 @@ func runControllerSkinArtworkTests() {
         tests.expectEqual(SkinArtworkGeometry.thumbstickArtSize(thumbstick, skinScale: 0),
                           CGSize(width: 0, height: 0))
     }
+
+    // MARK: Picture stage (0.5.1 beta4 bottom-screen misalignment)
+
+    tests.test("SkinArtworkPictureStage: the physical stage wins over an inflated measured frame") {
+        // Device log from beta4: the skin artwork and its screen rectangles are
+        // laid out against the physical 812x375, while the edge-to-edge
+        // GeometryReader reported 856x375 (safe-area expansion). The presenter
+        // must use the physical box or the normalized corners scale by 856/812.
+        let physical = CGSize(width: 812, height: 375)
+        let measured = CGSize(width: 856, height: 375)
+        tests.expectEqual(SkinArtworkPictureStage.pictureBox(physicalStage: physical,
+                                                             measuredFrame: measured),
+                          physical)
+        tests.expect(SkinArtworkPictureStage.isAligned(pictureBox: physical,
+                                                       artworkStage: physical))
+        tests.expect(!SkinArtworkPictureStage.isAligned(pictureBox: measured,
+                                                        artworkStage: physical),
+                     "the inflated frame is not aligned with the artwork stage")
+    }
+
+    tests.test("SkinArtworkPictureStage: measured frame is only a fallback") {
+        let measured = CGSize(width: 375, height: 856)
+        tests.expectEqual(SkinArtworkPictureStage.pictureBox(physicalStage: .zero,
+                                                             measuredFrame: measured),
+                          measured)
+        tests.expectEqual(SkinArtworkPictureStage.pictureBox(
+                            physicalStage: CGSize(width: -1, height: 10),
+                            measuredFrame: measured),
+                          measured)
+        tests.expect(SkinArtworkPictureStage.isAligned(pictureBox: measured,
+                                                       artworkStage: measured))
+    }
+
+    tests.test("SkinArtworkPictureStage: the 856/812 box error moves the bottom screen 35.6 pt") {
+        // 0.810 is the AtomicPurple landscape bottom-screen x from the device
+        // log; normalising it against the inflated 856 box instead of the
+        // physical 812 box moves the picture 35.64 pt to the right (107 device
+        // pixels at 3x), which matches the qa screenshot gap.
+        let physical = CGSize(width: 812, height: 375)
+        let measured = CGSize(width: 856, height: 375)
+        let normalizedX = 0.810
+        let alignedX = normalizedX * physical.width
+        let misalignedX = normalizedX * measured.width
+        tests.expectClose(Double(misalignedX - alignedX), 35.64, tolerance: 0.02)
+    }
 }
