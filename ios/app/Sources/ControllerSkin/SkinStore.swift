@@ -401,6 +401,7 @@ public final class SkinStore {
                     guard let orientation = variant.orientation(orientationName) else { continue }
                     for item in orientation.items {
                         for name in item.inputs.allInputNames {
+                            if SkinInputVocabulary.isDpadDirection(name) { continue }
                             if SkinInputVocabulary.control(for: name) == nil,
                                SkinInputVocabulary.analogControl(for: name) == nil,
                                !SkinInputVocabulary.isTouchInput(name) {

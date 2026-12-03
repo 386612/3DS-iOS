@@ -319,8 +319,12 @@ extension SkinItemInputs: Decodable {
                 self = .touch
                 return
             }
-            if SkinItemInputs.directionKeys.allSatisfy({ map[$0] != nil }) {
-                self = .directionMap(map)
+            // D-pad direction maps may spell the four keys up/down/left/right or
+            // dpadUp/dpadDown/dpadLeft/dpadRight (0.5.1 beta4 report). Rewrite
+            // them to the canonical keys; the values keep the skin's spelling and
+            // are normalised by SkinInputVocabulary.isStandardDpad.
+            if let directionMap = SkinInputVocabulary.canonicalDirectionMap(map) {
+                self = .directionMap(directionMap)
                 return
             }
             self = .unknown

@@ -446,6 +446,13 @@ public enum SkinValidator {
                     recognisedControls += 1
                     continue
                 }
+                // A standard D-pad's values are direction names ("up","down" and
+                // the dpadUp spelling), not button names: they are part of the
+                // D-pad item, not an unsupported input (0.5.1 beta4 report).
+                if SkinInputVocabulary.isDpadDirection(name) {
+                    recognisedControls += 1
+                    continue
+                }
                 let text: String
                 if SkinInputVocabulary.extendedFunctionInputs.contains(name) {
                     text = "'\(name)' is a ManicEMU function key; this app ignores it"

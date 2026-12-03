@@ -452,6 +452,92 @@ private func geometryTests() {
         tests.expectEqual(layout.controlPlacements.count, 0)
     }
 
+    tests.test("D-pad direction names are recognised, not unsupported inputs") {
+        // The AtomicPurple-shaped item: a direction map whose values are the
+        // Delta direction names up/down/left/right. These are the D-pad's own
+        // directions, not unknown controls (0.5.1 beta4 report).
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"up\":\"up\",\"down\":\"down\",\"left\":\"left\",\"right\":\"right\"}",
+                              x: 134, y: 717, width: 102, height: 102)
+            ]))))
+        guard let report = report(json) else { tests.fail("validation failed"); return }
+        tests.expect(report.isUsable, "the D-pad item must stay usable")
+        tests.expect(issue(report, .unsupportedInput) == nil,
+                     "D-pad direction names are not unsupported inputs")
+        tests.expect(issue(report, .noControls) == nil, "the D-pad counts as a control")
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expectEqual(layout.items.first?.kind, .dpad)
+        tests.expectEqual(layout.controlPlacements.count, 4)
+    }
+
+    tests.test("D-pad accepts the dpadUp/dpadDown/dpadLeft/dpadRight values") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"up\":\"dpadUp\",\"down\":\"dpadDown\",\"left\":\"dpadLeft\",\"right\":\"dpadRight\"}",
+                              x: 134, y: 717, width: 102, height: 102)
+            ]))))
+        guard let report = report(json) else { tests.fail("validation failed"); return }
+        tests.expect(report.isUsable, "the D-pad item must stay usable")
+        tests.expect(issue(report, .unsupportedInput) == nil,
+                     "the dpad-prefixed direction names are known")
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expectEqual(layout.items.first?.kind, .dpad)
+        tests.expectEqual(layout.controlPlacements.count, 4)
+    }
+
+    tests.test("D-pad direction map keys accept the dpadUp spelling") {
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "{\"dpadUp\":\"up\",\"dpadDown\":\"down\",\"dpadLeft\":\"left\",\"dpadRight\":\"right\"}",
+                              x: 134, y: 717, width: 102, height: 102)
+            ]))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        tests.expectEqual(layout.items.first?.kind, .dpad)
+        tests.expect(!layout.warnings.contains { $0.code == .unsupportedInput },
+                     "the aliased direction keys are not unknown inputs")
+        tests.expectEqual(layout.controlPlacements.count, 4)
+    }
+
+    tests.test("D-pad directions used as list items map to the D-pad controls") {
+        // A ManicSkin may declare the four D-pad directions as separate items
+        // instead of one direction map; the names in both spellings must reach
+        // the D-pad controls, not become passive items (0.5.1 beta4 report).
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"up\"]", x: 150, y: 700, width: 40, height: 40),
+                Fixtures.item(inputs: "[\"down\"]", x: 150, y: 780, width: 40, height: 40),
+                Fixtures.item(inputs: "[\"left\"]", x: 110, y: 740, width: 40, height: 40),
+                Fixtures.item(inputs: "[\"right\"]", x: 190, y: 740, width: 40, height: 40)
+            ]))))
+        guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
+        let kinds = layout.items.map { $0.kind }
+        tests.expect(kinds.contains(.button(.dpadUp)), "up should map to dpadUp")
+        tests.expect(kinds.contains(.button(.dpadDown)), "down should map to dpadDown")
+        tests.expect(kinds.contains(.button(.dpadLeft)), "left should map to dpadLeft")
+        tests.expect(kinds.contains(.button(.dpadRight)), "right should map to dpadRight")
+        tests.expectEqual(layout.controlPlacements.count, 4)
+        tests.expect(!layout.warnings.contains { $0.code == .unsupportedInput },
+                     "the direction names are known controls")
+    }
+
+    tests.test("an unknown input name only warns and never blocks the skin") {
+        // 0.5.1 beta4: unknown names must stay warnings (the import report shows
+        // them as notes), never a user-visible error that blocks the skin.
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 300, y: 700, width: 54, height: 54),
+                Fixtures.item(inputs: "[\"mysteryInput\"]", x: 10, y: 10, width: 20, height: 20)
+            ]))))
+        guard let report = report(json) else { tests.fail("validation failed"); return }
+        tests.expect(report.isUsable, "unknown inputs must not fail the import")
+        let unknown = report.allIssues.first { $0.code == .unsupportedInput }
+        guard let unknown else {
+            tests.fail("expected an unsupportedInput note"); return
+        }
+        tests.expectEqual(unknown.severity, .warning)
+    }
+
     tests.test("multi-input items import the first control") {
         let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
             portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [

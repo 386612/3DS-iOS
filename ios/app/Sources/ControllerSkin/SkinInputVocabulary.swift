@@ -4,9 +4,11 @@
 //
 //  Input names a 3DS skin can carry in its items. The base names come from the
 //  DeltaSkin format; ManicEMU adds l1/r1/l2/r2 names and a list of extended
-//  function keys. Only the names in controlByInput / analog / touch drive our
-//  controls; every other name is reported as unsupported by the importer and
-//  never fails the import.
+//  function keys. The four D-pad directions are spelled up/down/left/right by
+//  Delta and dpadUp/dpadDown/dpadLeft/dpadRight by some ManicSkin packages;
+//  both map to our D-pad controls. Only the names in controlByInput / analog /
+//  touch drive our controls; every other name is reported as a warning by the
+//  importer and never fails the import.
 //
 
 import Foundation
@@ -27,6 +29,17 @@ public enum SkinInputVocabulary {
         "r2": .buttonZR,
         "start": .buttonStart,
         "select": .buttonSelect,
+        // D-pad directions: Delta skins carry them as a direction map with
+        // up/down/left/right values; some ManicSkin packages spell the same
+        // names dpadUp/dpadDown/... and/or use them as plain list items.
+        "up": .dpadUp,
+        "down": .dpadDown,
+        "left": .dpadLeft,
+        "right": .dpadRight,
+        "dpadUp": .dpadUp,
+        "dpadDown": .dpadDown,
+        "dpadLeft": .dpadLeft,
+        "dpadRight": .dpadRight,
         "homeMenu": .settings,
         "menu": .settings,
         "quickSave": .quickSave,
@@ -49,6 +62,46 @@ public enum SkinInputVocabulary {
     ]
 
     public static let touchInputs: Set<String> = ["touchScreenX", "touchScreenY"]
+
+    /// One of the four directions of a D-pad item. Delta names the emulated
+    /// inputs "up"/"down"/"left"/"right"; some ManicSkin packages spell them
+    /// "dpadUp"/"dpadDown"/"dpadLeft"/"dpadRight". Both are the same direction,
+    /// and both spellings occur for the direction-map keys and values.
+    public enum DpadDirection: String, CaseIterable {
+        case up
+        case down
+        case left
+        case right
+    }
+
+    /// Every accepted spelling of a D-pad direction, normalised to the direction.
+    public static let dpadDirectionByInput: [String: DpadDirection] = [
+        "up": .up, "dpadUp": .up,
+        "down": .down, "dpadDown": .down,
+        "left": .left, "dpadLeft": .left,
+        "right": .right, "dpadRight": .right
+    ]
+
+    public static func dpadDirection(for input: String) -> DpadDirection? {
+        dpadDirectionByInput[input]
+    }
+
+    public static func isDpadDirection(_ input: String) -> Bool {
+        dpadDirectionByInput[input] != nil
+    }
+
+    /// Rewrites a direction map whose keys use any accepted spelling to the
+    /// canonical up/down/left/right keys; the values (the emulated input names)
+    /// are kept as written. Unknown extra keys are ignored, like the old
+    /// directionKeys check did. nil when the four directions are not all present.
+    public static func canonicalDirectionMap(_ map: [String: String]) -> [String: String]? {
+        var result: [String: String] = [:]
+        for (key, value) in map {
+            guard let direction = dpadDirection(for: key) else { continue }
+            result[direction.rawValue] = value
+        }
+        return result.count == 4 ? result : nil
+    }
 
     /// ManicEMU extended function keys. They are recognised so the import report
     /// can say "supported by ManicEMU, ignored here" instead of "unknown name".
@@ -82,6 +135,7 @@ public enum SkinInputVocabulary {
         controlByInput[input] != nil
             || analogByInput[input] != nil
             || touchInputs.contains(input)
+            || isDpadDirection(input)
             || extendedFunctionInputs.contains(input)
     }
 
@@ -98,13 +152,17 @@ public enum SkinInputVocabulary {
     }
 
     /// True when the four direction values describe a standard D-pad
-    /// (up -> up, down -> down, left -> left, right -> right). Only that shape
-    /// is imported; a D-pad mapped to other buttons is reported and skipped.
+    /// (anything mapping to up -> up, down -> down, left -> left, right -> right;
+    /// both the Delta and the dpad-prefixed spellings are accepted). Only that
+    /// shape is imported; a D-pad mapped to other buttons is reported and skipped.
     public static func isStandardDpad(_ map: [String: String]) -> Bool {
         guard let up = map["up"], let down = map["down"],
               let left = map["left"], let right = map["right"] else {
             return false
         }
-        return up == "up" && down == "down" && left == "left" && right == "right"
+        return dpadDirection(for: up) == .up
+            && dpadDirection(for: down) == .down
+            && dpadDirection(for: left) == .left
+            && dpadDirection(for: right) == .right
     }
 }
