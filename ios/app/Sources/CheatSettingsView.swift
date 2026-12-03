@@ -62,7 +62,7 @@ struct CheatsSettingsPage: View {
             } header: {
                 Text("Games")
             } footer: {
-                Text("Cheat codes are your own text files in Documents/Cheats/<TITLEID>.txt, in the Citra/Azahar format: a [name] line, an optional *citra_enabled line, then XXXXXXXX YYYYYYYY code lines. The app ships no codes and downloads nothing; import a file from the Files app or paste your own text. Only data patches are supported: codes that rewrite the game's code can slow an AOT build down. Back up your saves before using codes.")
+                Text("Your own Citra/Azahar file in Documents/Cheats/<TITLEID>.txt; data patches only.").lineLimit(2)
             }
         }
         .onAppear { reloadSummaries() }
@@ -159,9 +159,9 @@ struct CheatGamePage: View {
             Text("File")
         } footer: {
             if snapshot?.exists != true {
-                Text("No cheat file for this game yet. Import one from the Files app or paste codes with Edit text.")
+                Text("No cheat file yet. Import one or paste codes with Edit text.").lineLimit(2)
             } else {
-                Text("The file is Documents/Cheats/<TITLEID>.txt. It stays on this device and is not part of a game's save data.")
+                Text("Documents/Cheats/<TITLEID>.txt, not part of a game's save data.").lineLimit(2)
             }
         }
     }
@@ -240,7 +240,7 @@ struct CheatGamePage: View {
             } header: {
                 Text("File problems")
             } footer: {
-                Text("The game runtime refuses a file past these limits, so this file cannot be loaded until it is fixed. Import a smaller file or edit it.")
+                Text("The runtime refuses files past these limits; import a smaller file or edit it.").lineLimit(2)
             }
         }
         if let readError = snapshot?.readError {
@@ -252,7 +252,7 @@ struct CheatGamePage: View {
             } header: {
                 Text("File problems")
             } footer: {
-                Text("Replace the unreadable file by importing a UTF-8 text file or pasting the codes with Edit text.")
+                Text("Import a UTF-8 file or paste the codes with Edit text.").lineLimit(2)
             }
         }
     }
@@ -269,7 +269,7 @@ struct CheatGamePage: View {
                 save()
             }
         } footer: {
-            Text("A saved file is read again when the game starts; a switch changed here does not affect a game that is already running (the in-game menu Cheats page does that).")
+            Text("Files load at game start; changes apply on the next start.").lineLimit(2)
         }
     }
 
@@ -464,7 +464,7 @@ struct CheatTextEditorSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Text("Paste a Citra/Azahar cheat file here: a [name] line, an optional *citra_enabled line, then XXXXXXXX YYYYYYYY code lines.")
+                Text("Paste codes: [name], optional *citra_enabled, then code lines.").lineLimit(2)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(12)

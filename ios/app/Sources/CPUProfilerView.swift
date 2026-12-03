@@ -35,6 +35,7 @@ struct CPUProfilerView: View {
             hotSpotsSection
             explanationSection
         }
+        .listStyle(.insetGrouped)
         .navigationTitle("CPU Profiler")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("cpu-profiler")

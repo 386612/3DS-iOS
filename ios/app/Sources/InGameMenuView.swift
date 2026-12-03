@@ -196,7 +196,7 @@ struct InGameMenuView: View {
             }
             Button(L10n.tr("Cancel"), role: .cancel) {}
         } message: {
-            Text(L10n.tr("Restores the default control positions for both orientations, every size to 100% and the default hidden controls (C-stick, ZL, ZR, Fast-forward and Swap screens) hidden again."))
+            Text(L10n.tr("Restores default positions, sizes and hidden controls for both orientations."))
         }
         .onAppear {
             // The slot refresh publishes new @Published state. Doing it inside
@@ -639,7 +639,7 @@ struct InGameMenuView: View {
                     .padding(.horizontal, rowHorizontalPadding)
                     .accessibilityIdentifier("menu-skin-screen-lock")
             }
-            Text(L10n.tr("Applies when the device is portrait; the landscape layout stays on the Screen layout page."))
+            Text(L10n.tr("Applies in portrait; the landscape layout stays on the Screen layout page."))
                 .font(.footnote)
                 .foregroundStyle(secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -795,7 +795,7 @@ struct InGameMenuView: View {
                         settings.setPerGameOverrides(nil, for: titleID)
                     }
                 }
-                Text(L10n.tr("These overrides apply only to this game and fall back to the global settings for anything left on Use global."))
+                Text(L10n.tr("Only for this game; Use global rows fall back to the global settings."))
                     .font(.footnote)
                     .foregroundStyle(secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1124,7 +1124,7 @@ struct InGameMenuView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("menu-dlc-warning")
                 }
-                Text(L10n.tr("DLC is data the game reads; it never adds code. The runtime attaches it when a game loads, so a change to these files applies on the next launch."))
+                Text(L10n.tr("DLC adds data, never code; changes apply on the next game launch."))
                     .font(.footnote)
                     .foregroundStyle(secondaryText)
                     .fixedSize(horizontal: false, vertical: true)

@@ -102,7 +102,7 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every app setting returns to its default. Save data, games and the diagnostics export are not touched. Quit and reopen 3ds2apple to apply the reset.")
+            Text("Resets all settings. Games, saves and diagnostics exports are kept.").lineLimit(2)
         }
         .alert("Settings reset", isPresented: $isResetDonePresented) {
             Button("OK", role: .cancel) {}
@@ -129,12 +129,12 @@ private struct SettingsCategoryIconTile: View {
     let tint: Color
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 7, style: .continuous)
+        RoundedRectangle(cornerRadius: SettingsStyle.iconCornerRadius, style: .continuous)
             .fill(tint)
-            .frame(width: 29, height: 29)
+            .frame(width: SettingsStyle.iconSize, height: SettingsStyle.iconSize)
             .overlay {
                 Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: SettingsStyle.iconFontSize, weight: .medium))
                     .foregroundStyle(.white)
             }
             .accessibilityHidden(true)
@@ -205,6 +205,7 @@ struct QuickDisplaySettingsView: View {
                     Text("Display")
                 }
             }
+        .listStyle(.insetGrouped)
             .navigationTitle("Display settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

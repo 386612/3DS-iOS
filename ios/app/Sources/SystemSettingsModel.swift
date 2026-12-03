@@ -511,7 +511,7 @@ enum SharedFontLanguage: String, Codable, CaseIterable, Identifiable {
         case .japanese:
             return L10n.tr("The console's own text uses the JIS X 0208 Japanese character set.")
         case .simplifiedChinese:
-            return L10n.tr("The console's own text uses the GB2312 simplified Chinese character set, for Chinese fan translations.")
+            return L10n.tr("Console text uses the GB2312 Simplified Chinese character set.")
         }
     }
 }
@@ -538,11 +538,11 @@ enum TextureSampling: Int, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .game:
-            return L10n.tr("Each texture keeps the filter the game chooses. The default and the safest choice.")
+            return L10n.tr("Each texture keeps the game's own filter; the safest choice.")
         case .nearest:
-            return L10n.tr("Force nearest-neighbour filtering: sharp, blocky texels. Useful for pixel-art titles.")
+            return L10n.tr("Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art.")
         case .linear:
-            return L10n.tr("Force linear filtering: smoother texels. Helps titles whose textures look harsh.")
+            return L10n.tr("Linear filtering: smoother texels. Helps harsh-looking textures.")
         }
     }
 }
@@ -606,12 +606,12 @@ enum RenderResolution: String, CaseIterable, Identifiable {
 
     var detail: String {
         if self == .auto {
-            return L10n.tr("Fits the 3DS picture to this device: the largest whole scale the screen can show.")
+            return L10n.tr("Fits the 3DS picture at the largest whole scale the screen can show.")
         }
         if isVeryDemanding {
             return L10n.tr("Very heavy on performance and memory. Expect a much lower frame rate.")
         }
-        return L10n.tr("Higher resolution looks sharper and costs GPU time. Applies after the game is reloaded.")
+        return L10n.tr("Sharper but costs GPU time; applies after reloading the game.")
     }
 
     /// The automatic choice: floor(min(width / 400, height / 240)), clamped to
@@ -663,9 +663,9 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
 
     var detail: String {
         if self == .shippedDefault {
-            return L10n.tr("The shipped arrangement: the small screen keeps its place at the lower right.")
+            return L10n.tr("The shipped arrangement: small screen at the lower right.")
         }
-        return L10n.tr("Places the small screen at this point of the large screen; the large screen keeps its size.")
+        return L10n.tr("Places the small screen at this point of the large screen.")
     }
 }
 
@@ -694,9 +694,9 @@ enum CameraSource: String, Codable, CaseIterable, Identifiable {
         case .none:
             return L10n.tr("The cameras see a blank (black) frame.")
         case .picture:
-            return L10n.tr("The cameras see the picture chosen below. It applies after the game is reloaded.")
+            return L10n.tr("The cameras see the chosen picture; applies after reloading the game.")
         case .device:
-            return L10n.tr("The cameras see this device's camera live while a game runs. No restart is needed.")
+            return L10n.tr("The cameras show this device's camera live while a game runs.")
         }
     }
 }

@@ -29,6 +29,7 @@ struct ControlLayoutSettingsView: View {
             choiceSection
             aboutSection
         }
+        .listStyle(.insetGrouped)
         .navigationTitle(L10n.tr("Control layout"))
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $isEditorPresented) {
