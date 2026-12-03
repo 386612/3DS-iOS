@@ -9,14 +9,16 @@
 //
 //  The page reuses the in-game menu's card language (the same inset grouped
 //  cards, 29 pt coloured icon tiles, hairline dividers and system semantic
-//  colours as InGameMenuView) and deliberately has no NavigationStack of its
-//  own: InGameMenuView pushes it inside its NavigationStack, which also
-//  supplies the trailing padding and the page header. Its first card keeps the
-//  0.4.1 in-game "Edit layout" entry (the vector control editor), so the
-//  ControlLayoutEditorView stays reachable from the normal UI. The existing
-//  ControlVisibilitySheet (per-control hide toggles) and SkinSettingsView
-//  (skin import/selection) are reused unchanged, so every setting keeps its
-//  old behaviour and Localizable.strings keys.
+//  colours as InGameMenuView) and deliberately has no NavigationStack or
+//  ScrollView of its own: InGameMenuView pushes it inside its NavigationStack
+//  and gives it the same outer ScrollView as every other page. 0.5.1 fixed that
+//  wrapper (before it the page was pushed bare, so a card stack taller than the
+//  sheet could not scroll: the lower cards and the back button were
+//  unreachable). Its first card keeps the 0.4.1 in-game "Edit layout" entry (the
+//  vector control editor), so the ControlLayoutEditorView stays reachable from
+//  the normal UI. The existing ControlVisibilitySheet (per-control hide toggles)
+//  and SkinSettingsView (skin import/selection) are reused unchanged, so every
+//  setting keeps its old behaviour and Localizable.strings keys.
 //
 
 import SwiftUI

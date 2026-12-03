@@ -609,6 +609,7 @@
 "The upper and lower screens side by side at their native size." = "The upper and lower screens side by side at their native size.";
 "A large upper screen with the lower screen below it, about 60% of its width." = "A large upper screen with the lower screen below it, about 60% of its width.";
 "Place each screen by hand, one layout for each device direction." = "Place each screen by hand, one layout for each device direction.";
+"Place both screens by percentage." = "Place both screens by percentage.";
 "Large in portrait, Hybrid and Custom are placed by the app on the readback path, so they can be slower and apply from the next game load." = "Large in portrait, Hybrid and Custom are placed by the app on the readback path, so they can be slower and apply from the next game load.";
 "Custom screen layouts and the readback presets run on the software readback path, so they can be slower than the Metal presenter." = "Custom screen layouts and the readback presets run on the software readback path, so they can be slower than the Metal presenter.";
 "Portrait and landscape keep their own custom layouts. The running game fills the screen; the FPS counter and the pause button float over the picture." = "Portrait and landscape keep their own custom layouts. The running game fills the screen; the FPS counter and the pause button float over the picture.";
@@ -1141,6 +1142,7 @@
 "Small screen position" = "Small screen position";
 "Where the small screen sits in the Large screen layout." = "Where the small screen sits in the Large screen layout.";
 "How the two screens are arranged when the device is portrait." = "How the two screens are arranged when the device is portrait.";
+"How the two screens are arranged in landscape." = "How the two screens are arranged in landscape.";
 "Only the Large screen landscape layout uses this place." = "Only the Large screen landscape layout uses this place.";
 "Camera" = "Camera";
 "Blank" = "Blank";
@@ -1168,7 +1170,6 @@
 "That file is not a picture this app can read." = "That file is not a picture this app can read.";
 "The picture could not be saved." = "The picture could not be saved.";
 "The three cameras share this picture; a real camera device is supported in a later version. The picture applies after the game is reloaded, and a blank frame is shown while no picture is chosen." = "The three cameras share this picture; a real camera device is supported in a later version. The picture applies after the game is reloaded, and a blank frame is shown while no picture is chosen.";
-"Lock side menu" = "Lock side menu";
 "Flush log after every message" = "Flush log after every message";
 "Logging" = "Logging";
 "Auto-Map Controller" = "Auto-Map Controller";
