@@ -41,8 +41,8 @@ enum SharedFontSupport {
     static let languageEnvironmentKey = "ZAKURO_SHARED_FONT_LANG"
     /// 0.5.0 final: the path of the user's own 3DS shared font block
     /// (Documents/Fonts/shared_font.bin, gpu patch 0036). The block takes
-    /// priority over the bundled Noto fonts; the app sets it only while the
-    /// "Use console font file" setting is on.
+    /// priority over the bundled Noto fonts; the app sets it automatically while
+    /// a valid console font file exists (no separate switch).
     static let blockEnvironmentKey = "ZAKURO_SHARED_FONT_BLOCK"
 
     // MARK: - Bundled resources (Resources root, copied by XcodeGen)

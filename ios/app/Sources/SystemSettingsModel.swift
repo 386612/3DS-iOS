@@ -122,8 +122,18 @@ struct SystemCountry: Hashable, Identifiable {
     /// The shipped default, matching the runtime's own default (USA).
     static let unitedStates = SystemCountry(code: 49, isoCode: "US", englishName: "United States")
 
+    /// The "Automatic" pseudo entry: zk_set_country(0) means "use the current
+    /// region's default country" (the console semantics), not a country row.
+    static let automaticCode = 0
+
     static func country(forCode code: Int) -> SystemCountry? {
         all.first { $0.code == code }
+    }
+
+    /// The row/picker label for a stored console country code: the country's
+    /// localized name, or Automatic when no explicit country is selected.
+    static func displayName(forCode code: Int) -> String {
+        country(forCode: code)?.title ?? L10n.tr("Automatic")
     }
 
     /// Every country/region in the console's country-code table, in table
@@ -1003,77 +1013,30 @@ struct SystemSettingsSnapshot: Equatable {
     )
 }
 
-// MARK: - Texture dump paths
+// MARK: - Custom texture packs
 
-/// Where the texture dump switch writes, and the environment variables the
-/// runtime reads them from (ZAKURO_DUMP_TEXTURES / ZAKURO_TEXTURE_HASHES,
-/// read once when the runtime records its first texture, i.e. the switch
-/// applies after the app is relaunched).
-enum TextureDump {
-    /// Folder under Documents, visible in the Files app.
-    static let folderName = "dump"
-    static let texturesSubfolder = "textures"
-
-    static func folderURL(documents: URL) -> URL {
-        documents.appendingPathComponent(folderName, isDirectory: true)
-    }
-
-    static func texturesFolderURL(documents: URL) -> URL {
-        folderURL(documents: documents)
-            .appendingPathComponent(texturesSubfolder, isDirectory: true)
-    }
-
-    /// The optional texture-hash list next to the dumped PNGs, the format the
-    /// desktop texture pack coverage tool reads.
-    static func hashesFileURL(documents: URL) -> URL {
-        texturesFolderURL(documents: documents)
-            .appendingPathComponent("hashes.txt", isDirectory: false)
-    }
-
-    /// Number of PNG files under the dump folder (bounded enumeration; used by
-    /// the Settings status line).
-    static func dumpedPictureCount(documents: URL, limit: Int = 20_000) -> Int {
-        let folder = texturesFolderURL(documents: documents)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return 0 }
-        guard let enumerator = FileManager.default.enumerator(
-            at: folder,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return 0 }
-        var count = 0
-        var visited = 0
-        for case let url as URL in enumerator {
-            visited += 1
-            if visited > limit { break }
-            if url.pathExtension.lowercased() == "png" { count += 1 }
-        }
-        return count
-    }
-}
-
-// MARK: - Custom texture pack status
-
-/// The custom texture pack the runtime reads for one title (pushed by the
-/// launcher into Documents/data/<TITLEID>/mods/<TITLEID>/textures). Settings ->
-/// Graphics shows this status; the runtime reads the pack itself, so this is a
-/// read-only view of the files on disk.
-struct TexturePackStatus: Equatable {
-    /// Title the status is about, nil when no game has run yet.
-    let titleID: String?
+/// One installed replacement texture pack: the runtime reads the pack at
+/// Documents/data/<TITLEID>/mods/<TITLEID>/textures when a title loads (the
+/// Citra/Azahar layout). Settings -> Graphics -> Custom textures lists these and
+/// lets the user enable or disable one per game. Disabling renames the folder to
+/// textures.disabled, which the runtime does not read, so the choice persists on
+/// disk and applies the next time the game is loaded/reloaded.
+struct TexturePackStatus: Equatable, Identifiable {
+    /// The title id this pack belongs to (16 upper-case hex digits).
+    let titleID: String
+    /// The enabled or disabled pack folder backing this row.
     let folderURL: URL
     let pictureCount: Int
     let hasManifest: Bool
+    /// Whether the folder is the active textures folder (the runtime reads it).
+    let isEnabled: Bool
 
-    static let notInstalled = TexturePackStatus(
-        titleID: nil,
-        folderURL: URL(fileURLWithPath: "/"),
-        pictureCount: 0,
-        hasManifest: false
-    )
+    var id: String { titleID }
 
-    var isInstalled: Bool { titleID != nil && (pictureCount > 0 || hasManifest) }
+    /// Only folders that actually contain a pack are listed.
+    var isInstalled: Bool { pictureCount > 0 || hasManifest }
 
-    /// The runtime's pack folder for one title under the app's data directory.
+    /// The runtime's active pack folder for one title.
     static func folderURL(documents: URL, titleID: String) -> URL {
         documents
             .appendingPathComponent("data", isDirectory: true)
@@ -1083,15 +1046,81 @@ struct TexturePackStatus: Equatable {
             .appendingPathComponent("textures", isDirectory: true)
     }
 
-    /// Inspects the pack folder; never throws, an absent folder is "no pack".
-    static func inspect(documents: URL, titleID: String?, limit: Int = 20_000) -> TexturePackStatus {
-        guard let titleID, !titleID.isEmpty else { return .notInstalled }
-        let folder = folderURL(documents: documents, titleID: titleID)
+    /// The disabled pack folder: a rename of the active folder that the runtime
+    /// never reads.
+    static func disabledFolderURL(documents: URL, titleID: String) -> URL {
+        folderURL(documents: documents, titleID: titleID)
+            .appendingPathExtension("disabled")
+    }
+
+    /// Every installed pack under Documents/data, active or disabled, sorted by
+    /// title id. A pack with both folders present is listed once (the active one
+    /// wins).
+    static func installed(documents: URL, limit: Int = 20_000) -> [TexturePackStatus] {
         let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: folder.path) else {
-            return TexturePackStatus(titleID: titleID, folderURL: folder,
-                                     pictureCount: 0, hasManifest: false)
+        let dataURL = documents.appendingPathComponent("data", isDirectory: true)
+        guard let names = try? fileManager.contentsOfDirectory(atPath: dataURL.path) else {
+            return []
         }
+        var result: [TexturePackStatus] = []
+        for name in names.sorted() {
+            let titleID = name.uppercased()
+            guard titleID.count == 16,
+                  titleID.allSatisfy({ $0.isHexDigit }) else { continue }
+            let active = folderURL(documents: documents, titleID: titleID)
+            let disabled = disabledFolderURL(documents: documents, titleID: titleID)
+            if fileManager.fileExists(atPath: active.path) {
+                if let status = inspect(folder: active, titleID: titleID,
+                                        isEnabled: true, limit: limit),
+                   status.isInstalled {
+                    result.append(status)
+                }
+            } else if fileManager.fileExists(atPath: disabled.path) {
+                if let status = inspect(folder: disabled, titleID: titleID,
+                                        isEnabled: false, limit: limit),
+                   status.isInstalled {
+                    result.append(status)
+                }
+            }
+        }
+        return result
+    }
+
+    /// Enables or disables a pack by renaming its folder. Returns a user-facing
+    /// error, nil on success.
+    func setEnabled(_ enabled: Bool, documents: URL) -> String? {
+        let fileManager = FileManager.default
+        let active = TexturePackStatus.folderURL(documents: documents, titleID: titleID)
+        let disabled = TexturePackStatus.disabledFolderURL(documents: documents, titleID: titleID)
+        do {
+            if enabled {
+                guard !fileManager.fileExists(atPath: active.path) else { return nil }
+                guard fileManager.fileExists(atPath: disabled.path) else {
+                    return L10n.tr("The texture pack folder is missing.")
+                }
+                try fileManager.createDirectory(at: active.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+                try fileManager.moveItem(at: disabled, to: active)
+            } else {
+                guard fileManager.fileExists(atPath: active.path) else { return nil }
+                guard !fileManager.fileExists(atPath: disabled.path) else {
+                    return L10n.tr("A disabled copy of this texture pack already exists.")
+                }
+                try fileManager.createDirectory(at: disabled.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+                try fileManager.moveItem(at: active, to: disabled)
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    private static func inspect(folder: URL,
+                                titleID: String,
+                                isEnabled: Bool,
+                                limit: Int) -> TexturePackStatus? {
+        let fileManager = FileManager.default
         let hasManifest = fileManager.fileExists(
             atPath: folder.appendingPathComponent("pack.json", isDirectory: false).path)
         var pictures = 0
@@ -1107,17 +1136,11 @@ struct TexturePackStatus: Equatable {
                 if url.pathExtension.lowercased() == "png" { pictures += 1 }
             }
         }
-        return TexturePackStatus(titleID: titleID, folderURL: folder,
-                                 pictureCount: pictures, hasManifest: hasManifest)
-    }
-
-    /// One localized sentence for the Settings row.
-    var summary: String {
-        guard let titleID else { return L10n.tr("No game has been loaded yet.") }
-        if !isInstalled { return L10n.format("No custom texture pack for %@.", titleID) }
-        if pictureCount == 1 {
-            return L10n.format("1 picture for %@.", titleID)
-        }
-        return L10n.format("%ld pictures for %@.", pictureCount, titleID)
+        return TexturePackStatus(titleID: titleID,
+                                 folderURL: folder,
+                                 pictureCount: pictures,
+                                 hasManifest: hasManifest,
+                                 isEnabled: isEnabled)
     }
 }
+
