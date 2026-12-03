@@ -750,12 +750,19 @@ public enum SkinHitTesting {
     }
 
     /// Where the movable thumbstick artwork is drawn for a stick vector.
+    ///
+    /// The artwork is the knob, not a container: it has to follow the finger
+    /// across the item's touch frame. The travel is therefore half the frame per
+    /// axis (a touch can reach the frame edge), not (frame - artSize)/2. Real
+    /// skins draw a knob as large as or larger than the hit frame (ManicSkin
+    /// AtomicPurple: 175 pt art inside a 98 pt frame), so the old formula
+    /// clamped the travel to zero and the knob stayed centred (the 0.5.1 beta3
+    /// no-animation bug).
     public static func thumbstickArtCenter(frame: CGRect,
-                                           artSize: CGSize,
                                            vector: CGVector) -> CGPoint {
-        let rangeX = max(0, (frame.width - artSize.width) / 2)
-        let rangeY = max(0, (frame.height - artSize.height) / 2)
-        return CGPoint(x: frame.midX + CGFloat(vector.dx) * rangeX,
-                       y: frame.midY - CGFloat(vector.dy) * rangeY)
+        let travelX = max(frame.width, 1) / 2
+        let travelY = max(frame.height, 1) / 2
+        return CGPoint(x: frame.midX + CGFloat(vector.dx) * travelX,
+                       y: frame.midY - CGFloat(vector.dy) * travelY)
     }
 }

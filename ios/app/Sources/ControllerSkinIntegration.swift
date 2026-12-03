@@ -484,6 +484,31 @@ final class ControllerSkins {
         let installed = installedSkins()
         lines.append("controller_skins_installed=" + String(installed.count))
         lines.append("controller_skins_bytes=" + String(totalBytes()))
+        // 0.5.1 beta3: the skin screen-rectangle report. The two normalised
+        // rectangles the presenter and the artwork mask share, with the stage
+        // they were computed against, so a device report can tell whether a
+        // skin's screen holes and the game picture disagree.
+        let metrics = GameViewDeviceMetrics.current()
+        for orientation in ControlLayoutOrientation.allCases {
+            let name = orientation.rawValue
+            guard let identifier = settings.storedSkinIdentifier(for: orientation),
+                  let placement = screenPlacement(identifier: identifier,
+                                                  orientation: orientation,
+                                                  stage: metrics.screenPointSize(for: orientation)) else {
+                lines.append("controller_skin_screens_" + name + "=none")
+                continue
+            }
+            let stage = metrics.screenPointSize(for: orientation)
+            let text = String(
+                format: "stage %.0fx%.0f top %.3f,%.3f %.3fx%.3f bottom %.3f,%.3f %.3fx%.3f",
+                Double(stage.width), Double(stage.height),
+                placement.top.x, placement.top.y, placement.top.width, placement.top.height,
+                placement.bottom.x, placement.bottom.y, placement.bottom.width, placement.bottom.height
+            )
+            lines.append("controller_skin_screens_" + name + "=" + text)
+            lines.append("controller_skin_artwork_active_" + name + "="
+                         + (settings.isSkinArtworkActive(for: orientation) ? "1" : "0"))
+        }
         for skin in installed {
             let orientations = skin.manifest.variants.keys.sorted().map {
                 $0 + ":" + (skin.manifest.variants[$0] ?? []).joined(separator: "/")

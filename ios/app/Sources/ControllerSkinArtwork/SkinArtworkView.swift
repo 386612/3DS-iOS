@@ -344,7 +344,6 @@ private struct SkinItemArtworkView: View {
     private var thumbstickCenter: CGPoint? {
         guard let artSize = thumbstickArtSize else { return nil }
         let center = SkinHitTesting.thumbstickArtCenter(frame: item.frame,
-                                                        artSize: artSize,
                                                         vector: stickVector)
         return CGPoint(x: center.x - extent.minX, y: center.y - extent.minY)
     }

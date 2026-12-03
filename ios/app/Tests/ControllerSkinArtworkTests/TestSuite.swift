@@ -323,11 +323,38 @@ func runControllerSkinArtworkTests() {
             return tests.fail("expected a layout item")
         }
         let extent = SkinArtworkGeometry.artworkExtent(for: layoutItem, skinScale: layout.frame.scale)
-        tests.expectClose(Double(extent.width), 175, tolerance: 0.01)
-        tests.expectClose(Double(extent.height), 175, tolerance: 0.01)
+        // The artwork canvas now covers the knob's whole travel (half the 98 pt
+        // frame per axis), so it is 175 + 2 * 49 wide and tall.
+        tests.expectClose(Double(extent.width), 273, tolerance: 0.01)
+        tests.expectClose(Double(extent.height), 273, tolerance: 0.01)
         tests.expectClose(Double(extent.midX), 59 + 49, tolerance: 0.01)
         tests.expectClose(Double(extent.midY), 663 + 49, tolerance: 0.01)
         tests.expect(extent.contains(layoutItem.frame))
+    }
+
+    tests.test("thumbstickArtCenter: the knob follows the stick vector over the frame") {
+        // The Atomic-purple/ManicSkin case: a 175 pt knob inside a 98 pt frame.
+        // The old (frame - art) / 2 travel was negative for this shape, so the
+        // knob never moved (0.5.1 beta3 report).
+        let frame = CGRect(x: 59, y: 663, width: 98, height: 98)
+        let centre = SkinHitTesting.thumbstickArtCenter(frame: frame, vector: .zero)
+        tests.expectClose(Double(centre.x), frame.midX, tolerance: 0.01)
+        tests.expectClose(Double(centre.y), frame.midY, tolerance: 0.01)
+        let right = SkinHitTesting.thumbstickArtCenter(frame: frame,
+                                                       vector: CGVector(dx: 1, dy: 0))
+        tests.expectClose(Double(right.x), frame.midX + 49, tolerance: 0.01)
+        tests.expectClose(Double(right.y), frame.midY, tolerance: 0.01)
+        let up = SkinHitTesting.thumbstickArtCenter(frame: frame,
+                                                    vector: CGVector(dx: 0, dy: 1))
+        tests.expectClose(Double(up.x), frame.midX, tolerance: 0.01)
+        tests.expectClose(Double(up.y), frame.midY - 49, tolerance: 0.01)
+        let diagonal = SkinHitTesting.thumbstickArtCenter(
+            frame: frame,
+            vector: SkinHitTesting.stickVector(at: CGPoint(x: frame.maxX, y: frame.minY),
+                                               frame: frame)
+        )
+        tests.expect(diagonal.x > frame.midX && diagonal.y < frame.midY,
+                     "diagonal stick vector should move the knob right and up")
     }
 
     tests.test("thumbstickArtSize: scales the mappingSize artwork with the skin frame") {

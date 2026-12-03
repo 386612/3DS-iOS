@@ -31,8 +31,9 @@
 //  Virtual controls, Landscape screen layout, Portrait screen layout, Swap
 //  screens, Rotate screen clockwise, Global Settings, Per-Application Settings
 //  (per-game overrides keyed by title ID) and Close game. The Landscape screen
-//  layout page also carries both custom layout pages, the same entries as
-//  Settings -> Layout. Save Manager / Export / Fast-forward / Sound
+//  layout page is the six-choice radio list (0.5.1 second round); the numeric
+//  custom layout pages live in Settings -> Layout only. Save Manager / Export /
+//  Fast-forward / Sound
 //  intentionally stay in Settings/Debug instead of this menu; Amiibo, Cheats and
 //  Multiplayer are recorded in TODO.md, not shown as fake rows.
 //
@@ -77,11 +78,6 @@ struct InGameMenuView: View {
         case virtualControls
         case saveState
         case screenLayout
-        /// 0.5.1: the two numeric custom screen layout pages, opened from the
-        /// Landscape screen layout page; they are the same pages Settings ->
-        /// Layout shows.
-        case landscapeCustomLayout
-        case portraitCustomLayout
         /// Multi-game shells only: a single-game IPA has no other game to
         /// override, so this page is never pushed there (see rootContent).
         case perApplication
@@ -307,8 +303,6 @@ struct InGameMenuView: View {
         case .virtualControls: return L10n.tr("Virtual control options")
         case .saveState: return L10n.tr("Save state")
         case .screenLayout: return L10n.tr("Landscape screen layout")
-        case .landscapeCustomLayout: return L10n.tr("Landscape custom layout")
-        case .portraitCustomLayout: return L10n.tr("Portrait custom layout")
         case .perApplication: return isSingleGameBuild ? "" : L10n.tr("Per-Application Settings")
         case .cheats: return L10n.tr("Cheats")
         case .gameData: return L10n.tr("Game data")
@@ -397,12 +391,6 @@ struct InGameMenuView: View {
             scrollable(VirtualControlsOptionsPage(settings: settings,
                                                  orientation: orientation,
                                                  onEditLayout: onEditControls))
-        case .landscapeCustomLayout:
-            // The numeric custom layout pages are Forms with their own
-            // scrolling; the menu does not wrap them again.
-            CustomScreenLayoutValuesView(settings: settings, orientation: .landscape)
-        case .portraitCustomLayout:
-            CustomScreenLayoutValuesView(settings: settings, orientation: .portrait)
         default:
             scrollable(content(for: page))
         }
@@ -415,9 +403,6 @@ struct InGameMenuView: View {
         case .virtualControls: EmptyView()
         case .saveState: saveStateContent
         case .screenLayout: screenLayoutContent
-        // Pushed straight through destinationView (they are Forms with their
-        // own scrolling), so the menu's outer ScrollView page stays empty.
-        case .landscapeCustomLayout, .portraitCustomLayout: EmptyView()
         case .perApplication:
             if !isSingleGameBuild { perApplicationContent }
         case .cheats: cheatsContent
@@ -459,9 +444,9 @@ struct InGameMenuView: View {
                 }
             }
             rowGroup {
-                // 0.5.1: renamed from "Screen layout"; the landscape layout
-                // choice and both custom layout pages live on this page, the
-                // same three entries as Settings -> Layout.
+                // 0.5.1: renamed from "Screen layout"; the page is the same
+                // six-choice radio list as Settings -> Layout (the numeric
+                // custom layout pages stay in Settings only).
                 actionRow(L10n.tr("Landscape screen layout"),
                           systemImage: "rectangle.split.2x1",
                           tint: tintIndigo,
@@ -609,22 +594,6 @@ struct InGameMenuView: View {
                     // picture (see the 0.3.4 M1-1 verification steps).
                     .accessibilityIdentifier("menu-skin-screen-lock")
             }
-            rowGroup {
-                actionRow(L10n.tr("Landscape custom layout"),
-                          systemImage: "slider.horizontal.3",
-                          tint: tintTeal,
-                          identifier: "menu-landscape-custom-layout") {
-                    pushPage(.landscapeCustomLayout)
-                }
-                rowDivider
-                actionRow(L10n.tr("Portrait custom layout"),
-                          systemImage: "slider.horizontal.3",
-                          tint: tintPurple,
-                          identifier: "menu-portrait-custom-layout") {
-                    pushPage(.portraitCustomLayout)
-                }
-            }
-            .disabled(skinScreenLayoutPinned)
         }
     }
 

@@ -199,19 +199,22 @@ enum SkinArtworkGeometry {
     }
 
     /// One item's artwork extent in game-view points: the item's own frame
-    /// unioned with its movable thumbstick artwork (a thumbstick may be larger
-    /// than its range frame, e.g. the Atomic circle pad).
+    /// unioned with its movable thumbstick artwork over its whole travel (a
+    /// thumbstick may be larger than its range frame, e.g. the Atomic circle
+    /// pad, and the knob moves half the frame per axis when it follows a finger).
     static func artworkExtent(for item: SkinLayoutItem, skinScale: CGFloat) -> CGRect {
         var extent = item.frame
         if let thumbstick = item.thumbstick, thumbstick.isValid {
             let artSize = thumbstickArtSize(thumbstick, skinScale: skinScale)
-            let center = SkinHitTesting.thumbstickArtCenter(frame: item.frame,
-                                                            artSize: artSize,
-                                                            vector: .zero)
-            let artRect = CGRect(x: center.x - artSize.width / 2,
-                                 y: center.y - artSize.height / 2,
-                                 width: artSize.width,
-                                 height: artSize.height)
+            let center = SkinHitTesting.thumbstickArtCenter(frame: item.frame, vector: .zero)
+            let travel = CGSize(width: max(item.frame.width, 1) / 2,
+                                height: max(item.frame.height, 1) / 2)
+            let artRect = CGRect(
+                x: center.x - artSize.width / 2 - travel.width,
+                y: center.y - artSize.height / 2 - travel.height,
+                width: artSize.width + travel.width * 2,
+                height: artSize.height + travel.height * 2
+            )
             extent = extent.union(artRect)
         }
         guard extent.width.isFinite, extent.height.isFinite else { return item.frame }

@@ -37,6 +37,7 @@
 //  layout geometry, and the normal game path is untouched.
 //
 
+import Combine
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -183,9 +184,21 @@ struct GameView: View {
                 if DebugLaunch.previewControlEdit {
                     beginControlEditing(isLandscape: isLandscape)
                 }
+                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
             }
             .onChange(of: isLandscape) { newValue in
                 syncPresentedLayout(newValue)
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIDevice.orientationDidChangeNotification
+            )) { _ in
+                // The interface can finish rotating a moment after the device
+                // does. Resync once with the direction the interface is really
+                // in; the captured direction of the last layout pass may belong
+                // to the old orientation (0.5.1 beta3 swapped-layout report).
+                DispatchQueue.main.async {
+                    syncPresentedLayout(currentLayoutIsLandscape)
+                }
             }
             .onChange(of: model.currentGame?.titleID) { _ in
                 syncPresentedLayout(isLandscape)
@@ -255,6 +268,7 @@ struct GameView: View {
             .onDisappear {
                 model.onHotkey = nil
                 model.onMappingHotkey = nil
+                UIDevice.current.endGeneratingDeviceOrientationNotifications()
             }
         }
         .sheet(item: $sheet) { presentedSheet in
@@ -448,8 +462,8 @@ struct GameView: View {
     private func screenStage(isLandscape: Bool) -> some View {
         GeometryReader { geometry in
             screenContent(available: geometry.size, isLandscape: isLandscape)
-                .onAppear { updateScreenStageSize(geometry.size, isLandscape: isLandscape) }
-                .onChange(of: geometry.size) { updateScreenStageSize($0, isLandscape: isLandscape) }
+                .onAppear { updateScreenStageSize(geometry.size) }
+                .onChange(of: geometry.size) { updateScreenStageSize($0) }
         }
         .background(Color.black)
         .modifier(SkinEdgeToEdgeStageModifier(active: isSkinArtworkActive(isLandscape)))
@@ -459,15 +473,30 @@ struct GameView: View {
     /// Keeps the stage size the presentation values are derived from. The first
     /// layout pass can report the stage before the parent's onAppear, so a resync
     /// follows the first known size (skin rectangles depend on the stage).
-    private func updateScreenStageSize(_ size: CGSize, isLandscape: Bool) {
+    ///
+    /// The direction is derived from the size that just arrived, NOT from the
+    /// value captured when this body was built: during a rotation the old body's
+    /// callback can run after the new body's onAppear, and re-applying the old
+    /// direction's layout left the portrait arrangement on the landscape screen
+    /// (and the other way round) — the 0.5.1 beta3 report.
+    private func updateScreenStageSize(_ size: CGSize) {
         guard size.width >= 1, size.height >= 1, size != screenStageSize else { return }
         screenStageSize = size
+        let directionIsLandscape = forcedLandscape || size.width > size.height
+        if isSkinArtworkActive(directionIsLandscape) {
+            let physical = GameViewDeviceMetrics.current()
+                .screenPointSize(for: presentationOrientation(directionIsLandscape))
+            AppLog.log("[3ds2apple] skin artwork stage: %@ measured %.0fx%.0f physical %.0fx%.0f",
+                       directionIsLandscape ? "landscape" : "portrait",
+                       Double(size.width), Double(size.height),
+                       Double(physical.width), Double(physical.height))
+        }
         // The stage changes size when skin artwork is toggled (safe-area box vs
         // whole screen) and when the device rotates. Re-derive the presenter
         // rectangles from the new stage; the session also re-normalises the
         // custom viewports against the new drawable (presentedDrawableSizeChanged).
         DispatchQueue.main.async {
-            syncPresentedLayout(isLandscape)
+            syncPresentedLayout(directionIsLandscape)
         }
     }
 
@@ -541,6 +570,13 @@ struct GameView: View {
         isLandscape ? .landscape : .portrait
     }
 
+    /// The direction the interface is in right now, read from the live scene.
+    /// Late callbacks (orientation changes, a deferred stage resync) must use
+    /// this rather than a direction captured when an older body was built.
+    private var currentLayoutIsLandscape: Bool {
+        forcedLandscape || GameViewDeviceMetrics.currentLayoutOrientation == .landscape
+    }
+
     /// True while the active controller skin drives the picture through its own
     /// artwork in this direction (0.3.3 P1-B). The skin's screen rectangles are
     /// fixed, so the picture is upright, not swapped and keeps its native shape.
@@ -556,15 +592,34 @@ struct GameView: View {
         let metricsStage = GameViewDeviceMetrics.current()
             .screenPointSize(for: presentationOrientation(isLandscape))
         if isSkinArtworkActive(isLandscape) {
-            // Skin artwork maps the skin onto the whole physical screen and the
-            // stage is expanded to exactly that box, so the metrics value is the
-            // authoritative one (never the safe-area box of the previous mode).
+            // Skin artwork maps the skin onto the whole physical screen, so the
+            // metrics value is the expected stage. 0.5.1 beta3: the artwork holes
+            // and the game pictures must share one box; once the screen layer has
+            // reported a stage of the same shape as the physical direction, use
+            // that measured box for the artwork/mask placement too, so a
+            // safe-area/rotation pass can never leave them on different scales.
+            if Self.stageMatchesDirection(screenStageSize, metricsStage) {
+                return screenStageSize
+            }
             return metricsStage
         }
         if screenStageSize.width >= 1, screenStageSize.height >= 1 {
             return screenStageSize
         }
         return metricsStage
+    }
+
+    /// Whether a measured stage describes the same physical direction as the
+    /// expected full-screen stage (same aspect, 2% tolerance). A stale value from
+    /// the previous direction or orientation is rejected.
+    private static func stageMatchesDirection(_ measured: CGSize, _ expected: CGSize) -> Bool {
+        guard measured.width >= 1, measured.height >= 1,
+              expected.width >= 1, expected.height >= 1 else { return false }
+        let expectedAspect = expected.width / expected.height
+        guard expectedAspect > 0, expectedAspect.isFinite else { return false }
+        let aspect = measured.width / measured.height
+        guard aspect.isFinite else { return false }
+        return abs(aspect - expectedAspect) / expectedAspect <= 0.02
     }
 
     /// Skin artwork mode forces the picture presentation the skin rectangles
@@ -610,10 +665,25 @@ struct GameView: View {
         // other preset ignores this. One source of truth for the presenter, the
         // readback fallback and the skin artwork holes: the effective placement
         // (skin rectangles while skin artwork is on, the user's layout else).
-        model.setCustomScreenPlacement(
-            settings.effectiveCustomScreenPlacement(for: orientation,
-                                                    stage: presentationStage(isLandscape))
-        )
+        let stage = presentationStage(isLandscape)
+        let placement = settings.effectiveCustomScreenPlacement(for: orientation,
+                                                                stage: stage)
+        model.setCustomScreenPlacement(placement)
+        if isSkinArtworkActive(isLandscape) {
+            // Device diagnosis for the skin screen-rectangle report: the two
+            // normalised rectangles the presenter and the artwork mask share,
+            // and the stage they were computed against.
+            AppLog.log(
+                "[3ds2apple] skin screens %@ stage %.0fx%.0f measured %.0fx%.0f drawable %@: top %.3f,%.3f %.3fx%.3f bottom %.3f,%.3f %.3fx%.3f",
+                orientation.rawValue,
+                Double(stage.width), Double(stage.height),
+                Double(screenStageSize.width), Double(screenStageSize.height),
+                String(format: "%.0fx%.0f", model.presentedDrawableSize.width,
+                       model.presentedDrawableSize.height),
+                placement.top.x, placement.top.y, placement.top.width, placement.top.height,
+                placement.bottom.x, placement.bottom.y, placement.bottom.width, placement.bottom.height
+            )
+        }
     }
 
     // MARK: - Menu
