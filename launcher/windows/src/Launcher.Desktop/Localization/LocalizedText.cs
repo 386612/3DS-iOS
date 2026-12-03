@@ -35,6 +35,10 @@ public sealed class LocalizedText
     public string LibraryMore => Loc.T("library.more");
 
     // Library optional texture packs (Citra/Azahar PNG packs).
+    public string TextureImportLabel => Loc.T("library.texture.import");
+    public string TextureImportChooseTitle => Loc.T("library.texture.chooseTitle");
+    public string TextureImportChooseFolder => Loc.T("library.texture.chooseFolder");
+    public string TextureImportChooseZip => Loc.T("library.texture.chooseZip");
     public string TextureImportFolderLabel => Loc.T("library.texture.import.folder");
     public string TextureImportZipLabel => Loc.T("library.texture.import.zip");
     public string TextureRemoveLabel => Loc.T("library.texture.remove");
