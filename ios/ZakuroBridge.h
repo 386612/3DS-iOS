@@ -1000,38 +1000,32 @@ int32_t zk_set_camera_frame(int32_t camera, const uint8_t *rgba, uint32_t width,
 int32_t zk_clear_camera_frame(int32_t camera);
 
 /**
- * Loads the user's own amiibo, live. Three input forms are accepted for the
- * 540-byte dump:
- * - a retail NTAG215 dump with the user's own `keys.bin` next to it (amiitool's
- *   160-byte retail key file: the data master block then the tag block, raw or
- *   as 320 hex characters), or
- * - an already decrypted 540-byte dump with no keys.bin (amiitool's -d output,
- *   which is the 520-byte internal plaintext followed by the tag's last
- *   configuration pages; wumiibo-compatible full decrypted files have the same
- *   layout), or
- * - a wumiibo identity-only ("generic") 540-byte dump with no keys.bin: almost
- *   everything zero, the 0x0FE0 marker at 0x02 and the identity block (format
- *   version 2) at 0x1DC, no page-4 magic, UID or appdata. These carry just the
- *   amiibo's identity, so the runtime generates the random UID wumiibo would
- *   and leaves appdata/settings zero for a title to set up.
- * The two decrypted forms need no Nintendo keys at all, because the dump is
- * already plaintext.
+ * Loads the user's own amiibo, live, from a 540-byte **already decrypted** dump.
+ * The runtime has no amiibo keys and no decryption path: encrypted retail dumps
+ * are refused. Two decrypted layouts are accepted:
+ * - a full amiitool -d plaintext: the 520-byte internal plaintext followed by
+ *   the tag's last configuration pages (wumiibo-compatible full decrypted files
+ *   have the same layout), or
+ * - a wumiibo identity-only ("generic") 540-byte dump: almost everything zero,
+ *   the 0x0FE0 marker at 0x02 and the identity block (format version 2) at
+ *   0x1DC, no page-4 magic, UID or appdata. It carries just the amiibo's
+ *   identity, so the runtime generates the random UID wumiibo would and leaves
+ *   appdata/settings zero for a title to set up.
  *
- * The runtime never ships or downloads amiibo keys: a retail dump's keys are the
- * user's console's own secrets, kept in the App's Documents directory and read
- * into memory here (never logged). If neither a keys file nor the plaintext
- * layout is present the call fails with a clear error instead of guessing.
+ * Get the decrypted bin on a PC with amiitool -d (or from wumiibo's
+ * identity-only files); the App never reads or stores Nintendo keys. Anything
+ * that is not one of the two decrypted layouts is refused with a message asking
+ * for a decrypted amiibo bin.
  *
  * The tag is live: a title already running sees it on its next scan (the NFC
  * service finds the tag when it scans); clearing it takes the tag away. Writes
  * a title makes through the amiibo API are kept on the in-memory tag for the
- * session (the App's dump file is not modified). Without keys or with a dump
- * whose HMACs do not check out the call fails and the previous tag stays; with
- * no tag loaded the NFC service scans but never finds one, which is how a title
- * shows "no amiibo". @param path NUL-terminated UTF-8 path to the 540-byte dump.
- * @return 0, or -1 (reason in zk_last_error(): unreadable dump, wrong size,
- *         neither keys.bin nor either decrypted layout, malformed keys, or a
- *         retail dump whose HMACs do not verify).
+ * session (the App's dump file is not modified). A refused load keeps the
+ * previous tag; with no tag loaded the NFC service scans but never finds one,
+ * which is how a title shows "no amiibo". @param path NUL-terminated UTF-8 path
+ * to the 540-byte decrypted dump.
+ * @return 0, or -1 (reason in zk_last_error(): unreadable dump, wrong size, or
+ *         a file that is not one of the two decrypted layouts).
  */
 int32_t zk_set_amiibo_path(const char *path);
 

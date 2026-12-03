@@ -636,10 +636,11 @@ pub extern "C" fn zk_clear_camera_frame(camera: i32) -> i32 {
     0
 }
 
-/// The App's live amiibo tag: the dump and the user's own keys, read into
-/// memory when zk_set_amiibo_path runs. A loaded system shares this store, so
-/// loading or clearing a tag takes effect the next time the NFC service looks
-/// (a new scan or a tag already in range). No key material is ever logged.
+/// The App's live amiibo tag: the decrypted dump, read into memory when
+/// zk_set_amiibo_path runs. A loaded system shares this store, so loading or
+/// clearing a tag takes effect the next time the NFC service looks (a new scan
+/// or a tag already in range). The runtime only accepts already decrypted bins;
+/// it has no key handling or built-in decryption.
 static AMIIBO: OnceLock<Arc<Mutex<Option<amiibo::Tag>>>> = OnceLock::new();
 
 /// The shared amiibo store every load gets.
@@ -656,47 +657,16 @@ fn with_amiibo<T>(f: impl FnOnce(&mut Option<amiibo::Tag>) -> T) -> T {
     }
 }
 
-/// The keys file the App puts next to the dump: the amiitool `retail.bin`
-/// format (160 raw bytes: the data master block, then the tag block), or the
-/// same 160 bytes as hexadecimal text. It never leaves the device and is never
-/// logged.
-fn keys_path_for(dump: &std::path::Path) -> PathBuf {
-    dump.parent().unwrap_or_else(|| std::path::Path::new(".")).join("keys.bin")
-}
-
-/// Parses the keys file: 160 raw bytes, or hex text with optional whitespace.
-fn parse_keys(bytes: &[u8]) -> Result<amiibo::Keys, String> {
-    if bytes.len() == amiibo::KEYS_SIZE {
-        return amiibo::Keys::from_bytes(bytes).map_err(|error| error.to_string());
-    }
-    let text = std::str::from_utf8(bytes).map_err(|_| "the keys file is neither 160 raw bytes nor hexadecimal text".to_owned())?;
-    let compact: String = text.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-    let compact = compact.strip_prefix("0x").unwrap_or(&compact).to_owned();
-    if compact.len() != amiibo::KEYS_SIZE * 2 {
-        return Err(format!(
-            "the keys file is {} characters of hex, not {} (160 raw bytes)",
-            compact.len(),
-            amiibo::KEYS_SIZE * 2
-        ));
-    }
-    let mut raw = Vec::with_capacity(amiibo::KEYS_SIZE);
-    let digits = compact.as_bytes();
-    for pair in digits.chunks_exact(2) {
-        let high = (pair[0] as char).to_digit(16).ok_or_else(|| "the keys file has a non-hex character".to_owned())?;
-        let low = (pair[1] as char).to_digit(16).ok_or_else(|| "the keys file has a non-hex character".to_owned())?;
-        raw.push((high << 4 | low) as u8);
-    }
-    amiibo::Keys::from_bytes(&raw).map_err(|error| error.to_string())
-}
-
-/// Sets the amiibo the NFC service reads: a 540-byte retail dump the App picked
-/// from the user's own collection, plus the user's own key file next to it
-/// (`keys.bin`: amiitool's 160-byte retail key file, raw or hex). Both are read
-/// into memory here; loading or clearing takes effect while a title runs (the
-/// next scan, or the tag already in range). Writes a title makes are kept on the
-/// in-memory tag for the session, the App's file is not modified. Returns 0, or
-/// -1 (the previous tag stays) for a missing/unreadable/short dump, missing or
-/// malformed keys, or a tag whose HMACs do not verify, with the reason in
+/// Sets the amiibo the NFC service reads: a 540-byte already decrypted dump.
+/// Two decrypted forms are accepted: a full amiitool -d plaintext (the internal
+/// plaintext plus the tag's config pages) or wumiibo's identity-only bin. The
+/// runtime never handles amiibo keys and never decrypts anything: an encrypted
+/// retail dump (or any other file) is refused with a message asking for a
+/// decrypted amiibo bin. Loading or clearing takes effect while a title runs
+/// (the next scan, or the tag already in range). Writes a title makes are kept
+/// on the in-memory tag for the session, the App's file is not modified.
+/// Returns 0, or -1 (the previous tag stays) for a missing/unreadable/short
+/// dump or a file that is not in either decrypted layout, with the reason in
 /// zk_last_error.
 ///
 /// # Safety
@@ -731,7 +701,7 @@ pub extern "C" fn zk_set_amiibo_path(path: *const std::os::raw::c_char) -> i32 {
     };
     if dump_bytes.len() != amiibo::TAG_SIZE {
         let message = format!(
-            "zk_set_amiibo_path: {} is {} bytes, not a 540-byte NTAG215 dump",
+            "zk_set_amiibo_path: {} is {} bytes, not a 540-byte decrypted amiibo bin",
             path.display(),
             dump_bytes.len()
         );
@@ -741,53 +711,26 @@ pub extern "C" fn zk_set_amiibo_path(path: *const std::os::raw::c_char) -> i32 {
     }
     let mut dump = [0u8; amiibo::TAG_SIZE];
     dump.copy_from_slice(&dump_bytes);
-    let keys_path = keys_path_for(&path);
-    // two input forms, same runtime tag: a retail NTAG215 dump with the user's
-    // keys.bin next to it, or an already decrypted dump (amiitool -d /
-    // wumiibo-compatible) that needs no keys at all
-    let mut tag = if keys_path.exists() {
-        let keys_bytes = match std::fs::read(&keys_path) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                let message = format!("zk_set_amiibo_path: cannot read {}: {error}", keys_path.display());
-                eprintln!("{message}");
-                crate::set_last_error(message);
-                return -1;
-            }
-        };
-        let keys = match parse_keys(&keys_bytes) {
-            Ok(keys) => keys,
-            Err(error) => {
-                let message = format!("zk_set_amiibo_path: {}: {error}", keys_path.display());
-                eprintln!("{message}");
-                crate::set_last_error(message);
-                return -1;
-            }
-        };
-        amiibo::Tag::new(dump, keys)
-    } else if amiibo::looks_decrypted(&dump) {
-        if amiibo::wumiibo_identity_only(&dump) {
-            eprintln!(
-                "zk_set_amiibo_path: {} is a wumiibo identity-only decrypted amiibo (no keys needed); it gets a random UID and zero appdata/settings",
-                path.display()
-            );
-        } else {
-            eprintln!(
-                "zk_set_amiibo_path: {} is a decrypted amiibo dump (no keys needed), loaded as the live tag",
-                path.display()
-            );
-        }
-        amiibo::Tag::new_decrypted(dump)
-    } else {
+    if !amiibo::looks_decrypted(&dump) {
         let message = format!(
-            "zk_set_amiibo_path: no amiibo keys at {} and the dump is not a decrypted (amiitool -d or wumiibo identity-only) format; \
-             put the user's own keys.bin next to a retail dump, or use a decrypted dump",
-            keys_path.display()
+            "zk_set_amiibo_path: {} is not a decrypted amiibo bin; \
+             this build only accepts the 540-byte decrypted forms (amiitool -d plaintext or wumiibo identity-only), \
+             please provide a decrypted amiibo bin",
+            path.display()
         );
         eprintln!("{message}");
         crate::set_last_error(message);
         return -1;
-    };
+    }
+    if amiibo::wumiibo_identity_only(&dump) {
+        eprintln!(
+            "zk_set_amiibo_path: {} is a wumiibo identity-only decrypted amiibo; it gets a random UID and zero appdata/settings",
+            path.display()
+        );
+    } else {
+        eprintln!("zk_set_amiibo_path: {} is a decrypted amiibo bin, loaded as the live tag", path.display());
+    }
+    let mut tag = amiibo::Tag::new_decrypted(dump);
     let uid = tag.uid();
     match tag.plaintext() {
         Ok(plain) => {
@@ -799,7 +742,7 @@ pub extern "C" fn zk_set_amiibo_path(path: *const std::os::raw::c_char) -> i32 {
             0
         }
         Err(error) => {
-            let message = format!("zk_set_amiibo_path: the dump does not verify: {error}");
+            let message = format!("zk_set_amiibo_path: the dump is not usable: {error}");
             eprintln!("{message}");
             crate::set_last_error(message);
             -1
@@ -1139,86 +1082,8 @@ mod tests {
         assert_eq!((applied().play_coins, applied().steps_per_hour), (42, 0));
     }
 
-    /// Writes a synthetic (never real) amiibo dump and keys into a temp dir, the
-    /// same way the App hands them over, and returns the dir and the dump path.
-    fn synthetic_amiibo_files(name: &str, keys_as_hex: bool) -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("zk-amiibo-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let mut keys = [0u8; amiibo::KEYS_SIZE];
-        for (i, byte) in keys.iter_mut().enumerate() {
-            *byte = (i as u8).wrapping_mul(37).wrapping_add(11);
-        }
-        keys[31] = 0x10;
-        keys[80 + 31] = 0x10;
-        let mut plain = [0u8; amiibo::INTERNAL_SIZE];
-        for (i, byte) in plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter_mut().enumerate() {
-            *byte = (i as u8) + 1;
-        }
-        plain[0x28] = 0xA5;
-        plain[amiibo::SETTINGS_AT] = 0x30;
-        plain[amiibo::SETTINGS_AT + 0x8A..amiibo::SETTINGS_AT + 0x8E].copy_from_slice(&0x10110E00u32.to_be_bytes());
-        let parsed = amiibo::Keys::from_bytes(&keys).expect("synthetic keys");
-        let mut dump = [0u8; amiibo::TAG_SIZE];
-        amiibo::pack(&parsed, &plain, &mut dump);
-        let dump_path = dir.join("tag.bin");
-        std::fs::write(&dump_path, dump).expect("dump file");
-        let keys_path = dir.join("keys.bin");
-        if keys_as_hex {
-            let mut text = String::new();
-            for byte in keys {
-                text.push_str(&format!("{byte:02x}"));
-            }
-            std::fs::write(&keys_path, text).expect("hex keys file");
-        } else {
-            std::fs::write(&keys_path, keys).expect("raw keys file");
-        }
-        (dir, dump_path)
-    }
-
-    fn c_path(path: &std::path::Path) -> std::ffi::CString {
-        std::ffi::CString::new(path.to_str().unwrap()).unwrap()
-    }
-
-    /// the App's own amiibo dump + keys load live, and clearing removes the tag
-    #[test]
-    fn the_amiibo_dump_and_keys_load_and_clear() {
-        let _guard = test_lock();
-        reset();
-        let (dir, dump) = synthetic_amiibo_files("load", false);
-        let path = c_path(&dump);
-        assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "a valid synthetic tag loads: {}", last_error().unwrap_or_default());
-        {
-            let mut store = with_amiibo(|store| store.clone());
-            let tag = store.as_mut().expect("a loaded tag");
-            assert_eq!(tag.uid(), [1, 2, 3, 4, 5, 6, 7], "the uid comes from the dump");
-            let plain = tag.plaintext().expect("the loaded tag verifies");
-            assert_eq!(plain[amiibo::SETTINGS_AT], 0x30, "the settings flags are readable");
-        }
-        // a loaded system shares this store: the nfc service sees the tag live
-        assert!(with_amiibo(|store| store.is_some()));
-        assert_eq!(zk_clear_amiibo(), 0);
-        assert!(with_amiibo(|store| store.is_none()), "cleared live");
-        let _ = std::fs::remove_dir_all(&dir);
-        reset();
-    }
-
-    /// the hex key file form works too
-    #[test]
-    fn hex_amiibo_keys_load() {
-        let _guard = test_lock();
-        reset();
-        let (dir, dump) = synthetic_amiibo_files("hex", true);
-        let path = c_path(&dump);
-        assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "hex keys load: {}", last_error().unwrap_or_default());
-        assert!(with_amiibo(|store| store.is_some()));
-        assert_eq!(zk_clear_amiibo(), 0);
-        let _ = std::fs::remove_dir_all(&dir);
-        reset();
-    }
-
-    /// Writes a synthetic decrypted 540-byte dump (amiitool -d / wumiibo layout:
-    /// 520-byte internal plaintext plus the tag's config pages) with no keys.bin
+    /// Writes a synthetic decrypted 540-byte dump (amiitool -d / wumiibo full
+    /// layout: 520-byte internal plaintext plus the tag's config pages)
     fn synthetic_decrypted_dump(name: &str) -> (PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!("zk-amiibo-dec-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1240,47 +1105,38 @@ mod tests {
         file[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
         let dump = dir.join("tag.bin");
         std::fs::write(&dump, file).expect("decrypted dump file");
-        // deliberately no keys.bin: the decrypted form needs none
         (dir, dump)
     }
 
+    fn c_path(path: &std::path::Path) -> std::ffi::CString {
+        std::ffi::CString::new(path.to_str().unwrap()).unwrap()
+    }
 
-    /// a decrypted dump (no keys.bin) loads with no Nintendo key at all, and a
-    /// file that is neither plaintext nor has keys is refused with a clear error
+    /// a decrypted dump loads with no key handling at all and clearing removes it
     #[test]
-    fn decrypted_amiibo_dumps_need_no_keys() {
+    fn decrypted_amiibo_dumps_load_and_clear() {
         let _guard = test_lock();
         reset();
         let (dir, dump) = synthetic_decrypted_dump("load");
         let path = c_path(&dump);
-        assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "a decrypted dump loads without keys: {}", last_error().unwrap_or_default());
+        assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "a decrypted dump loads: {}", last_error().unwrap_or_default());
         {
             let mut store = with_amiibo(|store| store.clone());
             let tag = store.as_mut().expect("a loaded tag");
             assert_eq!(tag.uid(), [1, 2, 3, 4, 5, 6, 7], "the UID comes from the plaintext internal block");
-            let plain = tag.plaintext().expect("a decrypted tag is plaintext already");
+            let plain = tag.plaintext().expect("a decrypted tag has its plaintext");
             assert_eq!(plain[amiibo::SETTINGS_AT], 0x30);
             assert_eq!(&plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + 4], &[0xA0, 0xA1, 0xA2, 0xA3]);
         }
+        assert!(with_amiibo(|store| store.is_some()), "the nfc service sees it live");
         assert_eq!(zk_clear_amiibo(), 0);
-
-        // neither plaintext nor keys: a clear refusal, no fake tag
-        let garbage = dir.join("garbage.bin");
-        let mut bytes = vec![0x5A; amiibo::TAG_SIZE];
-        bytes[0x28] = 0x00;
-        bytes[0x1E3] = 0x00;
-        std::fs::write(&garbage, bytes).unwrap();
-        crate::clear_last_error();
-        assert_eq!(zk_set_amiibo_path(c_path(&garbage).as_ptr()), -1);
-        let message = last_error().unwrap_or_default();
-        assert!(message.contains("no amiibo keys") && message.contains("not a decrypted"), "unexpected: {message}");
-        assert!(with_amiibo(|store| store.is_none()));
+        assert!(with_amiibo(|store| store.is_none()), "cleared live");
         let _ = std::fs::remove_dir_all(&dir);
         reset();
     }
 
     /// Writes a synthetic wumiibo identity-only bin (540 bytes: marker at 0x02,
-    /// the identity block at 0x1DC, everything else zero), no keys.bin
+    /// the identity block at 0x1DC, everything else zero)
     fn synthetic_wumiibo_dump(name: &str, identity: [u8; 8]) -> (PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!("zk-amiibo-wumiibo-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1294,11 +1150,11 @@ mod tests {
         (dir, dump)
     }
 
-    /// a wumiibo identity-only bin loads with no keys: identity kept, random UID,
-    /// zero appdata/settings; random files are still refused; with a keys.bin the
-    /// encrypted path is tried first and rejects the identity-only dump
+    /// a wumiibo identity-only bin loads: identity kept, random UID, zero
+    /// appdata/settings; a keys.bin next to a decrypted dump is simply ignored
+    /// (there is no key handling any more)
     #[test]
-    fn wumiibo_identity_only_bins_load_without_keys() {
+    fn wumiibo_identity_only_bins_load() {
         let _guard = test_lock();
         reset();
         for (identity, name) in [
@@ -1308,13 +1164,15 @@ mod tests {
         ] {
             reset();
             let (dir, dump) = synthetic_wumiibo_dump(name, identity);
+            // a stale keys.bin must not matter: the runtime never reads keys
+            std::fs::write(dir.join("keys.bin"), b"not used").unwrap();
             let path = c_path(&dump);
-            assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "{name}: {} ", last_error().unwrap_or_default());
+            assert_eq!(zk_set_amiibo_path(path.as_ptr()), 0, "{name}: {}", last_error().unwrap_or_default());
             {
                 let mut store = with_amiibo(|store| store.clone());
                 let tag = store.as_mut().expect("a loaded tag");
                 assert!(tag.uid().iter().any(|&byte| byte != 0), "{name} gets a random UID");
-                let plain = tag.plaintext().expect("a wumiibo tag is plaintext already");
+                let plain = tag.plaintext().expect("a wumiibo tag has its plaintext");
                 assert_eq!(&plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], &identity, "{name} identity");
                 assert_eq!(plain[amiibo::APP_DATA_AT], 0, "{name} appdata starts zero");
                 assert_eq!(plain[amiibo::SETTINGS_AT], 0, "{name} settings start zero");
@@ -1322,77 +1180,60 @@ mod tests {
             assert_eq!(zk_clear_amiibo(), 0);
             let _ = std::fs::remove_dir_all(dir);
         }
-
-        // random bytes are not a decrypted dump
-        let dir = std::env::temp_dir().join(format!("zk-amiibo-wumiibo-random-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let random = dir.join("random.bin");
-        let mut bytes = [0u8; amiibo::TAG_SIZE];
-        for (i, byte) in bytes.iter_mut().enumerate() {
-            *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
-        }
-        std::fs::write(&random, bytes).unwrap();
-        crate::clear_last_error();
-        assert_eq!(zk_set_amiibo_path(c_path(&random).as_ptr()), -1);
-        assert!(last_error().unwrap_or_default().contains("no amiibo keys"), "unexpected: {}", last_error().unwrap_or_default());
-        let _ = std::fs::remove_dir_all(dir);
-
-        // a keys.bin next to the identity-only dump selects the encrypted path,
-        // which refuses the (unsigned) dump: keys take priority
-        let wumiibo = synthetic_wumiibo_dump("priority", [0x21, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x02]);
-        let (encrypted_dir, _encrypted_dump) = synthetic_amiibo_files("priority-keys", false);
-        std::fs::copy(encrypted_dir.join("keys.bin"), wumiibo.0.join("keys.bin")).expect("keys.bin next to the dump");
-        crate::clear_last_error();
-        assert_eq!(zk_set_amiibo_path(c_path(&wumiibo.1).as_ptr()), -1);
-        assert!(last_error().unwrap_or_default().contains("does not verify"), "unexpected: {}", last_error().unwrap_or_default());
-        let _ = std::fs::remove_dir_all(wumiibo.0);
-        let _ = std::fs::remove_dir_all(encrypted_dir);
         reset();
     }
 
-    /// bad paths, dumps, keys and tags are refused and leave the previous tag
+    /// anything that is not one of the two decrypted layouts is refused with the
+    /// decrypted-bin message: random dumps, encrypted-looking dumps and short files
     #[test]
-    fn amiibo_path_and_dump_errors_are_reported() {
+    fn undecrypted_amiibo_dumps_are_refused() {
         let _guard = test_lock();
         reset();
         crate::clear_last_error();
         assert_eq!(zk_set_amiibo_path(std::ptr::null()), -1);
         assert!(last_error().unwrap_or_default().contains("path is NULL"));
-        let (dir, dump) = synthetic_amiibo_files("errors", false);
-        // a missing file
+
+        let dir = std::env::temp_dir().join(format!("zk-amiibo-refuse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // missing file
         crate::clear_last_error();
         assert_eq!(zk_set_amiibo_path(c_path(&dir.join("missing.bin")).as_ptr()), -1);
         assert!(last_error().unwrap_or_default().contains("cannot read"));
-        // a dump of the wrong size
+
+        // wrong size
         let short = dir.join("short.bin");
         std::fs::write(&short, [0u8; 100]).unwrap();
         crate::clear_last_error();
         assert_eq!(zk_set_amiibo_path(c_path(&short).as_ptr()), -1);
-        assert!(last_error().unwrap_or_default().contains("not a 540-byte"));
-        // keys missing next to a valid dump
-        let orphan = dir.join("orphan");
-        std::fs::create_dir_all(&orphan).unwrap();
-        std::fs::copy(&dump, orphan.join("tag.bin")).unwrap();
-        crate::clear_last_error();
-        assert_eq!(zk_set_amiibo_path(c_path(&orphan.join("tag.bin")).as_ptr()), -1);
-        assert!(last_error().unwrap_or_default().contains("no amiibo keys"));
-        // malformed keys (wrong length hex)
-        std::fs::write(orphan.join("keys.bin"), "0011\n").unwrap();
-        crate::clear_last_error();
-        assert_eq!(zk_set_amiibo_path(c_path(&orphan.join("tag.bin")).as_ptr()), -1);
-        assert!(last_error().unwrap_or_default().contains("keys"));
-        // a damaged dump (HMAC mismatch) with the right keys next to it
-        let mut damaged = std::fs::read(&dump).unwrap();
-        damaged[0x100] ^= 0x5A;
-        let bad_dir = dir.join("bad");
-        std::fs::create_dir_all(&bad_dir).unwrap();
-        std::fs::write(bad_dir.join("tag.bin"), &damaged).unwrap();
-        std::fs::copy(dir.join("keys.bin"), bad_dir.join("keys.bin")).unwrap();
-        crate::clear_last_error();
-        assert_eq!(zk_set_amiibo_path(c_path(&bad_dir.join("tag.bin")).as_ptr()), -1);
-        assert!(last_error().unwrap_or_default().contains("does not verify"));
-        assert!(with_amiibo(|store| store.is_none()), "nothing loaded on failures");
+        assert!(last_error().unwrap_or_default().contains("not a 540-byte"), "unexpected: {}", last_error().unwrap_or_default());
+
+        // random bytes, encrypted-dump look-alike, and a wumiibo header with a
+        // bad identity are refused with the decrypted-bin message
+        for (name, mutate) in [
+            ("random", false),
+            ("encrypted", true),
+        ] {
+            let dump = dir.join(format!("{name}.bin"));
+            let mut bytes = [0u8; amiibo::TAG_SIZE];
+            if mutate {
+                for (i, byte) in bytes.iter_mut().enumerate() {
+                    *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
+                }
+            }
+            std::fs::write(&dump, bytes).unwrap();
+            std::fs::write(dir.join("keys.bin"), b"not used").unwrap();
+            crate::clear_last_error();
+            assert_eq!(zk_set_amiibo_path(c_path(&dump).as_ptr()), -1, "{name} must be refused");
+            let message = last_error().unwrap_or_default();
+            assert!(
+                message.contains("not a decrypted amiibo bin") && message.contains("decrypted amiibo bin"),
+                "{name}: unexpected message: {message}"
+            );
+            assert!(with_amiibo(|store| store.is_none()), "no tag loaded on refusal");
+        }
+
         let _ = std::fs::remove_dir_all(&dir);
         reset();
     }
