@@ -38,7 +38,7 @@ struct SystemSettingsPage: View {
             Section {
                 SettingsToggleRow(
                     title: "New 3DS mode",
-                    description: "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after the game is reloaded.",
+                    description: "Emulate a New 3DS instead of an Old 3DS. Applies after reloading the game.",
                     isOn: persistedBinding(settings, \.new3DSMode)
                 )
                 .accessibilityIdentifier("settings-new3ds-mode")
@@ -74,7 +74,7 @@ struct SystemSettingsPage: View {
 
                 SettingsActionRow(
                     title: "Import console font file",
-                    description: "Import your own 3ds shared_font.bin (about 3 MB). The app never bundles or downloads this file.",
+                    description: "Import your own 3ds shared_font.bin (about 3 MB). Never bundled or downloaded.",
                     systemImage: "square.and.arrow.down",
                     identifier: "settings-console-font-import"
                 ) {
@@ -95,7 +95,7 @@ struct SystemSettingsPage: View {
 
                 SettingsToggleRow(
                     title: "Use console font file",
-                    description: "Uses your own shared_font.bin for all console text, in place of the bundled fonts. Applies after the app is restarted.",
+                    description: "Replaces the bundled font with your shared_font.bin; restart to apply.",
                     restartRequired: true,
                     hint: consoleFontStatus.isValid ? nil : L10n.tr("Import a console font file first."),
                     isOn: persistedBinding(settings, \.useConsoleFontFile)
@@ -106,7 +106,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Shared font")
             } footer: {
-                Text("The home menu, applets and titles draw their own text with this character set. A console font file you import takes priority over the bundled fonts. The runtime reads these fonts once per app launch: changes apply after the app is restarted.")
+                Text("Fonts load once per launch; restart to apply. Console font overrides bundled.").lineLimit(2)
             }
 
             Section {
@@ -139,7 +139,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Profile data")
             } footer: {
-                Text("These are the emulated console's own settings. They apply after the game is reloaded.")
+                Text("The emulated console's own settings; applied after reloading the game.").lineLimit(2)
             }
 
             // 0.5.0 final console profile: the cfg user name, the MAC address the
@@ -147,7 +147,7 @@ struct SystemSettingsPage: View {
             Section {
                 SystemTextEntryRow(
                     title: "User name",
-                    hint: L10n.tr("Up to 10 characters, like the console's own user name. Applies after the game is reloaded."),
+                    hint: L10n.tr("Up to 10 characters; applies after reloading the game."),
                     placeholder: SystemProfile.usernameDefault,
                     text: usernameBinding,
                     keyboardType: .default,
@@ -174,7 +174,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Console profile")
             } footer: {
-                Text("The user name and MAC address the emulated console reports, and its read-only device ID. Changes apply after the game is reloaded.")
+                Text("User name, MAC and read-only device ID; applied after reloading the game.").lineLimit(2)
             }
 
             // 0.5.0 final play coins / step counter: written into the shared
@@ -190,7 +190,7 @@ struct SystemSettingsPage: View {
 
                 SystemNumberEntryRow(
                     title: "Steps per hour",
-                    description: L10n.tr("0 to 65535 steps per hour, the value the console's step counter reports. Applies after the game is reloaded."),
+                    description: L10n.tr("Steps per hour (0–65535); applies after reloading the game."),
                     value: stepsPerHourBinding,
                     range: SystemProfile.stepsPerHourRange,
                     identifier: "settings-system-steps-per-hour"
@@ -198,7 +198,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Play coins & step counter")
             } footer: {
-                Text("The console writes the play coins into gamecoin.dat and reports the step counter through ptm. Both apply after the game is reloaded; a running game keeps the values it started with.")
+                Text("Coins go to gamecoin.dat, steps to ptm; applies after reloading the game.").lineLimit(2)
             }
 
             Section {
@@ -226,7 +226,7 @@ struct SystemSettingsPage: View {
             Section {
                 SettingsChoiceRow(
                     title: "System clock type",
-                    description: "Device clock follows this iPhone/iPad; the simulated clock is a fixed time you choose.",
+                    description: "Device clock follows this device; simulated clock is a fixed time you choose.",
                     choices: SystemClockType.allCases,
                     selection: persistedBinding(settings, \.clockType),
                     label: { $0.title }
@@ -247,7 +247,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Device clock")
             } footer: {
-                Text("The console reads the clock when a game loads; a running game keeps the time it started with.")
+                Text("The clock is read when a game loads; a running game keeps its start time.").lineLimit(2)
             }
         }
         .onAppear {
@@ -321,7 +321,7 @@ struct SystemSettingsPage: View {
     private var macHint: String {
         let trimmed = settings.macAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty, SystemProfile.normalizedMAC(settings.macAddress) == nil {
-            return L10n.tr("Enter six hex bytes, like 40:F4:07:00:00:01. The runtime keeps the previous address until this is valid.")
+            return L10n.tr("Six hex bytes, e.g. 40:F4:07:00:00:01. An invalid value keeps the previous MAC.")
         }
         return L10n.tr("Six hex bytes, like 40:F4:07:00:00:01. Applies after the game is reloaded.")
     }
@@ -358,11 +358,11 @@ struct SystemSettingsPage: View {
         if let consoleFontError { return consoleFontError }
         switch consoleFontStatus {
         case .missing:
-            return L10n.tr("Import your own 3ds shared_font.bin (about 3 MB). The app never bundles this file.")
+            return L10n.tr("Import your own 3ds shared_font.bin (about 3 MB). Never bundled or downloaded.")
         case .invalid:
-            return L10n.tr("The file in Documents/Fonts/shared_font.bin is not a valid 3DS shared font block.")
+            return L10n.tr("Documents/Fonts/shared_font.bin is not a valid 3DS shared font block.")
         case .valid:
-            return L10n.tr("Your own shared_font.bin is ready. Turn on Use console font file and restart the app to use it.")
+            return L10n.tr("Ready. Turn on Use console font file and restart the app.")
         }
     }
 
@@ -473,19 +473,42 @@ struct CameraSettingsPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: "Camera") {
-            CameraSlotSection(settings: settings,
-                              slot: .inner,
-                              captureNote: model.cameraCaptureNote,
-                              showsFooter: false)
-            CameraSlotSection(settings: settings,
-                              slot: .outerLeft,
-                              captureNote: model.cameraCaptureNote,
-                              showsFooter: false)
-            CameraSlotSection(settings: settings,
-                              slot: .outerRight,
-                              captureNote: model.cameraCaptureNote,
-                              showsFooter: true)
+            // One page-level permission row: the live camera is the only source
+            // that needs it, and the user can always see whether it is allowed.
+            Section {
+                SettingsInfoRow(
+                    title: "Camera access",
+                    value: CameraCaptureService.authorizationText,
+                    description: model.cameraCaptureNote.map { LocalizedStringKey($0) }
+                        ?? LocalizedStringKey(L10n.tr("Needed only when a camera uses the live camera."))
+                )
+                .accessibilityIdentifier("settings-camera-access")
+
+                if cameraAccessDenied {
+                    SettingsActionRow(
+                        title: "Open Settings",
+                        description: "Allow camera access for 3ds2apple.",
+                        systemImage: "gearshape",
+                        identifier: "settings-camera-open-settings"
+                    ) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                }
+            } header: {
+                Text("Live camera")
+            }
+
+            CameraSlotSection(settings: settings, slot: .inner, showsFooter: false)
+            CameraSlotSection(settings: settings, slot: .outerLeft, showsFooter: false)
+            CameraSlotSection(settings: settings, slot: .outerRight, showsFooter: true)
         }
+    }
+
+    private var cameraAccessDenied: Bool {
+        let status = CameraCaptureService.authorizationStatus
+        return status == .denied || status == .restricted
     }
 }
 
@@ -494,9 +517,6 @@ struct CameraSettingsPage: View {
 private struct CameraSlotSection: View {
     @ObservedObject var settings: AppSettings
     let slot: CameraSlot
-    /// Why the live camera is not running (permission, no device), from the
-    /// session; nil when it is running or no camera source is selected.
-    let captureNote: String?
     let showsFooter: Bool
 
     @State private var pickerItem: PhotosPickerItem?
@@ -543,11 +563,6 @@ private struct CameraSlotSection: View {
         )
     }
 
-    private var cameraAccessDenied: Bool {
-        let status = CameraCaptureService.authorizationStatus
-        return status == .denied || status == .restricted
-    }
-
     var body: some View {
         Section {
             SettingsChoiceRow(
@@ -581,26 +596,6 @@ private struct CameraSlotSection: View {
                     label: { $0.title }
                 )
                 .accessibilityIdentifier("settings-camera-device-\(slot.rawValue)")
-
-                SettingsInfoRow(
-                    title: "Camera access",
-                    value: CameraCaptureService.authorizationText,
-                    description: captureNote.map { LocalizedStringKey($0) }
-                )
-                .accessibilityIdentifier("settings-camera-access-\(slot.rawValue)")
-
-                if cameraAccessDenied {
-                    SettingsActionRow(
-                        title: "Open Settings",
-                        description: "Allow camera access for 3ds2apple in the system Settings app.",
-                        systemImage: "gearshape",
-                        identifier: "settings-camera-open-settings-\(slot.rawValue)"
-                    ) {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
-                    }
-                }
             }
 
             if slotSettings.source == .picture {
@@ -683,7 +678,7 @@ private struct CameraSlotSection: View {
             Text(slot.title)
         } footer: {
             if showsFooter {
-                Text("Each camera can show its own picture, this device's camera live, or a blank frame. A picture applies after the game is reloaded; the live camera starts with the game and stops when it closes. This device captures one physical camera at a time, so when both the inner and an outer camera use the live camera the back camera wins.")
+                Text("Picture, live camera or blank frame per camera; one physical camera at a time.").lineLimit(2)
             }
         }
         .onAppear(perform: refresh)

@@ -53,7 +53,7 @@ struct GameDataView: View {
             } header: {
                 Text("Pushed data")
             } footer: {
-                Text("The desktop launcher pushes these files into Documents/Games/<TITLEID>/. The app reads them in place; nothing is copied or modified.")
+                Text("Launcher-pushed files in Documents/Games/<TITLEID>/; read in place.").lineLimit(2)
             }
 
             if entry.hasDLC {
@@ -70,7 +70,7 @@ struct GameDataView: View {
                             Text(launchWarning)
                                 .foregroundStyle(.orange)
                         }
-                        Text("DLC is data the game reads; it never adds code. The runtime attaches it when a game loads, so a change to these files applies on the next launch.")
+                        Text("DLC adds data, never code; changes apply on the next game launch.").lineLimit(2)
                         if loadReport == nil {
                             Text("Start the game once to see whether the runtime attached these files.")
                         }

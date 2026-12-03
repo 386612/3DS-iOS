@@ -64,13 +64,13 @@ struct SkinSettingsView: View {
             } header: {
                 Text("Installed")
             } footer: {
-                Text("Skin files stay on this device. The app does not include or download any skins; make sure you have the right to use the ones you import.")
+                Text("Skins stay on this device; use only skins you have rights to.").lineLimit(2)
             }
 
             Section {
                 SettingsToggleRow(
                     title: "Use skin artwork",
-                    description: "Draw the skin's artwork and its screen layout in game. When off, the skin only supplies the control layout.",
+                    description: "Draw the skin's artwork and screen layout; off means layout only.",
                     isOn: Binding(
                         get: { settings.skinArtworkEnabled },
                         set: { settings.skinArtworkEnabled = $0; settings.persist() }
@@ -84,7 +84,7 @@ struct SkinSettingsView: View {
             } header: {
                 Text("Behaviour")
             } footer: {
-                Text("A skin's artwork mode places both console screens where the skin draws them; screen rotation, screen swapping, aspect and integer scaling are disabled while it is on.")
+                Text("Artwork mode uses the skin's screens; rotation, swap and scaling are off.").lineLimit(2)
             }
         }
         .onAppear {
@@ -397,7 +397,7 @@ private struct SkinDetailView: View {
                 } header: {
                     Text("Use as control layout")
                 } footer: {
-                    Text("The selected skin supplies the control positions (and, when artwork is on, the on-screen art and the screen layout) for that direction.")
+                    Text("The skin supplies control positions and, with artwork on, the screen layout.").lineLimit(2)
                 }
 
                 Section {
@@ -447,7 +447,7 @@ private struct SkinDetailView: View {
             Button("Delete", role: .destructive) { delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The package is removed from this device; the game and save data are not touched.")
+            Text("Removes the package from this device; games and saves are untouched.").lineLimit(2)
         }
     }
 

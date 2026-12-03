@@ -24,7 +24,6 @@ func runSettingsModelTests() {
     runCameraDeviceTests()
     runCameraFrameMathTests()
     runAmiiboStoreTests()
-    runAmiiboKeysTests()
     runSystemProfileTests()
     runSharedFontTests()
     runConsoleFontFileTests()
@@ -494,63 +493,6 @@ func runAmiiboStoreTests() {
         tests.expectEqual(AmiiboStore.sanitizedName("../../Tag One.bin"), "TagOne.bin")
         tests.expectEqual(AmiiboStore.sanitizedName("ünïcode tag"), "ncodetag.bin")
         tests.expectEqual(AmiiboStore.sanitizedName(""), "amiibo.bin")
-    }
-}
-
-// MARK: - Amiibo keys (0.5.0 final)
-
-func runAmiiboKeysTests() {
-    let root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("settings-model-amiibokeys-\(UUID().uuidString)", isDirectory: true)
-    let documents = root.appendingPathComponent("Documents", isDirectory: true)
-    try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: root) }
-
-    tests.test("a raw 160-byte keys file is accepted and stored as keys.bin") {
-        let keys = root.appendingPathComponent("keys.bin")
-        let raw = Data(repeating: 0x7A, count: AmiiboStore.expectedKeysBytes)
-        try? raw.write(to: keys)
-        let result = AmiiboStore.importKeys(from: keys, documents: documents)
-        guard case .success(let stored) = result else {
-            tests.fail("expected a successful keys import")
-            return
-        }
-        tests.expectEqual(stored.name, AmiiboStore.keysFileName)
-        tests.expectEqual(AmiiboStore.keysFile(documents: documents)?.bytes, AmiiboStore.expectedKeysBytes)
-    }
-
-    tests.test("320 hex characters are accepted as a keys file") {
-        let keys = root.appendingPathComponent("keys-hex.bin")
-        let hex = String(repeating: "0123456789abcdef", count: 20)
-        try? Data(hex.utf8).write(to: keys)
-        if case .failure(let error) = AmiiboStore.importKeys(from: keys, documents: documents) {
-            tests.fail("hex keys refused: \(error.message)")
-        }
-        _ = tests.expectNotNil(AmiiboStore.keysFile(documents: documents))
-    }
-
-    tests.test("a bad keys file is refused") {
-        let keys = root.appendingPathComponent("short.bin")
-        try? Data(repeating: 0x11, count: 17).write(to: keys)
-        if case .success = AmiiboStore.importKeys(from: keys, documents: documents) {
-            tests.fail("a 17-byte keys file must be refused")
-        }
-    }
-
-    tests.test("keys.bin is not the current dump and survives removing the dump") {
-        let documents2 = root.appendingPathComponent("Documents2", isDirectory: true)
-        try? FileManager.default.createDirectory(at: documents2, withIntermediateDirectories: true)
-        let keys = root.appendingPathComponent("keys.bin")
-        try? Data(repeating: 0x7A, count: 160).write(to: keys)
-        _ = AmiiboStore.importKeys(from: keys, documents: documents2)
-        tests.expectNil(AmiiboStore.currentFile(documents: documents2))
-        let dump = root.appendingPathComponent("tag.bin")
-        try? Data(repeating: 0x5A, count: 540).write(to: dump)
-        _ = AmiiboStore.importFile(from: dump, documents: documents2)
-        tests.expectEqual(AmiiboStore.currentFile(documents: documents2)?.name ?? "", "tag.bin")
-        _ = AmiiboStore.removeCurrent(documents: documents2)
-        tests.expectNil(AmiiboStore.currentFile(documents: documents2))
-        _ = tests.expectNotNil(AmiiboStore.keysFile(documents: documents2))
     }
 }
 

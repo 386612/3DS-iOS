@@ -34,6 +34,7 @@ struct ScreenLayoutSettingsView: View {
             presetSection
             customSection
         }
+        .listStyle(.insetGrouped)
         .navigationTitle(L10n.tr("Screen layout"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $pickerOrientation) { orientation in
@@ -78,7 +79,7 @@ struct ScreenLayoutSettingsView: View {
             }
             .accessibilityIdentifier("custom-layout-portrait")
         } footer: {
-            Text(L10n.tr("The custom layouts place each screen with percentages of the game view; they apply from the next game load."))
+            Text(L10n.tr("Custom layouts place screens by percentage; applied from the next game load."))
         }
     }
 

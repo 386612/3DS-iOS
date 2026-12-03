@@ -35,11 +35,13 @@ struct VirtualControlsOptionsPage: View {
 
     @State private var presentedSheet: VirtualControlsSheet? = nil
 
-    private let cardCornerRadius: CGFloat = 10
-    private let iconTileSize: CGFloat = 29
-    private let iconCornerRadius: CGFloat = 7
+    // The in-game card pages use the same metrics as the Settings pages, so the
+    // two surfaces look like one iOS 26 settings design.
+    private let cardCornerRadius = SettingsStyle.cardCornerRadius
+    private let iconTileSize = SettingsStyle.iconSize
+    private let iconCornerRadius = SettingsStyle.iconCornerRadius
     private let rowHorizontalPadding: CGFloat = 16
-    private let iconTitleSpacing: CGFloat = 12
+    private let iconTitleSpacing = SettingsStyle.iconTitleSpacing
     private let cardSpacing: CGFloat = 20
 
     // MARK: - In-game menu colours
@@ -193,7 +195,7 @@ struct VirtualControlsOptionsPage: View {
                     isOn: persisted(\.skinArtworkEnabled)
                 )
             }
-            Text(L10n.tr("A skin's artwork mode places both console screens where the skin draws them; screen rotation, screen swapping, aspect and integer scaling are disabled while it is on."))
+            Text(L10n.tr("Artwork mode uses the skin's screens; rotation, swap and scaling are off."))
                 .font(.footnote)
                 .foregroundStyle(secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
