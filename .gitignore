@@ -114,3 +114,6 @@ node_modules/
 
 # --- User-provided local font data (3DS shared font dump; never committed) ---
 /font/
+
+# --- User-supplied amiibo keys/dumps (never committed) ---
+/amiibo/
