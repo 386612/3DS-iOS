@@ -1096,18 +1096,15 @@ struct OtherSettingsPage: View {
 
 /// Settings -> Graphics (0.5.0-beta1 rework): the internal resolution (auto /
 /// native / 2x...10x), the global texture sampler override, the right-eye
-/// toggle, the texture dump switch, the custom texture status and the disk
-/// shader cache entry that moved here from Other.
+/// toggle, the Custom textures sub-page and the disk shader cache entry that
+/// moved here from Other.
 ///
 /// Every row that the runtime reads while it loads a system says "applies after
-/// the game is reloaded"; the texture dump switch is read once per app process,
-/// so it says "restart the app".
+/// the game is reloaded".
 struct GraphicsSettingsPage: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var model: ROMSession
 
-    @State private var texturePackStatus = TexturePackStatus.notInstalled
-    @State private var dumpedPictureCount = 0
     @State private var cacheBytes: UInt64 = 0
     @State private var isClearCacheConfirmationPresented = false
 
@@ -1156,32 +1153,13 @@ struct GraphicsSettingsPage: View {
             }
 
             Section {
-                SettingsToggleRow(
-                    title: "Texture dump",
-                    description: "Saves every texture as a PNG with a hash list under Documents/dump/textures.",
-                    restartRequired: true,
-                    hint: L10n.tr("Restart the app to apply; the folder is visible in the Files app."),
-                    isOn: persistedBinding(settings, \.textureDumpEnabled)
-                )
-                .accessibilityIdentifier("settings-texture-dump")
-
-                SettingsInfoRow(
-                    title: "Dumped textures",
-                    value: dumpedPictureCount == 0
-                        ? L10n.tr("None yet")
-                        : (dumpedPictureCount == 1
-                           ? L10n.tr("1 PNG file")
-                           : L10n.format("%ld PNG files", dumpedPictureCount)),
-                    description: "Documents/dump/textures"
-                )
-                .accessibilityIdentifier("settings-dumped-textures")
-
-                SettingsInfoRow(
+                SettingsNavigationRow(
                     title: "Custom textures",
-                    value: texturePackStatus.summary,
-                    description: "Loaded from the game's mods folder when the game starts."
-                )
-                .accessibilityIdentifier("settings-custom-textures")
+                    description: "Installed replacement texture packs; enable or disable one per game.",
+                    identifier: "settings-custom-textures"
+                ) {
+                    CustomTexturesPage()
+                }
             } header: {
                 Text("Textures")
             }
@@ -1282,13 +1260,6 @@ struct GraphicsSettingsPage: View {
     // MARK: - Status
 
     private func refreshStatus() {
-        texturePackStatus = TexturePackStatus.inspect(
-            documents: StorageInspector.documentsURL,
-            titleID: model.currentGame?.titleID
-        )
-        dumpedPictureCount = TextureDump.dumpedPictureCount(
-            documents: StorageInspector.documentsURL
-        )
         cacheBytes = StorageInspector.snapshot().cacheBytes
     }
 

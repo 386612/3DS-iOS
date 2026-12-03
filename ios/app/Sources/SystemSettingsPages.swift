@@ -51,7 +51,7 @@ struct SystemSettingsPage: View {
             // GB2312 for Chinese fan translations).
             Section {
                 SettingsChoiceRow(
-                    title: "Shared font language",
+                    title: "Font language",
                     description: "Bundled font character set; Automatic follows the system language.",
                     hint: settings.sharedFontLanguage.detail,
                     choices: SharedFontLanguage.allCases,
@@ -60,7 +60,8 @@ struct SystemSettingsPage: View {
                 )
                 .accessibilityIdentifier("settings-shared-font-language")
 
-                // 0.5.0 final: the user's own 3DS shared font block. The app
+                // The user's own 3DS shared font block: the file is used
+                // automatically while it is valid, no separate switch. The app
                 // never bundles this file; it only copies the user's own
                 // shared_font.bin and points the runtime at it with
                 // ZAKURO_SHARED_FONT_BLOCK, which takes priority over the
@@ -74,7 +75,7 @@ struct SystemSettingsPage: View {
 
                 SettingsActionRow(
                     title: "Import console font file",
-                    description: "Import your own 3ds shared_font.bin (about 3 MB); the app never bundles/downloads it.",
+                    description: "Copy your own 3ds shared_font.bin (about 3 MB) from the Files app.",
                     systemImage: "square.and.arrow.down",
                     identifier: "settings-console-font-import"
                 ) {
@@ -85,28 +86,17 @@ struct SystemSettingsPage: View {
                 if consoleFontStatus.isValid {
                     SettingsActionRow(
                         title: "Remove console font file",
-                        description: "Delete the imported file and use the bundled shared font again.",
+                        description: "Delete it and use the bundled fonts again.",
                         systemImage: "trash",
                         identifier: "settings-console-font-remove"
                     ) {
                         removeConsoleFont()
                     }
                 }
-
-                SettingsToggleRow(
-                    title: "Use console font file",
-                    description: "Replaces the bundled font with your shared_font.bin; restart to apply.",
-                    restartRequired: true,
-                    hint: consoleFontStatus.isValid ? nil : L10n.tr("Import a console font file first."),
-                    isOn: persistedBinding(settings, \.useConsoleFontFile)
-                )
-                .disabled(!consoleFontStatus.isValid)
-                .opacity(consoleFontStatus.isValid ? 1 : 0.55)
-                .accessibilityIdentifier("settings-console-font-toggle")
             } header: {
-                Text("Shared font")
+                Text("Font")
             } footer: {
-                Text("Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart.").lineLimit(2)
+                Text("Bundled fonts follow the font language; an imported console font overrides them. Restart to apply.").lineLimit(2)
             }
 
             Section {
@@ -120,13 +110,20 @@ struct SystemSettingsPage: View {
                 )
                 .accessibilityIdentifier("settings-system-region")
 
-                SettingsNavigationRow(
-                    title: "Country / Region",
-                    description: "The console country code the games read.",
-                    identifier: "settings-system-country"
-                ) {
+                NavigationLink {
                     CountryPickerPage(settings: settings)
+                } label: {
+                    SettingsRowShell(title: "Country / Region",
+                                     description: "The console country code the games read.") {
+                        Text(SystemCountry.displayName(forCode: settings.countryCode))
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings-system-country")
 
                 SettingsChoiceRow(
                     title: "Language",
@@ -342,7 +339,7 @@ struct SystemSettingsPage: View {
     private var consoleFontStatusValue: String {
         switch consoleFontStatus {
         case .missing:
-            return L10n.tr("No console font file loaded")
+            return L10n.tr("Bundled fonts only")
         case .invalid(let reason):
             return L10n.format("Invalid: %@", reason)
         case .valid(let file):
@@ -358,22 +355,16 @@ struct SystemSettingsPage: View {
         if let consoleFontError { return consoleFontError }
         switch consoleFontStatus {
         case .missing:
-            return L10n.tr("Import your own 3ds shared_font.bin (about 3 MB); the app never bundles/downloads it.")
+            return L10n.tr("Optional: import your own 3ds shared_font.bin to cover missing symbols.")
         case .invalid:
             return L10n.tr("Documents/Fonts/shared_font.bin is not a valid 3DS shared font block.")
         case .valid:
-            return L10n.tr("Ready. Turn on Use console font file and restart the app.")
+            return L10n.tr("Used automatically instead of the bundled fonts; restart to apply.")
         }
     }
 
     private func refreshConsoleFontStatus() {
         consoleFontStatus = ConsoleFontFileStore.status(documents: StorageInspector.documentsURL)
-        // Never claim the console font is in use when the file is gone or
-        // invalid: the runtime would silently fall back to the bundled fonts.
-        if settings.useConsoleFontFile, !consoleFontStatus.isValid {
-            settings.useConsoleFontFile = false
-            settings.persist()
-        }
     }
 
     private func importConsoleFont(_ result: Result<[URL], Error>) {
@@ -403,10 +394,6 @@ struct SystemSettingsPage: View {
             return
         }
         consoleFontError = nil
-        if settings.useConsoleFontFile {
-            settings.useConsoleFontFile = false
-            settings.persist()
-        }
         refreshConsoleFontStatus()
     }
 }
@@ -431,6 +418,26 @@ struct CountryPickerPage: View {
     var body: some View {
         SettingsPageScaffold(title: "Country / Region") {
             Section {
+                Button {
+                    settings.countryCode = SystemCountry.automaticCode
+                    settings.persist()
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("Automatic")
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 8)
+                        if settings.countryCode == SystemCountry.automaticCode {
+                            Image(systemName: "checkmark")
+                                .font(.body)
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings-country-automatic")
+
                 ForEach(filteredCountries) { country in
                     Button {
                         settings.countryCode = country.code
@@ -453,7 +460,7 @@ struct CountryPickerPage: View {
                     .accessibilityIdentifier("settings-country-\(country.isoCode)")
                 }
             } footer: {
-                Text("The country the console reports. It is independent of the region.")
+                Text("The country the console reports. Automatic uses the region's default country.").lineLimit(2)
             }
         }
         .searchable(text: $searchText, prompt: Text("Search countries"))

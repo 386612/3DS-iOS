@@ -29,7 +29,6 @@ func runSettingsModelTests() {
     runSharedFontTests()
     runConsoleFontFileTests()
     runSnapshotTests()
-    runTextureDumpTests()
     runTexturePackStatusTests()
 }
 
@@ -84,6 +83,12 @@ func runCountryTests() {
         tests.expectEqual(SystemCountry.country(forCode: 128)?.isoCode, "TW")
         tests.expectEqual(SystemCountry.country(forCode: 136)?.isoCode, "KR")
         tests.expect(SystemCountry.country(forCode: 2) == nil, "an unused index is not a country")
+    }
+
+    tests.test("the automatic country entry shows as Automatic") {
+        tests.expectEqual(SystemCountry.automaticCode, 0)
+        tests.expectEqual(SystemCountry.displayName(forCode: 0), "Automatic")
+        tests.expectEqual(SystemCountry.displayName(forCode: 49), "United States")
     }
 
     tests.test("the default country matches the runtime default (USA)") {
@@ -935,66 +940,57 @@ func runConsoleFontFileTests() {
     }
 }
 
-// MARK: - Texture dump
-
-func runTextureDumpTests() {
-    tests.test("texture dump paths live under Documents/dump/textures") {
-        let documents = URL(fileURLWithPath: "/tmp/example/Documents", isDirectory: true)
-        tests.expectEqual(TextureDump.folderURL(documents: documents).lastPathComponent, "dump")
-        tests.expectEqual(TextureDump.texturesFolderURL(documents: documents).lastPathComponent,
-                          "textures")
-        tests.expectEqual(TextureDump.hashesFileURL(documents: documents).lastPathComponent,
-                          "hashes.txt")
-        tests.expect(TextureDump.texturesFolderURL(documents: documents).path
-            .hasSuffix("/dump/textures"), "textures path")
-    }
-
-    tests.test("an absent dump folder has no pictures") {
-        let documents = FileManager.default.temporaryDirectory
-            .appendingPathComponent("settings-model-dump-\(UUID().uuidString)")
-        tests.expectEqual(TextureDump.dumpedPictureCount(documents: documents), 0)
-    }
-}
-
-// MARK: - Custom texture pack status
+// MARK: - Custom texture packs (0.5.1)
 
 func runTexturePackStatusTests() {
-    tests.test("no title means no custom texture pack") {
-        let status = TexturePackStatus.inspect(documents: URL(fileURLWithPath: "/tmp"),
-                                               titleID: nil)
-        tests.expectEqual(status, .notInstalled)
-        tests.expect(!status.isInstalled, "not installed")
-        tests.expect(!status.summary.isEmpty, "summary for a missing title")
-    }
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("settings-model-texturepacks-" + UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let documents = root.appendingPathComponent("Documents", isDirectory: true)
+    try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
 
-    tests.test("a synthetic pack folder is counted") {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("settings-model-pack-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let titleID = "0004000000055D00"
-        let folder = TexturePackStatus.folderURL(documents: root, titleID: titleID)
+    tests.test("installed packs are listed and disabling renames the folder") {
+        let titleID = "0004000000055E00"
+        let folder = TexturePackStatus.folderURL(documents: documents, titleID: titleID)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? Data("{}".utf8).write(to: folder.appendingPathComponent("pack.json"))
-        let pictures = folder.appendingPathComponent("sub", isDirectory: true)
-        try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
-        try? Data([0x89, 0x50]).write(to: pictures.appendingPathComponent("tex1_64x64_0_0.png"))
-        try? Data([0x89, 0x50]).write(to: folder.appendingPathComponent("tex1_32x32_0_0.png"))
-        try? Data([0x00]).write(to: folder.appendingPathComponent("notes.txt"))
-        let status = TexturePackStatus.inspect(documents: root, titleID: titleID.lowercased())
-        tests.expect(status.isInstalled, "installed")
-        tests.expectEqual(status.pictureCount, 2)
-        tests.expect(status.hasManifest, "pack.json")
-        tests.expect(status.summary.contains("2 pictures"), "summary: \(status.summary)")
+        try? Data("png".utf8).write(to: folder.appendingPathComponent("a.png"))
+        try? Data("png".utf8).write(to: folder.appendingPathComponent("b.png"))
+
+        let installed = TexturePackStatus.installed(documents: documents)
+        tests.expectEqual(installed.count, 1)
+        guard let pack = installed.first else { return }
+        tests.expectEqual(pack.titleID, titleID)
+        tests.expect(pack.isInstalled, "pack is installed")
+        tests.expect(pack.isEnabled, "pack is enabled")
+        tests.expectEqual(pack.pictureCount, 2)
+        tests.expect(pack.hasManifest, "manifest")
+
+        tests.expectNil(pack.setEnabled(false, documents: documents))
+        let disabled = TexturePackStatus.installed(documents: documents)
+        tests.expectEqual(disabled.count, 1)
+        tests.expectEqual(disabled.first?.isEnabled, false)
+        tests.expect(FileManager.default.fileExists(
+            atPath: TexturePackStatus.disabledFolderURL(documents: documents, titleID: titleID).path
+        ), "disabled folder exists")
+
+        tests.expectNil(disabled[0].setEnabled(true, documents: documents))
+        tests.expectEqual(TexturePackStatus.installed(documents: documents).first?.isEnabled, true)
     }
 
-    tests.test("an absent pack folder is reported as no pack") {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("settings-model-nopack-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let status = TexturePackStatus.inspect(documents: root,
-                                               titleID: "0004000000055D00")
-        tests.expect(!status.isInstalled, "not installed")
-        tests.expectEqual(status.pictureCount, 0)
-        tests.expect(status.summary.contains("No custom texture pack"), "summary: \(status.summary)")
+    tests.test("an empty data folder has no packs") {
+        let empty = root.appendingPathComponent("EmptyDocuments", isDirectory: true)
+        try? FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        tests.expectEqual(TexturePackStatus.installed(documents: empty).count, 0)
+    }
+
+    tests.test("only 16-digit hex title folders are considered") {
+        let hexDocuments = root.appendingPathComponent("HexDocuments", isDirectory: true)
+        let data = hexDocuments.appendingPathComponent("data", isDirectory: true)
+        try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let bogus = data.appendingPathComponent("not-a-title", isDirectory: true)
+        try? FileManager.default.createDirectory(at: bogus, withIntermediateDirectories: true)
+        tests.expectEqual(TexturePackStatus.installed(documents: hexDocuments).count, 0)
     }
 }
+

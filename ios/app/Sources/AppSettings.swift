@@ -881,11 +881,6 @@ final class AppSettings: ObservableObject {
     /// Render the left eye only (zk_set_disable_right_eye): the 3D stays off and
     /// the right-eye render is skipped.
     @Published var disableRightEye: Bool
-    /// Dump the runtime's texture PNGs and hash list to Documents/dump/textures.
-    /// The runtime reads the dump variables once, when it records its first
-    /// texture, so a change applies after the app is relaunched.
-    @Published var textureDumpEnabled: Bool
-
     // MARK: Layout and in-game menu (0.5.0-beta1)
 
     /// Where the small lower screen sits in the landscape "Large screen" layout.
@@ -914,12 +909,6 @@ final class AppSettings: ObservableObject {
     /// reads the shared font once per app launch, so the row says a change
     /// applies after the app is restarted.
     @Published var sharedFontLanguage: SharedFontLanguage
-
-    /// 0.5.0 final: use the user's own 3DS shared font block
-    /// (Documents/Fonts/shared_font.bin) instead of the bundled Noto fonts.
-    /// App.init turns it into ZAKURO_SHARED_FONT_BLOCK; the runtime reads the
-    /// block once per app launch, so a change applies after the app is restarted.
-    @Published var useConsoleFontFile: Bool
 
     /// 0.5.0 final console profile (System page): user name, MAC address, play
     /// coins and hourly steps. All are applied by the next load; the device ID
@@ -1378,12 +1367,11 @@ final class AppSettings: ObservableObject {
         birthdayMonth = birthday.month
         birthdayDay = birthday.day
 
-        // Graphics (0.5.0-beta1): sampler override, right-eye toggle and the
-        // texture dump switch. Defaults keep the runtime's own behaviour.
+        // Graphics (0.5.0-beta1): sampler override and right-eye toggle.
+        // Defaults keep the runtime's own behaviour.
         textureSampling = TextureSampling(rawValue: defaults.integer(forKey: Keys.textureSampling))
             ?? .game
         disableRightEye = Self.bool(defaults, Keys.disableRightEye, fallback: false)
-        textureDumpEnabled = Self.bool(defaults, Keys.textureDumpEnabled, fallback: false)
 
         // Layout / in-game menu (0.5.0-beta1).
         smallScreenPosition = SmallScreenPosition(
@@ -1408,7 +1396,6 @@ final class AppSettings: ObservableObject {
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         sharedFontLanguage = SharedFontLanguage(rawValue: defaults.string(forKey: Keys.sharedFontLanguage) ?? "")
             ?? .automatic
-        useConsoleFontFile = Self.bool(defaults, Keys.useConsoleFontFile, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
         playCoins = SystemProfile.clampedPlayCoins(defaults.object(forKey: Keys.playCoins) as? Int
@@ -1533,7 +1520,6 @@ final class AppSettings: ObservableObject {
         defaults.set(birthdayDay, forKey: Keys.birthdayDay)
         defaults.set(textureSampling.rawValue, forKey: Keys.textureSampling)
         defaults.set(disableRightEye, forKey: Keys.disableRightEye)
-        defaults.set(textureDumpEnabled, forKey: Keys.textureDumpEnabled)
         defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
         defaults.set(lockSideMenu, forKey: Keys.lockSideMenu)
         if let data = try? JSONEncoder().encode(cameraSettings) {
@@ -1548,7 +1534,6 @@ final class AppSettings: ObservableObject {
         }
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
         defaults.set(sharedFontLanguage.rawValue, forKey: Keys.sharedFontLanguage)
-        defaults.set(useConsoleFontFile, forKey: Keys.useConsoleFontFile)
         defaults.set(SystemProfile.sanitizedUsername(username), forKey: Keys.username)
         defaults.set(macAddress, forKey: Keys.macAddress)
         defaults.set(SystemProfile.clampedPlayCoins(playCoins), forKey: Keys.playCoins)
@@ -2194,7 +2179,6 @@ final class AppSettings: ObservableObject {
         // 0.5.0-beta1 graphics.
         static let textureSampling = "UI.textureSampling"
         static let disableRightEye = "UI.disableRightEye"
-        static let textureDumpEnabled = "UI.textureDumpEnabled"
         // 0.5.0-beta1 layout / in-game menu / camera / debug.
         static let smallScreenPosition = "UI.smallScreenPosition"
         static let lockSideMenu = "UI.lockSideMenu"
@@ -2205,8 +2189,6 @@ final class AppSettings: ObservableObject {
         static let new3DSMode = "UI.new3DSMode"
         /// 0.5.0 final: shared font language (jp/sc) for the console text.
         static let sharedFontLanguage = "UI.sharedFontLanguage"
-        /// 0.5.0 final: use the user's own shared font block (next app launch).
-        static let useConsoleFontFile = "UI.useConsoleFontFile"
         /// 0.5.0 final console profile (next game load).
         static let username = "UI.username"
         static let macAddress = "UI.macAddress"
