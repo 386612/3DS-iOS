@@ -45,6 +45,7 @@ HOME="${APP}/Sources/HomeView.swift"
 SAVE="${APP}/Sources/SaveManagerView.swift"
 SETTINGS="${APP}/Sources/SettingsView.swift"
 SETTINGS_PAGES="${APP}/Sources/SettingsPages.swift"
+IN_GAME_MENU="${APP}/Sources/InGameMenuView.swift"
 CONTENT="${APP}/Sources/ContentView.swift"
 EN="${APP}/Resources/en.lproj/Localizable.strings"
 ZH="${APP}/Resources/zh-Hans.lproj/Localizable.strings"
@@ -168,7 +169,7 @@ check "the settings main page has no disclosure chevrons" bash -c '! sed -n "/pr
 section '0.1.7-beta2 settings layout (task-45)'
 check "Layout page replaced the direct screen-layout jump" contains "${SETTINGS_PAGES}" 'LayoutSettingsPage(settings: settings, model: model)'
 check "Layout page has the Performance monitoring group" contains "${SETTINGS_PAGES}" 'Text("Performance monitoring")'
-check "Layout page binds the swap screens setting" contains "${SETTINGS_PAGES}" 'swapScreens'
+check "In-game menu still binds the swap screens setting" contains "${IN_GAME_MENU}" 'swapScreensBinding'
 check "in-game virtual controls page has the haptics row" contains ios/app/Sources/VirtualControlsOptionsPage.swift 'virtual-controls-haptics'
 check "Graphics page no longer shows the renderer row" bash -c '! grep -Fq -- "settings-renderer" ios/app/Sources/SettingsPages.swift'
 check "System page has the appearance row" contains "${SETTINGS_PAGES}" 'settings-appearance'

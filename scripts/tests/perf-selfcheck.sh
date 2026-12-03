@@ -228,15 +228,15 @@ else
 fi
 
 section '0.1.7-beta2 settings layout (task-45)'
-# Layout replaces the direct screen-layout jump: screen layout entry, rotation,
-# orientation lock, swap screens and the Performance monitoring group.
+# Layout page: screen direction, landscape layout, rotate-clockwise, portrait layout,
+# small-screen position, both custom layouts, controller skin and the Performance group.
 check "Layout page replaced the direct screen-layout jump" contains ios/app/Sources/SettingsPages.swift 'LayoutSettingsPage(settings: settings, model: model)'
-check "Layout page has the screen rotation row" \
-  bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-screen-rotation"'
-check "Layout page has the orientation lock row" \
-  bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-orientation-lock"'
-check "Layout page binds the swap screens setting" \
-  bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "swapScreens"'
+check "Layout page has the screen direction row" \
+  bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-screen-direction"'
+check "Layout page has the rotate-screen-clockwise switch" \
+  bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-rotate-clockwise"'
+check "In-game menu keeps the swap screens switch (row only left the layout page)" \
+  bash -c 'grep -Fq -- "menu-swap-screens" ios/app/Sources/InGameMenuView.swift'
 check "Layout page has a Performance monitoring group" contains ios/app/Sources/SettingsPages.swift 'Text("Performance monitoring")'
 check "Layout page has the performance overlay row" \
   bash -c 'sed -n "/^struct LayoutSettingsPage: View/,/^}/p" ios/app/Sources/SettingsPages.swift | grep -Fq -- "settings-performance-overlay"'
@@ -260,7 +260,7 @@ check "Reset asks for confirmation first" contains ios/app/Sources/SettingsView.
 check "Reset tells the user to relaunch" contains ios/app/Sources/SettingsView.swift 'Quit and reopen 3ds2apple for the default settings to take effect.'
 check "Reset does not touch Documents data" contains ios/app/README.md 'Game data, battery saves and the diagnostics'
 # Every existing settings function keeps its accessibility identifier.
-for id in settings-run-speed-limit settings-check-for-updates settings-update-channel settings-update-status settings-turbo-limit settings-turbo-speed settings-default-speed settings-screen-rotation settings-orientation-lock settings-swap-screens settings-performance-overlay settings-system-metal-hud settings-resolution settings-screen-layout settings-gpu-vertex-shaders settings-precise-shading settings-appearance settings-device settings-system-version settings-app-version settings-aot-status settings-save-manager settings-cpu-profiler settings-export-logs settings-diagnostics-hint settings-clear-cache settings-about; do
+for id in settings-run-speed-limit settings-check-for-updates settings-update-channel settings-update-status settings-turbo-limit settings-turbo-speed settings-default-speed settings-screen-direction settings-rotate-clockwise settings-performance-overlay settings-system-metal-hud settings-resolution settings-screen-layout settings-gpu-vertex-shaders settings-precise-shading settings-appearance settings-device settings-system-version settings-app-version settings-aot-status settings-save-manager settings-cpu-profiler settings-export-logs settings-diagnostics-hint settings-clear-cache settings-about; do
   check "settings identifier ${id} is preserved" grep -Fq -- "\"${id}\"" ios/app/Sources/SettingsPages.swift
 done
 # Localization tables and docs.
