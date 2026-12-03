@@ -717,7 +717,8 @@ private func screenTests() {
                 Fixtures.screen(x: 11, y: 285, width: 392, height: 293,
                                 inputWidth: 300, inputHeight: 400, inputY: 240)
             ]))))
-        guard let layout = makeLayout(json), let screens = layout.screens else {
+        guard let layout = makeLayout(json, container: CGSize(width: 375, height: 812)),
+              let screens = layout.screens else {
             tests.fail("the AtomicPurple screens must be accepted"); return
         }
         guard let report = report(json) else {
