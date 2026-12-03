@@ -174,8 +174,9 @@
 - [x] **ROM mmap / 流式加载（0.4.0 最终 payload 三游戏 PASS）**：Plan A patch 0021 + 多窗口 patch 0022 merged；最终 shell 7,399,535 B sha256 53025a88…，launcher tar c0254448…。QA task-58：安装/大 ROM hash 修复/jetsam/MHXX 带包 >10min/多窗口/AOT 0 fallback/60fps 全 PASS；Mario/Zelda 冒烟 PASS。纹理命中率仍 0.65%，task-59 修复映射；（评估文档已随旧 `.internal` 清理删除。）
 - [x] **启动器版本检查与更新（P1）已随 0.4.1 发布**：三平台 GitHub Releases 检查（semver、Stable/Prerelease、跳过版本）、资产 SHA256/大小/平台校验、staged 更新 + detached helper（等待 PID 退出、备份、回滚）、离线/限流/无 token 降级、UI i18n；验收七状态 + Windows 原生 self-test 47 PASS。
 
-### 0.5.1 兼容性候选（2026-12-03）
+### 0.5.0 发布阻塞修复（2026-12-03 用户要求并入 0.5.0）
 
 - [ ] **KBR（Kirby Battle Royale, 00040000001A8B00）启动崩溃**：root cause = FS HLE 返回 `FS_UnexpectedFileOrDirectory`（0xE0C04702）导致 title panic；疑 host_archive.rs:140 把早期 OpenFile/Directly 路径解析成目录。下一步：FS 诊断 logging patch（两处返回点记录 command/archive/path/flags）+ qa 跑一次定位 → 小修 + 单测。**不阻塞 0.5.0**。
-- [ ] wumiibo identity-only amiibo 已真机加载 PASS；游戏内 scan 待有可运行且支持 amiibo 的 title（KBR 修复后复测）。
+- [ ] gpu task-69：host 复现 + patch 0038 修复 FS；修复后重建 shell/资产 → qa 复测 KBR 启动 + amiibo 扫描 → 才可发布 0.5.0。
+- [ ] wumiibo identity-only amiibo 已真机加载 PASS；游戏内 scan 待 KBR 修复后复测。
 - [ ] Amiibo 页状态只按文件存在显示（runtime 拒绝时仍显示已加载）→ UI 显示 runtime 结果（低优先）。
