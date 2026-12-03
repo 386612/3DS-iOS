@@ -49,8 +49,8 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.5.0 build 1 ROM-free shell IPA from main ed941b0
-    /// (CFBundleShortVersionString 0.5.0, package label 0.5.0; includes the
+    /// 0.5.1-beta1 shell IPA from main 03cd759 (docs-only delta to 7f28a84)
+    /// (CFBundleShortVersionString 0.5.1, package label 0.5.1-beta1; includes the
     /// Zakuro runtime with patches 0001-0034: console settings and profile,
     /// per-camera pictures and live camera frames, amiibo nfc:u emulation with
     /// plaintext dumps, New 3DS mode, 10x internal resolution, the 0.5.0
@@ -58,8 +58,8 @@ enum ShellRuntime {
     /// Japanese and Simplified Chinese shared fonts (NotoSansJP/SC subsets) and
     /// the OFL text). It also accepts a user-supplied console shared font at
     /// runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 14_466_355
-    static let pinnedTemplateSHA256 = "ae9b269bd7bfb5198533956cad7609beda87c67601ead9981a852db2c4204fbb"
+    static let pinnedTemplateBytes: Int64 = 14_477_132
+    static let pinnedTemplateSHA256 = "da5cdbd13743fa0395cfb7450861904e3584c3d1461be289dd0b50f7e07a2f1c"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.5.1"
