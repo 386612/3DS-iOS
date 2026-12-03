@@ -37,7 +37,7 @@ struct ThreeDS2AppleApp: App {
             ? ConsoleFontFileStore.fileURL(documents: StorageInspector.documentsURL).path
             : nil
         let sharedFont = SharedFontSupport.configure(
-            language: launchSettings.sharedFontLanguage,
+            language: .automatic,
             consoleFontBlockPath: consoleFontPath,
             consoleFontBlockEnabled: consoleFontStatus.isValid
         )
@@ -111,7 +111,7 @@ struct ThreeDS2AppleApp: App {
         // the character set; a missing SC font falls back to JP. The diagnostics
         // report carries the same facts for QA.
         AppLog.log("[3ds2apple] shared font: %@",
-                   SharedFontSupport.diagnosticsLine(language: launchSettings.sharedFontLanguage))
+                   SharedFontSupport.diagnosticsLine(language: .automatic))
         AppLog.log("[3ds2apple] shared font block: %@",
                    ConsoleFontFileStore.diagnosticsLine(enabled: consoleFontStatus.isValid,
                                                         documents: StorageInspector.documentsURL))

@@ -46,36 +46,15 @@ struct SystemSettingsPage: View {
                 Text("Emulation")
             }
 
-            // 0.5.0 final: the character set of the bundled shared font the
-            // console's own text uses (Japanese JIS X 0208 or Simplified Chinese
-            // GB2312 for Chinese fan translations).
+            // Minimal font section: import/uninstall only. The built-in fonts
+            // follow the system language automatically (internal Automatic
+            // resolution); an imported shared_font.bin is used while valid and
+            // uninstalling it falls back to the bundled fonts. No language/status/
+            // explanation rows are shown.
             Section {
-                SettingsChoiceRow(
-                    title: "Font language",
-                    description: "Bundled font character set; Automatic follows the system language.",
-                    hint: settings.sharedFontLanguage.detail,
-                    choices: SharedFontLanguage.allCases,
-                    selection: persistedBinding(settings, \.sharedFontLanguage),
-                    label: { $0.title }
-                )
-                .accessibilityIdentifier("settings-shared-font-language")
-
-                // The user's own 3DS shared font block: the file is used
-                // automatically while it is valid, no separate switch. The app
-                // never bundles this file; it only copies the user's own
-                // shared_font.bin and points the runtime at it with
-                // ZAKURO_SHARED_FONT_BLOCK, which takes priority over the
-                // bundled Noto subsets.
-                SettingsInfoRow(
-                    title: "Console font file",
-                    value: consoleFontStatusValue,
-                    description: LocalizedStringKey(consoleFontDescription)
-                )
-                .accessibilityIdentifier("settings-console-font-status")
-
                 SettingsActionRow(
-                    title: "Import console font file",
-                    description: "Copy your own 3ds shared_font.bin (about 3 MB) from the Files app.",
+                    title: "Import font file",
+                    description: "Copy your own 3ds shared_font.bin from the Files app.",
                     systemImage: "square.and.arrow.down",
                     identifier: "settings-console-font-import"
                 ) {
@@ -83,10 +62,10 @@ struct SystemSettingsPage: View {
                     isConsoleFontImporterPresented = true
                 }
 
-                if consoleFontStatus.isValid {
+                if hasConsoleFontFile {
                     SettingsActionRow(
-                        title: "Remove console font file",
-                        description: "Delete it and use the bundled fonts again.",
+                        title: "Uninstall font file",
+                        description: "Use the built-in fonts again.",
                         systemImage: "trash",
                         identifier: "settings-console-font-remove"
                     ) {
@@ -95,8 +74,6 @@ struct SystemSettingsPage: View {
                 }
             } header: {
                 Text("Font")
-            } footer: {
-                Text("Bundled fonts follow the font language; an imported console font overrides them. Restart to apply.").lineLimit(2)
             }
 
             Section {
@@ -258,6 +235,11 @@ struct SystemSettingsPage: View {
                       allowsMultipleSelection: false) { result in
             importConsoleFont(result)
         }
+        .alert("Font file", isPresented: $isFontErrorPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(consoleFontError ?? "")
+        }
     }
 
     private var simulatedClockBinding: Binding<Date> {
@@ -333,34 +315,13 @@ struct SystemSettingsPage: View {
     @State private var consoleFontStatus: ConsoleFontFileStatus = .missing
     @State private var consoleFontError: String? = nil
     @State private var isConsoleFontImporterPresented = false
+    @State private var isFontErrorPresented = false
 
-    /// The status row's value: missing, invalid with the reason, or the loaded
-    /// file's size and payload size.
-    private var consoleFontStatusValue: String {
-        switch consoleFontStatus {
-        case .missing:
-            return L10n.tr("Bundled fonts only")
-        case .invalid(let reason):
-            return L10n.format("Invalid: %@", reason)
-        case .valid(let file):
-            return L10n.format("Loaded (%@, block %@)",
-                               StorageFormat.size(UInt64(file.bytes)),
-                               StorageFormat.size(UInt64(file.blockSize)))
-        }
-    }
-
-    /// The status row's description: the import guidance, the last error, or
-    /// the ready hint.
-    private var consoleFontDescription: String {
-        if let consoleFontError { return consoleFontError }
-        switch consoleFontStatus {
-        case .missing:
-            return L10n.tr("Optional: import your own 3ds shared_font.bin to cover missing symbols.")
-        case .invalid:
-            return L10n.tr("Documents/Fonts/shared_font.bin is not a valid 3DS shared font block.")
-        case .valid:
-            return L10n.tr("Used automatically instead of the bundled fonts; restart to apply.")
-        }
+    /// Uninstall is offered whenever a file exists, including a corrupt one the
+    /// user needs to remove; only the missing case hides it.
+    private var hasConsoleFontFile: Bool {
+        if case .missing = consoleFontStatus { return false }
+        return true
     }
 
     private func refreshConsoleFontStatus() {
@@ -379,22 +340,42 @@ struct SystemSettingsPage: View {
                                                    documents: StorageInspector.documentsURL) {
             case .success:
                 consoleFontError = nil
+                applySharedFontEnvironment()
             case .failure(let error):
-                consoleFontError = error.message
+                presentFontError(error.message)
             }
         case .failure(let error):
-            consoleFontError = error.localizedDescription
+            presentFontError(error.localizedDescription)
         }
         refreshConsoleFontStatus()
     }
 
     private func removeConsoleFont() {
         if let error = ConsoleFontFileStore.remove(documents: StorageInspector.documentsURL) {
-            consoleFontError = error
+            presentFontError(error)
             return
         }
         consoleFontError = nil
+        applySharedFontEnvironment()
         refreshConsoleFontStatus()
+    }
+
+    /// Re-plans the shared-font environment after an import/uninstall so the next
+    /// game load in this process already sees the selected font when the runtime
+    /// has not cached its fonts yet. No status row is shown.
+    private func applySharedFontEnvironment() {
+        let status = ConsoleFontFileStore.status(documents: StorageInspector.documentsURL)
+        let path = status.isValid
+            ? ConsoleFontFileStore.fileURL(documents: StorageInspector.documentsURL).path
+            : nil
+        SharedFontSupport.configure(language: .automatic,
+                                    consoleFontBlockPath: path,
+                                    consoleFontBlockEnabled: status.isValid)
+    }
+
+    private func presentFontError(_ message: String) {
+        consoleFontError = message
+        isFontErrorPresented = true
     }
 }
 
@@ -480,42 +461,10 @@ struct CameraSettingsPage: View {
 
     var body: some View {
         SettingsPageScaffold(title: "Camera") {
-            // One page-level permission row: the live camera is the only source
-            // that needs it, and the user can always see whether it is allowed.
-            Section {
-                SettingsInfoRow(
-                    title: "Camera access",
-                    value: CameraCaptureService.authorizationText,
-                    description: model.cameraCaptureNote.map { LocalizedStringKey($0) }
-                        ?? LocalizedStringKey(L10n.tr("Needed only when a camera uses the live camera."))
-                )
-                .accessibilityIdentifier("settings-camera-access")
-
-                if cameraAccessDenied {
-                    SettingsActionRow(
-                        title: "Open Settings",
-                        description: "Allow camera access for 3ds2apple.",
-                        systemImage: "gearshape",
-                        identifier: "settings-camera-open-settings"
-                    ) {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
-                    }
-                }
-            } header: {
-                Text("Live camera")
-            }
-
             CameraSlotSection(settings: settings, slot: .inner, showsFooter: false)
             CameraSlotSection(settings: settings, slot: .outerLeft, showsFooter: false)
             CameraSlotSection(settings: settings, slot: .outerRight, showsFooter: true)
         }
-    }
-
-    private var cameraAccessDenied: Bool {
-        let status = CameraCaptureService.authorizationStatus
-        return status == .denied || status == .restricted
     }
 }
 
@@ -531,6 +480,7 @@ private struct CameraSlotSection: View {
     @State private var hasPicture = false
     @State private var isImporting = false
     @State private var errorMessage: String?
+    @State private var isPermissionAlertPresented = false
 
     private var slotSettings: CameraSlotSettings { settings.cameraSettings[slot] }
 
@@ -558,9 +508,18 @@ private struct CameraSlotSection: View {
         )
     }
 
+    /// The settings page only offers the phone's front and back cameras; the
+    /// console's Default/ultra-wide/telephoto preferences (and an old stored
+    /// value) are shown as the nearest of those two choices.
+    private var deviceChoices: [CameraDevicePreference] { [.front, .backWide] }
+
+    private var displayedDevice: CameraDevicePreference {
+        slotSettings.device.resolved(for: slot) == .front ? .front : .backWide
+    }
+
     private var deviceBinding: Binding<CameraDevicePreference> {
         Binding(
-            get: { slotSettings.device },
+            get: { displayedDevice },
             set: { newValue in
                 var camera = settings.cameraSettings
                 camera[slot].device = newValue
@@ -596,9 +555,9 @@ private struct CameraSlotSection: View {
                 // 0.5.0 final: which physical camera this slot captures.
                 SettingsChoiceRow(
                     title: "Camera device",
-                    description: "Which physical camera this camera uses.",
+                    description: "Which phone camera this view uses.",
                     hint: liveCameraHint,
-                    choices: CameraCaptureService.availablePreferences(),
+                    choices: deviceChoices,
                     selection: deviceBinding,
                     label: { $0.title }
                 )
@@ -685,7 +644,7 @@ private struct CameraSlotSection: View {
             Text(slot.title)
         } footer: {
             if showsFooter {
-                Text("Each camera can be blank, a picture or live; one live at a time (camera permission).").lineLimit(2)
+                Text("Inner front / outer back defaults; live asks for access when chosen. One camera at a time.").lineLimit(2)
             }
         }
         .onAppear(perform: refresh)
@@ -695,10 +654,25 @@ private struct CameraSlotSection: View {
         }
         .onChange(of: slotSettings.source) { source in
             guard source == .device else { return }
-            // First use shows the system camera permission prompt (the
-            // Info.plist NSCameraUsageDescription); a denial is explained by
-            // the access row, which then offers the Settings shortcut.
-            CameraCaptureService.requestAccess { _ in }
+            // The camera permission is requested at the moment the user selects
+            // the live source (not on page open); a denial offers the Settings
+            // shortcut in an alert instead of a permanent status row.
+            CameraCaptureService.requestAccess { granted in
+                guard !granted else { return }
+                DispatchQueue.main.async {
+                    isPermissionAlertPresented = true
+                }
+            }
+        }
+        .alert("Camera access", isPresented: $isPermissionAlertPresented) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Allow camera access for the live camera in Settings.")
         }
     }
 

@@ -419,7 +419,7 @@ enum DiagnosticsExporter {
         birthday=\(settings.birthdayMonth)/\(settings.birthdayDay)
         texture_sampling=\(settings.textureSampling.rawValue)
         disable_right_eye=\(settings.disableRightEye ? 1 : 0)
-        \(SharedFontSupport.diagnosticsLine(language: settings.sharedFontLanguage))
+        \(SharedFontSupport.diagnosticsLine(language: .automatic))
         shared_font_block=\(ConsoleFontFileStore.diagnosticsLine(enabled: ConsoleFontFileStore.status(documents: StorageInspector.documentsURL).isValid, documents: StorageInspector.documentsURL))
         small_screen_position=\(settings.smallScreenPosition.rawValue)
         new3ds_mode=\(settings.new3DSMode ? 1 : 0)
