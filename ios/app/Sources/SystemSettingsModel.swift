@@ -889,29 +889,54 @@ struct CameraSettings: Codable, Equatable {
         self.outerRight = outerRight
     }
 
-    /// 0.5.1 default: every camera starts on the live front camera, so a phone
-    /// lying flat still has a picture for testing. No slot is forced to the back
-    /// camera: each camera can explicitly choose Default/Front/Back (and back
-    /// lenses when present) in Settings. The capture layer still captures one
-    /// physical camera at a time.
+    /// 0.5.1 default, keyed to the real CAMU slots: AR titles read the outer
+    /// cameras (the reported AR title uses outer-right), so both outer slots use
+    /// the live front camera (phone lying flat still has a picture) and the inner
+    /// camera stays blank. The outer slots are both live-front by default, but
+    /// only one physical camera is captured; the image is shown on both outer
+    /// sources, and each camera can explicitly choose Default/Front/Back (and
+    /// back lenses when present) in Settings.
     static let shippedDefault = CameraSettings(
+        inner: CameraSlotSettings(),
+        outerLeft: CameraSlotSettings(source: .device, device: .front),
+        outerRight: CameraSlotSettings(source: .device, device: .front)
+    )
+
+    /// The 0.5.0 shipped default (all cameras blank), used to migrate a stored
+    /// default untouched by the user to the current live-camera default.
+    static let legacyShippedDefault = CameraSettings()
+
+    /// The 0.5.1 first shipped default (all three live-front), also migrated to
+    /// the current outer-focused default so an install from that build gets the
+    /// corrected slots without the user editing Settings.
+    static let legacyLiveFrontShippedDefault = CameraSettings(
         inner: CameraSlotSettings(source: .device, device: .front),
         outerLeft: CameraSlotSettings(source: .device, device: .front),
         outerRight: CameraSlotSettings(source: .device, device: .front)
     )
 
-    /// The pre-0.5.1 shipped default (all cameras blank), used to migrate a
-    /// stored default untouched by the user to the new live-camera default.
-    static let legacyShippedDefault = CameraSettings()
-
-    /// 0.5.1 migration: a slot left at the old blank default (possibly because
-    /// the user only ever configured the inner camera) gets the new default for
-    /// that slot; explicit non-blank choices are kept. This is what makes the
-    /// outer cameras usable for AR titles without the user visiting Settings.
-    static func migratingBlankSlots(_ settings: CameraSettings) -> CameraSettings {
+    /// Camera migration for an upgraded install:
+    /// - the old all-blank or all-live-front shipped defaults become the current
+    ///   default (inner blank, both outer slots live front);
+    /// - the old "only the inner camera is live, both outer slots blank" setup
+    ///   also becomes the current default (that inner stream was useless to the
+    ///   reported AR title);
+    /// - otherwise blank outer slots are filled with the outer default while
+    ///   every explicit non-blank choice (inner or outer) is kept.
+    static func migratingLegacyConfiguration(_ settings: CameraSettings) -> CameraSettings {
+        if settings == legacyShippedDefault
+            || settings == legacyLiveFrontShippedDefault
+            || (settings.inner.source == .device
+                && settings.outerLeft == CameraSlotSettings()
+                && settings.outerRight == CameraSlotSettings()) {
+            return shippedDefault
+        }
         var migrated = settings
-        for slot in CameraSlot.allCases where migrated[slot] == CameraSlotSettings() {
-            migrated[slot] = shippedDefault[slot]
+        if migrated.outerLeft == CameraSlotSettings() {
+            migrated.outerLeft = shippedDefault.outerLeft
+        }
+        if migrated.outerRight == CameraSlotSettings() {
+            migrated.outerRight = shippedDefault.outerRight
         }
         return migrated
     }

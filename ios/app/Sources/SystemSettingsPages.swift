@@ -678,7 +678,7 @@ private struct CameraSlotSection: View {
             Text(slot.title)
         } footer: {
             if showsFooter {
-                Text("Each camera can use blank, a picture or the live camera; only one is live at a time.").lineLimit(2)
+                Text("Each camera can be blank, a picture or live; one live at a time (camera permission).").lineLimit(2)
             }
         }
         .onAppear(perform: refresh)

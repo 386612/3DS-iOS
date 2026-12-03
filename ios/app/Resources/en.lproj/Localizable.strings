@@ -1369,4 +1369,4 @@
 "That amiibo file is missing." = "That amiibo file is missing.";
 "Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart." = "Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart.";
 "Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys." = "Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys.";
-"Each camera can use blank, a picture or the live camera; only one is live at a time." = "Each camera can use blank, a picture or the live camera; only one is live at a time.";
+"Each camera can be blank, a picture or live; one live at a time (camera permission)." = "Each camera can be blank, a picture or live; one live at a time (camera permission).";
