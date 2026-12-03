@@ -602,12 +602,16 @@ private func hitTestingTests() {
     }
 
     tests.test("thumbstick artwork follows the stick") {
+        // The knob travels half the touch frame per axis (the touch can reach
+        // the frame edge). 0.5.1: the old (frame - art)/2 travel was zero for a
+        // knob as large as its frame, so the artwork never moved.
         let frame = CGRect(x: 18, y: 690, width: 100, height: 100)
-        let art = CGSize(width: 50, height: 50)
-        let centre = SkinHitTesting.thumbstickArtCenter(frame: frame, artSize: art, vector: .zero)
+        let centre = SkinHitTesting.thumbstickArtCenter(frame: frame, vector: .zero)
         tests.expectEqual(centre, CGPoint(x: 68, y: 740))
-        let right = SkinHitTesting.thumbstickArtCenter(frame: frame, artSize: art, vector: CGVector(dx: 1, dy: 0))
-        tests.expectEqual(right, CGPoint(x: 93, y: 740))
+        let right = SkinHitTesting.thumbstickArtCenter(frame: frame, vector: CGVector(dx: 1, dy: 0))
+        tests.expectEqual(right, CGPoint(x: 118, y: 740))
+        let up = SkinHitTesting.thumbstickArtCenter(frame: frame, vector: CGVector(dx: 0, dy: 1))
+        tests.expectEqual(up, CGPoint(x: 68, y: 690))
     }
 }
 
