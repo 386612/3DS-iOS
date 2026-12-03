@@ -1349,6 +1349,5 @@
 "Allow camera access for the live camera in Settings." = "请在设置中允许实时摄像头使用相机权限。";
 "Import font file" = "导入字体文件";
 "Uninstall font file" = "卸载字体文件";
-"Copy your own 3ds shared_font.bin from the Files app." = "从“文件”App 复制你自己的 3DS shared_font.bin。";
 "Use the built-in fonts again." = "重新使用内置字体。";
 "Font file" = "字体文件";
