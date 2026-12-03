@@ -177,13 +177,6 @@ struct ContentView: View {
                 layoutSheet = .customPage(orientation)
             }
         }
-        .onChange(of: settings.sharedFontLanguage) { _ in
-            // 0.5.0 final: apply the shared-font environment now, so a game
-            // loaded before the runtime caches its shared font still uses the
-            // new language. The runtime reads the fonts once per app launch, so
-            // a change made after that applies after the app is restarted.
-            applySharedFontEnvironment()
-        }
         .onChange(of: settings.cameraSettings) { _ in
             // 0.5.0 final: a live-camera source/device/flip change restarts the
             // capture to match; still pictures apply on the next game load.
@@ -439,7 +432,7 @@ struct ContentView: View {
         let blockPath = status.isValid
             ? ConsoleFontFileStore.fileURL(documents: documents).path
             : nil
-        SharedFontSupport.configure(language: settings.sharedFontLanguage,
+        SharedFontSupport.configure(language: .automatic,
                                     consoleFontBlockPath: blockPath,
                                     consoleFontBlockEnabled: status.isValid)
     }

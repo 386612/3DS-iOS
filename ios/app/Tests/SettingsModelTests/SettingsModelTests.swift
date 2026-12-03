@@ -307,20 +307,22 @@ func runCameraTests() {
 
     tests.test("each camera has its own source and flip") {
         var settings = CameraSettings.shippedDefault
-        // 0.5.1 CAMU default: inner blank, both outer cameras live front.
+        // 0.5.1 third UI round: every source starts blank; device preferences
+        // are inner = front, outer = back and only apply once a source is live.
         tests.expectEqual(settings[.inner].source, .none)
-        tests.expectEqual(settings[.outerLeft].source, .device)
-        tests.expectEqual(settings[.outerLeft].device, .front)
-        tests.expectEqual(settings[.outerRight].source, .device)
-        tests.expectEqual(settings[.outerRight].device, .front)
+        tests.expectEqual(settings[.inner].device, .front)
+        tests.expectEqual(settings[.outerLeft].source, .none)
+        tests.expectEqual(settings[.outerLeft].device, .backWide)
+        tests.expectEqual(settings[.outerRight].source, .none)
+        tests.expectEqual(settings[.outerRight].device, .backWide)
         tests.expectEqual(settings[.outerRight].flip, .none)
         settings[.inner] = CameraSlotSettings(source: .picture, flip: .horizontal)
         settings[.outerRight] = CameraSlotSettings(source: .picture, flip: .both)
         tests.expectEqual(settings[.inner].source, .picture)
         tests.expectEqual(settings[.inner].flip, .horizontal)
-        // outerLeft keeps the shipped live-camera default.
-        tests.expectEqual(settings[.outerLeft].source, .device)
-        tests.expectEqual(settings[.outerLeft].device, .front)
+        // outerLeft stays at its blank default.
+        tests.expectEqual(settings[.outerLeft].source, .none)
+        tests.expectEqual(settings[.outerLeft].device, .backWide)
         tests.expectEqual(settings[.outerLeft].flip, .none)
         tests.expectEqual(settings[.outerRight].flip, .both)
         let encoded = try? JSONEncoder().encode(settings)
@@ -462,50 +464,37 @@ func runCameraFrameMathTests() {
 // MARK: - Camera shipped default (0.5.1)
 
 func runCameraDefaultTests() {
-    tests.test("the shipped camera default maps outer slots to live front and keeps inner blank") {
+    tests.test("the shipped camera default is blank with front/back device preferences") {
         let defaults = CameraSettings.shippedDefault
-        tests.expectEqual(defaults[.inner], CameraSlotSettings())
-        tests.expectEqual(defaults[.outerLeft], CameraSlotSettings(source: .device,
-                                                                    flip: .none,
-                                                                    device: .front))
-        tests.expectEqual(defaults[.outerRight], CameraSlotSettings(source: .device,
-                                                                     flip: .none,
-                                                                     device: .front))
+        tests.expectEqual(defaults[.inner], CameraSlotSettings(source: .none, device: .front))
+        tests.expectEqual(defaults[.outerLeft], CameraSlotSettings(source: .none, device: .backWide))
+        tests.expectEqual(defaults[.outerRight], CameraSlotSettings(source: .none, device: .backWide))
         tests.expectEqual(CameraSettings.legacyShippedDefault, CameraSettings())
         tests.expectEqual(CameraSettings.legacyLiveFrontShippedDefault,
                           CameraSettings(inner: CameraSlotSettings(source: .device, device: .front),
                                          outerLeft: CameraSlotSettings(source: .device, device: .front),
                                          outerRight: CameraSlotSettings(source: .device, device: .front)))
-        tests.expect(defaults != CameraSettings.legacyShippedDefault,
-                     "the legacy all-blank default must migrate")
+        tests.expectEqual(CameraSettings.legacyOuterLiveShippedDefault,
+                          CameraSettings(outerLeft: CameraSlotSettings(source: .device, device: .front),
+                                         outerRight: CameraSlotSettings(source: .device, device: .front)))
         tests.expectEqual(CameraSettings.migratingLegacyConfiguration(CameraSettings.legacyShippedDefault),
                           CameraSettings.shippedDefault)
         tests.expectEqual(CameraSettings.migratingLegacyConfiguration(
                               CameraSettings.legacyLiveFrontShippedDefault),
                           CameraSettings.shippedDefault)
-        // The old "only inner live, outer blank" setup (the reported AR case)
-        // migrates to the outer-focused default as well.
-        var innerOnly = CameraSettings()
-        innerOnly[.inner] = CameraSlotSettings(source: .device, device: .front)
-        tests.expectEqual(CameraSettings.migratingLegacyConfiguration(innerOnly),
+        tests.expectEqual(CameraSettings.migratingLegacyConfiguration(
+                              CameraSettings.legacyOuterLiveShippedDefault),
                           CameraSettings.shippedDefault)
-        // Explicit non-blank choices are kept; a blank outer slot is filled.
+        // An explicit user configuration is left exactly as stored (no live
+        // camera is silently turned on or off for it).
         var explicit = CameraSettings()
         explicit[.inner] = CameraSlotSettings(source: .picture, flip: .horizontal)
         explicit[.outerLeft] = CameraSlotSettings(source: .device, device: .backWide)
         let kept = CameraSettings.migratingLegacyConfiguration(explicit)
-        tests.expectEqual(kept[.inner].source, .picture)
-        tests.expectEqual(kept[.inner].flip, .horizontal)
-        tests.expectEqual(kept[.outerLeft].device, .backWide)
-        tests.expectEqual(kept[.outerRight], CameraSettings.shippedDefault[.outerRight])
-        // An explicit outer picture also survives; the other blank outer slot is
-        // filled with the live-front default.
+        tests.expectEqual(kept, explicit)
         var pictureOuter = CameraSettings()
         pictureOuter[.outerRight] = CameraSlotSettings(source: .picture, flip: .both)
-        let keptPicture = CameraSettings.migratingLegacyConfiguration(pictureOuter)
-        tests.expectEqual(keptPicture[.inner], CameraSlotSettings())
-        tests.expectEqual(keptPicture[.outerRight].source, .picture)
-        tests.expectEqual(keptPicture[.outerLeft].source, .device)
+        tests.expectEqual(CameraSettings.migratingLegacyConfiguration(pictureOuter), pictureOuter)
     }
 }
 

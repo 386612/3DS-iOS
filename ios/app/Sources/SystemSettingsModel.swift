@@ -899,56 +899,49 @@ struct CameraSettings: Codable, Equatable {
         self.outerRight = outerRight
     }
 
-    /// 0.5.1 default, keyed to the real CAMU slots: AR titles read the outer
-    /// cameras (the reported AR title uses outer-right), so both outer slots use
-    /// the live front camera (phone lying flat still has a picture) and the inner
-    /// camera stays blank. The outer slots are both live-front by default, but
-    /// only one physical camera is captured; the image is shown on both outer
-    /// sources, and each camera can explicitly choose Default/Front/Back (and
-    /// back lenses when present) in Settings.
+    /// 0.5.1 third UI round: no camera is live by default. Every source starts
+    /// at blank; the stored device preference is the console mapping (inner =
+    /// front phone camera, outer left/right = back phone camera) and is used as
+    /// soon as the user selects the live camera for that source. The settings
+    /// page only offers Front/Back per camera, and the camera permission is
+    /// requested when the live source is chosen (not on page open).
     static let shippedDefault = CameraSettings(
-        inner: CameraSlotSettings(),
-        outerLeft: CameraSlotSettings(source: .device, device: .front),
-        outerRight: CameraSlotSettings(source: .device, device: .front)
+        inner: CameraSlotSettings(source: .none, device: .front),
+        outerLeft: CameraSlotSettings(source: .none, device: .backWide),
+        outerRight: CameraSlotSettings(source: .none, device: .backWide)
     )
 
     /// The 0.5.0 shipped default (all cameras blank), used to migrate a stored
     /// default untouched by the user to the current live-camera default.
     static let legacyShippedDefault = CameraSettings()
 
-    /// The 0.5.1 first shipped default (all three live-front), also migrated to
-    /// the current outer-focused default so an install from that build gets the
-    /// corrected slots without the user editing Settings.
+    /// The 0.5.1 first shipped default (all three live-front), migrated to the
+    /// no-live default so an install from that build does not keep a live camera
+    /// the user never chose.
     static let legacyLiveFrontShippedDefault = CameraSettings(
         inner: CameraSlotSettings(source: .device, device: .front),
         outerLeft: CameraSlotSettings(source: .device, device: .front),
         outerRight: CameraSlotSettings(source: .device, device: .front)
     )
 
-    /// Camera migration for an upgraded install:
-    /// - the old all-blank or all-live-front shipped defaults become the current
-    ///   default (inner blank, both outer slots live front);
-    /// - the old "only the inner camera is live, both outer slots blank" setup
-    ///   also becomes the current default (that inner stream was useless to the
-    ///   reported AR title);
-    /// - otherwise blank outer slots are filled with the outer default while
-    ///   every explicit non-blank choice (inner or outer) is kept.
+    /// The 0.5.1 second shipped default (inner blank, both outer live-front),
+    /// also migrated to the no-live default.
+    static let legacyOuterLiveShippedDefault = CameraSettings(
+        inner: CameraSlotSettings(),
+        outerLeft: CameraSlotSettings(source: .device, device: .front),
+        outerRight: CameraSlotSettings(source: .device, device: .front)
+    )
+
+    /// Camera migration for an upgraded install: only the old shipped defaults
+    /// (all blank, all live-front, outer-only live-front) become the current
+    /// no-live default. An explicit user configuration is left exactly as stored.
     static func migratingLegacyConfiguration(_ settings: CameraSettings) -> CameraSettings {
         if settings == legacyShippedDefault
             || settings == legacyLiveFrontShippedDefault
-            || (settings.inner.source == .device
-                && settings.outerLeft == CameraSlotSettings()
-                && settings.outerRight == CameraSlotSettings()) {
+            || settings == legacyOuterLiveShippedDefault {
             return shippedDefault
         }
-        var migrated = settings
-        if migrated.outerLeft == CameraSlotSettings() {
-            migrated.outerLeft = shippedDefault.outerLeft
-        }
-        if migrated.outerRight == CameraSlotSettings() {
-            migrated.outerRight = shippedDefault.outerRight
-        }
-        return migrated
+        return settings
     }
 
     subscript(slot: CameraSlot) -> CameraSlotSettings {
