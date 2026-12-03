@@ -640,7 +640,7 @@ private func geometryTests() {
                               x: 10, y: 10, width: 50, height: 50)
             ], screens: [
                 Fixtures.screen(x: 0, y: 64, width: 414, height: 248),
-                Fixtures.screen(x: 40, y: 273, width: 295, height: 221)
+                Fixtures.screen(x: 40, y: 312, width: 295, height: 221)
             ]))))
         guard let layout = makeLayout(json), let touch = layout.items.first,
               let bottom = layout.screens?.bottom else {
