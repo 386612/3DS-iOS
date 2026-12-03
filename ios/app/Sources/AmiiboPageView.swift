@@ -66,7 +66,7 @@ struct AmiiboPageView: View {
                     .padding(.horizontal, rowHorizontalPadding)
                     .accessibilityIdentifier("amiibo-error")
             }
-            Text(L10n.tr("Load a decrypted 540-byte .bin; app never decrypts or handles keys."))
+            Text(L10n.tr("Load a decrypted 540-byte .bin; copied to Documents/Amiibo, applies live. No keys."))
                 .font(.footnote)
                 .foregroundStyle(secondaryText)
                 .lineLimit(SettingsStyle.explanationLineLimit)

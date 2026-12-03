@@ -195,7 +195,7 @@ struct VirtualControlsOptionsPage: View {
                     isOn: persisted(\.skinArtworkEnabled)
                 )
             }
-            Text(L10n.tr("Artwork mode uses the skin's screens; rotation, swap and scaling are off."))
+            Text(L10n.tr("Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off."))
                 .font(.footnote)
                 .foregroundStyle(secondaryText)
                 .fixedSize(horizontal: false, vertical: true)

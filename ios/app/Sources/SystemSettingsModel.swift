@@ -511,7 +511,7 @@ enum SharedFontLanguage: String, Codable, CaseIterable, Identifiable {
         case .japanese:
             return L10n.tr("The console's own text uses the JIS X 0208 Japanese character set.")
         case .simplifiedChinese:
-            return L10n.tr("Console text uses the GB2312 Simplified Chinese character set.")
+            return L10n.tr("The GB2312 Chinese character set, for Chinese fan translations.")
         }
     }
 }
@@ -538,7 +538,7 @@ enum TextureSampling: Int, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .game:
-            return L10n.tr("Each texture keeps the game's own filter; the safest choice.")
+            return L10n.tr("Default: each texture keeps the game's own filter (safest).")
         case .nearest:
             return L10n.tr("Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art.")
         case .linear:
@@ -665,7 +665,7 @@ enum SmallScreenPosition: String, CaseIterable, Identifiable {
         if self == .shippedDefault {
             return L10n.tr("The shipped arrangement: small screen at the lower right.")
         }
-        return L10n.tr("Places the small screen at this point of the large screen.")
+        return L10n.tr("Places the small screen at this point of the large screen; the large screen keeps its size.")
     }
 }
 
@@ -696,7 +696,7 @@ enum CameraSource: String, Codable, CaseIterable, Identifiable {
         case .picture:
             return L10n.tr("The cameras see the chosen picture; applies after reloading the game.")
         case .device:
-            return L10n.tr("The cameras show this device's camera live while a game runs.")
+            return L10n.tr("The cameras show this device's camera live while a game runs (no restart).")
         }
     }
 }

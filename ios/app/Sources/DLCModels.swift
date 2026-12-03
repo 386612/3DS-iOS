@@ -164,11 +164,11 @@ enum DLCFileProblem: Hashable {
         case .empty:
             return L10n.tr("The DLC CIA is empty. Push the file again with the desktop launcher.")
         case .notDLC(let titleID):
-            return L10n.format("This file is title %@, not downloadable content (0004008C…). A base game or update CIA cannot be used as DLC.", titleID)
+            return L10n.format("This is title %@, not DLC (0004008C…). Base/update CIA cannot be used as DLC.", titleID)
         case .encrypted:
             return L10n.tr("The DLC CIA is encrypted. Decrypt it with 3DSFormat and push it again.")
         case .otherGame(let dlcTitleID, let baseTitleID):
-            return L10n.format("This DLC belongs to title %@, not to this game (%@). Push the right DLC with the desktop launcher.", dlcTitleID, baseTitleID)
+            return L10n.format("This DLC belongs to %@, not this game (%@). Push the right DLC from the launcher.", dlcTitleID, baseTitleID)
         case .noHeldContents(let titleID, let listed):
             return L10n.format("DLC %@ lists %ld content(s) but this file holds none of them. Push the complete file again.", titleID, listed)
         }

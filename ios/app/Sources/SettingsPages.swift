@@ -856,7 +856,7 @@ struct LayoutSettingsPage: View {
     /// Why the system Metal HUD switch cannot work right now, if it cannot.
     private var hudUnavailableText: String? {
         if !model.buildEnablesSystemMetalHUD {
-            return L10n.tr("This build has no Metal HUD; rebuild it with the standard script.")
+            return L10n.tr("No Metal HUD in this build; rebuild the shell with scripts/build-ios-app.sh.")
         }
         if settings.systemMetalHUD && model.isRuntimeLoaded && !model.displayPath.usesMetalLayer {
             return L10n.tr("The game uses the CPU readback path, so the HUD has no Metal layer.")
@@ -1170,7 +1170,7 @@ struct GraphicsSettingsPage: View {
                     value: cacheBytes == 0
                         ? L10n.tr("Empty")
                         : StorageFormat.size(cacheBytes),
-                    description: "Compiled pipelines are cached, so later loads skip the compiles."
+                    description: "Compiled pipelines are cached, so later loads and first uses skip the compiles."
                 )
                 .accessibilityIdentifier("settings-shader-cache")
 
@@ -1233,7 +1233,7 @@ struct GraphicsSettingsPage: View {
             } header: {
                 Text("Renderer optimisations")
             } footer: {
-                Text("Off by default, needs a relaunch; turn off if graphics look wrong.").lineLimit(2)
+                Text("Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ.").lineLimit(2)
             }
 
             if model.isRuntimeLoaded {
@@ -1492,7 +1492,7 @@ struct DebugSettingsPage: View {
                             .textSelection(.enabled)
                             .accessibilityIdentifier("settings-diagnostics-clipboard-hint")
                     }
-                    Text("Version, device, GPU, runtime stats and logs; no Apple ID, UDID or serial.").lineLimit(2)
+                    Text("Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID.").lineLimit(2)
                         .accessibilityIdentifier("settings-diagnostics-privacy")
                 }
             }

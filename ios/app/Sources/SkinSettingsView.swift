@@ -64,7 +64,7 @@ struct SkinSettingsView: View {
             } header: {
                 Text("Installed")
             } footer: {
-                Text("Skins stay on this device; use only skins you have rights to.").lineLimit(2)
+                Text("Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to.").lineLimit(2)
             }
 
             Section {
@@ -84,7 +84,7 @@ struct SkinSettingsView: View {
             } header: {
                 Text("Behaviour")
             } footer: {
-                Text("Artwork mode uses the skin's screens; rotation, swap and scaling are off.").lineLimit(2)
+                Text("Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off.").lineLimit(2)
             }
         }
         .onAppear {

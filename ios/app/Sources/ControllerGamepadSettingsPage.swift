@@ -72,7 +72,7 @@ struct ControllerGamepadSettingsPage: View {
             SettingsToggleRow(
                 title: "Auto-Map Controller",
                 description: "Apply standard gamepad mapping for all buttons and axes",
-                hint: L10n.tr("Standard mapping overrides the rows below; recording one turns it off."),
+                hint: L10n.tr("When on, standard mapping overrides the rows below; recording a mapping turns Auto-Map off."),
                 isOn: Binding(
                     get: { mapping.autoMapController },
                     set: { mapping.setAutoMap($0) }
@@ -118,7 +118,7 @@ struct ControllerGamepadSettingsPage: View {
         } header: {
             Text(L10n.tr("Hotkeys"))
         } footer: {
-            Text(L10n.tr("Hold Hotkey Enable with hotkeys; hotkey inputs are not sent to the game."))
+            Text(L10n.tr("If Hotkey Enable is mapped, hold it with hotkeys; hotkey inputs are not sent to the game."))
         }
     }
 

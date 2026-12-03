@@ -38,7 +38,7 @@ struct SystemSettingsPage: View {
             Section {
                 SettingsToggleRow(
                     title: "New 3DS mode",
-                    description: "Emulate a New 3DS instead of an Old 3DS. Applies after reloading the game.",
+                    description: "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game.",
                     isOn: persistedBinding(settings, \.new3DSMode)
                 )
                 .accessibilityIdentifier("settings-new3ds-mode")
@@ -74,7 +74,7 @@ struct SystemSettingsPage: View {
 
                 SettingsActionRow(
                     title: "Import console font file",
-                    description: "Import your own 3ds shared_font.bin (about 3 MB). Never bundled or downloaded.",
+                    description: "Import your own 3ds shared_font.bin (about 3 MB); the app never bundles/downloads it.",
                     systemImage: "square.and.arrow.down",
                     identifier: "settings-console-font-import"
                 ) {
@@ -106,7 +106,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Shared font")
             } footer: {
-                Text("Fonts load once per launch; restart to apply. Console font overrides bundled.").lineLimit(2)
+                Text("Bundled font loads once per launch; restart to apply. An imported console font overrides it.").lineLimit(2)
             }
 
             Section {
@@ -147,7 +147,7 @@ struct SystemSettingsPage: View {
             Section {
                 SystemTextEntryRow(
                     title: "User name",
-                    hint: L10n.tr("Up to 10 characters; applies after reloading the game."),
+                    hint: L10n.tr("Up to 10 characters (console user name); applies after reloading the game."),
                     placeholder: SystemProfile.usernameDefault,
                     text: usernameBinding,
                     keyboardType: .default,
@@ -198,7 +198,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Play coins & step counter")
             } footer: {
-                Text("Coins go to gamecoin.dat, steps to ptm; applies after reloading the game.").lineLimit(2)
+                Text("Coins go to gamecoin.dat, steps via ptm; reload to apply; a running game keeps its values.").lineLimit(2)
             }
 
             Section {
@@ -358,7 +358,7 @@ struct SystemSettingsPage: View {
         if let consoleFontError { return consoleFontError }
         switch consoleFontStatus {
         case .missing:
-            return L10n.tr("Import your own 3ds shared_font.bin (about 3 MB). Never bundled or downloaded.")
+            return L10n.tr("Import your own 3ds shared_font.bin (about 3 MB); the app never bundles/downloads it.")
         case .invalid:
             return L10n.tr("Documents/Fonts/shared_font.bin is not a valid 3DS shared font block.")
         case .valid:
@@ -678,7 +678,7 @@ private struct CameraSlotSection: View {
             Text(slot.title)
         } footer: {
             if showsFooter {
-                Text("Picture, live camera or blank frame per camera; one physical camera at a time.").lineLimit(2)
+                Text("Picture (reload), live camera (playing) or blank; one camera at a time; back wins.").lineLimit(2)
             }
         }
         .onAppear(perform: refresh)

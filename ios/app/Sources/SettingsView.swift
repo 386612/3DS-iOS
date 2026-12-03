@@ -102,7 +102,7 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Resets all settings. Games, saves and diagnostics exports are kept.").lineLimit(2)
+            Text("All settings return to default; games, saves and diagnostics exports are kept. Reopen to apply.").lineLimit(2)
         }
         .alert("Settings reset", isPresented: $isResetDonePresented) {
             Button("OK", role: .cancel) {}
