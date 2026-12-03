@@ -39,7 +39,7 @@ struct ThreeDS2AppleApp: App {
         let sharedFont = SharedFontSupport.configure(
             language: launchSettings.sharedFontLanguage,
             consoleFontBlockPath: consoleFontPath,
-            consoleFontBlockEnabled: launchSettings.useConsoleFontFile
+            consoleFontBlockEnabled: consoleFontStatus.isValid
         )
         // Experimental renderer options from Settings (the Debug page). The
         // renderer reads both switches once, while it makes the Vulkan device
@@ -106,18 +106,6 @@ struct ThreeDS2AppleApp: App {
         // 0.5.0-beta1: the Debug page's "flush every message" switch applies at
         // once (the log writer checks it per line).
         AppLog.shared.setFlushEachMessage(launchSettings.logFlush)
-        // 0.5.0-beta1: the texture dump switch. The runtime reads
-        // ZAKURO_DUMP_TEXTURES / ZAKURO_TEXTURE_HASHES once, when it records its
-        // first texture, so this has to be in the environment before the first
-        // game load; a change applies after the app is relaunched.
-        let textureDumpEnvironment = TextureDumpSupport.configure(
-            documents: StorageInspector.documentsURL,
-            enabled: launchSettings.textureDumpEnabled
-        )
-        if !textureDumpEnvironment.isEmpty {
-            AppLog.log("[3ds2apple] texture dump (change requires an app relaunch): %@",
-                       textureDumpEnvironment.joined(separator: ","))
-        }
         // 0.5.0 final: the shared font the runtime will read for the console's
         // own text (Japanese or Simplified Chinese). The Settings language picks
         // the character set; a missing SC font falls back to JP. The diagnostics
@@ -125,7 +113,7 @@ struct ThreeDS2AppleApp: App {
         AppLog.log("[3ds2apple] shared font: %@",
                    SharedFontSupport.diagnosticsLine(language: launchSettings.sharedFontLanguage))
         AppLog.log("[3ds2apple] shared font block: %@",
-                   ConsoleFontFileStore.diagnosticsLine(enabled: launchSettings.useConsoleFontFile,
+                   ConsoleFontFileStore.diagnosticsLine(enabled: consoleFontStatus.isValid,
                                                         documents: StorageInspector.documentsURL))
         for warning in sharedFont.warnings {
             AppLog.log("[3ds2apple] shared font: %@", warning)
