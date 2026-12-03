@@ -139,6 +139,20 @@ enum GamePhase: String, Codable, CaseIterable {
     case failed
 }
 
+/// Formats the raw 16-bit 3DS title version for the library card:
+/// bits 10-15 major, 4-9 minor, 0-3 micro (e.g. 5168 -> "v5.3.0").
+enum TitleVersionText {
+    static func format(_ version: Int?) -> String? {
+        guard let version else { return nil }
+        let raw = max(0, version)
+        if raw > 0xFFFF { return "v" + String(raw) }
+        let major = (raw >> 10) & 0x3F
+        let minor = (raw >> 4) & 0x3F
+        let micro = raw & 0xF
+        return "v\(major).\(minor).\(micro)"
+    }
+}
+
 struct GameEntry: Identifiable, Equatable {
     var id: String { titleID }
     var titleID: String
@@ -156,6 +170,8 @@ struct GameEntry: Identifiable, Equatable {
     var romPath: String
     var romBytes: Int64
     var container: String
+    /// Raw 16-bit base-ROM title version (rom inspect titleVersion); the card shows vX.Y.Z.
+    var titleVersion: Int? = nil
     var aotVersion: Int
     var buildSlug: String
     var phase: GamePhase
@@ -179,6 +195,17 @@ struct GameEntry: Identifiable, Equatable {
     var dlc: [DlcPackageInfo] = []
 
     var packIsReal: Bool { (packFormat ?? "") == "macho" }
+
+    /// Base title version formatted as vX.Y.Z (nil when the version is unknown).
+    var formattedTitleVersion: String? { TitleVersionText.format(titleVersion) }
+
+    /// Update version takes precedence over the base version once an update is imported.
+    var displayedVersionText: String? {
+        if let update {
+            return TitleVersionText.format(Int(update.version))
+        }
+        return formattedTitleVersion
+    }
     var isAOTReady: Bool { packIsReal && phase != .failed }
     var isOnDevice: Bool { phase == .pushed || pushedAt != nil }
 }

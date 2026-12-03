@@ -112,6 +112,9 @@ struct LauncherStrings {
     var libraryCountFormat: String
     var libraryIPALabel: String
     // Optional Citra/Azahar texture packs (Library user data, never in the IPA)
+    var versionFormat: String
+    var updateVersionFormat: String
+    var dlcCountFormat: String
     var texturePackStatusFormat: String
     var texturePackNone: String
     var texturePackMenu: String
@@ -435,6 +438,9 @@ struct LauncherStrings {
         librarySubtitle = t("Your own games, one shell", "你自己的游戏，一个外壳")
         libraryCountFormat = t("%d game(s) in the library", "游戏库中有 %d 个游戏")
         libraryIPALabel = t("Library IPA", "游戏库 IPA")
+        versionFormat = t("Version: %@", "版本：%@")
+        updateVersionFormat = t("Updated version: %@", "更新后版本：%@")
+        dlcCountFormat = t("DLC: %d installed", "DLC：已安装 %d 个")
         texturePackStatusFormat = t("Texture pack: %@ · %d PNG · %@", "纹理包：%@ · %d 张 PNG · %@")
         texturePackNone = t("No texture pack imported", "未导入纹理包")
         texturePackMenu = t("Texture pack", "纹理包")

@@ -47,6 +47,9 @@ final class LauncherSettings: ObservableObject {
     @Published var advancedAotOptLevel: String
     @Published var advancedAotLto: Bool
     @Published var advancedAotFastMath: Bool
+    /// Raw base-ROM title versions (persisted): the library card shows vX.Y.Z and
+    /// the update, when imported, replaces it with the update's version.
+    @Published var romTitleVersions: [String: Int]
     /// RomPath overrides for games imported from a .32a (persisted): the entry's
     /// RomPath is the imported package path, and the embedded GameRom is resolved
     /// from it for the IPA export and the Documents push.
@@ -89,6 +92,11 @@ final class LauncherSettings: ObservableObject {
         importedRomPaths = persist
             ? (defaults.dictionary(forKey: Keys.importedRomPaths) as? [String: String] ?? [:])
             : [:]
+        if persist, let stored = defaults.dictionary(forKey: Keys.romTitleVersions) {
+            romTitleVersions = stored.compactMapValues { ($0 as? NSNumber)?.intValue }
+        } else {
+            romTitleVersions = [:]
+        }
     }
 
     /// Recorded .32a path for a game imported from a build package.
@@ -100,6 +108,20 @@ final class LauncherSettings: ObservableObject {
     /// single-game IPA / deploy resolve the embedded GameRom from it).
     func setImportedRomPath(_ path: String, for titleID: String) {
         importedRomPaths[titleID.uppercased()] = path
+    }
+
+    func titleVersion(for titleID: String) -> Int? {
+        romTitleVersions[titleID.uppercased()]
+    }
+
+    func setTitleVersion(_ version: Int?, for titleID: String) {
+        let key = titleID.uppercased()
+        if let version {
+            romTitleVersions[key] = version
+        } else {
+            romTitleVersions.removeValue(forKey: key)
+        }
+        save()
     }
 
     /// Current advanced codegen options (normalised to a supported level).
@@ -149,6 +171,7 @@ final class LauncherSettings: ObservableObject {
         defaults.set(advancedAotLto, forKey: Keys.aotLto)
         defaults.set(advancedAotFastMath, forKey: Keys.aotFastMath)
         defaults.set(importedRomPaths, forKey: Keys.importedRomPaths)
+        defaults.set(romTitleVersions, forKey: Keys.romTitleVersions)
     }
 
     // MARK: - Portable data root paths
@@ -221,6 +244,7 @@ final class LauncherSettings: ObservableObject {
         static let aotLto = "zl.aotLto"
         static let aotFastMath = "zl.aotFastMath"
     static let importedRomPaths = "zl.libraryImportedRomPaths"
+    static let romTitleVersions = "zl.libraryRomTitleVersions"
     }
 }
 

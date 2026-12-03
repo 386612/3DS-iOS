@@ -119,9 +119,10 @@ public sealed class GameRow : ObservableObject
     /// <summary>Re-push is also the way to clear phone data after a local remove (IsPushed).</summary>
     public bool CanRepushTextures => HasTexturePack || IsPushed;
 
+    /// <summary>Positive-only texture line (hidden by the card when no pack is imported).</summary>
     public string TexturePackLine => Entry.TexturePack is null
-        ? Loc.T("library.texture.none")
-        : Loc.T("library.texture.status", Entry.TexturePack.Name, Entry.TexturePack.PngFiles.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.TexturePack.Bytes));
+        ? string.Empty
+        : Loc.T("library.texture.loaded", Entry.TexturePack.Name, Entry.TexturePack.PngFiles.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.TexturePack.Bytes));
 
     /// <summary>Coverage diagnostics summary (pack-side facts + optional runtime report).</summary>
     public bool HasTextureCoverage => Entry.TexturePack?.Coverage is not null;
@@ -216,9 +217,22 @@ public sealed class GameRow : ObservableObject
 
     public bool HasUpdate => Entry.Update is not null;
 
+    /// <summary>
+    /// Base title version, replaced by the updated version once an update is imported.
+    /// Source: NCCH/TMD raw title version (rom inspect titleVersion / update inspect version),
+    /// formatted by TitleVersionFormatter as vX.Y.Z. Hidden when neither value is known.
+    /// </summary>
+    public bool HasVersionInfo => Entry.Update is not null || Entry.TitleVersion is not null;
+
+    public string VersionLine => Entry.Update is not null
+        ? Loc.T("library.card.versionUpdate", TitleVersionFormatter.Format(Entry.Update.Version))
+        : Entry.TitleVersion is { } baseVersion
+            ? Loc.T("library.card.versionBase", TitleVersionFormatter.Format(baseVersion))
+            : string.Empty;
+
     public string UpdateLine => Entry.Update is null
         ? Loc.T("library.update.none")
-        : Loc.T("library.update.status", Entry.Update.UpdateTitleID, Entry.Update.Version.ToString(CultureInfo.InvariantCulture), FormatBytes(Entry.Update.CiaBytes))
+        : Loc.T("library.update.status", Entry.Update.UpdateTitleID, TitleVersionFormatter.Format(Entry.Update.Version), FormatBytes(Entry.Update.CiaBytes))
           + "\n" + (Entry.Update.AotBuiltAt is null
               ? Loc.T("library.update.aotPending")
               : Loc.T("library.update.aotBuilt", Entry.Update.AotPackSha256 is { Length: >= 12 } sha ? sha[..12] : "?"));
@@ -232,12 +246,10 @@ public sealed class GameRow : ObservableObject
 
     public bool HasMultipleDlc => Entry.Dlc.Count > 1;
 
+    /// <summary>Positive-only DLC line: the number of imported DLC packages (hidden when 0).</summary>
     public string DlcLine => Entry.Dlc.Count == 0
-        ? Loc.T("library.dlc.none")
-        : Loc.T("library.dlc.status",
-            Entry.Dlc.Count.ToString(CultureInfo.InvariantCulture),
-            Entry.Dlc[0].Version.ToString(CultureInfo.InvariantCulture),
-            FormatBytes(Entry.Dlc.Sum(item => item.CiaBytes)));
+        ? string.Empty
+        : Loc.T("library.dlc.count", Entry.Dlc.Count.ToString(CultureInfo.InvariantCulture));
 
     public string DlcImportLabel => Loc.T(LibrarySideDataPolicy.ImportLabelKey("dlc", HasDlc));
     public string DlcRemoveLabel => Loc.T("library.dlc.remove");
@@ -308,6 +320,8 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(TextureImportLabel));
         OnPropertyChanged(nameof(ContextHint));
         OnPropertyChanged(nameof(HasUpdate));
+        OnPropertyChanged(nameof(HasVersionInfo));
+        OnPropertyChanged(nameof(VersionLine));
         OnPropertyChanged(nameof(UpdateLine));
         OnPropertyChanged(nameof(UpdateImportLabel));
         OnPropertyChanged(nameof(UpdateRemoveLabel));
@@ -1179,6 +1193,7 @@ public sealed partial class MainViewModel : ObservableObject
                     : new Dictionary<string, string>(imported.DisplayNames, StringComparer.OrdinalIgnoreCase);
                 entry.Publisher = GameNames.ResolvePublisher(imported.Publisher);
                 entry.ProductCode = imported.ProductCode;
+                entry.TitleVersion = inspect.Roms[0].TitleVersion ?? entry.TitleVersion;
                 entry.Region = string.IsNullOrWhiteSpace(imported.Region) ? entry.Region : imported.Region.Trim();
                 entry.RomPath = path;
                 entry.PackageDir = imported.PackageDir;
@@ -1277,6 +1292,27 @@ public sealed partial class MainViewModel : ObservableObject
                 if (info.Pack is not null)
                 {
                     entry.PackPath = Path.Combine(_services.Workspace.OutRoot, "packages", info.TitleID, GameInfoWriter.GamePackFileName);
+                }
+                // Older library entries predate TitleVersion: read it once from the base ROM
+                // header (rom inspect titleVersion) and keep it in state.json. .32a imports
+                // keep the version inside their manifest, so they are left unknown here.
+                if (entry.TitleVersion is null
+                    && !string.IsNullOrWhiteSpace(entry.RomPath)
+                    && File.Exists(entry.RomPath)
+                    && !entry.RomPath.EndsWith(".32a", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var rom = await pack.InspectAsync(entry.RomPath).ConfigureAwait(true);
+                        if (rom.Roms.Count > 0)
+                        {
+                            entry.TitleVersion = rom.Roms[0].TitleVersion;
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+                    {
+                        Log("title version probe failed for " + entry.TitleID + ": " + exception.Message);
+                    }
                 }
             }
         }
@@ -2110,6 +2146,17 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // Dev smoke fixtures must never fail the smoke run; the card just shows no pack.
         }
+        // 0.5.1 card status demo: base title version 4.8.0 (raw 4224) is replaced by the
+        // update's version 5.3.0 (raw 5168); the second card shows a base version + one DLC.
+        built.TitleVersion = 4224;
+        built.Update = new UpdatePackageInfo
+        {
+            BaseTitleID = built.TitleID,
+            UpdateTitleID = "0004000E00055E00",
+            Version = 5168,
+            ContentCount = 2,
+            CiaBytes = 1024,
+        };
         var queued = new LibraryEntry
         {
             TitleID = "000400000011C500",
@@ -2124,6 +2171,19 @@ public sealed partial class MainViewModel : ObservableObject
             RomPath = Path.Combine(fixtureDirectory, "Second Example.cci"),
             PackageDir = fixtureDirectory,
             State = "queued",
+            TitleVersion = 1024,
+            Dlc =
+            {
+                new DlcPackageInfo
+                {
+                    BaseTitleID = "000400000011C500",
+                    DlcTitleID = "0004008C0011C500",
+                    Version = 0,
+                    ContentCount = 1,
+                    CiaFileName = "dlc.cia",
+                    CiaBytes = 2048,
+                },
+            },
         };
         Games.Add(new GameRow(this, built));
         Games.Add(new GameRow(this, queued));

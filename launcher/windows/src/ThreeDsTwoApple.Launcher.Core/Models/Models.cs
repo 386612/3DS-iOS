@@ -64,6 +64,10 @@ public sealed class LibraryEntry
     public string? CoverPath { get; set; }
 
     public string? ProductCode { get; set; }
+
+    /// <summary>Raw 16-bit base-ROM title version from rom inspect/titleVersion; UI formats it as vX.Y.Z.</summary>
+    public int? TitleVersion { get; set; }
+
     public string RomPath { get; set; } = string.Empty;
 
     /// <summary>Legacy editable-name field; kept only so old state.json files still deserialize (never read for display).</summary>
