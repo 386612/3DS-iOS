@@ -363,9 +363,8 @@ struct GameView: View {
                     // 0.5.1 beta6: the skin owns the whole look. Its item layer
                     // draws every item with artwork; an item WITHOUT artwork draws
                     // nothing (the skin's background art owns its look) and its
-                    // hit area still works. The app's vector controls are only
-                    // kept for controls the skin does not declare at all (see the
-                    // "missing inputs" fallback setting).
+                    // hit area still works. The app's own controls are off while
+                    // the skin is active (see the switch-off below).
                     skinControllerOverlay(layout: layout,
                                           packageDirectory: directory,
                                           orientation: orientation)
