@@ -290,17 +290,17 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="9" rx="4"/><path d="M8 11v3M6.5 12.5h3M16 11.5h.01M18 14h.01"/></svg>
           <h3>主机系统设置与摄像头</h3>
-          <p><b>系统</b>页设置模拟 3DS 对外报告的资料——区域（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表（该行显示当前选择，未选时为<b>自动</b>）、12 种主机语言、生日（月与日）、系统时钟（设备时钟，或可编辑日期的模拟时钟）与 <b>New 3DS 模式</b>开关——页面会说明重新加载游戏后生效。<b>字体</b> 分组包含 <b>Font language</b>（默认<b>自动</b>：中文系统使用内置简体中文字体，其他语言使用日文主机默认字体；修改后需重启 App）与 <b>Console font file</b>（导入/移除你自备的 3DS <code>shared_font.bin</code>；有效文件自动启用、没有单独开关，并优先于内置字体直到移除）。<b>摄像头</b>页为内置、外置左、外置右三路摄像头分别设置<b>摄像头图像来源</b>——空白、从相册选择的图片，或<b>本设备摄像头的实时画面</b>——<b>图像翻转</b>（无、水平翻转、垂直翻转、双向翻转），实时摄像头还可选择实体<b>摄像头设备</b>（前置、后置、后置超广角、后置长焦）；出厂默认为内置摄像头空白、两路外置摄像头使用实时前置画面。实时摄像头会请求相机权限，随游戏启动，以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此内置与某个外置摄像头都使用实时摄像头时以后置为准。图片类来源从下次加载游戏起生效。</p>
+          <p><b>系统</b>页设置模拟 3DS 对外报告的资料——区域（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表（该行显示当前选择，未选时为<b>自动</b>）、12 种主机语言、生日（月与日）、系统时钟（设备时钟，或可编辑日期的模拟时钟）与 <b>New 3DS 模式</b>开关——页面会说明重新加载游戏后生效。<b>字体</b> 分组只有 <b>导入字体文件</b> 与（已安装后的）<b>卸载字体文件</b>：导入的 3DS <code>shared_font.bin</code> 立即生效并优先于内置字体，卸载后回退内置字体。内置字体按系统语言自动选择（中文 → 简体中文，其他语言 → 日文），不暴露字体语言选项。<b>摄像头</b>页三路摄像头默认均为<b>空白</b>；每路还可选相册图片或<b>本设备摄像头的实时画面</b>，并设置<b>图像翻转</b>（无、水平翻转、垂直翻转、双向翻转）；选择实时画面时每路还可选<b>前置 / 后置</b>（内置默认前置，两路外置默认后置）。相机权限只在选择实时画面时请求，页面打开时没有常驻提示或权限状态行；被拒绝时该路保持空白并提供系统设置入口。实时摄像头随游戏启动，以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此内置与某个外置摄像头都使用实时摄像头时以后置为准。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 5v2M12 17v2M5 12h2M17 12h2"/><circle cx="12" cy="12" r="2.5"/></svg>
           <h3>自备解密转储的 Amiibo</h3>
-          <p>游戏内菜单的 <b>Amiibo</b> 页提供你自有的<b>已解密</b> 540 字节 <code>.bin</code> 标签转储——即 <code>amiitool -d</code> 的明文输出，或 wumiibo 的 identity-only 形式。页面会列出 <code>Documents/Amiibo</code> 中的 <code>.bin</code> 文件：点选即加载，也可用 <b>导入 .bin 文件</b> 复制一个进来，<b>移除 amiibo</b> 停止提供。App <b>不解密</b>、<b>不读取也不查找 <code>keys.bin</code></b>，并会拒绝零售加密转储或任何其他文件，提示需要已解密的 bin。运行时在游戏运行期间通过 3DS nfc:u 协议提供已加载的标签，游戏写入只留在会话内存，转储文件不会被修改。App 与发布包不附带、不内置、不下载任何 amiibo 密钥、转储或标签数据——请自备已解密转储。</p>
+          <p>游戏内菜单的 <b>Amiibo</b> 页提供你自有的<b>已解密</b> 540 字节 <code>.bin</code> 标签转储——即 <code>amiitool -d</code> 的明文输出，或 wumiibo 的 identity-only 形式。页面的 <b>载入</b> 按钮会打开「文件」选择器，只把选中的 <code>.bin</code> 复制到 <code>Documents/Amiibo</code>，不会自动载入；点选列表条目才载入该标签，<b>移除 amiibo</b> 停止提供。页面没有说明/空态文字，只有复制或载入失败时才显示错误。App <b>不解密</b>、<b>不读取也不查找 <code>keys.bin</code></b>，并会拒绝零售加密转储或任何其他文件，提示需要已解密的 bin。运行时在游戏运行期间通过 3DS nfc:u 协议提供已加载的标签，游戏写入只留在会话内存，转储文件不会被修改。App 与发布包不附带、不内置、不下载任何 amiibo 密钥、转储或标签数据——请自备已解密转储。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/><path d="m4 3 16 18"/></svg>
           <h3>图形由你掌控</h3>
-          <p><b>内部分辨率</b>从自动（屏幕大小）、原生 400×240 到 2x–10x，5x–10x 会标注「非常耗性能与内存」。<b>纹理采样</b>可保持由游戏控制，或强制最近邻/线性过滤；<b>禁用右眼渲染</b>让 3D 保持关闭；<b>自定义纹理</b>打开子菜单，列出已安装替换纹理包的游戏，各带启用开关与空态提示；<b>磁盘着色器缓存</b>有独立状态与清除操作；<b>整数缩放</b>与六个实验性渲染器开关仍在同一页。</p>
+          <p><b>内部分辨率</b>为自动（屏幕大小）、原生 400×240 或 2x–10x；5× 及以上非常耗 GPU 与内存，修改后需重新加载游戏生效。<b>纹理采样</b>可保持由游戏控制，或强制最近邻/线性过滤；<b>禁用右眼渲染</b>让 3D 保持关闭；<b>自定义纹理</b>打开子菜单，列出已安装替换纹理包的游戏，各带启用开关与空态提示；<b>磁盘着色器缓存</b>有独立状态与清除操作；<b>整数缩放</b>与六个实验性渲染器开关仍在同一页。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="8" width="19" height="9" rx="4"/><path d="M8 11v3M6.5 12.5h3M16 11.5h.01M18 14h.01"/><path d="M12 2v3"/></svg>
@@ -325,7 +325,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v3M20 12h-3"/></svg>
           <h3>解密 CIA 与游戏更新</h3>
-          <p>可以直接导入解密的 <code>.cia</code> 基础游戏代替 ROM，并从卡片右键菜单（<b>导入更新…</b>、<b>替换更新…</b>、<b>构建更新 AOT</b>、<b>移除更新</b>；更新与 DLC 导入共用同一条可用性规则）为已有游戏关联解密的游戏更新 CIA：启动器会检查更新，在 Windows、macOS 与 Linux 上把更新内容构建进基础游戏的本地 AOT GamePack，并把 <code>update.cia</code> 推送到基础游戏旁，App 会自动加载。更新属于可执行代码，因此只有 AOT 构建成功时才会启用——未构建或构建失败会被拒绝（没有解释器兜底），重新构建失败会恢复上一份 GamePack；游戏卡片会显示基础版本，导入更新后切换为更新版本并显示 AOT 状态。更新不会成为独立游戏；加密 CIA 与加密更新会被明确拒绝。</p>
+          <p>可以直接导入解密的 <code>.cia</code> 基础游戏代替 ROM，并从卡片右键菜单（<b>导入更新…</b>、<b>替换更新…</b>、<b>构建更新 AOT</b>、<b>移除更新</b>；更新与 DLC 导入共用同一条可用性规则）为已有游戏关联解密的游戏更新 CIA：启动器会检查更新，在 Windows、macOS 与 Linux 上把更新内容构建进基础游戏的本地 AOT GamePack，并把 <code>update.cia</code> 推送到基础游戏旁，App 会自动加载。更新属于可执行代码，因此只有 AOT 构建成功时才会启用——未构建或构建失败会被拒绝（没有解释器兜底），重新构建失败会恢复上一份 GamePack；游戏卡片会显示基础版本，导入更新后切换为更新版本并显示 AOT 状态。更新不会成为独立游戏；加密 CIA 与加密更新会被明确拒绝。尚未构建的游戏卡片会提示：部署时会自动构建，提前构建后即可导出 GamePack 与 IPA。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
@@ -351,7 +351,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">屏幕布局</p>
         <h2>横向六种，纵向三种。</h2>
-        <p><strong>设置 → 布局</strong> 把 <b>横向屏幕布局</b>、<b>横向自定义布局</b>与<b>纵向自定义布局</b>放在同一组；游戏内菜单的<b>横向屏幕布局</b>页也提供同样三项。所有排列——预设与自定义矩形——都由 GPU presenter 绘制，并支持屏幕旋转与交换。</p>
+        <p><strong>设置 → 布局</strong> 依序为：<b>屏幕方向</b>（自动 / 纵向 / 横向）、<b>横向屏幕布局</b>、<b>顺时针旋转屏幕</b>（与游戏内菜单同一开关）、<b>纵向屏幕布局</b>、<b>小屏幕位置</b>、<b>横向自定义布局</b>、<b>纵向自定义布局</b>与<b>控制器皮肤</b>。游戏内菜单的<b>横向屏幕布局</b>页是同样的六选一 radio（无分辨率行），<b>交换上下屏</b>保留在游戏内菜单、热键与按游戏覆盖中。所有排列——预设与自定义矩形——都由 GPU presenter 绘制。</p>
       </div>
 
       <div class="layout-block">
@@ -377,7 +377,7 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         <h3>纵向 <span class="count">3 种预设</span></h3>
         <p>纵向时整组虚拟按键位于画面下方的空白带，不会遮挡屏幕；默认纵向画面与 HOME 槽设置按钮见上方虚拟按键一节。</p>
       </div>
-      <p class="fine">屏幕旋转与方向保留，自定义布局现在也随 GPU presenter 旋转与交换；若无法创建 GPU presenter，会回退到屏幕回读路径。<b>内部分辨率</b>（自动 / 原生 400×240 / 2x–10x；5x–10x 非常耗性能与内存）从下次加载游戏起生效；<b>整数缩放</b>位于 设置 → 图形，旧的「画面比例」设置已移除，渲染器自动选择。横屏「大屏幕」布局新增<b>小屏幕位置</b>，可在 8 个位置中放置小屏幕，默认保持出厂的右下位置。游戏内菜单的旋转控件改为开关；<b>虚拟按键选项</b>页在内容较长时可滚动。</p>
+      <p class="fine"><b>屏幕方向</b>（自动 / 纵向 / 横向）与<b>顺时针旋转屏幕</b>立即生效并与游戏内菜单同源；自定义布局也随 GPU presenter 旋转与交换；若无法创建 GPU presenter，会回退到屏幕回读路径。<b>内部分辨率</b>（自动 / 原生 400×240 / 2x–10x；5× 及以上非常耗 GPU 与内存）从下次加载游戏起生效；<b>整数缩放</b>位于 设置 → 图形，旧的「画面比例」设置已移除，渲染器自动选择。横屏「大屏幕」布局新增<b>小屏幕位置</b>，可在 8 个位置中放置小屏幕，默认保持出厂的右下位置。游戏内菜单的旋转控件改为开关；<b>虚拟按键选项</b>页在内容较长时可滚动。</p>
     </div>
   </section>
 
@@ -542,15 +542,15 @@ sha256sum 3ds2apple-0.5.0-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>可以修改主机的区域、语言或时钟吗？</summary>
-          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日、设备时钟或可编辑日期的模拟时钟，以及 <b>New 3DS 模式</b>开关；<b>字体</b> 分组提供 <b>Font language</b>（默认自动：中文系统用内置简中字体，其余用日文主机默认，重启 App 生效）与 <b>Console font file</b>（导入/移除自备 <code>shared_font.bin</code>，有效文件自动启用并优先于内置字体）。运行中的游戏在重新加载后生效，诊断导出也会记录 New 3DS 状态。</p></div>
+          <div class="a"><p>可以。设置 → 系统 设置模拟 3DS 对外报告的资料：区域（按游戏自身产品代码自动，或固定 JPN / USA / EUR / AUS / CHN / KOR / TWN）、可搜索的国家/地区列表、12 种主机语言、生日、设备时钟或可编辑日期的模拟时钟，以及 <b>New 3DS 模式</b>开关；<b>字体</b> 分组提供 <b>导入字体文件</b> 与（已安装后的）<b>卸载字体文件</b>：导入的 <code>shared_font.bin</code> 立即生效并优先于内置字体，卸载后回退内置字体；内置字体按系统语言自动选择（中文 → 简体中文，否则 → 日文），不暴露语言选项。运行中的游戏在重新加载后生效，诊断导出也会记录 New 3DS 状态。</p></div>
         </details>
         <details>
           <summary>摄像头可以使用自己的图片吗？</summary>
-          <div class="a"><p>可以。设置 → 摄像头 为内置、外置左、外置右三路摄像头分别选择<b>摄像头图像来源</b>：相册图片、本设备摄像头的实时画面或空白画面，并支持逐路翻转与实时摄像头的实体镜头选择；出厂默认为内置摄像头空白、两路外置摄像头使用实时前置画面。图片在下次加载游戏时生效；实时摄像头会请求相机权限、随游戏启动、以约 12fps 推帧，并在游戏关闭时停止。本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准。所有内容都不会上传。</p></div>
+          <div class="a"><p>可以。设置 → 摄像头 三路摄像头默认均为空白画面；每路可选相册图片或本设备摄像头的实时画面，并支持逐路翻转与实时摄像头的<b>前置 / 后置</b>选择（内置默认前置，两路外置默认后置）。相机权限只在选择实时画面时请求，打开页面时不请求；图片在下次加载游戏时生效，实时摄像头随游戏启动、以约 12fps 推帧，并在游戏关闭时停止。本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准。所有内容都不会上传。</p></div>
         </details>
         <details>
           <summary>可以使用自己的 amiibo 吗？</summary>
-          <div class="a"><p>可以，前提是你自己转储并解密了标签。游戏内菜单的 <b>Amiibo</b> 页会列出 <code>Documents/Amiibo</code> 中的已解密 540 字节 <code>.bin</code> 文件（<code>amiitool -d</code> 明文，或 wumiibo identity-only）：点选即加载，也可用 <b>导入 .bin 文件</b> 复制一个进来；<b>移除 amiibo</b> 停止提供。App 不解密、不读取也不查找 <code>keys.bin</code>，并会拒绝加密零售转储。运行时在游戏运行期间通过 3DS nfc:u 提供该标签，写入只留在内存，转储文件不会被修改。App 与发布包不附带、不下载任何 amiibo 密钥、转储或标签数据。</p></div>
+          <div class="a"><p>可以，前提是你自己转储并解密了标签。游戏内菜单的 <b>Amiibo</b> 页会列出 <code>Documents/Amiibo</code> 中的已解密 540 字节 <code>.bin</code> 文件（<code>amiitool -d</code> 明文，或 wumiibo identity-only）：<b>载入</b> 只把选中的 .bin 复制到该目录（不会自动载入），点选列表条目才载入该标签；<b>移除 amiibo</b> 停止提供。App 不解密、不读取也不查找 <code>keys.bin</code>，并会拒绝加密零售转储。运行时在游戏运行期间通过 3DS nfc:u 提供该标签，写入只留在内存，转储文件不会被修改。App 与发布包不附带、不下载任何 amiibo 密钥、转储或标签数据。</p></div>
         </details>
         <details>
           <summary>New 3DS 模式是什么？</summary>
