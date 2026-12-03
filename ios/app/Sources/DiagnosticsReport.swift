@@ -440,7 +440,8 @@ enum DiagnosticsExporter {
         presented_drawable_layer_pixels=\(drawableLayerPixelSizeDescription(model: model))
         presented_drawable_size_corrections=\(model.presentedDrawableSizeCorrections)
         presented_drawable_definition=presented_drawable_pixels is the drawable size the app asked the presenter for; presented_drawable_layer_pixels is the CAMetalLayer.drawableSize read back at export time and must equal it (a different value means Core Animation rewrote the drawable, the issue #2 drawable-size bug). presented_drawable_size_corrections counts how often the layer's drawableSize had to be re-asserted since launch (expected 0 with the container sizing).
-        orientation=\(settings.orientation.rawValue)
+        screen_direction=\(settings.screenDirection.rawValue)
+        rotate_screen_clockwise=\(settings.rotateScreenClockwise ? 1 : 0)
         fps=\(String(format: "%.1f", model.frameStats.fps))
         frames=\(model.frameStats.frames)
         speed=\(String(format: "%.1f%%", model.frameStats.fps / 60.0 * 100))

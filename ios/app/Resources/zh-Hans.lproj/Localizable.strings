@@ -154,7 +154,7 @@
 "Interpreter only" = "仅解释器";
 "Invalid runtime handle (zk_run_frame = %d)." = "运行时句柄无效（zk_run_frame = %d）。";
 "Keeps the 3DS picture's own shape. Black bars fill the rest of the screen." = "保持 3DS 画面原本的比例，剩余区域留黑边。";
-"Landscape" = "横屏";
+"Landscape" = "横向";
 "Language" = "语言";
 "Last played %@" = "上次游玩：%@";
 "Library" = "游戏库";
@@ -195,14 +195,13 @@
 "On-screen controls" = "屏幕按键";
 "On: the HUD is shown over the presented Metal layer." = "开启：HUD 显示在呈现的 Metal 图层上。";
 "On: the first frames of each load run behind a “Preparing graphics” screen until they stop spiking (at most 5 s). Later pipelines can still compile on first use." = "开启：每次载入的前若干帧会显示“正在准备图形”界面，直到帧时间不再出现尖峰（最多 5 秒）。之后的管线仍可能在首次使用时编译。";
-"Orientation" = "方向";
 "Overlay opacity" = "按键透明度";
 "Packing battery saves into a ZIP archive…" = "正在把电池存档打包为 ZIP…";
 "Paused" = "已暂停";
 "Performance" = "性能";
 "Play" = "开始游戏";
 "Pocket Native (MIT): AOT linking and renderer reference." = "Pocket Native（MIT）：AOT 链接与渲染器参考。";
-"Portrait" = "竖屏";
+"Portrait" = "纵向";
 "Preparing graphics for %@…" = "正在为 %@ 准备图形…";
 "Preparing graphics…" = "正在准备图形…";
 "Presentation" = "呈现";
@@ -231,6 +230,9 @@
 "Saves" = "存档";
 "Saving to slot %ld…" = "正在保存到存档位 %ld…";
 "Screen layout" = "屏幕布局";
+"Screen direction" = "屏幕方向";
+"Follow the device orientation, or stay portrait/landscape." = "跟随设备方向，或固定纵向/横向。";
+"Turn the picture 90° clockwise." = "将画面顺时针旋转 90°。";
 "Screen rotation" = "屏幕旋转";
 "Screens" = "屏幕";
 "Serializing the console…" = "正在序列化主机状态…";
@@ -283,9 +285,6 @@
 "The game stopped before the state could be restored." = "游戏在状态恢复之前已停止。";
 "The game stopped before the state could be saved." = "游戏在状态保存之前已停止。";
 "The instant save state in Slot %ld is removed. The game's own battery saves are not touched." = "存档位 %ld 的即时存档已删除。游戏自带的电池存档不受影响。";
-"The interface follows the device. The in-game layout adapts to portrait and landscape." = "界面跟随设备；游戏内布局会自动适配竖屏和横屏。";
-"The interface stays landscape. Side-by-side or a turned console layout uses the width best." = "界面保持横屏；左右并排或旋转后的主机布局最能利用宽度。";
-"The interface stays portrait." = "界面保持竖屏。";
 "The on-screen pad and a connected controller are merged. Dragging on the lower screen is the 3DS touchscreen." = "屏幕按键与已连接的手柄会合并输入。在下屏拖动即为 3DS 触摸屏。";
 "The runtime is released and the game closes. Imported ROMs and save data stay on the device." = "运行时已释放，游戏已关闭。已导入的 ROM 与存档数据仍保留在设备上。";
 "The save data is too large for a ZIP archive (4 GB limit)." = "存档数据太大，无法放入 ZIP 压缩包（4 GB 上限）。";
@@ -677,9 +676,6 @@
 "Sound" = "声音";
 "Debug" = "调试";
 "The speed fast-forward runs at. Audio is muted while fast-forwarding." = "快进时的运行速度。快进期间音频会静音。";
-"Rotate the picture for a sideways-held console." = "横握主机时旋转画面。";
-"Orientation lock" = "方向锁定";
-"Allowed orientations; iOS can still override." = "允许的界面方向；iOS 仍可覆盖。";
 "Haptics" = "触感反馈";
 "Vibrate on button press and control pickup." = "按键与拖动控件时轻微振动。";
 "FPS counter" = "帧率";
@@ -725,7 +721,6 @@
 "Frame limiter" = "帧率限制";
 "Automatic 60 Hz" = "自动 60 Hz";
 "The runtime follows the 3DS's native 60 Hz timeline. Fast-forward is the only speed control." = "运行时按 3DS 原生 60 Hz 时间轴运行；快进是唯一的速度控制。";
-"Swap top/bottom pictures; both render paths follow." = "交换上下屏画面；两条渲染路径都生效。";
 "Renderer" = "渲染器";
 "Metal via MoltenVK" = "Metal（MoltenVK）";
 "CPU readback (MoltenVK not bundled)" = "CPU 回读（未内置 MoltenVK）";

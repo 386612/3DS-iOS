@@ -783,27 +783,25 @@ struct GameView: View {
         isSkinArtworkActive(GameViewDeviceMetrics.currentLayoutOrientation == .landscape)
     }
 
-    /// Rotate the screen in 90° steps, updating a per-app override when one is
-    /// active (same rule as the in-game menu's Rotate clockwise row).
+    /// The physical-controller "Rotate screen" hotkey. 0.5.1 replaced the global
+    /// four-way rotation setting with the "Rotate screen clockwise" switch, so the
+    /// hotkey toggles that switch (and a per-app override, when the running game
+    /// has one, between upright and clockwise; the per-application page still
+    /// edits the four-way override).
     private func rotateScreensClockwise() {
         guard !isSkinScreenLayoutLocked else {
             showToast(L10n.tr("Screen layout and screen rotation are controlled by the active skin."))
             return
         }
-        let current = settings.effectiveScreenRotation(titleID: presentationTitleID)
-        let next: ScreenRotation
-        switch current {
-        case .upright: next = .clockwise
-        case .clockwise: next = .upsideDown
-        case .upsideDown: next = .counterClockwise
-        case .counterClockwise: next = .upright
-        }
         if let titleID = presentationTitleID,
            var overrides = settings.overrides(for: titleID) {
-            overrides.screenRotationRaw = next.rawValue
+            let current = settings.effectiveScreenRotation(titleID: titleID)
+            overrides.screenRotationRaw = (current == .clockwise
+                ? ScreenRotation.upright
+                : ScreenRotation.clockwise).rawValue
             settings.setPerGameOverrides(overrides, for: titleID)
         } else {
-            settings.screenRotation = next
+            settings.rotateScreenClockwise.toggle()
             settings.persist()
         }
     }
