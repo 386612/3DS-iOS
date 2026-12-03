@@ -181,3 +181,12 @@
 - [ ] KBR 游戏内 amiibo 扫描 N/A（WDA 合成触摸无法稳定进 Collection→amiibo；非产品缺陷，待人工/输入注入改进后补验）。
 - [ ] wumiibo identity-only amiibo 已真机加载 PASS；游戏内 scan 待 KBR 修复后复测。
 - [ ] Amiibo 页状态只按文件存在显示（runtime 拒绝时仍显示已加载）→ UI 显示 runtime 结果（低优先）。
+
+
+## 0.5.0 已发布（2026-12-03）
+
+- [x] annotated tag v0.5.0（tag object 6c8391bb…，发布提交 d5f7c92）→ https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.0
+- [x] 三资产已上传并核对 size/sha256：Windows 1f93ac83… 161,490,724 B；macOS bb170d66… 6,421,397 B；Linux b736a2b8… 212,197,540 B（GitHub Latest；Pages 200）
+- [x] shell 0.5.0 ae9b269b… 14,466,355 B；patches 0001–0037；发布门 verify 34/0/0、Windows VM 47/0/0、macOS 281/281、Linux 41 PASS
+- [x] 本机清理：删除 out/release/v0.4.1、out/release/v0.5.0-beta1、release-notes-0.4.1.md、verification-0.5.0-beta1/；删除已合并本地分支与残留 worktree
+- [ ] 0.5.1 候选：KBR 游戏内 amiibo 扫描（输入注入）、Amiibo 页 runtime 状态显示、KBR update 设备复测
