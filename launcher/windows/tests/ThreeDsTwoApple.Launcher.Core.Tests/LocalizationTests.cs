@@ -94,6 +94,21 @@ public sealed class LocalizationTests
     }
 
     [Fact]
+    public void CardNotBuiltHintIsExactlyTwoLinesInBothLanguages()
+    {
+        const string chinese = "尚未构建——部署时可自动构建。\n可提前构建，构建后可导出GamePack和ipa文件。";
+        Assert.Equal(chinese, LanguageCatalog.Text(LanguageCatalog.ChineseSimplifiedTag, "library.card.notBuilt"));
+
+        var english = LanguageCatalog.Text(LanguageCatalog.EnglishTag, "library.card.notBuilt");
+        var englishLines = english.Split('\n');
+        Assert.Equal(2, englishLines.Length);
+        Assert.StartsWith("Not built yet", englishLines[0]);
+        Assert.Contains("GamePack", englishLines[1]);
+        Assert.Contains("IPA", englishLines[1]);
+        Assert.Equal(2, chinese.Split('\n').Length);
+    }
+
+    [Fact]
     public void UnknownKeyFallsBackToTheKeyItself()
     {
         Assert.Equal("no.such.key", LanguageCatalog.Text(LanguageCatalog.EnglishTag, "no.such.key"));

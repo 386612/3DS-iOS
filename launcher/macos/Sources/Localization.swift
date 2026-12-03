@@ -500,8 +500,8 @@ struct LauncherStrings {
         )
         buildPackageReplace = t("Replace existing package", "覆盖现有包")
         buildPackageNeedsPack = t(
-            "Build the GamePack first: Export becomes available once the GamePack exists.",
-            "请先构建 GamePack：生成后才能导出。"
+            "Not built yet — Deploy builds it automatically.\nBuild it early; afterwards the GamePack and IPA can be exported.",
+            "尚未构建——部署时可自动构建。\n可提前构建，构建后可导出GamePack和ipa文件。"
         )
         buildPackageExportedFormat = t("Exported: %@", "已导出：%@")
         buildPackageImportedFormat = t("Imported %@ into %@", "已导入 %@ 到 %@")
