@@ -548,6 +548,7 @@ final class AppModel: ObservableObject {
             + (reimporting ? " --force" : "") + "  (no --include-rom: the IPA stays ROM-free)")
         do {
             let package = try await pack.importROM(rom.path, displayName: nil, includeROM: false, force: reimporting)
+            settings.setTitleVersion(rom.titleVersion, for: package.titleID)
             var game = makeGame(from: rom, package: package)
             setStage(taskID, 1, .succeeded, "queued " + game.titleID + " (ROM not bundled)")
             setStage(taskID, 2, .running, "keeping a gitignored game-data copy for the device push")
@@ -910,6 +911,7 @@ final class AppModel: ObservableObject {
             romPath: rom.path,
             romBytes: rom.bytes,
             container: rom.container,
+            titleVersion: rom.titleVersion,
             aotVersion: package.aotVersion,
             buildSlug: slug(displayName: package.displayName.isEmpty ? rom.displayName : package.displayName, titleID: package.titleID),
             phase: existing?.phase == .built || existing?.phase == .pushed ? existing?.phase ?? .built : .queued,
@@ -1514,6 +1516,7 @@ final class AppModel: ObservableObject {
             romPath: romPath,
             romBytes: manifest?.romBytes ?? 0,
             container: container,
+            titleVersion: settings.titleVersion(for: package.titleID),
             aotVersion: package.aotVersion,
             buildSlug: slug(displayName: defaultName, titleID: package.titleID),
             phase: package.isBuilt ? .built : .queued,

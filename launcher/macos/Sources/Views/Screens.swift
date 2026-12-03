@@ -250,12 +250,27 @@ private struct GameCard: View {
                 metric(strings.packSizeLabel, humanBytes(game.packBytes))
                 metric(strings.statusLabel, game.romDataPath == nil ? strings.noDataStaged : strings.dataStaged)
             }
-            Text(game.texturePack.map {
-                String(format: strings.texturePackStatusFormat, $0.name, $0.pngFiles, FileProbe.formatBytes($0.bytes))
-            } ?? strings.texturePackNone)
-                .font(.system(size: 10.5))
-                .foregroundStyle(LauncherTheme.mutedText)
-                .fixedSize(horizontal: false, vertical: true)
+            // Positive-only status lines (0.5.1): base/update version, loaded texture pack and
+            // the DLC count are shown only when they exist; no "none" placeholders.
+            if let version = game.displayedVersionText {
+                Text(game.update == nil
+                    ? String(format: strings.versionFormat, version)
+                    : String(format: strings.updateVersionFormat, version))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(LauncherTheme.accentDeep)
+                    .lineLimit(1)
+            }
+            if let texture = game.texturePack {
+                Text(String(format: strings.texturePackStatusFormat, texture.name, texture.pngFiles, FileProbe.formatBytes(texture.bytes)))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(LauncherTheme.mutedText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !game.dlc.isEmpty {
+                Text(String(format: strings.dlcCountFormat, game.dlc.count))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(LauncherTheme.mutedText)
+            }
             if let error = game.lastError {
                 Text(strings.lastErrorLabel + ": " + error)
                     .font(.system(size: 10.5))

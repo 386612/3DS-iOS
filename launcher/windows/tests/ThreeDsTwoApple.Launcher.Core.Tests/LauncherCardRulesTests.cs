@@ -29,6 +29,23 @@ public sealed class LauncherCardRulesTests
         Assert.Equal(expected, LibrarySideDataPolicy.ImportLabelKey(kind, hasExisting));
     }
 
+    [Theory]
+    [InlineData(5168, "v5.3.0")]
+    [InlineData(4224, "v4.8.0")]
+    [InlineData(1024, "v1.0.0")]
+    [InlineData(0, "v0.0.0")]
+    public void FormatsRawTitleVersionsAsMajorMinorMicro(int raw, string expected)
+    {
+        Assert.Equal(expected, TitleVersionFormatter.Format(raw));
+        Assert.Equal(expected, TitleVersionFormatter.Format((uint)raw));
+    }
+
+    [Fact]
+    public void UnknownTitleVersionFormatsAsNull()
+    {
+        Assert.Null(TitleVersionFormatter.Format((int?)null));
+    }
+
     [Fact]
     public void TexturePreflightAcceptsAValidFolder()
     {
