@@ -422,7 +422,6 @@ enum DiagnosticsExporter {
         \(SharedFontSupport.diagnosticsLine(language: settings.sharedFontLanguage))
         shared_font_block=\(ConsoleFontFileStore.diagnosticsLine(enabled: ConsoleFontFileStore.status(documents: StorageInspector.documentsURL).isValid, documents: StorageInspector.documentsURL))
         small_screen_position=\(settings.smallScreenPosition.rawValue)
-        lock_side_menu=\(settings.lockSideMenu ? 1 : 0)
         new3ds_mode=\(settings.new3DSMode ? 1 : 0)
         username=\(settings.systemSettingsSnapshot.username)
         mac_address=\(settings.systemSettingsSnapshot.macAddress)

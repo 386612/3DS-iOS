@@ -49,16 +49,20 @@ struct ContentView: View {
     @State private var layoutSheet: LayoutSheet?
     @State private var layoutEditorLaunch: LayoutEditorLaunch?
 
-    /// A screen-layout page a headless launch asked to open: the settings page
-    /// (which can present a direction's preset picker itself) or the numeric
-    /// custom layout page of one direction.
+    /// A screen-layout page a headless launch asked to open: the Settings ->
+    /// Layout page, one direction's layout radio picker, or the numeric custom
+    /// layout page of one direction.
     private enum LayoutSheet: Identifiable {
+        /// The Settings -> Layout page (the headless -openLayoutPage screenshot).
         case settings
+        /// One direction's screen layout radio picker (-openLayoutPicker).
+        case picker(ControlLayoutOrientation)
         case customPage(ControlLayoutOrientation)
 
         var id: String {
             switch self {
             case .settings: return "layout-settings"
+            case .picker(let orientation): return "layout-picker-\(orientation.rawValue)"
             case .customPage(let orientation): return "custom-\(orientation.rawValue)"
             }
         }
@@ -102,8 +106,10 @@ struct ContentView: View {
             switch sheet {
             case .settings:
                 NavigationStack {
-                    ScreenLayoutSettingsView(settings: settings)
+                    LayoutSettingsPage(settings: settings, model: model)
                 }
+            case .picker(let orientation):
+                LayoutPresetPickerView(settings: settings, orientation: orientation)
             case .customPage(let orientation):
                 NavigationStack {
                     CustomScreenLayoutValuesView(settings: settings, orientation: orientation)
@@ -162,10 +168,10 @@ struct ContentView: View {
             case nil:
                 break
             }
-            // The picker hook opens the layout settings page; the page itself
-            // presents the requested direction's picker. Inert otherwise.
-            if DebugLaunch.requestedLayoutPicker != nil, layoutSheet == nil {
-                layoutSheet = .settings
+            // The picker hook presents the requested direction's layout radio
+            // picker straight away. Inert otherwise.
+            if let orientation = DebugLaunch.requestedLayoutPicker, layoutSheet == nil {
+                layoutSheet = .picker(orientation)
             }
             if let orientation = DebugLaunch.requestedCustomLayoutPage {
                 layoutSheet = .customPage(orientation)

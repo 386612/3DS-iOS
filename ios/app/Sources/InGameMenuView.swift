@@ -28,11 +28,13 @@
 //  the pop. Push/pop keeps the NavigationStack's system animation.
 //
 //  Rows follow the reference emulator's in-game menu option set: Save state,
-//  Virtual controls, Screen layout, Swap screens, Rotate screen clockwise,
-//  Global Settings, Per-Application Settings (per-game overrides keyed by title
-//  ID) and Close game. Save Manager / Export / Fast-forward / Sound intentionally
-//  stay in Settings/Debug instead of this menu; Amiibo, Cheats and Multiplayer are
-//  recorded in TODO.md, not shown as fake rows.
+//  Virtual controls, Landscape screen layout, Portrait screen layout, Swap
+//  screens, Rotate screen clockwise, Global Settings, Per-Application Settings
+//  (per-game overrides keyed by title ID) and Close game. The Landscape screen
+//  layout page also carries both custom layout pages, the same entries as
+//  Settings -> Layout. Save Manager / Export / Fast-forward / Sound
+//  intentionally stay in Settings/Debug instead of this menu; Amiibo, Cheats and
+//  Multiplayer are recorded in TODO.md, not shown as fake rows.
 //
 //  Layout ideas only were taken from reference screenshots; all text/code here
 //  is ours and no GPL code/text is copied.
@@ -75,13 +77,19 @@ struct InGameMenuView: View {
         case virtualControls
         case saveState
         case screenLayout
+        /// 0.5.1: the two numeric custom screen layout pages, opened from the
+        /// Landscape screen layout page; they are the same pages Settings ->
+        /// Layout shows.
+        case landscapeCustomLayout
+        case portraitCustomLayout
         /// Multi-game shells only: a single-game IPA has no other game to
         /// override, so this page is never pushed there (see rootContent).
         case perApplication
         case cheats
         case gameData
         /// 0.5.0-beta1: the portrait layout choices, one of the in-game menu's
-        /// root rows (the landscape choices stay on the Screen layout page).
+        /// root rows (the landscape choices stay on the Landscape screen layout
+        /// page).
         case portraitLayout
         /// 0.5.0 final: load/remove an amiibo dump while the game runs.
         case amiibo
@@ -218,6 +226,12 @@ struct InGameMenuView: View {
                     controlOptionsSheet = requested
                 }
             }
+            // Headless screenshot hook: push the Virtual control options page
+            // over the preview pause menu (-previewGameView -previewPauseMenu
+            // -openVirtualControlsPage); inert in normal launches.
+            if DebugLaunch.openVirtualControlsPage, pagePath.isEmpty {
+                pagePath = [.virtualControls]
+            }
         }
         .ignoresSafeArea()
         .accessibilityIdentifier("in-game-menu-overlay")
@@ -292,7 +306,9 @@ struct InGameMenuView: View {
         case .root: return romName
         case .virtualControls: return L10n.tr("Virtual control options")
         case .saveState: return L10n.tr("Save state")
-        case .screenLayout: return L10n.tr("Screen layout")
+        case .screenLayout: return L10n.tr("Landscape screen layout")
+        case .landscapeCustomLayout: return L10n.tr("Landscape custom layout")
+        case .portraitCustomLayout: return L10n.tr("Portrait custom layout")
         case .perApplication: return isSingleGameBuild ? "" : L10n.tr("Per-Application Settings")
         case .cheats: return L10n.tr("Cheats")
         case .gameData: return L10n.tr("Game data")
@@ -365,19 +381,28 @@ struct InGameMenuView: View {
 
     // MARK: - Pages
 
-    /// One pushed page. The virtual-control options page (task-28,
-    /// ios-controls) is already the in-game menu's own grouped-card layout, so
-    /// it is pushed as it is; every other page keeps the menu's outer
-    /// ScrollView.
+    /// One pushed page. Every card page keeps the menu's outer ScrollView (the
+    /// virtual-control options page, task-28, included: a bare push left its
+    /// taller card stack unscrollable, the 0.5.1 fix). The two numeric custom
+    /// layout pages are Forms with their own scrolling and are pushed directly.
     @ViewBuilder
     private func destinationView(for page: MenuPage) -> some View {
         switch page {
         case .virtualControls:
-            // onEditLayout restores the 0.4.1 "Edit layout" entry (the vector
-            // control editor) on the virtual controls page.
-            VirtualControlsOptionsPage(settings: settings,
-                                       orientation: orientation,
-                                       onEditLayout: onEditControls)
+            // 0.5.1 fix: the page is a stack of cards taller than the menu
+            // sheet, so it needs the same outer ScrollView as every other page.
+            // Pushed on its own the lower cards could not be reached and the
+            // content overflowed the sheet. onEditLayout keeps the 0.4.1 "Edit
+            // layout" entry (the vector control editor).
+            scrollable(VirtualControlsOptionsPage(settings: settings,
+                                                 orientation: orientation,
+                                                 onEditLayout: onEditControls))
+        case .landscapeCustomLayout:
+            // The numeric custom layout pages are Forms with their own
+            // scrolling; the menu does not wrap them again.
+            CustomScreenLayoutValuesView(settings: settings, orientation: .landscape)
+        case .portraitCustomLayout:
+            CustomScreenLayoutValuesView(settings: settings, orientation: .portrait)
         default:
             scrollable(content(for: page))
         }
@@ -390,6 +415,9 @@ struct InGameMenuView: View {
         case .virtualControls: EmptyView()
         case .saveState: saveStateContent
         case .screenLayout: screenLayoutContent
+        // Pushed straight through destinationView (they are Forms with their
+        // own scrolling), so the menu's outer ScrollView page stays empty.
+        case .landscapeCustomLayout, .portraitCustomLayout: EmptyView()
         case .perApplication:
             if !isSingleGameBuild { perApplicationContent }
         case .cheats: cheatsContent
@@ -431,7 +459,10 @@ struct InGameMenuView: View {
                 }
             }
             rowGroup {
-                actionRow(L10n.tr("Screen layout"),
+                // 0.5.1: renamed from "Screen layout"; the landscape layout
+                // choice and both custom layout pages live on this page, the
+                // same three entries as Settings -> Layout.
+                actionRow(L10n.tr("Landscape screen layout"),
                           systemImage: "rectangle.split.2x1",
                           tint: tintIndigo,
                           identifier: "menu-screen-layout") {
@@ -458,12 +489,6 @@ struct InGameMenuView: View {
                           tint: tintOrange,
                           identifier: "menu-rotate-screen",
                           isOn: rotateClockwiseBinding)
-                rowDivider
-                toggleRow(L10n.tr("Lock side menu"),
-                          systemImage: "lock",
-                          tint: tintGray,
-                          identifier: "menu-lock-side-menu",
-                          isOn: persistedBinding(settings, \.lockSideMenu))
             }
             .disabled(skinScreenLayoutPinned)
             if skinScreenLayoutPinned {
@@ -553,7 +578,10 @@ struct InGameMenuView: View {
     private var screenLayoutContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             rowGroup {
-                pickerRow(title: L10n.tr("Landscape screen layout"),
+                // 0.5.1: this page is the landscape layout page. Its three
+                // entries are the same ones Settings -> Layout shows: the
+                // landscape choice plus both numeric custom layout pages.
+                pickerRow(title: L10n.tr("Layout"),
                           systemImage: "rectangle.split.2x1",
                           tint: tintIndigo,
                           identifier: "menu-landscape-layout") {
@@ -567,32 +595,18 @@ struct InGameMenuView: View {
                     .pickerStyle(.menu)
                 }
                 rowDivider
-                pickerRow(title: L10n.tr("Portrait screen layout"),
-                          systemImage: "rectangle.portrait",
-                          tint: tintBlue,
-                          identifier: "menu-portrait-layout") {
-                    Picker("Portrait screen layout",
-                           selection: persistedBinding(settings, \.portraitScreenLayout)) {
-                        ForEach(PortraitScreenLayout.allCases) { layout in
-                            Text(layout.title).tag(layout)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+                actionRow(L10n.tr("Landscape custom layout"),
+                          systemImage: "slider.horizontal.3",
+                          tint: tintTeal,
+                          identifier: "menu-landscape-custom-layout") {
+                    pushPage(.landscapeCustomLayout)
                 }
                 rowDivider
-                pickerRow(title: L10n.tr("Screen rotation"),
-                          systemImage: "rotate.right",
-                          tint: tintOrange,
-                          identifier: "menu-screen-rotation") {
-                    Picker("Screen rotation",
-                           selection: persistedBinding(settings, \.screenRotation)) {
-                        ForEach(ScreenRotation.allCases) { rotation in
-                            Text(rotation.title).tag(rotation)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+                actionRow(L10n.tr("Portrait custom layout"),
+                          systemImage: "slider.horizontal.3",
+                          tint: tintPurple,
+                          identifier: "menu-portrait-custom-layout") {
+                    pushPage(.portraitCustomLayout)
                 }
             }
             .disabled(skinScreenLayoutPinned)
@@ -606,6 +620,21 @@ struct InGameMenuView: View {
                     // portrait and landscape while a skin's artwork pins the
                     // picture (see the 0.3.4 M1-1 verification steps).
                     .accessibilityIdentifier("menu-skin-screen-lock")
+            }
+            rowGroup {
+                pickerRow(title: L10n.tr("Screen rotation"),
+                          systemImage: "rotate.right",
+                          tint: tintOrange,
+                          identifier: "menu-screen-rotation") {
+                    Picker("Screen rotation",
+                           selection: persistedBinding(settings, \.screenRotation)) {
+                        ForEach(ScreenRotation.allCases) { rotation in
+                            Text(rotation.title).tag(rotation)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
             }
             // The resolution row uses the system segmented control, the same
             // control the 0.2.1 Settings redesign uses for this setting. The

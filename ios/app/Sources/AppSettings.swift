@@ -885,8 +885,6 @@ final class AppSettings: ObservableObject {
 
     /// Where the small lower screen sits in the landscape "Large screen" layout.
     @Published var smallScreenPosition: SmallScreenPosition
-    /// Block the left-edge swipe that opens the in-game menu.
-    @Published var lockSideMenu: Bool
 
     // MARK: Camera (0.5.0-beta1)
 
@@ -1373,11 +1371,11 @@ final class AppSettings: ObservableObject {
             ?? .game
         disableRightEye = Self.bool(defaults, Keys.disableRightEye, fallback: false)
 
-        // Layout / in-game menu (0.5.0-beta1).
+        // Layout / in-game menu (0.5.0-beta1). The removed side-menu lock
+        // setting's stored key is simply ignored from 0.5.1 on.
         smallScreenPosition = SmallScreenPosition(
             rawValue: defaults.string(forKey: Keys.smallScreenPosition) ?? ""
         ) ?? .shippedDefault
-        lockSideMenu = Self.bool(defaults, Keys.lockSideMenu, fallback: false)
 
         // Camera (0.5.1): the real CAMU slots show AR titles reading the outer
         // cameras, so the default is inner blank + both outer slots live front;
@@ -1521,7 +1519,6 @@ final class AppSettings: ObservableObject {
         defaults.set(textureSampling.rawValue, forKey: Keys.textureSampling)
         defaults.set(disableRightEye, forKey: Keys.disableRightEye)
         defaults.set(smallScreenPosition.rawValue, forKey: Keys.smallScreenPosition)
-        defaults.set(lockSideMenu, forKey: Keys.lockSideMenu)
         if let data = try? JSONEncoder().encode(cameraSettings) {
             defaults.set(data, forKey: Keys.cameraSettings)
         } else {
@@ -2181,7 +2178,6 @@ final class AppSettings: ObservableObject {
         static let disableRightEye = "UI.disableRightEye"
         // 0.5.0-beta1 layout / in-game menu / camera / debug.
         static let smallScreenPosition = "UI.smallScreenPosition"
-        static let lockSideMenu = "UI.lockSideMenu"
         static let cameraSettings = "UI.cameraSettings"
         /// 0.5.1 Amiibo page: the last loaded dump name in Documents/Amiibo.
         static let amiiboFileName = "UI.amiiboFileName"

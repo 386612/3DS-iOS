@@ -167,11 +167,6 @@ struct GameView: View {
                         .zIndex(20)
                 }
             }
-            // 0.5.0-beta1: a swipe from the screen's left edge opens the
-            // in-game menu, like the reference side menu; Settings -> Layout ->
-            // "Lock side menu" turns the gesture off. A simultaneous gesture so
-            // it never takes a touch away from the game or the virtual controls.
-            .simultaneousGesture(edgeSwipeGesture)
             .onAppear {
                 model.onHotkey = { action in
                     handleHotkey(action)
@@ -619,26 +614,6 @@ struct GameView: View {
             settings.effectiveCustomScreenPlacement(for: orientation,
                                                     stage: presentationStage(isLandscape))
         )
-    }
-
-    // MARK: - Side-menu gesture (0.5.0-beta1)
-
-    /// A swipe from the screen's left edge opens the in-game menu. It only counts
-    /// when the touch starts within the left edge strip, the swipe is mostly
-    /// horizontal and the menu is not already open; the "Lock side menu" switch
-    /// disables the gesture entirely.
-    private var edgeSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-            .onEnded { value in
-                guard !settings.lockSideMenu,
-                      !isMenuPresented,
-                      !isEditingControls,
-                      isLoaded || isRuntimeStarting else { return }
-                guard value.startLocation.x <= 24,
-                      value.translation.width >= 60,
-                      abs(value.translation.height) <= 60 else { return }
-                openInGameMenu()
-            }
     }
 
     // MARK: - Menu

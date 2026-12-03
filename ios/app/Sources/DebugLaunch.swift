@@ -16,9 +16,9 @@
 //        invalid title logs why and leaves the home page untouched.
 //
 //    -openLayoutPage
-//        Open the screen layout page (Settings -> Display -> Landscape screen layout)
-//        right away, for headless screenshots of the landscape/portrait layout
-//        page. Inert in normal launches.
+//        Open the Settings -> Layout page right away (landscape screen layout
+//        choice plus the two custom layout pages), for headless layout
+//        screenshots. Inert in normal launches.
 //
 //    -openLayoutEditor screen|control[-landscape]
 //        Open one of the two full-screen layout editors directly, for headless
@@ -64,6 +64,11 @@
 //    -openControlOptions visibility|size|opacity
 //        Open one virtual-control options sheet in that pause menu.
 //
+//    -openVirtualControlsPage
+//        Push the in-game menu's Virtual control options page over the preview
+//        pause menu (combine with -previewGameView and -previewPauseMenu), for
+//        headless screenshots of the page and its scrolling.
+//
 //    -gamesRoot <path>
 //        Scan this folder instead of Documents/Games. A relative path resolves
 //        against Documents (a "Documents/" prefix is accepted); an absolute path
@@ -95,9 +100,9 @@ enum DebugLaunch {
     /// for headless screenshots of the redesigned settings.
     static let openSettingsArgument = "-openSettings"
     static let openSettingsCategoryArgument = "-openSettingsCategory"
-    /// Launch argument: `-openLayoutPage` opens the screen layout page
-    /// (Settings -> Display -> Landscape screen layout) straight away, for headless
-    /// screenshots.
+    /// Launch argument: `-openLayoutPage` opens the Settings -> Layout page
+    /// (the landscape screen layout choice and the two custom layout pages)
+    /// straight away, for headless screenshots.
     static let layoutPageArgument = "-openLayoutPage"
     /// Launch argument: `-openLayoutEditor screen|control` opens one of the
     /// full-screen layout editors directly, for headless screenshots.
@@ -136,6 +141,10 @@ enum DebugLaunch {
     /// Launch argument: `-openControlOptions visibility|size|opacity` opens one
     /// virtual-control options sheet in the pause menu, for screenshots.
     static let controlOptionsArgument = "-openControlOptions"
+    /// Launch argument: `-openVirtualControlsPage` pushes the in-game menu's
+    /// Virtual control options page (with -previewGameView -previewPauseMenu),
+    /// for headless screenshots of the page and its scrolling.
+    static let virtualControlsPageArgument = "-openVirtualControlsPage"
 
     /// A layout page a headless launch asked to open.
     enum LayoutPage: String {
@@ -197,6 +206,12 @@ enum DebugLaunch {
     /// Whether the launch asked for the in-game control edit mode (screenshots).
     static var previewControlEdit: Bool {
         ProcessInfo.processInfo.arguments.contains(previewControlEditArgument)
+    }
+
+    /// Whether the launch asked for the in-game Virtual control options page
+    /// (combine with -previewGameView -previewPauseMenu; screenshots only).
+    static var openVirtualControlsPage: Bool {
+        ProcessInfo.processInfo.arguments.contains(virtualControlsPageArgument)
     }
 
     /// The virtual-control options sheet a headless launch asked to open.
