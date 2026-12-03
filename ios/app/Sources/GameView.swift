@@ -319,7 +319,20 @@ struct GameView: View {
         let skinLayout = skinArtwork ? activeSkinArtworkLayout(isLandscape) : nil
         let skinDirectory = skinArtwork ? activeSkinInstalledSkin(isLandscape)?.skinDirectoryURL : nil
         return ZStack {
+            // 0.5.1 beta6 skin renderer: a normal skin's background is drawn
+            // BELOW the game picture (the picture is the top layer, no punched
+            // holes); a translucent overlay skin is drawn ABOVE it.
+            if skinArtwork, let layout = skinLayout, let directory = skinDirectory,
+               !layout.translucent {
+                skinBackgroundLayer(layout: layout, packageDirectory: directory)
+            }
+
             screenStage(isLandscape: isLandscape)
+
+            if skinArtwork, let layout = skinLayout, let directory = skinDirectory,
+               layout.translucent {
+                skinBackgroundLayer(layout: layout, packageDirectory: directory)
+            }
 
             if isEditingControls, let controlDraft {
                 InGameControlEditOverlay(
@@ -335,14 +348,19 @@ struct GameView: View {
                 )
             } else if isLoaded || isRuntimeStarting || isPreviewingGame {
                 if skinArtwork, let layout = skinLayout, let directory = skinDirectory {
-                    // 0.3.3 P1-B: the skin draws its artwork and the controls it
-                    // owns; the vector overlay only fills in controls the skin
-                    // does not draw (P1-A positions), e.g. C-stick / ZL / ZR.
+                    // 0.5.1 beta6: the skin owns the whole look. Its item layer
+                    // draws every item with artwork; an item WITHOUT artwork draws
+                    // nothing (the skin's background art owns its look) and its
+                    // hit area still works. The app's vector controls are only
+                    // kept for controls the skin does not declare at all (see the
+                    // "missing inputs" fallback setting).
                     skinControllerOverlay(layout: layout,
                                           packageDirectory: directory,
                                           orientation: orientation)
-                    controlsOverlay(isLandscape: isLandscape,
-                                    skippedElements: skinDrawnControlElements(layout: layout))
+                    if settings.skinMissingControlsFallback {
+                        controlsOverlay(isLandscape: isLandscape,
+                                        skippedElements: skinDeclaredControlElements(layout: layout))
+                    }
                 } else {
                     controlsOverlay(isLandscape: isLandscape)
                 }
@@ -391,29 +409,27 @@ struct GameView: View {
         return ControllerSkins.shared.installedSkin(identifier: identifier)
     }
 
-    /// The controls the skin's own layer draws and hit-tests (first mapped item
-    /// wins); the vector overlay skips them and keeps the rest as fill-ins.
-    private func skinDrawnControlElements(layout: SkinLayout) -> Set<ControlElement> {
-        var claimed = Set<SkinControlKey>()
-        var elements = Set<ControlElement>()
-        for item in layout.items {
-            switch item.kind {
-            case .touch, .passive:
-                continue
-            case .button(let key), .analog(let key):
-                guard !claimed.contains(key) else { continue }
-                claimed.insert(key)
-                guard item.hasArtwork, let element = key.controlElement else { continue }
-                elements.insert(element)
-            case .dpad:
-                let keys: [SkinControlKey] = [.dpadUp, .dpadDown, .dpadLeft, .dpadRight]
-                guard !keys.contains(where: { claimed.contains($0) }) else { continue }
-                claimed.formUnion(keys)
-                guard item.hasArtwork else { continue }
-                elements.formUnion([.dpadUp, .dpadDown, .dpadLeft, .dpadRight])
-            }
+    /// Every control any skin item declares (with or without artwork). The
+    /// vector overlay skips these and is only used to fill in controls the skin
+    /// does not declare at all; the skin's hit layer owns all declared input.
+    private func skinDeclaredControlElements(layout: SkinLayout) -> Set<ControlElement> {
+        Set(layout.declaredControlKeys.compactMap { ControlElement(rawValue: $0.rawValue) })
+    }
+
+    /// The skin background layer: below the picture for normal skins, above it
+    /// for translucent overlay skins. It shares the skin stage and opacity with
+    /// the item artwork layer.
+    @ViewBuilder
+    private func skinBackgroundLayer(layout: SkinLayout,
+                                     packageDirectory: URL) -> some View {
+        if let assetName = layout.backgroundAssetName {
+            SkinBackgroundLayerView(layout: layout,
+                                    assetName: assetName,
+                                    packageDirectory: packageDirectory,
+                                    opacityScale: settings.controlsBackgroundOpacity)
+                .ignoresSafeArea()
+                .accessibilityIdentifier("skin-background-layer")
         }
-        return elements
     }
 
     /// The skin's artwork plus its own interactive controls on the full-screen
