@@ -78,9 +78,9 @@ audio advances behind it.
 - Controller skins (ManicSkin/DeltaSkin): the skin's own background art, two
   screen rectangles (outputFrame, picture stretched to them), PDF/PNG item
   artwork at the skin's frames with normal/selected pressed states and movable
-  thumbstick knobs are rendered in the skin's coordinate space; normal skins put
-  the background below the game picture, ManicEMU translucent overlay skins put
-  it above. A skin item the skin declares without artwork draws nothing (the
+  thumbstick knobs are rendered in the skin's coordinate space; normal skins draw the background above the opaque stage and punch the two
+  outputFrame screens out of it, while ManicEMU translucent overlay skins keep
+  their own alpha above the picture. A skin item the skin declares without artwork draws nothing (the
   skin's background art owns its look) and its hit area still works. While skin
   artwork is on the app's own virtual controls are hidden (the in-game "Show
   virtual controls" switch is turned off when a skin starts controlling the

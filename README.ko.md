@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="라이선스: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-brightgreen" alt="최신 릴리스: v0.5.0"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/release-v0.5.1-brightgreen" alt="최신 릴리스: v0.5.1"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드 수"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 상태"></a>
@@ -31,13 +31,13 @@
 ## 다운로드
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.0/3ds2apple-0.5.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub에서 모든 릴리스 보기"></a>
 </p>
 
-<p align="center"><sub><b>최신 안정 버전: v0.5.0</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 버전: v0.5.1</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -141,8 +141,8 @@
 
 **설정 → 레이아웃 → 컨트롤러 스킨**에서 직접 준비한 스킨을 가져올 수 있습니다. **스킨 가져오기…**를 탭하고 파일 앱에서 `.deltaskin` 또는 `.manicskin` 패키지를 고릅니다. 파일 앱, AirDrop 또는 다른 앱에서 '3ds2apple로 열기'로 패키지를 넘길 수도 있습니다. 패키지는 가져오기 대기에 들어가며, 설정 → 레이아웃 → 컨트롤러 스킨을 열면 가져오기가 자동으로 시작됩니다. 스킨은 세로 또는 가로 방향 하나에만 적용할 수도, 둘 다에 적용할 수도 있습니다. 이 페이지에는 설치된 스킨의 식별자, 원본 파일, 크기, 지원 방향, 가져오기 참고 사항이 표시되며, 세로/가로에 사용할 스킨 선택, 파일 검증, 삭제가 가능합니다. 각 행에는 스킨 미리보기와 iPhone/iPad·세로/가로 배지가 표시되고, 상세 페이지 위쪽에는 아트워크와 화면 레이아웃의 큰 읽기 전용 미리보기가 있습니다(게임 화면 없음).
 
-- **컨트롤 레이아웃** — 스킨을 선택하면 해당 방향의 패드는 스킨의 위치와 크기를 따르고, 앱 자체의 벡터 버튼이 그 위치에 그려집니다(출시 기본 레이아웃도 같은 방식으로 산출했습니다). 스킨이 그리지 않는 컨트롤은 내장 위치와 기존의 '숨긴 컨트롤', '크기 조정' 옵션을 유지합니다. 표시 설정을 한 번도 바꾸지 않았다면 스킨을 처음 활성화할 때 그 스킨이 그리지 않는 컨트롤이 숨겨집니다.
-- **스킨 아트워크** — **스킨 아트워크 사용**을 켜면 스킨의 배경과 버튼 아트워크가 전체 화면 스테이지에 그려지고, 두 게임 화면이 스킨이 그린 사각형 위치에 놓입니다(화면 부분은 아트워크를 비웁니다). 켜져 있는 동안 화면은 스킨의 사각형을 따릅니다. 화면 회전과 상하 화면 교체는 사용할 수 없고, 화면 비율과 정수 배율은 무시되며, 가상 컨트롤은 편집할 수 없습니다 — 스킨 자체의 히트 영역이 적용되고 크기 조정은 스킨이 그리지 않는 컨트롤에만 적용됩니다. 자신의 화면 레이아웃 설정은 유지되며 스위치를 끄면 다시 적용됩니다. 스킨은 계속 컨트롤 위치만 제공합니다.
+- **컨트롤 레이아웃** — 스킨을 선택하면 해당 방향의 패드는 스킨의 위치와 크기를 따르고 입력은 스킨 자체의 히트 영역이 담당합니다. 스킨이 선언만 하고 아트워크가 없는 컨트롤은 앱 벡터 버튼으로 대체되지 않고 아무것도 그리지 않습니다(스킨 배경 아트가 외형을 담당). 앱 벡터 버튼은 스킨이 전혀 선언하지 않은 컨트롤을 위한 선택적 대체(기본 꺼짐)일 뿐입니다. 표시 설정을 한 번도 바꾸지 않았다면 스킨을 처음 활성화할 때 스킨이 덮는 앱 컨트롤이 숨겨집니다.
+- **스킨 아트워크** — **스킨 아트워크 사용**을 켜면 전체 스킨 렌더러가 동작합니다: 스킨 배경이 화면 주위에 그려지고(일반 스킨은 outputFrame에 두 화면 구멍을 내고, 반투명 오버레이 스킨은 자체 알파를 유지), 게임 화면은 해당 outputFrame으로 정확히 늘어나며(종횡비 불일치는 경고만 하고 보정하지 않음), 스킨의 PDF/PNG 컨트롤 아트가 일반/선택 상태로 그려지고 썸스틱 knob은 보이는 내용을 기준으로 이동합니다. ManicEMU 전환 필드(spring, selfRetracting, sound)와 스킨의 십자키 방향 이름도 인식합니다. 아트워크 모드가 외형을 담당하며 켜면 앱의 **가상 컨트롤 표시**가 꺼지고, 스킨이 선언하지 않은 컨트롤에는 앱 버튼이 없습니다. 켜져 있는 동안 화면 회전, 화면 교체, 사용자 지정 화면 레이아웃은 사용할 수 없습니다(레이아웃 설정은 유지되며 끄면 다시 적용). 화면 비율과 정수 배율은 무시됩니다. 수동으로 **가상 컨트롤 표시**를 다시 켜면 출시 기본 컨트롤이 중앙의 하나의 클러스터로 나타나며 이동·크기 조정할 수 있습니다. 아트워크 모드를 끄면 자동 숨김 상태로 돌아갑니다. 터치 판정은 아래 화면의 outputFrame을 사용합니다.
 - **직접 준비한 파일, 이 기기에만** — 앱은 스킨을 포함하지 않고 다운로드나 배포도 하지 않습니다. 가져온 패키지는 앱 자체 데이터 컨테이너(iCloud 백업 제외)에 저장되며 가져올 때 검증됩니다(ZIP 안전성, `info.json` 스키마, 패키지당 64 MiB / 압축 해제 128 MiB / 256개 항목 제한, 최대 스킨 50개). 목록에는 스킨이 지원하는 기기(iPhone / iPad)가 표시되고, 해당 방향 레이아웃이 없는 스킨은 그 방향에서 켤 수 없습니다. 화면을 덮는 스킨 항목은 터치 입력을 가져가지 않으며, 지원되지 않거나 알 수 없는 스킨 입력은 무시되고 가져오기 참고 사항에 표시됩니다. 가져오는 스킨을 사용할 권리가 있는지 확인하세요.
 
 ## 텍스처 팩
@@ -175,7 +175,7 @@
 
 ## 카메라 이미지와 실제 카메라
 
-**설정 → 카메라**에는 에뮬레이트된 세 카메라 각각의 그룹이 있습니다——**내부 카메라**, **외부 왼쪽 카메라**, **외부 오른쪽 카메라**. 세 카메라 모두 **빈 화면**에서 시작하며, 각각 사진 라이브러리 **사진** 또는 이 기기 **카메라**의 라이브 화면을 고를 수 있고 **이미지 반전**(없음, 수평 반전, 수직 반전, 양방향)을 설정합니다. 라이브 화면에서는 **전면 / 후면**도 고를 수 있습니다(내부는 전면, 두 외부는 후면이 기본). 카메라 권한은 라이브 화면을 선택할 때만 요청되며, 페이지를 열 때나 상시 프롬프트로는 요청하지 않습니다. 거부되면 해당 카메라는 빈 화면으로 남고 시스템 설정 바로가기가 표시됩니다. 사진은 기기에서 디코드·반전되어 게임 로드 시 런타임에 전달되므로 변경은 다음 로드부터 적용됩니다. 라이브 카메라는 게임과 함께 시작해 약 12fps로 표시하며, 게임이 종료되거나 앱이 백그라운드로 가면 멈춥니다. 이 기기는 동시에 하나의 실제 카메라만 캡처하므로 내부와 외부 카메라가 모두 라이브 카메라를 쓰면 후면 카메라가 우선되고 다른 쪽은 빈 화면이 됩니다——둘 다 필요하면 한쪽에는 사진을 사용하세요. 업로드는 하지 않습니다. 사진과 라이브 화면은 모두 기기에만 남습니다.
+**설정 → 카메라**에는 에뮬레이트된 세 카메라 각각의 그룹이 있습니다——**내부 카메라**, **외부 왼쪽 카메라**, **외부 오른쪽 카메라**. 세 카메라 모두 **빈 화면**에서 시작하며, 각각 사진 라이브러리 **사진** 또는 이 기기 **카메라**의 라이브 화면을 고를 수 있고 **이미지 반전**(없음, 수평 반전, 수직 반전, 양방향)을 설정합니다. 라이브 화면에서는 **전면 / 후면**도 고를 수 있습니다(내부는 전면, 두 외부는 후면이 기본). 카메라 권한은 라이브 화면을 선택할 때만 요청되며, 페이지를 열 때나 상시 프롬프트로는 요청하지 않습니다. 거부되면 해당 카메라는 빈 화면으로 남고 시스템 설정 바로가기가 표시됩니다. 사진은 기기에서 디코드·반전되어 게임 로드 시 런타임에 전달되므로 변경은 다음 로드부터 적용됩니다. 라이브 카메라는 게임과 함께 시작해 약 12fps로 표시하며, 게임이 종료되거나 앱이 백그라운드로 가면 멈춥니다. 이 기기는 동시에 하나의 실제 카메라만 캡처하므로 내부와 외부 카메라가 모두 라이브 카메라를 쓰면 후면 카메라가 우선되고 다른 쪽은 빈 화면이 됩니다——둘 다 필요하면 한쪽에는 사진을 사용하세요. 카메라 화면은 인터페이스 회전을 따릅니다. 업로드는 하지 않습니다. 사진과 라이브 화면은 모두 기기에만 남습니다.
 
 ## Amiibo
 
