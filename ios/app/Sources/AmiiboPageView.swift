@@ -2,17 +2,18 @@
 //  AmiiboPageView.swift
 //  3ds2apple
 //
-//  0.5.1: the in-game menu's Amiibo page. One action loads an already decrypted
-//  amiibo dump (.bin, the tag's 540-byte NFC read) from the Files app; the file
-//  is copied into Documents/Amiibo and handed to the runtime (zk_set_amiibo_path
-//  / zk_clear_amiibo), so loading and removing work while the game runs. The app
-//  does not decrypt anything and does not handle amiibo keys.
+//  0.5.1: the in-game menu's Amiibo page. Documents/Amiibo is the folder of
+//  already decrypted amiibo dumps (.bin, the tag's 540-byte NFC read); the page
+//  lists every dump with one tap loading it, and the Files picker can copy
+//  another one in. The runtime is pointed at the chosen file with
+//  zk_set_amiibo_path / zk_clear_amiibo, so loading and removing work while the
+//  game runs. The app does not decrypt anything and does not handle amiibo keys.
 //
-//  The Files picker is a UIDocumentPickerViewController presented in a sheet.
-//  SwiftUI's fileImporter silently did nothing inside the in-game menu's overlay
-//  NavigationStack (the reported "tapping Load does nothing"), so the page owns
-//  the picker directly and always reports a visible error when a file cannot be
-//  used.
+//  The list removes the old dependency on the Files picker (automation could not
+//  reliably tap it): a 540-byte .bin dropped into Documents/Amiibo appears in the
+//  list and loads on tap. The picker stays for importing and is a
+//  UIDocumentPickerViewController in a sheet, because SwiftUI's fileImporter did
+//  not present from the in-game overlay NavigationStack.
 //
 //  The page follows the in-game menu's card language (inset grouped cards, the
 //  shared SettingsStyle icon tile, hairline dividers and semantic colours) and is
@@ -25,19 +26,27 @@ import UIKit
 import UniformTypeIdentifiers
 
 struct AmiiboPageView: View {
-    /// Applies one picked .bin; returns a user-facing error, nil on success.
+    /// Copies a picked .bin into Documents/Amiibo and loads it.
     let onLoad: (URL) -> String?
-    /// Removes the current amiibo; returns a user-facing error, nil on success.
+    /// Loads one of the dumps already in Documents/Amiibo (a tapped row).
+    let onSelect: (URL) -> String?
+    /// Removes the loaded dump (other dumps stay).
     let onRemove: () -> String?
+    /// The dump the runtime currently has loaded, shown with a checkmark.
+    let loadedName: String?
 
-    @State private var file: AmiiboFile? = nil
+    @State private var files: [AmiiboFile] = []
     @State private var isPickerPresented = false
     @State private var errorMessage: String? = nil
 
     init(onLoad: @escaping (URL) -> String?,
-         onRemove: @escaping () -> String?) {
+         onSelect: @escaping (URL) -> String?,
+         onRemove: @escaping () -> String?,
+         loadedName: String?) {
         self.onLoad = onLoad
+        self.onSelect = onSelect
         self.onRemove = onRemove
+        self.loadedName = loadedName
     }
 
     private let rowHorizontalPadding: CGFloat = 16
@@ -53,9 +62,16 @@ struct AmiiboPageView: View {
     private var tintPink: Color { Color(.systemPink) }
     private var accentRed: Color { Color(.systemRed) }
 
+    private var loadedFile: AmiiboFile? {
+        guard let loadedName else { return nil }
+        return files.first(where: { $0.name == loadedName })
+            ?? AmiiboStore.file(named: loadedName, documents: StorageInspector.documentsURL)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             currentCard
+            filesCard
             actionsCard
             if let errorMessage {
                 Text(errorMessage)
@@ -66,19 +82,19 @@ struct AmiiboPageView: View {
                     .padding(.horizontal, rowHorizontalPadding)
                     .accessibilityIdentifier("amiibo-error")
             }
-            Text(L10n.tr("Load a decrypted 540-byte .bin; copied to Documents/Amiibo, applies live. No keys."))
+            Text(L10n.tr("Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys."))
                 .font(.footnote)
                 .foregroundStyle(secondaryText)
                 .lineLimit(SettingsStyle.explanationLineLimit)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, rowHorizontalPadding)
         }
-        .onAppear(perform: refresh)
+        .onAppear(perform: refreshFiles)
         .sheet(isPresented: $isPickerPresented) {
             AmiiboDocumentPicker(
                 onPick: { url in
                     isPickerPresented = false
-                    handlePicked(url)
+                    importPicked(url)
                 },
                 onCancel: { isPickerPresented = false }
             )
@@ -94,20 +110,20 @@ struct AmiiboPageView: View {
             HStack(spacing: SettingsStyle.iconTitleSpacing) {
                 iconTile("dot.radiowaves.left.and.right", tint: tintPink)
                 VStack(alignment: .leading, spacing: SettingsStyle.textSpacing) {
-                    Text(file?.name ?? L10n.tr("No amiibo loaded"))
+                    Text(loadedFile?.name ?? L10n.tr("No amiibo loaded"))
                         .font(.body)
                         .foregroundStyle(primaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Text(file.map { StorageFormat.size(UInt64($0.bytes)) }
-                         ?? L10n.tr("Load a decrypted 540-byte .bin from the Files app."))
+                    Text(loadedFile.map { StorageFormat.size(UInt64($0.bytes)) }
+                         ?? L10n.tr("Tap a .bin below, put one in Documents/Amiibo, or import one."))
                         .font(.footnote)
                         .foregroundStyle(secondaryText)
                         .lineLimit(SettingsStyle.explanationLineLimit)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                if file != nil {
+                if loadedFile != nil {
                     Text(L10n.tr("Loaded"))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(tintGreen)
@@ -120,23 +136,82 @@ struct AmiiboPageView: View {
         }
     }
 
+    private var filesCard: some View {
+        card {
+            if files.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.tr("No .bin files in Documents/Amiibo."))
+                        .font(.body)
+                        .foregroundStyle(primaryText)
+                    Text(L10n.tr("Put a decrypted 540-byte .bin there, or import one below."))
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(SettingsStyle.explanationLineLimit)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, rowHorizontalPadding)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("amiibo-files-empty")
+            } else {
+                ForEach(files.indices, id: \.self) { index in
+                    if index > 0 { rowDivider }
+                    fileRow(files[index])
+                }
+            }
+        }
+        .accessibilityIdentifier("amiibo-files")
+    }
+
+    private func fileRow(_ file: AmiiboFile) -> some View {
+        Button {
+            select(file)
+        } label: {
+            HStack(spacing: SettingsStyle.iconTitleSpacing) {
+                iconTile("dot.radiowaves.left.and.right", tint: tintBlue)
+                VStack(alignment: .leading, spacing: SettingsStyle.textSpacing) {
+                    Text(file.name)
+                        .font(.body)
+                        .foregroundStyle(primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(StorageFormat.size(UInt64(file.bytes)))
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                }
+                Spacer(minLength: 8)
+                if loadedName == file.name {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(tintGreen)
+                }
+            }
+            .padding(.horizontal, rowHorizontalPadding)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("amiibo-file-" + file.name)
+    }
+
     private var actionsCard: some View {
         card {
-            actionRow(L10n.tr("Load amiibo"),
+            actionRow(L10n.tr("Import .bin file"),
                       systemImage: "square.and.arrow.down",
                       tint: tintBlue,
-                      identifier: "amiibo-load") {
+                      identifier: "amiibo-import") {
                 errorMessage = nil
                 isPickerPresented = true
             }
-            if file != nil {
+            if loadedName != nil {
                 rowDivider
                 actionRow(L10n.tr("Remove amiibo"),
                           systemImage: "trash",
                           tint: accentRed,
                           identifier: "amiibo-remove",
                           destructive: true) {
-                    remove()
+                    removeLoaded()
                 }
             }
         }
@@ -144,13 +219,11 @@ struct AmiiboPageView: View {
 
     // MARK: - Actions
 
-    private func refresh() {
-        file = AmiiboStore.currentFile(documents: StorageInspector.documentsURL)
+    private func refreshFiles() {
+        files = AmiiboStore.availableFiles(documents: StorageInspector.documentsURL)
     }
 
-    /// The picker's result. asCopy true hands over a local copy, so the copy
-    /// into Documents/Amiibo never depends on a still-valid security scope.
-    private func handlePicked(_ url: URL) {
+    private func importPicked(_ url: URL) {
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
             if accessing { url.stopAccessingSecurityScopedResource() }
@@ -159,17 +232,26 @@ struct AmiiboPageView: View {
             errorMessage = error
         } else {
             errorMessage = nil
-            refresh()
         }
+        refreshFiles()
     }
 
-    private func remove() {
+    private func select(_ file: AmiiboFile) {
+        if let error = onSelect(file.url) {
+            errorMessage = error
+        } else {
+            errorMessage = nil
+        }
+        refreshFiles()
+    }
+
+    private func removeLoaded() {
         if let error = onRemove() {
             errorMessage = error
             return
         }
         errorMessage = nil
-        refresh()
+        refreshFiles()
     }
 
     // MARK: - Card pieces
@@ -229,7 +311,7 @@ struct AmiiboPageView: View {
 
 // MARK: - Files picker
 
-/// A Files picker for the in-game Amiibo page. The picker is the sheet content
+/// A Files picker for the in-game Amiibo import. The picker is the sheet content
 /// (SwiftUI's fileImporter did not present from the game menu's overlay), and
 /// both picking and cancelling report back so the sheet always closes.
 private struct AmiiboDocumentPicker: UIViewControllerRepresentable {

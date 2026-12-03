@@ -899,6 +899,10 @@ final class AppSettings: ObservableObject {
     /// blank/still-picture/live-camera source, its own picture in Documents/
     /// Camera, its own flip and (for the live camera) its own physical camera.
     @Published var cameraSettings: CameraSettings
+    /// 0.5.1 Amiibo page: the last loaded dump file name in Documents/Amiibo,
+    /// nil when none is loaded. Persisted so the next game load applies the same
+    /// file without the user re-selecting it.
+    @Published var amiiboFileName: String?
     /// 0.5.0 final: emulate a New Nintendo 3DS instead of an Old 3DS
     /// (zk_set_new3ds; read by the next game load, so the row says the game is
     /// reloaded for it).
@@ -1387,16 +1391,22 @@ final class AppSettings: ObservableObject {
         ) ?? .shippedDefault
         lockSideMenu = Self.bool(defaults, Keys.lockSideMenu, fallback: false)
 
-        // Camera (0.5.0-beta1): no camera picture is the shipped default.
+        // Camera (0.5.1): every camera defaults to the live front camera, so a
+        // phone lying flat still has a picture for testing; no slot is forced to
+        // the back camera (each slot can pick Default/Front/Back explicitly).
+        // Blank slots in stored settings migrate to the new default; explicit
+        // non-blank choices are kept.
         if let data = defaults.data(forKey: Keys.cameraSettings),
            let decoded = try? JSONDecoder().decode(CameraSettings.self, from: data) {
-            cameraSettings = decoded
+            cameraSettings = CameraSettings.migratingBlankSlots(decoded)
         } else {
             cameraSettings = .shippedDefault
         }
+        let storedAmiiboName = defaults.string(forKey: Keys.amiiboFileName)
+        amiiboFileName = (storedAmiiboName?.isEmpty == false) ? storedAmiiboName : nil
         new3DSMode = Self.bool(defaults, Keys.new3DSMode, fallback: false)
         sharedFontLanguage = SharedFontLanguage(rawValue: defaults.string(forKey: Keys.sharedFontLanguage) ?? "")
-            ?? .japanese
+            ?? .automatic
         useConsoleFontFile = Self.bool(defaults, Keys.useConsoleFontFile, fallback: false)
         username = Self.string(defaults, Keys.username, fallback: SystemProfile.usernameDefault)
         macAddress = Self.string(defaults, Keys.macAddress, fallback: SystemProfile.macDefault)
@@ -1529,6 +1539,11 @@ final class AppSettings: ObservableObject {
             defaults.set(data, forKey: Keys.cameraSettings)
         } else {
             defaults.removeObject(forKey: Keys.cameraSettings)
+        }
+        if let amiiboFileName, !amiiboFileName.isEmpty {
+            defaults.set(amiiboFileName, forKey: Keys.amiiboFileName)
+        } else {
+            defaults.removeObject(forKey: Keys.amiiboFileName)
         }
         defaults.set(new3DSMode, forKey: Keys.new3DSMode)
         defaults.set(sharedFontLanguage.rawValue, forKey: Keys.sharedFontLanguage)
@@ -2183,6 +2198,8 @@ final class AppSettings: ObservableObject {
         static let smallScreenPosition = "UI.smallScreenPosition"
         static let lockSideMenu = "UI.lockSideMenu"
         static let cameraSettings = "UI.cameraSettings"
+        /// 0.5.1 Amiibo page: the last loaded dump name in Documents/Amiibo.
+        static let amiiboFileName = "UI.amiiboFileName"
         /// 0.5.0 final: New 3DS emulation mode (next game load).
         static let new3DSMode = "UI.new3DSMode"
         /// 0.5.0 final: shared font language (jp/sc) for the console text.

@@ -1359,3 +1359,14 @@
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ.";
 "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID." = "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID.";
 "Restores default positions and hidden controls; sizes return to 100% in both orientations." = "Restores default positions and hidden controls; sizes return to 100% in both orientations.";
+"Uses Simplified Chinese on Chinese systems and Japanese otherwise." = "Uses Simplified Chinese on Chinese systems and Japanese otherwise.";
+"Bundled font character set; Automatic follows the system language." = "Bundled font character set; Automatic follows the system language.";
+"Tap a .bin below, put one in Documents/Amiibo, or import one." = "Tap a .bin below, put one in Documents/Amiibo, or import one.";
+"No .bin files in Documents/Amiibo." = "No .bin files in Documents/Amiibo.";
+"Put a decrypted 540-byte .bin there, or import one below." = "Put a decrypted 540-byte .bin there, or import one below.";
+"Import .bin file" = "Import .bin file";
+"That file is not in Documents/Amiibo." = "That file is not in Documents/Amiibo.";
+"That amiibo file is missing." = "That amiibo file is missing.";
+"Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart." = "Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart.";
+"Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys." = "Decrypted 540-byte .bin files in Documents/Amiibo; tap to load. Import copies here; no keys.";
+"Each camera can use blank, a picture or the live camera; only one is live at a time." = "Each camera can use blank, a picture or the live camera; only one is live at a time.";

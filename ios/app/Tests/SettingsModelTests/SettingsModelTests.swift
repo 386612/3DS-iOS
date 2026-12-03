@@ -22,6 +22,7 @@ func runSettingsModelTests() {
     runSmallScreenPositionTests()
     runCameraTests()
     runCameraDeviceTests()
+    runCameraDefaultTests()
     runCameraFrameMathTests()
     runAmiiboStoreTests()
     runSystemProfileTests()
@@ -301,14 +302,21 @@ func runCameraTests() {
 
     tests.test("each camera has its own source and flip") {
         var settings = CameraSettings.shippedDefault
-        tests.expectEqual(settings[.inner].source, .none)
-        tests.expectEqual(settings[.outerLeft].source, .none)
+        // 0.5.1 defaults: inner = front camera, both outer cameras = back camera.
+        tests.expectEqual(settings[.inner].source, .device)
+        tests.expectEqual(settings[.inner].device, .front)
+        tests.expectEqual(settings[.outerLeft].source, .device)
+        tests.expectEqual(settings[.outerLeft].device, .front)
+        tests.expectEqual(settings[.outerRight].source, .device)
+        tests.expectEqual(settings[.outerRight].device, .front)
         tests.expectEqual(settings[.outerRight].flip, .none)
         settings[.inner] = CameraSlotSettings(source: .picture, flip: .horizontal)
         settings[.outerRight] = CameraSlotSettings(source: .picture, flip: .both)
         tests.expectEqual(settings[.inner].source, .picture)
         tests.expectEqual(settings[.inner].flip, .horizontal)
-        tests.expectEqual(settings[.outerLeft].source, .none)
+        // outerLeft keeps the 0.5.1 shipped live-camera default.
+        tests.expectEqual(settings[.outerLeft].source, .device)
+        tests.expectEqual(settings[.outerLeft].device, .front)
         tests.expectEqual(settings[.outerLeft].flip, .none)
         tests.expectEqual(settings[.outerRight].flip, .both)
         let encoded = try? JSONEncoder().encode(settings)
@@ -445,12 +453,48 @@ func runCameraFrameMathTests() {
     }
 }
 
+// MARK: - Camera shipped default (0.5.1)
+
+func runCameraDefaultTests() {
+    tests.test("the shipped camera default maps inner to front and outer to back") {
+        let defaults = CameraSettings.shippedDefault
+        tests.expectEqual(defaults[.inner], CameraSlotSettings(source: .device,
+                                                               flip: .none,
+                                                               device: .front))
+        tests.expectEqual(defaults[.outerLeft], CameraSlotSettings(source: .device,
+                                                                    flip: .none,
+                                                                    device: .front))
+        tests.expectEqual(defaults[.outerRight], CameraSlotSettings(source: .device,
+                                                                     flip: .none,
+                                                                     device: .front))
+        tests.expectEqual(CameraSettings.legacyShippedDefault,
+                          CameraSettings())
+        tests.expect(defaults != CameraSettings.legacyShippedDefault,
+                     "the legacy all-blank default must migrate")
+        // A user who only configured the inner camera (outer slots left blank)
+        // keeps that choice while the blank outer slots get the back camera.
+        var partial = CameraSettings()
+        partial[.inner] = CameraSlotSettings(source: .device, device: .front)
+        let migrated = CameraSettings.migratingBlankSlots(partial)
+        tests.expectEqual(migrated[.inner], partial[.inner])
+        tests.expectEqual(migrated[.outerLeft].source, .device)
+        tests.expectEqual(migrated[.outerLeft].device, .front)
+        tests.expectEqual(migrated[.outerRight].source, .device)
+        // An explicit non-blank outer choice is never overwritten.
+        var explicit = partial
+        explicit[.outerLeft] = CameraSlotSettings(source: .picture, flip: .horizontal)
+        let kept = CameraSettings.migratingBlankSlots(explicit)
+        tests.expectEqual(kept[.outerLeft].source, .picture)
+        tests.expectEqual(kept[.outerRight].source, .device)
+    }
+}
+
 // MARK: - Amiibo store (0.5.0 final)
 
 func runAmiiboStoreTests() {
     tests.test("a 540-byte .bin dump becomes the current amiibo") {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("settings-model-amiibo-(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("settings-model-amiibo-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let documents = root.appendingPathComponent("Documents", isDirectory: true)
         try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
@@ -465,18 +509,41 @@ func runAmiiboStoreTests() {
         tests.expectEqual(file.bytes, 540)
         tests.expectEqual(file.name, "tag.bin")
         tests.expectEqual(AmiiboStore.currentFile(documents: documents)?.name ?? "", "tag.bin")
-        // A second import replaces the first (the folder keeps one dump).
+        // 0.5.1: the folder lists several dumps; importing another keeps both.
         let second = root.appendingPathComponent("other.bin")
         try? Data(repeating: 0x33, count: 540).write(to: second)
         _ = AmiiboStore.importFile(from: second, documents: documents)
+        tests.expectEqual(AmiiboStore.availableFiles(documents: documents).count, 2)
         tests.expectEqual(AmiiboStore.currentFile(documents: documents)?.name ?? "", "other.bin")
-        tests.expectNil(AmiiboStore.removeCurrent(documents: documents))
-        tests.expectNil(AmiiboStore.currentFile(documents: documents))
+        tests.expectEqual(AmiiboStore.file(named: "tag.bin", documents: documents)?.bytes ?? 0, 540)
+        tests.expectNil(AmiiboStore.removeFile(named: "other.bin", documents: documents))
+        tests.expectEqual(AmiiboStore.availableFiles(documents: documents).map { $0.name }, ["tag.bin"])
+        tests.expectNil(AmiiboStore.removeFile(named: "tag.bin", documents: documents))
+        tests.expectEqual(AmiiboStore.availableFiles(documents: documents).count, 0)
+    }
+
+    tests.test("the list shows every .bin and contains() only accepts documents dumps") {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-model-amiibolist-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appendingPathComponent("Documents", isDirectory: true)
+        try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
+        let folder = AmiiboStore.folderURL(documents: documents)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["b.bin", "a.bin", "notes.txt"] {
+            try? Data(repeating: 0x5A, count: 540).write(to: folder.appendingPathComponent(name))
+        }
+        tests.expectEqual(AmiiboStore.availableFiles(documents: documents).map { $0.name },
+                          ["a.bin", "b.bin"])
+        let inside = folder.appendingPathComponent("a.bin")
+        tests.expect(AmiiboStore.contains(url: inside, documents: documents), "inside dump")
+        tests.expect(!AmiiboStore.contains(url: root.appendingPathComponent("outside.bin"),
+                                           documents: documents), "outside file")
     }
 
     tests.test("a file that is not a 540-byte dump is refused") {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("settings-model-badamiibo-(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("settings-model-badamiibo-" + UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let documents = root.appendingPathComponent("Documents", isDirectory: true)
         try? FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
@@ -662,13 +729,62 @@ func runSharedFontTests() {
     }
 
     tests.test("the shared font language cases and defaults are stable") {
-        tests.expectEqual(SharedFontLanguage.allCases, [.japanese, .simplifiedChinese])
+        tests.expectEqual(SharedFontLanguage.allCases,
+                          [.automatic, .japanese, .simplifiedChinese])
+        tests.expectEqual(SharedFontLanguage.automatic.rawValue, "auto")
         tests.expectEqual(SharedFontLanguage.japanese.rawValue, "jp")
         tests.expectEqual(SharedFontLanguage.simplifiedChinese.rawValue, "sc")
         for language in SharedFontLanguage.allCases {
             tests.expect(!language.title.isEmpty, "title for \(language.rawValue)")
             tests.expect(!language.detail.isEmpty, "detail for \(language.rawValue)")
         }
+    }
+
+    tests.test("automatic follows the first system language") {
+        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["zh-Hans-CN"]),
+                          .simplifiedChinese)
+        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["zh-Hant-TW"]),
+                          .simplifiedChinese)
+        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["ja-JP"]),
+                          .japanese)
+        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["en-US"]),
+                          .japanese)
+        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: []),
+                          .japanese)
+        tests.expectEqual(SharedFontLanguage.japanese.resolved(systemLanguageIdentifiers: ["zh-Hans"]),
+                          .japanese)
+        tests.expectEqual(SharedFontLanguage.simplifiedChinese.resolved(systemLanguageIdentifiers: ["ja-JP"]),
+                          .simplifiedChinese)
+    }
+
+    tests.test("an automatic configuration resolves to the system language") {
+        let chinese = SharedFontSupport.configuration(
+            language: .automatic,
+            japanesePath: "/app/jp.otf",
+            simplifiedChinesePath: "/app/sc.otf",
+            systemLanguageIdentifiers: ["zh-Hans"]
+        )
+        tests.expectEqual(chinese.requested, .simplifiedChinese)
+        tests.expectEqual(chinese.effective, .simplifiedChinese)
+        tests.expectEqual(chinese.commands, [
+            .set(key: SharedFontSupport.cjkEnvironmentKey, value: "/app/sc.otf"),
+            .set(key: SharedFontSupport.environmentKey, value: "/app/jp.otf"),
+            .set(key: SharedFontSupport.languageEnvironmentKey,
+                 value: SharedFontLanguage.simplifiedChinese.rawValue),
+        ])
+        let japanese = SharedFontSupport.configuration(
+            language: .automatic,
+            japanesePath: "/app/jp.otf",
+            simplifiedChinesePath: "/app/sc.otf",
+            systemLanguageIdentifiers: ["en-US"]
+        )
+        tests.expectEqual(japanese.effective, .japanese)
+        tests.expectEqual(japanese.commands, [
+            .set(key: SharedFontSupport.environmentKey, value: "/app/jp.otf"),
+            .set(key: SharedFontSupport.languageEnvironmentKey,
+                 value: SharedFontLanguage.japanese.rawValue),
+            .unset(key: SharedFontSupport.cjkEnvironmentKey),
+        ])
     }
 
     tests.test("the console font block env is off by default and applies when enabled") {

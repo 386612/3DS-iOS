@@ -52,7 +52,7 @@ struct SystemSettingsPage: View {
             Section {
                 SettingsChoiceRow(
                     title: "Shared font language",
-                    description: "The character set of the bundled font the console's own text uses.",
+                    description: "Bundled font character set; Automatic follows the system language.",
                     hint: settings.sharedFontLanguage.detail,
                     choices: SharedFontLanguage.allCases,
                     selection: persistedBinding(settings, \.sharedFontLanguage),
@@ -106,7 +106,7 @@ struct SystemSettingsPage: View {
             } header: {
                 Text("Shared font")
             } footer: {
-                Text("Bundled font loads once per launch; restart to apply. An imported console font overrides it.").lineLimit(2)
+                Text("Chinese translations: choose Simplified Chinese; missing symbols: import console font; restart.").lineLimit(2)
             }
 
             Section {
@@ -678,7 +678,7 @@ private struct CameraSlotSection: View {
             Text(slot.title)
         } footer: {
             if showsFooter {
-                Text("Picture (reload), live camera (playing) or blank; one camera at a time; back wins.").lineLimit(2)
+                Text("Each camera can use blank, a picture or the live camera; only one is live at a time.").lineLimit(2)
             }
         }
         .onAppear(perform: refresh)
