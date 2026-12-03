@@ -758,12 +758,34 @@ struct LayoutSettingsPage: View {
     var body: some View {
         SettingsPageScaffold(title: "Layout") {
             Section {
+                // 0.5.1 (user feedback): the landscape layout choice and both
+                // numeric custom layout pages live together in this card, like
+                // the reference layout menu, so one area covers the landscape
+                // arrangement and both custom placements. The in-game menu's
+                // "Landscape screen layout" page mirrors these three entries.
+                SettingsChoiceRow(
+                    title: "Landscape screen layout",
+                    description: "How the two screens are arranged in landscape.",
+                    choices: LandscapeScreenLayout.allCases,
+                    selection: persistedBinding(settings, \.landscapeScreenLayout),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-screen-layout")
+
                 SettingsNavigationRow(
-                    title: "Screen layout",
-                    description: "Landscape and portrait arrangements, plus the two custom layouts.",
-                    identifier: "settings-screen-layout"
+                    title: "Landscape custom layout",
+                    description: "Place both screens by percentage.",
+                    identifier: "custom-layout-landscape"
                 ) {
-                    ScreenLayoutSettingsView(settings: settings)
+                    CustomScreenLayoutValuesView(settings: settings, orientation: .landscape)
+                }
+
+                SettingsNavigationRow(
+                    title: "Portrait custom layout",
+                    description: "Place both screens by percentage.",
+                    identifier: "custom-layout-portrait"
+                ) {
+                    CustomScreenLayoutValuesView(settings: settings, orientation: .portrait)
                 }
 
                 SettingsNavigationRow(
