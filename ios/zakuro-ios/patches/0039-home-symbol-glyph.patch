@@ -1,0 +1,131 @@
+diff --git a/crates/zakuro-core/src/services/shared_font.rs b/crates/zakuro-core/src/services/shared_font.rs
+index a860610..a7e996b 100644
+--- a/crates/zakuro-core/src/services/shared_font.rs
++++ b/crates/zakuro-core/src/services/shared_font.rs
+@@ -27,6 +27,11 @@ const BLOCK_LIMIT: u32 = 0x33_2000;
+ /// chars in a row that get a map of their own instead of going in the list of the rest
+ const DIRECT_RUN: usize = 16;
+ 
++/// the 3DS shared font's HOME button icon, U+E073: a private-use glyph no
++/// ordinary host font has, so the generated font draws its own plain house
++/// (an original drawing, not the console's glyph)
++const HOME_CHAR: u16 = 0xE073;
++
+ /// the bitmap font blows each pixel up this much and moves on less than the cell, its glyphs leave a column or two of their eight blank
+ const GLYPH_SCALE: u16 = 3;
+ const CHARACTER_WIDTH: u8 = 21;
+@@ -309,6 +314,48 @@ fn draw_glyph(sheet: &mut [u8], cell: u16, glyph: &Glyph) {
+     }
+ }
+ 
++/// the generated font's own HOME (U+E073) glyph: a plain house drawn in this
++/// cell (roof, body and a door) for titles whose Chinese text draws the 3DS
++/// HOME icon. It is our own drawing, not any console's glyph bitmap.
++fn home_glyph() -> Glyph {
++    let mut alpha = vec![0u8; CELL_WIDTH as usize * CELL_HEIGHT as usize].into_boxed_slice();
++    fn set(alpha: &mut [u8], x: i32, y: i32, value: u8) {
++        if (0..CELL_WIDTH as i32).contains(&x) && (0..CELL_HEIGHT as i32).contains(&y) {
++            alpha[y as usize * CELL_WIDTH as usize + x as usize] = value;
++        }
++    }
++    // the roof, a triangle whose base is the top of the walls
++    for row in 0..7 {
++        let half = 2 + row * 2;
++        for x in (12 - half)..=(12 + half) {
++            set(&mut alpha, x, 2 + row, 15);
++        }
++    }
++    // the wall body
++    for y in 9..=20 {
++        for x in 3..=21 {
++            set(&mut alpha, x, y, 15);
++        }
++    }
++    // a door cut out of the body, on the baseline
++    for y in 14..=20 {
++        for x in 10..=14 {
++            set(&mut alpha, x, y, 0);
++        }
++    }
++    Glyph { code: HOME_CHAR, alpha, left: 0, width: CELL_WIDTH, advance: CELL_WIDTH }
++}
++
++/// adds the HOME glyph to a face when its host font (as expected) has no PUA
++/// glyph for it, keeping the glyphs in code order for the CMAP writer
++fn insert_home_glyph(glyphs: &mut Vec<Glyph>) {
++    if glyphs.iter().any(|glyph| glyph.code == HOME_CHAR) {
++        return;
++    }
++    glyphs.push(home_glyph());
++    glyphs.sort_unstable_by_key(|glyph| glyph.code);
++}
++
+ /// printable ASCII from the 8x8 bitmap font, each pixel blown up
+ fn bitmap_face() -> Face {
+     use crate::services::glyphs::GLYPHS;
+@@ -331,6 +378,8 @@ fn bitmap_face() -> Face {
+             Glyph { code: 0x20 + index as u16, alpha, left: 0, width: CELL_WIDTH, advance: CHARACTER_WIDTH }
+         })
+         .collect();
++    let mut glyphs = glyphs;
++    insert_home_glyph(&mut glyphs);
+     Face { glyphs, baseline: CELL_HEIGHT - GLYPH_SCALE as u8, advance: CHARACTER_WIDTH }
+ }
+ 
+@@ -462,6 +511,8 @@ fn rasterize(data: &[u8], language: FontLanguage) -> Option<Face> {
+     }
+     let probe = char::from_u32(probe as u32)?;
+     let advance = (font.h_advance_unscaled(font.glyph_id(probe)) * per_unit).round().clamp(0.0, 255.0) as u8;
++    let mut glyphs = glyphs;
++    insert_home_glyph(&mut glyphs);
+     Some(Face { glyphs, baseline: HOST_BASELINE, advance })
+ }
+ 
+@@ -693,7 +744,7 @@ mod tests {
+ 
+         assert_eq!(read32(&font, 0), 2, "the status word should say loaded");
+         assert_eq!(&font[0x80..0x84], b"CFNU");
+-        assert_eq!(read32(&font, FONT_OFFSET + 16), 4, "four sections");
++        assert!(read32(&font, FONT_OFFSET + 16) > 4, "FINF, TGLP, CWDH and the CMAPs (ASCII run plus the HOME glyph)");
+         assert_eq!(
+             read32(&font, FONT_OFFSET + 12) as usize,
+             font.len() - FONT_OFFSET as usize,
+@@ -764,6 +815,38 @@ mod tests {
+         }
+     }
+ 
++    /// the generated font always carries the 3DS HOME icon (U+E073), even
++    /// though no host font covers the private-use block: the runtime draws its
++    /// own plain house, and the other PUA icons stay absent
++    #[test]
++    fn the_home_icon_is_drawn_for_generated_fonts() {
++        assert!(!characters(FontLanguage::Sc).contains(&char::from_u32(HOME_CHAR as u32).unwrap()), "U+E073 is not in the ordinary character set");
++        let font = write(BASE, &bitmap_face());
++        let glyph = glyph_of(&font, HOME_CHAR).expect("the generated font has the HOME glyph");
++        let lit = (0..CELL_HEIGHT as u16).flat_map(|y| (0..CELL_WIDTH as u16).map(move |x| (x, y))).filter(|&(x, y)| pixel(&font, glyph, x, y) != 0).count();
++        assert!(lit > 60, "the HOME icon has only {lit} pixels drawn");
++        assert_ne!(pixel(&font, glyph, 12, 3), 0, "the roof apex is drawn");
++        assert_ne!(pixel(&font, glyph, 4, 10), 0, "the wall is drawn");
++        assert_eq!(pixel(&font, glyph, 12, 17), 0, "the door is open");
++        assert!(font.len() as u32 <= BLOCK_LIMIT, "0x{:X} bytes", font.len());
++        assert_eq!(glyph_of(&font, 0xE070), None, "the other PUA icons are not invented");
++    }
++
++    /// the host font face gets the same HOME icon appended (host fonts do not
++    /// map private-use codepoints), and it is drawn into the block
++    #[test]
++    fn the_host_font_face_gets_the_home_icon() {
++        let Some(face) = host_face() else {
++            eprintln!("no font for Japanese on this host");
++            return;
++        };
++        assert!(face.glyphs.iter().any(|glyph| glyph.code == HOME_CHAR), "the host face has the HOME glyph");
++        let font = write(BASE, face);
++        let glyph = glyph_of(&font, HOME_CHAR).expect("the host font block has the HOME glyph");
++        let lit = (0..CELL_HEIGHT as u16).flat_map(|y| (0..CELL_WIDTH as u16).map(move |x| (x, y))).filter(|&(x, y)| pixel(&font, glyph, x, y) != 0).count();
++        assert!(lit > 60, "the HOME icon has only {lit} pixels drawn");
++    }
++
+     /// w/ a Japanese font on the host, kana, kanji and the alphabet all have glyphs w/ something drawn,
+     /// and the block stays as small as the console's
+     #[test]
