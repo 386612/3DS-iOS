@@ -191,7 +191,6 @@
 "On-screen controls" = "On-screen controls";
 "On: the HUD is shown over the presented Metal layer." = "On: the HUD is shown over the presented Metal layer.";
 "On: the first frames of each load run behind a “Preparing graphics” screen until they stop spiking (at most 5 s). Later pipelines can still compile on first use." = "On: the first frames of each load run behind a “Preparing graphics” screen until they stop spiking (at most 5 s). Later pipelines can still compile on first use.";
-"Orientation" = "Orientation";
 "Overlay opacity" = "Overlay opacity";
 "Packing battery saves into a ZIP archive…" = "Packing battery saves into a ZIP archive…";
 "Paused" = "Paused";
@@ -226,6 +225,9 @@
 "Saved %@ · %@" = "Saved %@ · %@";
 "Saving to slot %ld…" = "Saving to slot %ld…";
 "Screen layout" = "Screen layout";
+"Screen direction" = "Screen direction";
+"Follow the device orientation, or stay portrait/landscape." = "Follow the device orientation, or stay portrait/landscape.";
+"Turn the picture 90° clockwise." = "Turn the picture 90° clockwise.";
 "Screen rotation" = "Screen rotation";
 "Screens" = "Screens";
 "Serializing the console…" = "Serializing the console…";
@@ -278,9 +280,6 @@
 "The game stopped before the state could be restored." = "The game stopped before the state could be restored.";
 "The game stopped before the state could be saved." = "The game stopped before the state could be saved.";
 "The instant save state in Slot %ld is removed. The game's own battery saves are not touched." = "The instant save state in Slot %ld is removed. The game's own battery saves are not touched.";
-"The interface follows the device. The in-game layout adapts to portrait and landscape." = "The interface follows the device. The in-game layout adapts to portrait and landscape.";
-"The interface stays landscape. Side-by-side or a turned console layout uses the width best." = "The interface stays landscape. Side-by-side or a turned console layout uses the width best.";
-"The interface stays portrait." = "The interface stays portrait.";
 "The on-screen pad and a connected controller are merged. Dragging on the lower screen is the 3DS touchscreen." = "The on-screen pad and a connected controller are merged. Dragging on the lower screen is the 3DS touchscreen.";
 "The runtime is released and the game closes. Imported ROMs and save data stay on the device." = "The runtime is released and the game closes. Imported ROMs and save data stay on the device.";
 "The save data is too large for a ZIP archive (4 GB limit)." = "The save data is too large for a ZIP archive (4 GB limit).";
@@ -675,9 +674,6 @@
 "Sound" = "Sound";
 "Debug" = "Debug";
 "The speed fast-forward runs at. Audio is muted while fast-forwarding." = "The speed fast-forward runs at. Audio is muted while fast-forwarding.";
-"Rotate the picture for a sideways-held console." = "Rotate the picture for a sideways-held console.";
-"Orientation lock" = "Orientation lock";
-"Allowed orientations; iOS can still override." = "Allowed orientations; iOS can still override.";
 "Haptics" = "Haptics";
 "Vibrate on button press and control pickup." = "Vibrate on button press and control pickup.";
 "FPS counter" = "FPS counter";
@@ -723,7 +719,6 @@
 "Frame limiter" = "Frame limiter";
 "Automatic 60 Hz" = "Automatic 60 Hz";
 "The runtime follows the 3DS's native 60 Hz timeline. Fast-forward is the only speed control." = "The runtime follows the 3DS's native 60 Hz timeline. Fast-forward is the only speed control.";
-"Swap top/bottom pictures; both render paths follow." = "Swap top/bottom pictures; both render paths follow.";
 "Renderer" = "Renderer";
 "Metal via MoltenVK" = "Metal via MoltenVK";
 "CPU readback (MoltenVK not bundled)" = "CPU readback (MoltenVK not bundled)";

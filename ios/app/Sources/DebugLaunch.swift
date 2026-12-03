@@ -262,7 +262,7 @@ enum DebugLaunch {
             }
         }
         if previewLandscape {
-            settings.orientation = .landscape
+            settings.screenDirection = .landscape
             AppOrientation.apply(.landscape)
         }
         AppLog.log(

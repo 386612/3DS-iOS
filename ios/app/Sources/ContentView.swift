@@ -245,7 +245,7 @@ struct ContentView: View {
         .onChange(of: settings.frameCap) { cap in
             model.setFrameRateCap(cap.rawValue)
         }
-        .onChange(of: settings.screenRotation) { _ in
+        .onChange(of: settings.rotateScreenClockwise) { _ in
             model.setScreenRotation(sessionScreenRotation(titleID: model.currentGame?.titleID))
         }
         .onChange(of: settings.landscapeScreenLayout) { _ in
@@ -281,8 +281,8 @@ struct ContentView: View {
         .onChange(of: settings.integerScale) { _ in
             model.setIntegerScaling(sessionIntegerScale(titleID: model.currentGame?.titleID))
         }
-        .onChange(of: settings.orientation) { orientation in
-            AppOrientation.apply(orientation)
+        .onChange(of: settings.screenDirection) { direction in
+            AppOrientation.apply(direction)
         }
         .onChange(of: settings.playbackSpeed) { speed in
             model.setPlaybackSpeed(speed.rawValue)

@@ -3,19 +3,19 @@
 //  3ds2apple
 //
 //  Minimal UIKit application delegate for the SwiftUI lifecycle. It exists so
-//  the orientation preference in Settings can restrict which orientations the
-//  app supports; everything else stays in the SwiftUI views.
+//  the Screen direction choice in Settings -> Layout can restrict which
+//  orientations the app supports; everything else stays in the SwiftUI views.
 //
 
 import SwiftUI
 import UIKit
 import UserNotifications
 
-/// Applies the orientation preference.
+/// Applies the Screen direction preference.
 enum AppOrientation {
-    /// Supported orientations for a preference.
-    static func mask(for lock: OrientationLock) -> UIInterfaceOrientationMask {
-        switch lock {
+    /// Supported orientations for a direction.
+    static func mask(for direction: ScreenDirection) -> UIInterfaceOrientationMask {
+        switch direction {
         case .automatic: return .all
         case .portrait: return .portrait
         case .landscape: return .landscape
@@ -28,7 +28,7 @@ enum AppOrientation {
 
     /// The mask the application delegate reports.
     static func currentMask() -> UIInterfaceOrientationMask {
-        overrideMask ?? mask(for: AppSettings.shared.orientation)
+        overrideMask ?? mask(for: AppSettings.shared.screenDirection)
     }
 
     /// Forces one mask while an editor is presented (round 0.1.6).
@@ -40,14 +40,14 @@ enum AppOrientation {
     /// Drops the override and returns to the Settings orientation mask.
     static func endOverride() {
         overrideMask = nil
-        request(mask(for: AppSettings.shared.orientation))
+        request(mask(for: AppSettings.shared.screenDirection))
     }
 
     /// Asks the active window scene to move to the preferred orientation and to
     /// re-evaluate the supported mask. Called when the setting changes.
-    static func apply(_ lock: OrientationLock) {
-        AppLog.log("[3ds2apple] orientation preference: %@", lock.rawValue)
-        request(mask(for: lock))
+    static func apply(_ direction: ScreenDirection) {
+        AppLog.log("[3ds2apple] screen direction: %@", direction.rawValue)
+        request(mask(for: direction))
     }
 
     private static func request(_ preferred: UIInterfaceOrientationMask) {

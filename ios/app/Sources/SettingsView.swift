@@ -168,14 +168,10 @@ struct QuickDisplaySettingsView: View {
                             Text(layout.title).tag(layout)
                         }
                     }
-                    Picker(
-                        "Screen rotation",
-                        selection: persistedBinding(settings, \.screenRotation)
-                    ) {
-                        ForEach(ScreenRotation.allCases) { rotation in
-                            Text(rotation.title).tag(rotation)
-                        }
-                    }
+                    Toggle(
+                        "Rotate screen clockwise",
+                        isOn: persistedBinding(settings, \.rotateScreenClockwise)
+                    )
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Internal resolution")
                         Picker(
@@ -194,11 +190,11 @@ struct QuickDisplaySettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Picker(
-                        "Orientation",
-                        selection: persistedBinding(settings, \.orientation)
+                        "Screen direction",
+                        selection: persistedBinding(settings, \.screenDirection)
                     ) {
-                        ForEach(OrientationLock.allCases) { lock in
-                            Text(lock.title).tag(lock)
+                        ForEach(ScreenDirection.allCases) { direction in
+                            Text(direction.title).tag(direction)
                         }
                     }
                 } header: {

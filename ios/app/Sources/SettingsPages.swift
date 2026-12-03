@@ -758,11 +758,28 @@ struct LayoutSettingsPage: View {
     var body: some View {
         SettingsPageScaffold(title: "Layout") {
             Section {
-                // 0.5.1 (user feedback): the landscape layout choice and both
-                // numeric custom layout pages live together in this card, like
-                // the reference layout menu, so one area covers the landscape
-                // arrangement and both custom placements. The in-game menu's
-                // "Landscape screen layout" page mirrors these three entries.
+                // 0.5.1 second UI round (user screenshot 2): the card follows the
+                // requested 1-8 order:
+                //   1 screen direction, 2 landscape layout, 3 rotate clockwise,
+                //   4 portrait layout, 5 small-screen position,
+                //   6 landscape custom layout, 7 portrait custom layout,
+                //   8 controller skin.
+                // The old "Orientation lock" row is gone: the same interface
+                // direction setting is now the first row, "Screen direction"
+                // (Auto/Portrait/Landscape, stored as UI.screenDirection). The old
+                // four-way "Screen rotation" row is replaced by the clockwise
+                // switch. The "Swap screens" row is removed from this page only;
+                // the feature stays in the in-game menu, hotkeys and per-game
+                // overrides.
+                SettingsChoiceRow(
+                    title: "Screen direction",
+                    description: "Follow the device orientation, or stay portrait/landscape.",
+                    choices: ScreenDirection.allCases,
+                    selection: persistedBinding(settings, \.screenDirection),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-screen-direction")
+
                 SettingsChoiceRow(
                     title: "Landscape screen layout",
                     description: "How the two screens are arranged in landscape.",
@@ -771,6 +788,32 @@ struct LayoutSettingsPage: View {
                     label: { $0.title }
                 )
                 .accessibilityIdentifier("settings-screen-layout")
+
+                SettingsToggleRow(
+                    title: "Rotate screen clockwise",
+                    description: "Turn the picture 90° clockwise.",
+                    isOn: persistedBinding(settings, \.rotateScreenClockwise)
+                )
+                .accessibilityIdentifier("settings-rotate-clockwise")
+
+                SettingsChoiceRow(
+                    title: "Portrait screen layout",
+                    description: "How the two screens are arranged when the device is portrait.",
+                    choices: PortraitScreenLayout.allCases,
+                    selection: persistedBinding(settings, \.portraitScreenLayout),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-portrait-screen-layout")
+
+                SettingsChoiceRow(
+                    title: "Small screen position",
+                    description: "Where the small screen sits in the Large screen layout.",
+                    hint: smallScreenPositionHint,
+                    choices: SmallScreenPosition.allCases,
+                    selection: persistedBinding(settings, \.smallScreenPosition),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-small-screen-position")
 
                 SettingsNavigationRow(
                     title: "Landscape custom layout",
@@ -795,53 +838,6 @@ struct LayoutSettingsPage: View {
                 ) {
                     SkinSettingsView(settings: settings)
                 }
-
-                // 0.5.0-beta1: a direct entry to the portrait layout choices
-                // (the reference Layout page lists it as its own row) and the
-                // small-screen place of the landscape Large screen layout.
-                SettingsChoiceRow(
-                    title: "Portrait screen layout",
-                    description: "How the two screens are arranged when the device is portrait.",
-                    choices: PortraitScreenLayout.allCases,
-                    selection: persistedBinding(settings, \.portraitScreenLayout),
-                    label: { $0.title }
-                )
-                .accessibilityIdentifier("settings-portrait-screen-layout")
-
-                SettingsChoiceRow(
-                    title: "Small screen position",
-                    description: "Where the small screen sits in the Large screen layout.",
-                    hint: smallScreenPositionHint,
-                    choices: SmallScreenPosition.allCases,
-                    selection: persistedBinding(settings, \.smallScreenPosition),
-                    label: { $0.title }
-                )
-                .accessibilityIdentifier("settings-small-screen-position")
-
-                SettingsChoiceRow(
-                    title: "Screen rotation",
-                    description: "Rotate the picture for a sideways-held console.",
-                    choices: ScreenRotation.allCases,
-                    selection: persistedBinding(settings, \.screenRotation),
-                    label: { $0.title }
-                )
-                .accessibilityIdentifier("settings-screen-rotation")
-
-                SettingsChoiceRow(
-                    title: "Orientation lock",
-                    description: "Allowed orientations; iOS can still override.",
-                    choices: OrientationLock.allCases,
-                    selection: persistedBinding(settings, \.orientation),
-                    label: { $0.title }
-                )
-                .accessibilityIdentifier("settings-orientation-lock")
-
-                SettingsToggleRow(
-                    title: "Swap screens",
-                    description: "Swap top/bottom pictures; both render paths follow.",
-                    isOn: persistedBinding(settings, \.swapScreens)
-                )
-                .accessibilityIdentifier("settings-swap-screens")
             } header: {
                 Text("Screens")
             }

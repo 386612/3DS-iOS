@@ -237,6 +237,10 @@ enum ScreenAspect: String, CaseIterable, Identifiable {
 /// with the device, and the screens stay upright in it. A rotation is for playing
 /// with the console held sideways (the stacked screens become two columns) or
 /// upside down, like a console lying on a table.
+///
+/// 0.5.1: the user-facing global choice is the "Rotate screen clockwise" switch
+/// (upright/clockwise); the remaining two values survive for per-game overrides
+/// and the screen geometry code that already handles all four turns.
 enum ScreenRotation: String, CaseIterable, Identifiable {
     case upright
     case clockwise
@@ -265,11 +269,17 @@ enum ScreenRotation: String, CaseIterable, Identifiable {
     }
 }
 
-/// Orientation preference for the app's interface. Rotation still follows the
-/// device when the system allows it; the app restricts the allowed orientations
-/// to this value. The 3DS screens are drawn upright in that interface (see
-/// `ScreenRotation` for turning them).
-enum OrientationLock: String, CaseIterable, Identifiable {
+/// The Settings -> Layout "Screen direction" choice for the app's interface:
+/// Auto follows the device, portrait/landscape fix the interface. Rotation still
+/// follows the device when the system allows it; the app only restricts the
+/// allowed orientations to this value. The 3DS screens are drawn upright in that
+/// interface (see `ScreenRotation` for turning the picture, and the "Rotate
+/// screen clockwise" switch for the user-facing 90° turn).
+///
+/// 0.5.1: replaces the old separate "Orientation lock" row; the stored
+/// `UI.orientation` value migrates to `UI.screenDirection` with the same raw
+/// values (automatic/portrait/landscape).
+enum ScreenDirection: String, CaseIterable, Identifiable {
     case automatic
     case portrait
     case landscape
@@ -278,20 +288,9 @@ enum OrientationLock: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .automatic: return L10n.tr("Automatic")
+        case .automatic: return L10n.tr("Auto")
         case .portrait: return L10n.tr("Portrait")
         case .landscape: return L10n.tr("Landscape")
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .automatic:
-            return L10n.tr("The interface follows the device. The in-game layout adapts to portrait and landscape.")
-        case .portrait:
-            return L10n.tr("The interface stays portrait.")
-        case .landscape:
-            return L10n.tr("The interface stays landscape. Side-by-side or a turned console layout uses the width best.")
         }
     }
 }
@@ -707,8 +706,16 @@ final class AppSettings: ObservableObject {
     /// the stored value is ignored and the property stays at fit for the skin /
     /// readback code that still consults it.
     @Published var screenAspect: ScreenAspect
-    /// Turn the screens inside their area (see `ScreenRotation`).
-    @Published var screenRotation: ScreenRotation
+    /// Turn the picture 90° clockwise. The Settings -> Layout switch and the
+    /// in-game menu's "Rotate screen clockwise" switch share this value. It
+    /// replaced the old four-way global rotation setting in 0.5.1.
+    @Published var rotateScreenClockwise: Bool
+    /// The picture turn the presenter and the layout geometry take: upright, or
+    /// 90° clockwise while the switch is on. A per-game override can still pick
+    /// the other two turns (see effectiveScreenRotation).
+    var screenRotation: ScreenRotation {
+        rotateScreenClockwise ? .clockwise : .upright
+    }
     /// Kept for compatibility with older archives/diagnostics: the display
     /// settings no longer expose integer scaling (the presets are presenter
     /// arrangements), so the value stays at its default.
@@ -719,7 +726,7 @@ final class AppSettings: ObservableObject {
     /// a system loads, so an already loaded game keeps its internal resolution
     /// until the next load.
     @Published var renderResolution: RenderResolution
-    @Published var orientation: OrientationLock
+    @Published var screenDirection: ScreenDirection
 
     @Published var audioVolume: Double
     @Published var audioMuted: Bool
@@ -950,9 +957,19 @@ final class AppSettings: ObservableObject {
         // rectangles. The stored value is ignored; the property stays at fit for
         // the skin and readback code that still consults it.
         screenAspect = .fit
-        screenRotation = ScreenRotation(
-            rawValue: defaults.string(forKey: Keys.screenRotation) ?? ""
-        ) ?? .upright
+        // 0.5.1: the four-way global rotation choice became the "Rotate screen
+        // clockwise" switch. A stored turn other than upright cannot be kept
+        // exactly; it migrates to "turned 90° clockwise", the closest the switch
+        // can express. The replaced key is dropped after the migration.
+        if defaults.object(forKey: Keys.rotateScreenClockwise) != nil {
+            rotateScreenClockwise = defaults.bool(forKey: Keys.rotateScreenClockwise)
+        } else {
+            let legacyRotation = ScreenRotation(
+                rawValue: defaults.string(forKey: Keys.legacyScreenRotation) ?? ""
+            )
+            rotateScreenClockwise = legacyRotation.map { $0 != .upright } ?? false
+        }
+        defaults.removeObject(forKey: Keys.legacyScreenRotation)
         integerScale = Self.bool(defaults, Keys.integerScale, fallback: false)
         // Internal resolution (0.5.0-beta1): auto/native/2x...10x. Install for
         // an older build stored a 1...4 factor (UI.renderScale), or, before
@@ -973,9 +990,13 @@ final class AppSettings: ObservableObject {
         } else {
             renderResolution = .auto
         }
-        orientation = OrientationLock(
-            rawValue: defaults.string(forKey: Keys.orientation) ?? ""
-        ) ?? .automatic
+        // 0.5.1: the old "Orientation lock" setting is now the "Screen
+        // direction" choice with the same raw values, so the old key migrates
+        // 1:1 and is dropped afterwards.
+        let storedDirection = defaults.string(forKey: Keys.screenDirection)
+            ?? defaults.string(forKey: Keys.legacyOrientation)
+        screenDirection = ScreenDirection(rawValue: storedDirection ?? "") ?? .automatic
+        defaults.removeObject(forKey: Keys.legacyOrientation)
 
         if defaults.object(forKey: Keys.audioVolume) != nil {
             audioVolume = Self.clampVolume(defaults.double(forKey: Keys.audioVolume))
@@ -1450,10 +1471,10 @@ final class AppSettings: ObservableObject {
     func persist() {
         // The aspect choice was removed in 0.5.0-beta1; the stored key is left
         // alone (an older build may still read it) and the app always uses fit.
-        defaults.set(screenRotation.rawValue, forKey: Keys.screenRotation)
+        defaults.set(rotateScreenClockwise, forKey: Keys.rotateScreenClockwise)
         defaults.set(integerScale, forKey: Keys.integerScale)
         defaults.set(renderResolution.rawValue, forKey: Keys.renderResolution)
-        defaults.set(orientation.rawValue, forKey: Keys.orientation)
+        defaults.set(screenDirection.rawValue, forKey: Keys.screenDirection)
         defaults.set(audioVolume, forKey: Keys.audioVolume)
         defaults.set(audioMuted, forKey: Keys.audioMuted)
         defaults.set(audioBuffer.rawValue, forKey: Keys.audioBuffer)
@@ -2111,7 +2132,10 @@ final class AppSettings: ObservableObject {
 
     private enum Keys {
         static let screenAspect = "UI.screenAspect"
-        static let screenRotation = "UI.screenRotation"
+        static let rotateScreenClockwise = "UI.rotateScreenClockwise"
+        /// The removed four-way global rotation value, read once to migrate it
+        /// to rotateScreenClockwise.
+        static let legacyScreenRotation = "UI.screenRotation"
         static let integerScale = "UI.integerScale"
         /// 0.5.0-beta1 internal resolution choice (RenderResolution raw value).
         static let renderResolution = "UI.renderResolution"
@@ -2120,7 +2144,10 @@ final class AppSettings: ObservableObject {
         // Earlier builds stored only this "double resolution" switch; read it
         // once to migrate it to renderResolution.
         static let legacyRenderScaleDoubleX = "UI.renderScaleDoubleX"
-        static let orientation = "UI.orientation"
+        static let screenDirection = "UI.screenDirection"
+        /// The removed "Orientation lock" value, read once to migrate it to
+        /// screenDirection.
+        static let legacyOrientation = "UI.orientation"
         static let audioVolume = "UI.audioVolume"
         static let audioBuffer = "UI.audioBuffer"
         static let controlsOpacity = "UI.controlsOpacity"

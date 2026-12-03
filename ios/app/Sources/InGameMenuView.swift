@@ -484,11 +484,13 @@ struct InGameMenuView: View {
                           identifier: "menu-swap-screens",
                           isOn: swapScreensBinding)
                 rowDivider
+                // 0.5.1: the same global switch as Settings -> Layout
+                // ("Rotate screen clockwise"); toggling one updates the other.
                 toggleRow(L10n.tr("Rotate screen clockwise"),
                           systemImage: "rotate.right",
                           tint: tintOrange,
                           identifier: "menu-rotate-screen",
-                          isOn: rotateClockwiseBinding)
+                          isOn: persistedBinding(settings, \.rotateScreenClockwise))
             }
             .disabled(skinScreenLayoutPinned)
             if skinScreenLayoutPinned {
@@ -578,35 +580,21 @@ struct InGameMenuView: View {
     private var screenLayoutContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             rowGroup {
-                // 0.5.1: this page is the landscape layout page. Its three
-                // entries are the same ones Settings -> Layout shows: the
-                // landscape choice plus both numeric custom layout pages.
-                pickerRow(title: L10n.tr("Layout"),
-                          systemImage: "rectangle.split.2x1",
-                          tint: tintIndigo,
-                          identifier: "menu-landscape-layout") {
-                    Picker("Landscape screen layout",
-                           selection: persistedBinding(settings, \.landscapeScreenLayout)) {
-                        ForEach(LandscapeScreenLayout.allCases) { layout in
-                            Text(layout.title).tag(layout)
-                        }
+                // 0.5.1 second round: the same six-option radio list as
+                // Settings -> Layout's "Landscape screen layout" choice — the
+                // same stored value, the same default and the same immediate
+                // apply. A checkmark shows the current choice.
+                ForEach(Array(LandscapeScreenLayout.allCases.enumerated()), id: \.element) { pair in
+                    if pair.offset > 0 { rowDivider }
+                    actionRow(pair.element.title,
+                              systemImage: settings.landscapeScreenLayout == pair.element
+                                  ? "checkmark.circle.fill" : "circle",
+                              tint: settings.landscapeScreenLayout == pair.element
+                                  ? tintGreen : tintGray,
+                              identifier: "menu-landscape-layout-\(pair.element.rawValue)") {
+                        settings.landscapeScreenLayout = pair.element
+                        settings.persist()
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                }
-                rowDivider
-                actionRow(L10n.tr("Landscape custom layout"),
-                          systemImage: "slider.horizontal.3",
-                          tint: tintTeal,
-                          identifier: "menu-landscape-custom-layout") {
-                    pushPage(.landscapeCustomLayout)
-                }
-                rowDivider
-                actionRow(L10n.tr("Portrait custom layout"),
-                          systemImage: "slider.horizontal.3",
-                          tint: tintPurple,
-                          identifier: "menu-portrait-custom-layout") {
-                    pushPage(.portraitCustomLayout)
                 }
             }
             .disabled(skinScreenLayoutPinned)
@@ -622,28 +610,21 @@ struct InGameMenuView: View {
                     .accessibilityIdentifier("menu-skin-screen-lock")
             }
             rowGroup {
-                pickerRow(title: L10n.tr("Screen rotation"),
-                          systemImage: "rotate.right",
-                          tint: tintOrange,
-                          identifier: "menu-screen-rotation") {
-                    Picker("Screen rotation",
-                           selection: persistedBinding(settings, \.screenRotation)) {
-                        ForEach(ScreenRotation.allCases) { rotation in
-                            Text(rotation.title).tag(rotation)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
+                actionRow(L10n.tr("Landscape custom layout"),
+                          systemImage: "slider.horizontal.3",
+                          tint: tintTeal,
+                          identifier: "menu-landscape-custom-layout") {
+                    pushPage(.landscapeCustomLayout)
+                }
+                rowDivider
+                actionRow(L10n.tr("Portrait custom layout"),
+                          systemImage: "slider.horizontal.3",
+                          tint: tintPurple,
+                          identifier: "menu-portrait-custom-layout") {
+                    pushPage(.portraitCustomLayout)
                 }
             }
-            // The resolution row uses the system segmented control, the same
-            // control the 0.2.1 Settings redesign uses for this setting. The
-            // internal 3D scale is fixed when a system loads (no run-time
-            // renderer rebuild), so the row carries the same restart note as
-            // Settings -> Graphics.
-            rowGroup {
-                resolutionRow
-            }
+            .disabled(skinScreenLayoutPinned)
         }
     }
 
@@ -680,35 +661,6 @@ struct InGameMenuView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private var resolutionRow: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: iconTitleSpacing) {
-                iconTile("square.resize", tint: tintTeal)
-                Text(L10n.tr("Internal resolution"))
-                    .font(.body)
-                    .foregroundStyle(primaryText)
-                    .lineLimit(1)
-            }
-            Picker("Internal resolution",
-                   selection: persistedBinding(settings, \.renderResolution)) {
-                ForEach(RenderResolution.allCases) { resolution in
-                    Text(resolution.title).tag(resolution)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            SettingsRestartBadge()
-            Text(L10n.tr("Takes effect after restarting the game."))
-                .font(.footnote)
-                .foregroundStyle(secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, rowHorizontalPadding)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("menu-resolution")
     }
 
     private var perApplicationContent: some View {
@@ -950,25 +902,6 @@ struct InGameMenuView: View {
                     settings.setPerGameOverrides(overrides, for: titleID)
                 } else {
                     settings.swapScreens = newValue
-                    settings.persist()
-                }
-            }
-        )
-    }
-
-    /// 0.5.0-beta1: the reference in-game menu shows "Rotate screen clockwise"
-    /// as a switch. On stores a 90-degree turn (per-game override when one is
-    /// active), off returns to upright.
-    private var rotateClockwiseBinding: Binding<Bool> {
-        Binding(
-            get: { settings.effectiveScreenRotation(titleID: titleID) == .clockwise },
-            set: { on in
-                let next: ScreenRotation = on ? .clockwise : .upright
-                if let titleID, var overrides = settings.overrides(for: titleID) {
-                    overrides.screenRotationRaw = next.rawValue
-                    settings.setPerGameOverrides(overrides, for: titleID)
-                } else {
-                    settings.screenRotation = next
                     settings.persist()
                 }
             }
