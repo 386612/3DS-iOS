@@ -918,14 +918,27 @@
 
 
 /* Controller skins (0.3.3) */
-"Controller skins" = "Controller skins";
-"Controller skin" = "Controller skin";
-"Import ManicSkin/DeltaSkin packages and use their control layout and artwork." = "Import ManicSkin/DeltaSkin packages and use their control layout and artwork.";
 "No skins installed." = "No skins installed.";
+"Skin management" = "Skin management";
+"Screen directions" = "Screen directions";
+"Manage" = "Manage";
+"Portrait skin" = "Portrait skin";
+"Landscape skin" = "Landscape skin";
+"Choose the skin used when the device is upright." = "Choose the skin used when the device is upright.";
+"Choose the skin used when the device is sideways." = "Choose the skin used when the device is sideways.";
+"A selected skin always draws its artwork and screen layout. Built-in keeps the app's own layout." = "A selected skin always draws its artwork and screen layout. Built-in keeps the app's own layout.";
+"No skin; the app's own screen layout and controls." = "No skin; the app's own screen layout and controls.";
+"Tap a skin to use it in this direction. Built-in keeps the app's own layout." = "Tap a skin to use it in this direction. Built-in keeps the app's own layout.";
+"Delete installed skins" = "Delete installed skins";
+"Remove packages from this device." = "Remove packages from this device.";
+"Deleting a package removes it from this device; games and saves are untouched." = "Deleting a package removes it from this device; games and saves are untouched.";
+"Remove %@ from this device? Games and saves are untouched." = "Remove %@ from this device? Games and saves are untouched.";
+"Some skins could not be imported" = "Some skins could not be imported";
+"Skins" = "Skins";
+"The inbox folder could not be created: %@" = "The inbox folder could not be created: %@";
+"Import a ManicSkin/DeltaSkin package from the Skin management page." = "Import a ManicSkin/DeltaSkin package from the Skin management page.";
 "Import skin…" = "Import skin…";
 "Choose a .manicskin or .deltaskin package." = "Choose a .manicskin or .deltaskin package.";
-"Installed" = "Installed";
-"The skin supplies the control positions and the screen layout." = "The skin supplies the control positions and the screen layout.";
 "Show skin hitboxes (debug)" = "Show skin hitboxes (debug)";
 "Built-in" = "Built-in";
 "Importing…" = "Importing…";
@@ -933,31 +946,19 @@
 "Skin imported" = "Skin imported";
 "Import failed" = "Import failed";
 "Ignored inputs: %@" = "Ignored inputs: %@";
-"Using in %@" = "Using in %@";
 "Not available on this device" = "Not available on this device";
 "Identifier" = "Identifier";
 "Source" = "Source";
 "Imported" = "Imported";
 "Supports" = "Supports";
 "Unsupported inputs" = "Unsupported inputs";
-"Use as control layout" = "Use as control layout";
-"Verify integrity" = "Verify integrity";
 "Check that the installed files still match the import." = "Check that the installed files still match the import.";
 "Delete skin" = "Delete skin";
 "Remove the package from this device." = "Remove the package from this device.";
 "Working…" = "Working…";
 "Import notes" = "Import notes";
-"This skin is no longer installed." = "This skin is no longer installed.";
 "Delete this skin?" = "Delete this skin?";
-"Use in portrait" = "Use in portrait";
-"Use in landscape" = "Use in landscape";
-"Apply this skin's layout when the device is upright." = "Apply this skin's layout when the device is upright.";
-"Apply this skin's layout when the device is sideways." = "Apply this skin's layout when the device is sideways.";
 "This skin has no layout for this direction." = "This skin has no layout for this direction.";
-"Skin is complete" = "Skin is complete";
-"Skin needs attention" = "Skin needs attention";
-"Every installed file matches the import." = "Every installed file matches the import.";
-"Verify failed" = "Verify failed";
 "Skin deleted" = "Skin deleted";
 "The package was removed from this device." = "The package was removed from this device.";
 "Delete failed" = "Delete failed";
@@ -976,7 +977,6 @@
 "The skins folder has reached its limit. Delete a skin first." = "The skins folder has reached its limit. Delete a skin first.";
 "%ld skin(s)" = "%ld skin(s)";
 
-"Skin details" = "Skin details";
 "Top screen" = "Top screen";
 "Bottom screen" = "Bottom screen";
 "Screen layout and screen rotation are controlled by the active skin." = "Screen layout and screen rotation are controlled by the active skin.";
@@ -1230,7 +1230,6 @@
 "Device clock follows this device; simulated clock is a fixed time you choose." = "Device clock follows this device; simulated clock is a fixed time you choose.";
 "The clock is read when a game loads; a running game keeps its start time." = "The clock is read when a game loads; a running game keeps its start time.";
 "Six hex bytes, e.g. 40:F4:07:00:00:01. An invalid value keeps the previous MAC." = "Six hex bytes, e.g. 40:F4:07:00:00:01. An invalid value keeps the previous MAC.";
-"Removes the package from this device; games and saves are untouched." = "Removes the package from this device; games and saves are untouched.";
 "Applies in portrait; the landscape layout stays on the Screen layout page." = "Applies in portrait; the landscape layout stays on the Screen layout page.";
 "Only for this game; Use global rows fall back to the global settings." = "Only for this game; Use global rows fall back to the global settings.";
 "DLC adds data, never code; changes apply on the next game launch." = "DLC adds data, never code; changes apply on the next game launch.";

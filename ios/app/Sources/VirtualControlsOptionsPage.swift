@@ -17,7 +17,7 @@
 //  unreachable). Its first card keeps the 0.4.1 in-game "Edit layout" entry (the
 //  vector control editor), so the ControlLayoutEditorView stays reachable from
 //  the normal UI. The existing ControlVisibilitySheet (per-control hide toggles)
-//  and SkinSettingsView (skin import/selection) are reused unchanged, so every
+//  and SkinSettingsView (skin management) are reused unchanged, so every
 //  setting keeps its old behaviour and Localizable.strings keys.
 //
 
@@ -229,7 +229,7 @@ struct VirtualControlsOptionsPage: View {
         } label: {
             HStack(spacing: iconTitleSpacing) {
                 iconTile("paintpalette.fill", tint: tintGreen)
-                Text(L10n.tr("Controller skins"))
+                Text(L10n.tr("Skin management"))
                     .font(.body)
                     .foregroundStyle(primaryText)
                     .lineLimit(1)

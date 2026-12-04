@@ -920,14 +920,27 @@
 
 
 /* Controller skins (0.3.3) */
-"Controller skins" = "控制器皮肤";
-"Controller skin" = "控制器皮肤";
-"Import ManicSkin/DeltaSkin packages and use their control layout and artwork." = "导入 ManicSkin/DeltaSkin 皮肤包，使用其按键布局与美术。";
 "No skins installed." = "尚未安装皮肤。";
+"Skin management" = "皮肤管理";
+"Screen directions" = "屏幕方向";
+"Manage" = "管理";
+"Portrait skin" = "竖屏皮肤";
+"Landscape skin" = "横屏皮肤";
+"Choose the skin used when the device is upright." = "选择设备竖放时使用的皮肤。";
+"Choose the skin used when the device is sideways." = "选择设备横放时使用的皮肤。";
+"A selected skin always draws its artwork and screen layout. Built-in keeps the app's own layout." = "选中皮肤后始终绘制其美术与屏幕布局；内置则使用 App 自带布局。";
+"No skin; the app's own screen layout and controls." = "不使用皮肤，使用 App 自带的屏幕布局与控件。";
+"Tap a skin to use it in this direction. Built-in keeps the app's own layout." = "点选皮肤即可用于该方向；内置则使用 App 自带布局。";
+"Delete installed skins" = "删除已安装皮肤";
+"Remove packages from this device." = "从此设备移除皮肤包。";
+"Deleting a package removes it from this device; games and saves are untouched." = "删除皮肤包只影响此设备，不会改动游戏与存档。";
+"Remove %@ from this device? Games and saves are untouched." = "从此设备移除「%@」？游戏与存档不受影响。";
+"Some skins could not be imported" = "部分皮肤无法导入";
+"Skins" = "皮肤";
+"The inbox folder could not be created: %@" = "无法创建收件箱目录：%@";
+"Import a ManicSkin/DeltaSkin package from the Skin management page." = "请在皮肤管理页导入 ManicSkin/DeltaSkin 包。";
 "Import skin…" = "导入皮肤…";
 "Choose a .manicskin or .deltaskin package." = "选择 .manicskin 或 .deltaskin 皮肤包。";
-"Installed" = "已安装";
-"The skin supplies the control positions and the screen layout." = "皮肤提供控件位置与屏幕布局。";
 "Show skin hitboxes (debug)" = "显示皮肤命中框（调试）";
 "Built-in" = "内置";
 "Importing…" = "正在导入…";
@@ -935,31 +948,19 @@
 "Skin imported" = "皮肤已导入";
 "Import failed" = "导入失败";
 "Ignored inputs: %@" = "忽略的输入：%@";
-"Using in %@" = "用于 %@";
 "Not available on this device" = "此设备不可用";
 "Identifier" = "标识符";
 "Source" = "来源";
 "Imported" = "导入时间";
 "Supports" = "支持";
 "Unsupported inputs" = "不支持的输入";
-"Use as control layout" = "用作按键布局";
-"Verify integrity" = "验证完整性";
 "Check that the installed files still match the import." = "检查已安装文件是否与导入时一致。";
 "Delete skin" = "删除皮肤";
 "Remove the package from this device." = "从本机移除该皮肤包。";
 "Working…" = "处理中…";
 "Import notes" = "导入说明";
-"This skin is no longer installed." = "该皮肤已不再安装。";
 "Delete this skin?" = "删除该皮肤？";
-"Use in portrait" = "竖屏使用";
-"Use in landscape" = "横屏使用";
-"Apply this skin's layout when the device is upright." = "设备竖直时使用该皮肤布局。";
-"Apply this skin's layout when the device is sideways." = "设备横放时使用该皮肤布局。";
 "This skin has no layout for this direction." = "该皮肤没有此方向的布局。";
-"Skin is complete" = "皮肤完整";
-"Skin needs attention" = "皮肤需要检查";
-"Every installed file matches the import." = "所有已安装文件都与导入时一致。";
-"Verify failed" = "验证失败";
 "Skin deleted" = "皮肤已删除";
 "The package was removed from this device." = "该皮肤包已从本机移除。";
 "Delete failed" = "删除失败";
@@ -978,7 +979,6 @@
 "The skins folder has reached its limit. Delete a skin first." = "皮肤目录已达上限，请先删除一个皮肤。";
 "%ld skin(s)" = "%ld 个皮肤";
 
-"Skin details" = "皮肤详情";
 "Top screen" = "上屏";
 "Bottom screen" = "下屏";
 "Screen layout and screen rotation are controlled by the active skin." = "屏幕布局与屏幕旋转由当前皮肤控制。";
@@ -1232,7 +1232,6 @@
 "Device clock follows this device; simulated clock is a fixed time you choose." = "设备时钟跟随本机；模拟时钟是你选定的固定时间。";
 "The clock is read when a game loads; a running game keeps its start time." = "游戏加载时读取时钟；运行中的游戏保持启动时的时间。";
 "Six hex bytes, e.g. 40:F4:07:00:00:01. An invalid value keeps the previous MAC." = "6 个十六进制字节，例如 40:F4:07:00:00:01。无效值会保留原 MAC。";
-"Removes the package from this device; games and saves are untouched." = "从本机移除该包；游戏和存档不受影响。";
 "Applies in portrait; the landscape layout stays on the Screen layout page." = "仅在竖屏生效；横屏布局仍在“屏幕布局”页。";
 "Only for this game; Use global rows fall back to the global settings." = "仅对本游戏生效；“使用全局”项回退到全局设置。";
 "DLC adds data, never code; changes apply on the next game launch." = "DLC 只增加数据，不增加代码；修改在下次启动游戏时生效。";

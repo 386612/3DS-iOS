@@ -12,6 +12,7 @@ struct ControllerSkinTestsMain {
         runControllerSkinTests()
         runArchiveAndStoreTests()
         runSkinThumbnailTests()
+        runSkinImportDirectoryTests()
         exit(tests.finish())
     }
 }

@@ -104,7 +104,7 @@ targets:
         # validates the ZIP/info.json itself (untrusted input).
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.kratos.3ds2apple.skin
-            UTTypeDescription: Controller skin
+            UTTypeDescription: Skin package
             UTTypeConformsTo:
               - public.data
             UTTypeTagSpecification:
@@ -112,11 +112,17 @@ targets:
                 - deltaskin
                 - manicskin
         CFBundleDocumentTypes:
-          - CFBundleTypeName: Controller skin
+          - CFBundleTypeName: Skin package
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - com.kratos.3ds2apple.skin
+        # Launcher deep link: 3ds2apple://settings/skin opens the Skin management
+        # page after the launcher pushed packages into Documents/Skin Imports.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.kratos.3ds2apple
+            CFBundleURLSchemes:
+              - 3ds2apple
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
