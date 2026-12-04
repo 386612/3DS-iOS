@@ -84,6 +84,8 @@ targets:
           - "-lzakuro_ios"
           - "-Wl,-u,_zk_register_gamepack"
           - "-Wl,-exported_symbol,_zk_register_gamepack"
+          - "-Wl,-exported_symbol,_zk_registered_gamepack_title_id"
+          - "-Wl,-exported_symbol,_zk_unregister_gamepack"
     # Info.plist rooted at a gitignored path so any build (including custom
     # iOS Simulator builds that reuse this spec) resolves it as
     # <project>/build/Info.plist.
