@@ -47,11 +47,15 @@
 
 ## 0.5.2（Plan A，质量优先；下个发布版本）
 
-- [in_progress] qa task-133：15 款 ROM 兼容性矩阵 + KBR 1–2 分钟后掉帧专项（fps/内存/thermal/syslog 时间序列）
+- [in_progress] qa task-133：兼容性矩阵 5/11（4 PASS 短测 + KBR FAIL long-run）；其余 6 款待续建 GamePack
+- [in_progress] qa task-142：KBR 热降频/充电/Low Power A/B 对照
+- [in_progress] gpu task-141：KBR 长时掉帧根因（CPU run 2.6→25.5ms、GPU 稳定；shell 构建后接）
 - [x] gpu task-134（已合并）：崩溃/兼容性 triage 管线（scripts/triage/crash-triage.py、字段表、隐私规则）
 - [x] ios-controls task-135（已合并）：皮肤 animation/sound/filters/debug hitbox/iPad splitView/统一窗口 stage；VM 预检中（task-138）
 - [ ] qa：WDA 输入自动化补强（把相机/金手指/Amiibo 页等人工项变成可回归）
-- [in_progress] gpu task-138：合并后 VM 编译+三套单测预检（不建 shell/不改版本）
-- [in_progress] ios-controls task-139：删除皮肤 Behaviour 区（使用皮肤美术/已用存储/皮肤布局），默认启用美术/音效
+- [x] gpu task-138：VM 预检全绿（xcodebuild 0 error；Settings 63/Skin 100/Artwork 26）
+- [in_progress] gpu task-140：0.5.2-beta1 shell 已构建并 pin（7,924,789 B / 0312e2c4…）；launcher task-143 正在构建 beta1 三平台资产
+- [x] ios-controls task-139（已合并）：删除皮肤 Behaviour 区，默认启用美术/音效
+- [x] ios-ui task-144（已合并）：皮肤 artwork 过期提示/注释改为“先打开切换控制再编辑默认按钮”
 - [ ] 0.5.2 beta 构建/QA 验收（等预检 + qa 矩阵结果）
 
