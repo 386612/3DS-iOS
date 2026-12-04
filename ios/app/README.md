@@ -483,7 +483,7 @@ that project's GPL code/text is not used (reference only).
   a copied button mapping) live in the in-game menu's Per-Application Settings
   page; anything set to Use global follows the Gamepad page.
 - **Graphics**: render resolution 1×–4× with the exact pixel caption and a
-  **Requires restart** line (the guest 3D renderer's internal scale is read when a
+  **Requires restarting the game** line (the guest 3D renderer's internal scale is read when a
   system loads, so a change takes effect after restarting the app),
   **Screen aspect** (Fit / 4:3 / Stretch, `settings.screenAspect`) and
   **Integer scaling** (`settings.integerScale`, whole-console-pixel nearest
@@ -550,14 +550,14 @@ running game.
 | Portrait screen layout | Default (default) / Original / Custom layout | The separate **portrait** choice, selected from its own radio picker. **Default** is the top-full-width presenter arrangement (upper 400x240 above the lower screen scaled to 400x300, ABI 7); **Original** uses the presenter's native stack; both apply immediately. **Custom layout** uses the numeric custom rectangles on the readback path and applies from the next game load. |
 | Custom layouts | Landscape custom layout / Portrait custom layout | Each row opens a numeric page for that direction: sections **Upper screen** and **Lower screen**, each with **X position**, **Y position**, **Width** and **Height** as integer percentages of the game view (0–100). The page edits the existing `CustomScreenLayout` archive (archive version 3; older archives migrate on read) and applies from the next game load; **Edit by dragging** opens the full-screen drag editor for the same direction. The shipped defaults are the placements measured from the reference screenshots. |
 | Rotate screen clockwise | off / on | Immediately. Turns the screens inside their area, e.g. the stacked console becomes two columns (480×400) a quarter turn clockwise. The touchscreen is mapped back into the screen's own pixels; the same stored switch is shown in the in-game menu. |
-| Resolution | 1× / 2× / 3× / 4× | The presenter's drawable is the arrangement's own pixels times the factor and CoreAnimation scales it to the screen; the swapchain is resized through `zk_presenter_resize` at once. The internal resolution the host-GPU 3D renderer draws at is set with `zk_set_render_scale` and read when a system loads, so a running game keeps its old internal scale until it is reloaded or restarted. The software renderer always draws at 1×; higher factors cost GPU time and memory. The caption under the picker follows the selection and states its pixel size. The row shows only **Requires restart**; the guest 3D renderer's internal scale is read when a system loads, so a change takes effect after restarting the app. |
+| Resolution | 1× / 2× / 3× / 4× | The presenter's drawable is the arrangement's own pixels times the factor and CoreAnimation scales it to the screen; the swapchain is resized through `zk_presenter_resize` at once. The internal resolution the host-GPU 3D renderer draws at is set with `zk_set_render_scale` and read when a system loads, so a running game keeps its old internal scale until it is reloaded or restarted. The software renderer always draws at 1×; higher factors cost GPU time and memory. The caption under the picker follows the selection and states its pixel size. The row shows only **Requires restarting the game**; the guest 3D renderer's internal scale is read when a system loads, so a change takes effect after restarting the app. |
 | Screen direction | Auto / Portrait / Landscape | Immediately: the app restricts the supported orientations and asks the window scene to rotate. The in-game layout reflows for portrait/landscape. iOS still decides in some situations (for example during a phone call). |
 
 **Round-4 display cleanup.** The **Aspect ratio** (画面比例) and **Integer
 scaling** rows are gone: the layout presets are GPU presenter arrangements that
 do not use those readback knobs, and only the Custom layouts still place each
 screen natively inside its rectangle. The **Resolution** setting remains; its row
-carries only a **Requires restart** line — the runtime's internal 3D scale is read
+carries only a **Requires restarting the game** line — the runtime's internal 3D scale is read
 when a system loads, so a change takes effect after restarting the app.
 The old stored aspect/integer keys are kept but ignored.
 
@@ -1016,7 +1016,7 @@ localized.
   button can never be hidden). The in-game menu keeps the
   same z-order above the picture, the controls and the HUD.
 - The in-game menu's **Landscape screen layout** page and **Settings → Graphics** both show the
-  **Resolution** row with only a **Requires restart** line: the guest 3D renderer's
+  **Resolution** row with only a **Requires restarting the game** line: the guest 3D renderer's
   internal scale is read when a system loads, so a change takes effect after
   restarting the app.
 - The picture box is top-aligned in the game view: portrait shows the console
