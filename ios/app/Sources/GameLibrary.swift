@@ -9,9 +9,6 @@
 //  - the game data (the user's decrypted ROM + GameInfo.json) is pushed into
 //    Documents/Games/<TITLEID>/ after the install and stays there across app
 //    updates. LiveContainer entries are synthesized from this manifest.
-//  - the game data (the user's decrypted ROM + GameInfo.json) is pushed into
-//    Documents/Games/<TITLEID>/ after the install and stays there across app
-//    updates.
 //
 //  This type reads the bundle catalog, discovers external LiveContainer packs,
 //  joins entries with the pushed game data found by InstalledGame.swift, and
