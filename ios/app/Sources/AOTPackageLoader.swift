@@ -296,6 +296,41 @@ final class AOTPackageLoader {
         return unsafeBitCast(symbol, to: type)
     }
 
+    /// Builds a transient catalog entry for a pushed game whose matching
+    /// GamePack is present in LiveContainer. This lets a ROM and its AOT dylib
+    /// be added without rebuilding GameCatalog.json into the IPA.
+    static func externalCatalogEntry(for installed: InstalledGame) -> GameCatalogGame? {
+        let titleID = installed.titleID.uppercased()
+        guard normalizedExternalTitleID(titleID),
+              installed.manifest?.aot ?? true,
+              liveContainerPackageIsAvailable(titleID: titleID) else {
+            return nil
+        }
+        let manifest = installed.manifest
+        return GameCatalogGame(
+            titleID: titleID,
+            displayName: installed.localizedDisplayName
+                ?? manifest?.trimmedDisplayName
+                ?? titleID,
+            productCode: manifest?.productCode,
+            aot: true,
+            aotVersion: manifest?.aotVersion ?? 1,
+            packFile: "LiveContainer/GamePacks/GamePack-\\(titleID).dylib.disabled",
+            romFile: nil,
+            packABIVersion: manifest?.packABIVersion ?? Int(hostABIVersion),
+            registrationSymbol: manifest?.registrationSymbol,
+            coverFile: nil,
+            notes: manifest?.notes
+        )
+    }
+
+    private static func normalizedExternalTitleID(_ value: String) -> Bool {
+        guard value.count == 16 else { return false }
+        return value.unicodeScalars.allSatisfy {
+            (48...57).contains($0.value) || (65...70).contains($0.value)
+        }
+    }
+
     private static func liveContainerPackageIsAvailable(titleID: String) -> Bool {
         typealias ExistsFunction = @convention(c) (UnsafePointer<CChar>) -> Int32
         guard let exists = liveContainerFunction("lc_gamepack_is_available", as: ExistsFunction.self) else {
