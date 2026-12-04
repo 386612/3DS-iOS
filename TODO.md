@@ -45,12 +45,13 @@
 - [x] 字体文档/许可残留清理（task-136，docs，已合并）：NOTICE/THIRD_PARTY/licenses/docs/media-kit；App 本地化过期键交 ios-ui task-137
 - [x] 游戏内菜单黑块删除（task-132，已合并）：去掉菜单上滑时背景 dim 层，保留点按外部关闭
 
-## 0.5.3（Plan A，质量优先）
+## 0.5.2（Plan A，质量优先；下个发布版本）
 
 - [in_progress] qa task-133：15 款 ROM 兼容性矩阵 + KBR 1–2 分钟后掉帧专项（fps/内存/thermal/syslog 时间序列）
 - [x] gpu task-134（已合并）：崩溃/兼容性 triage 管线（scripts/triage/crash-triage.py、字段表、隐私规则）
 - [x] ios-controls task-135（已合并）：皮肤 animation/sound/filters/debug hitbox/iPad splitView/统一窗口 stage；VM 预检中（task-138）
 - [ ] qa：WDA 输入自动化补强（把相机/金手指/Amiibo 页等人工项变成可回归）
 - [in_progress] gpu task-138：合并后 VM 编译+三套单测预检（不建 shell/不改版本）
-- [ ] 0.5.3 beta 构建/QA 验收（等预检 + qa 矩阵结果）
+- [in_progress] ios-controls task-139：删除皮肤 Behaviour 区（使用皮肤美术/已用存储/皮肤布局），默认启用美术/音效
+- [ ] 0.5.2 beta 构建/QA 验收（等预检 + qa 矩阵结果）
 
