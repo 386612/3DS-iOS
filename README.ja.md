@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/release-v0.5.1-brightgreen" alt="最新リリース: v0.5.1"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/release-v0.5.2-brightgreen" alt="最新リリース: v0.5.2"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.5.1</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.5.2</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -149,6 +149,7 @@
 - **スキンのアートワーク**——選択したスキンは常に完全な外観を描画します：スキンの背景が画面の周囲に描画され（通常スキンは outputFrame で 2 画面分をくり抜き、半透明オーバーレイスキンは自身のアルファを保ちます）、ゲーム画面はその outputFrame へ正確にストレッチされ（アスペクト不一致は警告のみで補正しません）、スキンの PDF/PNG コントロールアートが通常/選択状態で描画され、サムスティックの knob は見えている内容に基づいて移動します。ManicEMU の切り替えフィールド（spring、selfRetracting、sound）、十字キー方向名、スキンのボタン音も自動で有効になります。スキンの外観がゲーム画面を所有し、スキンを選ぶとアプリの **バーチャルコントロールを表示** はオフになります。スキンが宣言しないコントロールにはアプリのボタンがありません。スキンが外観を担う間は画面の回転・画面の入れ替え・カスタム画面レイアウトは使えません（レイアウト設定は保持され、スキン未選択時に再適用されます）。画面アスペクトと整数スケーリングは無視されます。既定コントロールを移動・サイズ変更するには **バーチャルコントロールを表示** をオンに戻してください：出荷時の既定コントロールが中央に 1 つのクラスタとして表示され、オフに戻すと自動非表示に戻ります。タッチ判定は下画面の outputFrame を使います。
 - **自分のファイルを、この端末の中だけに**——アプリはスキンを同梱せず、ダウンロードも配布も行いません。インポートしたパッケージはアプリ自身のデータコンテナ（iCloud バックアップ対象外）に保存され、インポート時に検証されます（ZIP の安全性、`info.json` スキーマ、1 パッケージ 64 MiB / 展開後 128 MiB / 256 エントリの上限、最大 50 スキン）。一覧にはスキンが対応する端末（iPhone / iPad）が表示され、方向ごとのレイアウトがないスキンはその方向で有効にできません。画面を覆うスキン項目はタッチ入力を奪わず、未対応・不明なスキン入力は無視されてインポート時の注意に表示されます。インポートするスキンの使用権があることを確認してください。
 
+- **スキンのアニメーション、デバッグ枠、ウィンドウ表示**——ManicSkin のスイッチコントロールは spring アニメーションを再生し（selfRetracting は押している間だけオン）、スキンルートの `sound.caf` を押下時に再生します。バーチャルコントロールオプションにはスキン用ヒット枠デバッグスイッチ（既定オフ、`info.json` の `debug=true` でも有効）があり、項目のヒット枠を重ねて表示します。iPad の Split View、Slide Over、Stage Manager ではスキンの splitView 表現を優先し、スキン描画とアプリの画面プリセットはウィンドウサイズの共通ステージを共有して、全画面でも分割ウィンドウ内でも端まで表示します。スキンが宣言する画面フィルターは readback 描画パスで適用されます（GPU presenter は未対応としてログに記録）。
 ## テクスチャパック
 
 ライブラリカードを右クリック（macOS では同じコンテキストメニュー）すると、テクスチャパック、ゲーム更新、DLC の操作を開けます。カード自体には **ビルド**、**エクスポート**、**削除** だけが残ります。**テクスチャをインポート…** が唯一の入口で、フォルダーまたは `.zip` を選んでからネイティブピッカーを使います。書き込み前にランチャーがソースを検証します——ファイル種別とインポート制限、有効な署名を持つカラー PNG が最低 1 枚、安全な ZIP パス、解析可能な `pack.json`——不合格なら明確なエラーを出して以前のパックを保持します。検証済みパックはゲームごとに保存され、ゲームデータと一緒にプッシュされ、同じメニューから **テクスチャパックを削除**、**テクスチャを再プッシュ**、**カバレッジの詳細** も使えます。アプリは既定でパックを読み込み、対応するのはカラー PNG のみです（DDS/KTX と normal map は無視）。HD 画像は元のテクスチャサイズへダウンサンプルされ、ハッシュが一致したテクスチャだけが置き換わります。パックは自分のローカルデータです。同梱もダウンロードもされず、署名済み IPA にも入りません。使用する権利のあるパックだけを使ってください。
@@ -163,7 +164,7 @@
 
 ## 設定・ゲームパッド・アップデート
 
-アプリの **Settings** は iOS 26/27 の inset-grouped 言語——General、System、Camera、Gamepad、スキン管理、Graphics、Layout、Sound、Debug、Other——を使い、各項目に 2 行の説明があります。ゲーム内メニューも同じ言語で、ネイティブの push/pop サブページを備えます。System と多くの Graphics/Layout 項目はゲーム読み込み時に読み取られ、ページに「**ゲームを再読み込みすると反映されます**」と表示されます。カメラの画像は次回読み込みから反映され、ライブカメラはリアルタイムに更新されます。
+アプリの **Settings** は iOS 26/27 の inset-grouped 言語——General、System、Camera、Gamepad、スキン管理、Graphics、Layout、Sound、Debug、Other——を使い、各項目に 2 行の説明があります。ゲーム内メニューも同じ言語で、ネイティブの push/pop サブページを備えます。System と多くの Graphics/Layout 項目はゲーム読み込み時に読み取られ、ページに「**ゲームを再読み込みすると反映されます**」と表示されます。カメラの画像は次回読み込みから反映され、ライブカメラはリアルタイムに更新されます。 ゲーム内メニューを開いても画面に黒い dim ブロックを描画せず、透明な外側タップ層だけを残します。
 
 - **実行速度** — Default と Turbo はそれぞれ 1×–4×。Run speed limit / Turbo limit をオフにすると上限がなくなり、真に無制限の速度になります（熱・バッテリー・消音の警告は残ります）。早送りは別の 1× / 2× / 4× コントロールです。
 - **アップデートチャンネル** — Stable / Beta チャンネルで GitHub を確認。手動またはバックグラウンド（24 時間に最大 1 回）で確認し、新リリースがあればローカル通知を出します。
@@ -190,6 +191,8 @@
 チートコードは自分で用意する Citra/Azahar テキストファイルで、アプリやランチャーが同梱するものではありません。アプリは `Documents/Cheats/<TITLEID>.txt`（ゲームフォルダーと同じ 16 桁のタイトル ID）から、デスクトップツールと同じ形式——`[name]` 行、任意の `*citra_enabled` 行、その後に `XXXXXXXX YYYYYYYY` コード行——で読み込みます。
 
 - **ゲーム内メニュー → チート** は実行中ゲームのコードを表示し、プレイ中にオン/オフできます。まだチートファイルがない場合、ページには **チートファイルをインポート** だけが表示されます：ファイル App から UTF-8 の `.txt` を選ぶと `Documents/Cheats/<TITLEID>.txt` へコピーされ、コードが表示されて切り替えられるようになります。
+- **ランチャーからのインポート。** ゲームカードの右クリックメニューからも検証済みのチートファイルをインポートできます（チートをインポート… / チートを削除）。ファイル名は `<TITLEID>.txt` である必要があり、アプリと同じ Citra/Azahar 検証を通ったうえで、デプロイ時に `Documents/Cheats/<TITLEID>.txt` へ書き込まれます。インポートしてもコードは自動で有効になりません。
+
 - **データベースは同梱しません。** アプリはコードを同梱もダウンロードもしません——自分で用意したコードだけを使います。ランタイムは最大 128 チート、1 ファイル 256 KiB、1 チート 1024 行まで受け付けます。
 - **データパッチのみ。** ゲーム本体のコードを書き換えるチートは AOT ビルドを遅くしたりオフが必要になったりします。ゲームデータを変更するコードがサポート対象です。使用前にセーブをバックアップしてください。
 
