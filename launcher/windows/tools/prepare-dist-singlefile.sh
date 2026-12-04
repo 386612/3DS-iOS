@@ -343,7 +343,20 @@ if command -v dotnet >/dev/null 2>&1; then
   rm -rf "$CLEAN_LINUX"
   mkdir -p "$CLEAN_LINUX/home"
   cp "$LINUX_PUBLISH/3ds2apple-launcher" "$CLEAN_LINUX/"
-  ( cd "$CLEAN_LINUX" && HOME="$CLEAN_LINUX/home" XDG_DATA_HOME="$CLEAN_LINUX/home/.local/share" \
+  # The clean-run executable is a Linux publish of the Windows Desktop project: its embedded
+  # payload is the Windows payload (Bin/*.exe, plumesign-windows), so the Linux release-payload
+  # check cannot be satisfied from the embedded files. Point the self-test at the real staged
+  # Linux payload when available (strict payload check); otherwise SelfTest reports the
+  # Windows payload as a cross-platform WARN and does not fail the packaging gate.
+  CLEAN_DIST=""
+  if [ -x "$OUTPUT_ROOT/3ds2apple-launcher-linux-x64/Bin/3ds2apple-pack" ] \
+     && [ -f "$OUTPUT_ROOT/3ds2apple-launcher-linux-x64/ThirdParty/Impactor/plumesign-linux-x86_64" ]; then
+    CLEAN_DIST="$OUTPUT_ROOT/3ds2apple-launcher-linux-x64"
+    echo "[single] clean-folder self-test: Linux release payload staged at $CLEAN_DIST (strict payload check)"
+  else
+    echo "[single] clean-folder self-test: no Linux release payload staged; the extracted Windows payload is checked as cross-platform WARN"
+  fi
+  ( cd "$CLEAN_LINUX" && THREEDS2APPLE_DIST="${CLEAN_DIST:-}" HOME="$CLEAN_LINUX/home" XDG_DATA_HOME="$CLEAN_LINUX/home/.local/share" \
       DOTNET_CLI_TELEMETRY_OPTOUT=1 ./3ds2apple-launcher --self-test > self-test.log 2>&1 ) || true
   echo "----- clean-folder self-test (payload extraction, Linux host) -----"
   tail -45 "$CLEAN_LINUX/self-test.log"

@@ -449,11 +449,17 @@ public static class SelfTest
             // 9. Optional pinned signing bundle (present in a distribution, absent in dev).
             if (LauncherPlatform.IsLinux)
             {
+                var windowsPayload = DistributionLayout.HasWindowsPayload(distribution.Root);
                 var plumePath = locator.FindPlumeSign();
                 if (plumePath is null)
                 {
-                    Line("FAIL", "plumesign (official Linux CLI)",
-                        "plumesign-linux-x86_64 is not staged — put it in ThirdParty/Impactor (sha256 pinned in launcher/linux/vendor/PINS.json).");
+                    // A Windows-packaged launcher published for the Linux clean-folder check carries
+                    // the Windows payload by design; do not report its missing Linux signer as a
+                    // failure. A real Linux release payload still fails strictly below.
+                    Line(windowsPayload ? "WARN" : "FAIL", "plumesign (official Linux CLI)",
+                        windowsPayload
+                            ? "not staged: this clean-run extracted a Windows payload on a Linux host (cross-platform check; the Linux release payload is verified by launcher/linux/build-linux.sh)"
+                            : "plumesign-linux-x86_64 is not staged — put it in ThirdParty/Impactor (sha256 pinned in launcher/linux/vendor/PINS.json).");
                 }
                 else
                 {
@@ -482,12 +488,21 @@ public static class SelfTest
                     distribution.Root, relative.Replace('/', Path.DirectorySeparatorChar)));
                 var missingLinux = DistributionLayout.LinuxExpectedRelativePaths.Where(path => !Exists(path)).ToList();
                 var anyLinux = DistributionLayout.LinuxExpectedRelativePaths.Any(Exists);
-                Line(missingLinux.Count == 0 ? "PASS" : anyLinux ? "FAIL" : "WARN", "Linux release payload",
+                var windowsPayload = DistributionLayout.HasWindowsPayload(distribution.Root);
+                var status = missingLinux.Count == 0
+                    ? "PASS"
+                    : windowsPayload
+                        ? "WARN"
+                        : anyLinux ? "FAIL" : "WARN";
+                Line(status, "Linux release payload",
                     missingLinux.Count == 0
                         ? DistributionLayout.LinuxExpectedRelativePaths.Count + " payload files present (shell, plumesign, pack, devpush, licences)"
-                        : anyLinux
-                            ? "missing: " + string.Join(", ", missingLinux)
-                            : "not staged (developer build; run launcher/linux/build-linux.sh --payload)");
+                        : windowsPayload
+                            ? "Windows distribution payload on a Linux host (cross-platform clean-run); Linux-only files are not applicable: "
+                              + string.Join(", ", missingLinux)
+                            : anyLinux
+                                ? "missing: " + string.Join(", ", missingLinux)
+                                : "not staged (developer build; run launcher/linux/build-linux.sh --payload)");
             }
             else if (!distribution.HasEmbeddedPayload)
             {
