@@ -432,8 +432,7 @@ struct ContentView: View {
         let blockPath = status.isValid
             ? ConsoleFontFileStore.fileURL(documents: documents).path
             : nil
-        SharedFontSupport.configure(language: .automatic,
-                                    consoleFontBlockPath: blockPath,
+        SharedFontSupport.configure(consoleFontBlockPath: blockPath,
                                     consoleFontBlockEnabled: status.isValid)
     }
 

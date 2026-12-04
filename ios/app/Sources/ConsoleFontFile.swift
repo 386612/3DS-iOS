@@ -5,10 +5,10 @@
 //  0.5.0 final: the user's own 3DS shared font block (shared_font.bin).
 //
 //  A retail console keeps its shared font as a CFNU block in NAND
-//  (sysdata/shared_font.bin); the runtime normally builds the shared font from
-//  the bundled Noto subsets, but a user can drop the console's own block on the
-//  device to get every glyph the console has (needed by some Chinese fan
-//  translations). The app only copies the user's file, never ships one:
+//  (sysdata/shared_font.bin); without it the runtime uses its built-in character
+//  set. A user can drop the console's own block on the device to get every glyph
+//  the console has (needed by some Chinese fan translations). The app only
+//  copies the user's file, never ships one:
 //  Documents/Fonts/shared_font.bin, with the console's own 3,145,728-byte dump
 //  format:
 //    0x00 u32 status   == 2
@@ -124,8 +124,8 @@ enum ConsoleFontFileStore {
         }
     }
 
-    /// Deletes Documents/Fonts/shared_font.bin; the bundled font is used after
-    /// the next app launch (the caller turns the setting off).
+    /// Deletes Documents/Fonts/shared_font.bin; the runtime's built-in
+    /// character set is used after the next app launch.
     @discardableResult
     static func remove(documents: URL) -> String? {
         let url = fileURL(documents: documents)

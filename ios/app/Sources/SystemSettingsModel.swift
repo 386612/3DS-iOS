@@ -491,67 +491,6 @@ enum SystemProfile {
     }
 }
 
-// MARK: - Shared font (0.5.0 final)
-
-/// The character set of the bundled shared font the console's own text uses
-/// (0.5.0 final). The runtime exposes the console's shared font (home menu,
-/// applets and titles draw with it); on a phone there is no console font, so the
-/// app bundles OFL subsets and picks one by language:
-/// - Japanese: JIS X 0208 subset (Noto Sans JP).
-/// - Simplified Chinese: GB2312 subset (Noto Sans SC), for Chinese fan
-///   translations that draw simplified Chinese through the shared font.
-/// The value becomes the runtime's ZAKURO_SHARED_FONT_LANG before the app loads
-/// a game; the runtime reads it once per app launch, so a change applies after
-/// the app is restarted.
-enum SharedFontLanguage: String, Codable, CaseIterable, Identifiable {
-    /// The shipped default: follow the system/App language. Chinese systems use
-    /// the Simplified Chinese bundled font, Japanese systems the Japanese one;
-    /// every other language uses Japanese (the console default).
-    case automatic = "auto"
-    case japanese = "jp"
-    case simplifiedChinese = "sc"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .automatic: return L10n.tr("Automatic")
-        case .japanese: return L10n.tr("Japanese")
-        case .simplifiedChinese: return L10n.tr("Simplified Chinese")
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .automatic:
-            return L10n.tr("Uses Simplified Chinese on Chinese systems and Japanese otherwise.")
-        case .japanese:
-            return L10n.tr("The console's own text uses the JIS X 0208 Japanese character set.")
-        case .simplifiedChinese:
-            return L10n.tr("The GB2312 Chinese character set, for Chinese fan translations.")
-        }
-    }
-
-    /// The language the runtime should use for this setting. Automatic follows
-    /// the first system/App language: zh* -> Simplified Chinese, everything else
-    /// (including ja*) -> Japanese.
-    static func systemLanguageIdentifiers() -> [String] {
-        Locale.preferredLanguages
-    }
-
-    func resolved(systemLanguageIdentifiers: [String] = SharedFontLanguage.systemLanguageIdentifiers())
-        -> SharedFontLanguage {
-        guard self == .automatic else { return self }
-        guard let identifier = systemLanguageIdentifiers
-            .first(where: { !$0.isEmpty })?
-            .lowercased() else {
-            return .japanese
-        }
-        if identifier.hasPrefix("zh") { return .simplifiedChinese }
-        return .japanese
-    }
-}
-
 // MARK: - Texture sampling
 
 /// The global texture sampler override, the value zk_set_texture_sampling()

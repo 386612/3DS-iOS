@@ -46,14 +46,17 @@ struct SystemSettingsPage: View {
                 Text("Emulation")
             }
 
-            // Minimal font section: import/uninstall only. The built-in fonts
-            // follow the system language automatically (internal Automatic
-            // resolution); an imported shared_font.bin is used while valid and
-            // uninstalling it falls back to the bundled fonts. No language/status/
-            // explanation rows are shown.
+            // Minimal font section: import/uninstall only. The runtime's
+            // built-in character set is the default; a valid user
+            // shared_font.bin is used instead while present, and uninstalling it
+            // returns to the built-in character set. No bundled fonts and no
+            // language selection exist.
             Section {
                 SettingsActionRow(
                     title: "Import font file",
+                    description: hasConsoleFontFile
+                        ? nil
+                        : "Not imported (using the built-in character set).",
                     systemImage: "square.and.arrow.down",
                     identifier: "settings-console-font-import"
                 ) {
@@ -64,7 +67,7 @@ struct SystemSettingsPage: View {
                 if hasConsoleFontFile {
                     SettingsActionRow(
                         title: "Uninstall font file",
-                        description: "Use the built-in fonts again.",
+                        description: "Use the built-in character set again.",
                         systemImage: "trash",
                         identifier: "settings-console-font-remove"
                     ) {
@@ -367,8 +370,7 @@ struct SystemSettingsPage: View {
         let path = status.isValid
             ? ConsoleFontFileStore.fileURL(documents: StorageInspector.documentsURL).path
             : nil
-        SharedFontSupport.configure(language: .automatic,
-                                    consoleFontBlockPath: path,
+        SharedFontSupport.configure(consoleFontBlockPath: path,
                                     consoleFontBlockEnabled: status.isValid)
     }
 
