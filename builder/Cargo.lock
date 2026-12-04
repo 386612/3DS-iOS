@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "builder-core"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "crc32fast",
  "flate2",
