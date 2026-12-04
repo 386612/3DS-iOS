@@ -30,3 +30,8 @@
 - 任何 tag/Release/上传/替换资产必须先得到用户明确同意。
 - 公开文本不出现商业游戏名；ROM/纹理/用户数据不入 git。
 - 清理前先读 .internal/PROJECT-FILES.md 的永不删除清单。
+
+## 已排除 / 不实现（reference emulator 对照记录）
+
+- 不内置 Cheat code manager：金手指仅用户自备 txt（启动器导入 + App 读取），不下载/不内置代码库。
+- 不实现 Network/本地联机、LLE、CPU JIT、CPU 频率、3D 立体、AirPlay 副屏、纹理滤镜（Anime4K/xBRZ 等）、Artic Base、3GX/RPC、唯一数据主机类型等（reference emulator 的对应项不纳入本产品）。
