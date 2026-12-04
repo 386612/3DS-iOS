@@ -45,12 +45,12 @@
 - [x] 字体文档/许可残留清理（task-136，docs，已合并）：NOTICE/THIRD_PARTY/licenses/docs/media-kit；App 本地化过期键交 ios-ui task-137
 - [x] 游戏内菜单黑块删除（task-132，已合并）：去掉菜单上滑时背景 dim 层，保留点按外部关闭
 
-## 0.5.2（发布物已就绪，待批准 tag/Release）
+## 0.5.2 已发布（2026-12-04）
 
 - [x] 最终 shell 8ff8f323…（7,888,376 B，Info 0.5.2/1/0.5.2）；三资产 Win 154,927,115 / mac 6,574,741 / Linux 205,628,446；verify 34/0/0
 - [x] 文档/站点/媒体包 0.5.2 已填最终数字；release notes release-notes-0.5.2.md；Pages 部署中
 - [x] 最终 UI-final shell 012958e2…（7,901,111 B）/ 三资产 154,944,643 / 6,574,756 / 205,644,367；verify 34/0/0；qa final2 无 FAIL；Pages/CI success
-- [ ] **等用户批准 tag v0.5.2 + GitHub Release + 上传三资产**；批准后清理 v0.5.1/旧证据并更新发布记录
+- [x] tag v0.5.2 + GitHub Release + 三资产已上传（Latest）；本机 v0.5.1/旧证据已清；Pages/CI success
 
 - [in_progress] qa task-133：兼容性矩阵 5/11（4 PASS 短测 + KBR FAIL long-run）；其余 6 款待续建 GamePack
 - [x] qa task-142（完成）：第二款 title-A 稳定 61fps → KBR 特有；相机/锁屏/HUD/GPU/audio/内存/AOT 排除
@@ -71,3 +71,12 @@
 - **KBR 长时性能退化（已知/未修复）**：guest cycles/frame 恒 4.48M，host run 5.7→33ms；已排除相机/锁屏/PerfRestricted/GPU/audio/IO/内存/AOT/通用热；候选 guest thread table/调度 O(n)、HLE/cache、局部热。诊断 patch 在 gpu-kbr-diag fb0831c，待 launcher 可部署路径后加 host CPU/thread/HLE + App thermalState，再修 scheduler/cache 或 thermal-aware 30fps。
 
 - **内部分辨率即时生效（方案 A）**：运行中动态重建 render target/pipeline（保留 emulation 状态），实现设置后无需重启游戏；先由 gpu 做 1 天可行性/风险评估（Vulkan/MoltenVK 纹理/framebuffer/pipeline/深度缓冲重建与首帧卡顿），确认工作量后再排期。0.5.2 保持「需重启游戏生效」。
+
+
+## 0.5.3（规划中，详见 .internal/0.5.3-plan.md）
+
+- [ ] P0 KBR 长时性能根因/修复（gpu+qa，launcher deploy harness 诊断 + thermalState）
+- [ ] P0 内部分辨率即时生效方案 A 可行性（gpu，1 天评估）
+- [ ] P0 兼容性矩阵收尾（qa+gpu，11 base/3 update/1 DLC，长时/内存/jetsam）
+- [ ] P1 WDA 自动化补强（qa+ios-ui）、Amiibo 游戏内扫描验证（gpu+qa）
+- [ ] 0.5.3 beta/发布门；tag/Release 需用户批准
