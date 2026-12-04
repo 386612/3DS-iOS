@@ -54,10 +54,9 @@ enum ShellRuntime {
     /// Zakuro runtime with patches 0001-0034: console settings and profile,
     /// per-camera pictures and live camera frames, amiibo nfc:u emulation with
     /// plaintext dumps, New 3DS mode, 10x internal resolution, the 0.5.0
-    /// settings UI and the restored in-game Edit layout entry, plus the OFL
-    /// Japanese and Simplified Chinese shared fonts (NotoSansJP/SC subsets) and
-    /// the OFL text). It also accepts a user-supplied console shared font at
-    /// runtime (never bundled).
+    /// settings UI and the restored in-game Edit layout entry). The shell uses
+    /// the runtime's built-in character set by default, and accepts a
+    /// user-supplied console shared font at runtime (never bundled).
     static let pinnedTemplateBytes: Int64 = 14_444_171
     static let pinnedTemplateSHA256 = "d693caf8a098feb9902725ba571fbe8b6082be5edf3593db10f2a919ea025d1f"
     /// The rebuilt shell identity the launcher is built against. The pinned
