@@ -1349,6 +1349,7 @@
 "Allow camera access for the live camera in Settings." = "请在设置中允许实时摄像头使用相机权限。";
 "Import font file" = "导入字体文件";
 "Uninstall font file" = "卸载字体文件";
-"Use the built-in fonts again." = "重新使用内置字体。";
 "Font file" = "字体文件";
 "Which phone camera this view uses." = "此视图使用的手机摄像头。";
+"Not imported (using the built-in character set)." = "未导入（使用内置字符集）。";
+"Use the built-in character set again." = "重新使用内置字符集。";

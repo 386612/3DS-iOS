@@ -13,7 +13,6 @@ is not vendored here.
 | [amiitool](https://github.com/socram8888/amiitool) | MIT (Copyright (c) 2015-2017 Marcos Del Sol Vives; (c) 2016 javiMaD; (c) 2016 Michael Armbruster) | Amiibo tag crypto reference: the Rust implementation in crates/zakuro-core/src/amiibo.rs (Zakuro patch 0031) ports its tag layout, AES-CTR, SHA256-HMAC and keygen HMAC-DRBG algorithms; source not vendored, algorithm reference only |
 | [Pocket Native](https://github.com/whovian64/pocket-native) v0.6.1 | MIT | Zakuro + 3dsrecomp AOT fork, reference only (not vendored, linked or redistributed): static Linked integration, GLES rendering and per-game profile reference for the iOS port |
 | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) 1.4.2 | Apache-2.0 | Vulkan → Metal compatibility layer for the PICA200 renderer. The pinned ios-arm64 dynamic framework (SHA-256 pinned in the shell template and the macOS launcher) is embedded in the iOS shell template and in the macOS launcher; a build/packaging input, not committed to git. 1.4.2 is the latest release (checked 2026-11-19); no upgrade is needed |
-| [Noto Sans CJK JP + SC](https://github.com/notofonts/noto-cjk) (Noto Sans JP / SC subsets) | SIL OFL-1.1 (Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'; Noto Project Authors) | Glyph source for the emulated console's shared fonts: NotoSansJP-Regular-subset.otf is a locally generated JIS X 0208 subset of Noto Sans CJK JP and NotoSansSC-Regular-subset.otf a GB2312 subset of Noto Sans CJK SC (no glyph outlines changed); both are embedded in the iOS shell template, the upstream font files are not vendored, and the full OFL text is in licenses/noto-sans-jp/OFL.txt |
 | [idevice](https://github.com/jkcoxson/idevice) | MIT | Rust usbmuxd/lockdownd/AFC/installation_proxy client used by tools/devpush (pinned to commit d32c8189c51c2789496b0768039419c3705498c3, the v0.1.68 release, 2026-11-19) |
 | [LLVM/Clang/LLD](https://llvm.org) 23.1.6 | Apache-2.0 WITH LLVM-exception | Local Windows/Linux GamePack cross-builder and the Windows launcher's only build path since 0.1.0 (tools/winbuild); official binaries SHA-256 pinned in tools/winbuild/llvm-manifest.json; no Apple SDK used |
 | [Impactor](https://github.com/claration/impactor) v2.7.3 + plumesign | MIT (Copyright 2025 Samara M) | Official signing/install tool bundled unmodified by the Windows launcher; SHA-256 pinned in launcher/windows/vendor/impactor/PINS.json |
@@ -93,109 +92,6 @@ amiitool (<https://github.com/socram8888/amiitool>) is used as an algorithm
 reference only: its source is not vendored in this repository, and the port
 contains no amiibo keys or tag dumps.
 
-### Noto Sans CJK JP + SC (SIL OFL-1.1)
-
-The emulated console's shared fonts are locally generated subsets of Noto Sans CJK JP
-(`NotoSansJP-Regular-subset.otf`, JIS X 0208, 7,038 characters) and Noto Sans CJK SC
-(`NotoSansSC-Regular-subset.otf`, GB2312, 7,787 characters): only the character sets were
-reduced, no glyph outlines were changed, and both fonts are embedded in the iOS shell template only
-(not distributed as separate release assets). Upstream: <https://github.com/notofonts/noto-cjk>. The
-single OFL text below covers both subsets and is also kept in
-`licenses/noto-sans-jp/OFL.txt`.
-
-Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
-
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is copied below, and is also available with a FAQ at:
-https://scripts.sil.org/OFL
-
-
------------------------------------------------------------
-SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
------------------------------------------------------------
-
-PREAMBLE
-The goals of the Open Font License (OFL) are to stimulate worldwide
-development of collaborative font projects, to support the font creation
-efforts of academic and linguistic communities, and to provide a free and
-open framework in which fonts may be shared and improved in partnership
-with others.
-
-The OFL allows the licensed fonts to be used, studied, modified and
-redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
-redistributed and/or sold with any software provided that any reserved
-names are not used by derivative works. The fonts and derivatives,
-however, cannot be released under any other type of license. The
-requirement for fonts to remain under this license does not apply
-to any document created using the fonts or their derivatives.
-
-DEFINITIONS
-"Font Software" refers to the set of files released by the Copyright
-Holder(s) under this license and clearly marked as such. This may
-include source files, build scripts and documentation.
-
-"Reserved Font Name" refers to any names specified as such after the
-copyright statement(s).
-
-"Original Version" refers to the collection of Font Software components as
-distributed by the Copyright Holder(s).
-
-"Modified Version" refers to any derivative made by adding to, deleting,
-or substituting -- in part or in whole -- any of the components of the
-Original Version, by changing formats or by porting the Font Software to a
-new environment.
-
-"Author" refers to any designer, engineer, programmer, technical
-writer or other person who contributed to the Font Software.
-
-PERMISSION & CONDITIONS
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of the Font Software, to use, study, copy, merge, embed, modify,
-redistribute, and sell modified and unmodified copies of the Font
-Software, subject to the following conditions:
-
-1) Neither the Font Software nor any of its individual components,
-in Original or Modified Versions, may be sold by itself.
-
-2) Original or Modified Versions of the Font Software may be bundled,
-redistributed and/or sold with any software, provided that each copy
-contains the above copyright notice and this license. These can be
-included either as stand-alone text files, human-readable headers or
-in the appropriate machine-readable metadata fields within text or
-binary files as long as those fields can be easily viewed by the user.
-
-3) No Modified Version of the Font Software may use the Reserved Font
-Name(s) unless explicit written permission is granted by the corresponding
-Copyright Holder. This restriction only applies to the primary font name as
-presented to the users.
-
-4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
-Software shall not be used to promote, endorse or advertise any
-Modified Version, except to acknowledge the contribution(s) of the
-Copyright Holder(s) and the Author(s) or with their explicit written
-permission.
-
-5) The Font Software, modified or unmodified, in part or in whole,
-must be distributed entirely under this license, and must not be
-distributed under any other license. The requirement for fonts to
-remain under this license does not apply to any document created
-using the Font Software.
-
-TERMINATION
-This license becomes null and void if any of the above conditions are
-not met.
-
-DISCLAIMER
-THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
-OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
-COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
-DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
-OTHER DEALINGS IN THE FONT SOFTWARE.
 ## Reference only (not linked into this project)
 
 | Component | License | Why it is referenced |

@@ -1347,6 +1347,7 @@
 "Allow camera access for the live camera in Settings." = "Allow camera access for the live camera in Settings.";
 "Import font file" = "Import font file";
 "Uninstall font file" = "Uninstall font file";
-"Use the built-in fonts again." = "Use the built-in fonts again.";
 "Font file" = "Font file";
 "Which phone camera this view uses." = "Which phone camera this view uses.";
+"Not imported (using the built-in character set)." = "Not imported (using the built-in character set).";
+"Use the built-in character set again." = "Use the built-in character set again.";

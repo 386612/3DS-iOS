@@ -19,25 +19,20 @@ struct ThreeDS2AppleApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
-        // The persisted settings are needed first: the shared font language is
-        // one of them and its environment must be set before any load.
+        // The persisted settings are needed first; the optional user font
+        // block environment must be set before any load.
         let launchSettings = AppSettings.shared
-        // 0.5.0 final: point the runtime's shared-font loader at the bundled OFL
-        // fonts before anything can load a game (patch 0035 reads
-        // ZAKURO_SHARED_FONT / ZAKURO_SHARED_FONT_CJK / ZAKURO_SHARED_FONT_LANG
-        // before the first load). The Settings language picks jp or sc; a
-        // missing font warns and keeps the ASCII fallback (missing SC falls back
-        // to JP). The app never crashes for a missing font.
-        // The user's own 3DS shared font block takes priority over the bundled
-        // Noto fonts (gpu patch 0036). Only a validated
-        // Documents/Fonts/shared_font.bin is handed over: a broken or missing
-        // file falls back to the bundled fonts with a warning, never a crash.
+        // The runtime uses its built-in character set for the console's own
+        // text. No Noto font is bundled and no font language is selected; the
+        // only override is the user's own 3DS shared font block (gpu patch
+        // 0036). Only a validated Documents/Fonts/shared_font.bin is handed
+        // over: without it the block variable is unset and the built-in
+        // character set is used, never a crash.
         let consoleFontStatus = ConsoleFontFileStore.status(documents: StorageInspector.documentsURL)
         let consoleFontPath = consoleFontStatus.isValid
             ? ConsoleFontFileStore.fileURL(documents: StorageInspector.documentsURL).path
             : nil
         let sharedFont = SharedFontSupport.configure(
-            language: .automatic,
             consoleFontBlockPath: consoleFontPath,
             consoleFontBlockEnabled: consoleFontStatus.isValid
         )
@@ -106,12 +101,10 @@ struct ThreeDS2AppleApp: App {
         // 0.5.0-beta1: the Debug page's "flush every message" switch applies at
         // once (the log writer checks it per line).
         AppLog.shared.setFlushEachMessage(launchSettings.logFlush)
-        // 0.5.0 final: the shared font the runtime will read for the console's
-        // own text (Japanese or Simplified Chinese). The Settings language picks
-        // the character set; a missing SC font falls back to JP. The diagnostics
-        // report carries the same facts for QA.
+        // The runtime's built-in character set is used unless the user imported
+        // a shared font block. The diagnostics report carries the block state.
         AppLog.log("[3ds2apple] shared font: %@",
-                   SharedFontSupport.diagnosticsLine(language: .automatic))
+                   SharedFontSupport.diagnosticsLine())
         AppLog.log("[3ds2apple] shared font block: %@",
                    ConsoleFontFileStore.diagnosticsLine(enabled: consoleFontStatus.isValid,
                                                         documents: StorageInspector.documentsURL))
