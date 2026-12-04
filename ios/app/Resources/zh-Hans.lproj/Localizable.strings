@@ -938,7 +938,6 @@
 "The inbox folder could not be created: %@" = "无法创建收件箱目录：%@";
 "Import skin…" = "导入皮肤…";
 "Choose a .manicskin or .deltaskin package." = "选择 .manicskin 或 .deltaskin 皮肤包。";
-"Show skin hitboxes (debug)" = "显示皮肤命中框（调试）";
 "Built-in" = "内置";
 "Double-tap to use this skin in this direction." = "轻点两下即可在该方向使用此皮肤。";
 "Importing…" = "正在导入…";

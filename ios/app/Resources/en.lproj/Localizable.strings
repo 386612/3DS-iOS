@@ -936,7 +936,6 @@
 "The inbox folder could not be created: %@" = "The inbox folder could not be created: %@";
 "Import skin…" = "Import skin…";
 "Choose a .manicskin or .deltaskin package." = "Choose a .manicskin or .deltaskin package.";
-"Show skin hitboxes (debug)" = "Show skin hitboxes (debug)";
 "Built-in" = "Built-in";
 "Double-tap to use this skin in this direction." = "Double-tap to use this skin in this direction.";
 "Importing…" = "Importing…";

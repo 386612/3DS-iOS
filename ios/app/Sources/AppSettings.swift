@@ -788,10 +788,6 @@ final class AppSettings: ObservableObject {
     /// The selected skin for the landscape direction, or nil.
     @Published var skinLandscapeIdentifier: String?
 
-    /// Draw the active skin's item hit frames as green rectangles (QA aid).
-    /// info.json debug=true also enables it for that skin.
-    @Published var skinDebugHitFrames: Bool = false
-
     @Published var frameCap: FrameRateCap
 
     /// Show the system Metal Performance HUD (FPS / GPU time / memory) over the
@@ -1458,7 +1454,6 @@ final class AppSettings: ObservableObject {
         // always follow the selected skin; delete the old preference so a user
         // who had turned it off now gets the same behaviour as a fresh install.
         defaults.removeObject(forKey: "UI.skinArtworkEnabled")
-        skinDebugHitFrames = Self.bool(defaults, Keys.skinDebugHitFrames, fallback: false)
     }
 
     /// Stores the current values. Called by the settings UI after a change.
@@ -1577,7 +1572,6 @@ final class AppSettings: ObservableObject {
         } else {
             defaults.removeObject(forKey: Keys.skinLandscapeIdentifier)
         }
-        defaults.set(skinDebugHitFrames, forKey: Keys.skinDebugHitFrames)
         // In-game virtual-control options (per-direction hidden rows since
         // 0.1.6-beta2, global size scales).
         defaults.set(hiddenControlItemsPortrait.map(\.rawValue).sorted(),
@@ -2249,7 +2243,6 @@ final class AppSettings: ObservableObject {
         /// removed in 0.5.2 and is cleaned up in load()).
         static let skinPortraitIdentifier = "UI.skinPortraitIdentifier"
         static let skinLandscapeIdentifier = "UI.skinLandscapeIdentifier"
-        static let skinDebugHitFrames = "UI.skinDebugHitFrames"
         static let skinHiddenDefaultsMigrated = "UI.skinHiddenDefaultsMigrated"
         // Keys already used by earlier builds; kept so existing installs keep
         // their preference.

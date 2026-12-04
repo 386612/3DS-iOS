@@ -94,8 +94,8 @@ audio advances behind it.
   it off. Long-tail format support
   (0.5.3): ManicEMU switch buttons play their spring begin/end animation,
   selfRetracting switches rebound, selected artwork follows the latched state
-  and a package root sound.caf plays on button presses; info.json debug=true or
-  the "Show skin hitboxes" switch outlines the hit frames; DeltaSkin
+  and a package root sound.caf plays on button presses; info.json debug=true
+  outlines the hit frames; DeltaSkin
   screens[].filters are decoded and applied on the readback fallback path only
   (the GPU presenter cannot post-process frames and reports ignoredFilters);
   iPad Split View / Slide Over / Stage Manager prefer the splitView
