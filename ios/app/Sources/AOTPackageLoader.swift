@@ -292,7 +292,7 @@ final class AOTPackageLoader {
     /// Resolve the small C API exported by GamePackLoader.dylib. The tweak is
     /// loaded RTLD_GLOBAL by LiveContainer's TweakLoader.
     private static func liveContainerFunction<T>(_ name: String, as type: T.Type) -> T? {
-        guard let symbol = dlsym(RTLD_DEFAULT, name) else { return nil }
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil }
         return unsafeBitCast(symbol, to: type)
     }
 
