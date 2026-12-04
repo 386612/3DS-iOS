@@ -86,7 +86,7 @@ dependencies = [
 
 [[package]]
 name = "builder-pack"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "builder-core",
  "clap",
