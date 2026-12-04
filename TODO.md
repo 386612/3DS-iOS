@@ -80,3 +80,9 @@
 - [ ] P0 兼容性矩阵收尾（qa+gpu，11 base/3 update/1 DLC，长时/内存/jetsam）
 - [ ] P1 WDA 自动化补强（qa+ios-ui）、Amiibo 游戏内扫描验证（gpu+qa）
 - [ ] 0.5.3 beta/发布门；tag/Release 需用户批准
+
+## 0.5.4（规划中，详见 .internal/0.5.4-plan.md）
+
+- [ ] 真机实测 O1/O2/O3/Oz（≥3 款游戏）选最佳默认构建选项；记录 GamePack 大小/构建耗时/5min fps/CPU/温度
+- [ ] 若改默认值，同步 launcher/README/release notes/缓存标记
+
