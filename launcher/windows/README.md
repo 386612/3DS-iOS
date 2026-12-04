@@ -71,7 +71,7 @@ Shell-template identity is validated before signing: version >= 0.1.0, build >= 
 (manifest and Info.plist), bundle catalogue schema 2 + empty for the template, no
 Roms/. The shipped template is **0.1.5 / build 1** (6,259,066 B, SHA-256
 `72b08c96…b081e0`; rebuilt from current main for the 0.1.5 release; Zakuro stays
-pinned to upstream fdf67b2 with patches 0001–0008, including the GPU presenter
+pinned to upstream 14e5786 with patches 0001–0008, including the GPU presenter
 layouts, so the device static library is 64,560,088 B sha256 `d5bd801e…`; the
 shell's CFBundle version is numeric 0.1.5 and ThreeDS2ApplePackageVersion=0.1.5;
 the pre-reset template was 0.2.2 build 10) and additionally contains
