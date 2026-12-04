@@ -586,7 +586,7 @@ final class GameLibrary: ObservableObject {
         history = PlayHistory(schemaVersion: PlayHistory.supportedSchemaVersion, lastPlayed: playTimes)
         notice = nil
         hiddenGameCount = 0
-        entries = catalog.games.map { game in
+        entries = catalogGames.map { game in
             GameEntry(titleID: game.titleID,
                       title: game.displayName,
                       productCode: game.productCode,
@@ -653,10 +653,22 @@ final class GameLibrary: ObservableObject {
             dataByTitle[game.titleID] = game
         }
 
+        // Add games whose AOT GamePack is supplied by LiveContainer instead of
+        // the signed app bundle. The ROM and manifest remain in Documents/Games.
+        var catalogGames = catalog.games
+        var knownTitleIDs = Set(catalogGames.map(\.titleID))
+        for installed in dataByTitle.values where !knownTitleIDs.contains(installed.titleID) {
+            if let external = AOTPackageLoader.externalCatalogEntry(for: installed) {
+                catalogGames.append(external)
+                knownTitleIDs.insert(external.titleID)
+                AppLog.log("[3ds2apple] library: discovered LiveContainer GamePack for %@", external.titleID)
+            }
+        }
+
         // A title the user deleted in the app stays hidden while the signed
         // catalog still lists its AOT pack. Pushing the game's data again is how
         // it comes back: an existing push clears the local removal record.
-        let restored = catalog.games.filter {
+        let restored = catalogGames.filter {
             dataByTitle[$0.titleID] != nil && removed.removed[$0.titleID] != nil
         }
         for game in restored {
@@ -669,10 +681,10 @@ final class GameLibrary: ObservableObject {
         if !restored.isEmpty {
             persist(removed: removed)
         }
-        let visibleGames = catalog.games.filter { game in
+        let visibleGames = catalogGames.filter { game in
             dataByTitle[game.titleID] != nil || removed.removed[game.titleID] == nil
         }
-        let hiddenCount = catalog.games.count - visibleGames.count
+        let hiddenCount = catalogGames.count - visibleGames.count
         hiddenGameCount = hiddenCount
 
         if visibleGames.isEmpty {
@@ -684,7 +696,7 @@ final class GameLibrary: ObservableObject {
                 )
             } else {
                 AppLog.log(
-                    "[3ds2apple] library: the app bundle has no GameCatalog.json entries (base shell with no games)"
+                    "[3ds2apple] library: the app bundle or LiveContainer has no GamePack entries (base shell with no games)"
                 )
             }
         } else {
