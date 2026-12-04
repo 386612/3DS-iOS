@@ -48,6 +48,33 @@ static void set_error(const char *message) {
              message ? message : "unknown GamePack loader error");
 }
 
+typedef uint64_t (*CurrentTitleFunction)(void);
+typedef int32_t (*UnregisterFunction)(void);
+
+static void unregister_runtime_pack(void) {
+    UnregisterFunction unregister_pack =
+        (UnregisterFunction)dlsym(RTLD_DEFAULT, "zk_unregister_gamepack");
+    if (unregister_pack) unregister_pack();
+}
+
+static int verify_registered_title(uint64_t expected_title) {
+    CurrentTitleFunction current_title =
+        (CurrentTitleFunction)dlsym(RTLD_DEFAULT, "zk_registered_gamepack_title_id");
+    if (!current_title) {
+        set_error("host does not export zk_registered_gamepack_title_id");
+        return 0;
+    }
+    uint64_t actual_title = current_title();
+    if (actual_title != expected_title) {
+        snprintf(g_last_error, sizeof(g_last_error),
+                 "runtime registered title %016llX, expected %016llX",
+                 (unsigned long long)actual_title,
+                 (unsigned long long)expected_title);
+        return 0;
+    }
+    return 1;
+}
+
 static int valid_title_id(const char *title_id) {
     if (!title_id || strlen(title_id) != 16) return 0;
     for (size_t i = 0; i < 16; ++i) {
@@ -149,6 +176,12 @@ void *lc_gamepack_activate_title(const char *title_id) {
             if (result != 0) {
                 snprintf(g_last_error, sizeof(g_last_error),
                          "GamePack registration failed with code %d", result);
+                unregister_runtime_pack();
+                pthread_mutex_unlock(&g_lock);
+                return NULL;
+            }
+            if (!verify_registered_title(strtoull(title_id, NULL, 16))) {
+                unregister_runtime_pack();
                 pthread_mutex_unlock(&g_lock);
                 return NULL;
             }
@@ -206,6 +239,13 @@ void *lc_gamepack_activate_title(const char *title_id) {
     if (result != 0) {
         snprintf(g_last_error, sizeof(g_last_error),
                  "GamePack registration failed with code %d", result);
+        unregister_runtime_pack();
+        dlclose(handle);
+        pthread_mutex_unlock(&g_lock);
+        return NULL;
+    }
+    if (!verify_registered_title(expected_title)) {
+        unregister_runtime_pack();
         dlclose(handle);
         pthread_mutex_unlock(&g_lock);
         return NULL;
