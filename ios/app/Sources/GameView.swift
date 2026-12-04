@@ -570,9 +570,9 @@ struct GameView: View {
             // own buttons; the skin's hit layer is always live (the skin is the
             // whole control UI while the skin supplies the artwork).
             showsOnlySettings: false,
-            // 0.5.3: info.json debug=true or the app QA switch shows the hit
-            // frames as green rectangles (the layer already draws them).
-            debugShowsHitFrames: settings.skinDebugHitFrames || layout.debugHitboxes,
+            // info.json debug=true outlines the skin's hit frames (the layer
+            // already draws them); there is no app-wide debug switch.
+            debugShowsHitFrames: layout.debugHitboxes,
             onButton: { bit, pressed in model.setOverlayButton(bit, pressed: pressed) },
             onCirclePad: { x, y in model.setOverlayStick(x: x, y: y) },
             onCStick: { x, y in model.setOverlayCStick(x: x, y: y) },

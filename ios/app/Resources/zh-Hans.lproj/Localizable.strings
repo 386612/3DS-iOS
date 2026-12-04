@@ -941,7 +941,6 @@
 "Import a ManicSkin/DeltaSkin package from the Skin management page." = "请在皮肤管理页导入 ManicSkin/DeltaSkin 包。";
 "Import skin…" = "导入皮肤…";
 "Choose a .manicskin or .deltaskin package." = "选择 .manicskin 或 .deltaskin 皮肤包。";
-"Show skin hitboxes (debug)" = "显示皮肤命中框（调试）";
 "Built-in" = "内置";
 "Importing…" = "正在导入…";
 "Skin replaced" = "皮肤已替换";

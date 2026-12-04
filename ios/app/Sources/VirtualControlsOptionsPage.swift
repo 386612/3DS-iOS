@@ -5,7 +5,7 @@
 //  The in-game menu's Virtual controls page (0.5.0-beta1): the existing
 //  on-screen-control settings collected on one page - show/hide the overlay,
 //  the per-control hidden list, overlay opacity, haptics, stick deadzone,
-//  control appearance and the controller skin.
+//  control appearance and the vector control-layout editor.
 //
 //  The page reuses the in-game menu's card language (the same inset grouped
 //  cards, 29 pt coloured icon tiles, hairline dividers and system semantic
@@ -17,8 +17,8 @@
 //  unreachable). Its first card keeps the 0.4.1 in-game "Edit layout" entry (the
 //  vector control editor), so the ControlLayoutEditorView stays reachable from
 //  the normal UI. The existing ControlVisibilitySheet (per-control hide toggles)
-//  and SkinSettingsView (skin management) are reused unchanged, so every
-//  setting keeps its old behaviour and Localizable.strings keys.
+//  is reused unchanged. The separate controller-skin category lives in
+//  Settings and is deliberately not repeated here.
 //
 
 import SwiftUI
@@ -55,18 +55,15 @@ struct VirtualControlsOptionsPage: View {
     private var chevronColor: Color { Color(.tertiaryLabel) }
 
     private var tintBlue: Color { Color(.systemBlue) }
-    private var tintGreen: Color { Color(.systemGreen) }
     private var tintIndigo: Color { Color(.systemIndigo) }
     private var tintOrange: Color { Color(.systemOrange) }
     private var tintPink: Color { Color(.systemPink) }
     private var tintPurple: Color { Color(.systemPurple) }
     private var tintTeal: Color { Color(.systemTeal) }
 
-    /// The page's item-driven sheets: the per-control hidden list and the
-    /// controller skin management page.
+    /// The page's item-driven sheet: the per-control hidden list.
     private enum VirtualControlsSheet: String, Identifiable {
         case hiddenControls
-        case skins
 
         var id: String { rawValue }
     }
@@ -85,21 +82,11 @@ struct VirtualControlsOptionsPage: View {
             opacityCard
             inputCard
             layoutCard
-            skinCard
         }
         .sheet(item: $presentedSheet) { sheet in
             switch sheet {
             case .hiddenControls:
                 ControlVisibilitySheet(settings: settings, orientation: orientation)
-            case .skins:
-                NavigationStack {
-                    SkinSettingsView(settings: settings)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(L10n.tr("Done")) { presentedSheet = nil }
-                            }
-                        }
-                }
             }
         }
         .accessibilityIdentifier("virtual-controls-options")
@@ -184,21 +171,6 @@ struct VirtualControlsOptionsPage: View {
         }
     }
 
-    private var skinCard: some View {
-        card {
-            skinRow
-            rowDivider
-            // 0.5.2: a selected skin always draws its artwork (no switch); only
-            // the QA hitbox outline remains configurable.
-            toggleRow(
-                L10n.tr("Show skin hitboxes (debug)"),
-                systemImage: "rectangle.dashed",
-                tint: tintTeal,
-                identifier: "virtual-controls-skin-debug-hitboxes",
-                isOn: persisted(\.skinDebugHitFrames)
-            )
-        }
-    }
     // MARK: - Rows
 
     private var appearanceRow: some View {
@@ -221,39 +193,6 @@ struct VirtualControlsOptionsPage: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier("virtual-controls-appearance")
-    }
-
-    private var skinRow: some View {
-        Button {
-            presentedSheet = .skins
-        } label: {
-            HStack(spacing: iconTitleSpacing) {
-                iconTile("paintpalette.fill", tint: tintGreen)
-                Text(L10n.tr("Skin management"))
-                    .font(.body)
-                    .foregroundStyle(primaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                Text(currentSkinName)
-                    .font(.body)
-                    .foregroundStyle(secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(chevronColor)
-            }
-            .padding(.horizontal, rowHorizontalPadding)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("virtual-controls-skins")
-    }
-
-    private var currentSkinName: String {
-        settings.skinSourceName(for: orientation) ?? L10n.tr("Built-in")
     }
 
     private func percentText(_ value: Double) -> String {
