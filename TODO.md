@@ -13,7 +13,7 @@
 
 - [ ] 真机实测 O1/O2/O3/Oz（≥3 款游戏）选最佳默认构建选项；记录 GamePack 大小/构建耗时/5min fps/CPU/温度
 - [ ] 若改默认值，同步 launcher/README/release notes/缓存标记
-- [ ] **0.5.4 发布阻塞：KBR 长时根因与修复**（beta1 诊断迭代中：per-thread/QoS/30fps、airplane/mute/1x、旧 shell 对照；修复验证前不发布）
+- [x] **KBR 长时根因与修复**：AddressArbiter stale waiter（patch 0041，main 37c5e92）；diag 2×8min + product 8min PASS（59–61fps）
 - [ ] MHXX O2/Oz 首次加载成功率后续验证（已有 O2 3/8、Oz 8/8）
 - [ ] A-reduced 10x 内存峰值采样
 - [ ] 矩阵剩余：FE/Ocarina/MH3G gameplay（element click 输入）、矩阵补齐
