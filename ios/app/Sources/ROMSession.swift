@@ -641,7 +641,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 reason.localizedMessage
             )
             presentNoAOTNotice(for: entry, reason: reason)
-        case .available(.bundlePackage(_)):
+        case .available(.bundlePackage(_)), .available(.liveContainerPackage(_)):
             switch AOTPackageLoader.shared.resolve(for: entry) {
             case .package(let package):
                 // The pack is dlopen()ed and its AOT tables are registered with
