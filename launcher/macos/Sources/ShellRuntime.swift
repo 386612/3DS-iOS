@@ -57,8 +57,8 @@ enum ShellRuntime {
     /// settings UI and the restored in-game Edit layout entry). The shell uses
     /// the runtime's built-in character set by default, and accepts a
     /// user-supplied console shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 7_901_111
-    static let pinnedTemplateSHA256 = "012958e28156642bc4fabbfff54a6927677396630a2e48460da274f57b7eb451"
+    static let pinnedTemplateBytes: Int64 = 7_908_431
+    static let pinnedTemplateSHA256 = "8eb5aa6a3e81bf5e21245b50064c28045f1881780d9bb4efe10ecb3cbd005ed9"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.5.3"
