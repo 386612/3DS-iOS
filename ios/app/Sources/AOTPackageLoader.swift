@@ -210,7 +210,7 @@ final class AOTPackageLoader {
             }
             return loadPackage(for: game, path: packFile, url: url)
         case .available(.liveContainerPackage(let packFile)):
-            return loadLiveContainerPackage(for: game, catalogPath: packFile)
+            return loadLiveContainerPackage(for: game)
         }
     }
 
@@ -304,7 +304,7 @@ final class AOTPackageLoader {
         return titleID.withCString { exists($0) == 1 }
     }
 
-    private func loadLiveContainerPackage(for game: GameEntry, catalogPath: String) -> AOTResolution {
+    private func loadLiveContainerPackage(for game: GameEntry) -> AOTResolution {
         typealias ActivateFunction = @convention(c) (UnsafePointer<CChar>) -> UnsafeMutableRawPointer?
         typealias PathFunction = @convention(c) (UnsafePointer<CChar>) -> UnsafePointer<CChar>?
         typealias ErrorFunction = @convention(c) () -> UnsafePointer<CChar>?
