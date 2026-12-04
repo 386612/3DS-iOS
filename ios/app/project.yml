@@ -73,7 +73,17 @@ targets:
         # build/ios/libzakuro_ios.a is produced by
         # scripts/build-zakuro-ios.sh (repo-root build/, gitignored).
         # SRCROOT is ios/app, so ../../build/ios is <repo>/build/ios.
-        OTHER_LDFLAGS: ["-L$(SRCROOT)/../../build/ios", "-lzakuro_ios"]
+        #
+        # LC GamePack support: force the host registration entry point out of
+        # the static archive and export it from the app executable. An injected
+        # LiveContainer Tweak can then dlsym(RTLD_DEFAULT, ...) and load a
+        # GamePack dylib whose undefined zk_register_gamepack resolves here.
+        # Keep this export narrow; do not export every app symbol.
+        OTHER_LDFLAGS:
+          - "-L$(SRCROOT)/../../build/ios"
+          - "-lzakuro_ios"
+          - "-Wl,-u,_zk_register_gamepack"
+          - "-Wl,-exported_symbol,_zk_register_gamepack"
     # Info.plist rooted at a gitignored path so any build (including custom
     # iOS Simulator builds that reuse this spec) resolves it as
     # <project>/build/Info.plist.
