@@ -35,7 +35,7 @@ views do not carry duplicated strings.
 | **Single-game launch** | Only in a single-game IPA (`autoLaunch`): this screen replaces Home. It runs the launch scan and starts its one game automatically; on a data problem it shows the error with **Try again** and **Export logs**. There is no library and no import. |
 | **Home** | The library from the build's `GameCatalog.json`, joined with the game data pushed into `Documents/Games` (or the ROM embedded in a self-contained single-game IPA). Each card has a square art area at the icon's native 1:1 aspect: the game's own SMDH cover art (launcher-pushed `cover.png`, else the build's bundled cover, else the gradient placeholder) fills the square edge to edge with no inset frame (the gradient is only the placeholder when no cover is available), and a corner badge appears only when a game needs attention (**Checking** / **Data missing** / **Error**; a ready game has no AOT badge, since the app only runs AOT code and the AOT state stays in the log and the diagnostics export). Under the art the card is deliberately compact: the title for the app language (up to two lines, truncated), the publisher, then the pushed game size · last-played state. There is **no explanatory paragraph under the grid**. iPhone shows two columns, iPad three. Tapping a game starts it; a game without pushed data explains that the launcher must push it, a broken push lists the exact validation error. Pull-to-refresh rescans Documents, and the library also rescans at launch and when the app returns to the foreground; there is no refresh button. Long-pressing a card opens its context menu; **Delete Game** asks a second confirmation and then deletes the game (see "Deleting a game" below). The empty state explains the desktop launcher. No on-phone import. Settings entry. |
 | **Game** | The two screens on a `CAMetalLayer` (or the screen-readback fallback) arranged by the split landscape / portrait screen layout choices, filling the whole screen, with the on-screen controls floating over the picture, the performance overlay (off by default; when enabled it sits at the very top edge of the picture, top left, with only the frame-rate line on — frame time, speed, app memory and available memory are opt-in) and the in-game menu. The on-screen Settings button is always visible and is the only in-game menu entry; with **Show virtual controls** off, only that button stays on screen (at its normal HOME-slot place). The game view hides the system status bar. There is no title bar or reserved control pad any more. When a title starts the 3DS software keyboard, a full-screen keyboard overlay collects the text and the applet's buttons while the frame loop is stopped; answering resumes the game. |
-| **Settings** | A system-Settings-app style page (0.2.1): a large title, one inset-grouped card of nine category rows with coloured rounded-square SF Symbol tiles (General, System, Gamepad, Cheats, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
+| **Settings** | A system-Settings-app style page (0.2.1): a large title, one inset-grouped card of nine category rows with coloured rounded-square SF Symbol tiles (General, System, Camera, Gamepad, Graphics, Layout, Sound, Debug and Other) and a separate card with a real **Reset All Settings** action. Each category is a large-titled page of inset-grouped cards with regular-weight row titles, secondary explanations and a trailing switch, slider, value or disclosure chevron; choice rows push a radio selection page. It opens from the home page (multi-game shell) and, while a game runs, from the in-game menu's Global Settings row (the on-screen Settings button opens that menu); in a single-game build only the in-game route exists. See "Settings screens (0.2.1)" below. |
 | **Save Manager** | A game picker over the whole library (the selection is remembered; opened from the in-game menu it starts on the running game): the selected game's battery save files (size, date, export as ZIP, import, delete), its three instant save-state slots (delete without the game, save/load only while that game runs) and the container usage. The page re-reads the selected game's files when it opens, when the library changes and after every action; there is no refresh button. |
 | **About** | Product page: app icon, name, version and build, one-line positioning, links (repository, releases, issues, README, licence, third-party notices), acknowledgements and the legal notice. A compact runtime card with the AOT state, the presentation path and the performance overlay appears only while a game is loaded; everything else stays in the log and the diagnostics. |
 | **In-game menu** | Opened from the on-screen **Settings** button (the skins' HOME slot; since 0.2.1-beta3 it is the only app-menu button, and since 0.2.1-beta5 it can never be hidden, so there is no floating pause fallback). It uses the same iOS-native grouped language as the Settings app: inset-grouped cards with a 29 pt coloured rounded-square SF Symbol tile per row, regular-weight titles, footnote secondary explanations and the system Toggle / segmented control instead of hand-drawn rows, and light/dark follow the system. Since 0.2.1-beta3 the presentation is one slide-up: the whole menu moves up from the bottom edge and fades in as a single container animation (the card and the backdrop keep no transition of their own), and the runtime pause is deferred until that animation has started, so opening the menu does not hitch. The header keeps the running game's name (no cover art) with only the power (exit), restart (reset) and **X** (resume) buttons; quick save/load live in the Save state sub-page. The rows follow the reference emulator's in-game menu: **Save state**, **Virtual controls**, **Landscape screen layout**, **Portrait screen layout**, **Swap screens** (toggle), **Rotate screen clockwise**, **Cheats**, **Global Settings**, **Per-Application Settings** (per-game overrides stored by title ID) and **Close game**; a single-game build (`autoLaunch`) drops Per-Application Settings and Close game because there is no second game to override and no library to return to. Sub-pages open inside the sheet through a native NavigationStack(path:) push/pop (Save state, Virtual controls, Landscape screen layout, Per-Application Settings, Cheats): content slides in from the right and the back button slides it out to the left while the card header stays put. Save Manager / Export logs / Fast-forward / Sound are intentionally not in this menu (they stay in Settings/Debug). Tapping the dimmed area above (portrait) or outside (landscape) the card resumes the game. |
@@ -191,10 +191,9 @@ audio advances behind it.
   GPU path; the section has a Reset and the diagnostics export records the set
   that was applied. The Settings page is described under "Settings screens".
 - **Cheat codes** are the user's own Citra/Azahar text files at
-  `Documents/Cheats/<TITLEID>.txt`: Settings → Cheats imports, edits, toggles and
-  exports a game's file without a game running, the in-game menu's Cheats page
-  toggles the running game's codes, and the runtime reads the file when a game
-  starts. The app bundles no code database and downloads none; only data patches
+  `Documents/Cheats/<TITLEID>.txt`: the in-game menu's Cheats page imports a
+  file from the Files app and toggles the running game's codes, and the runtime
+  reads the file when a game starts. The app bundles no code database and downloads none; only data patches
   are promised (codes that rewrite the game's code can slow an AOT build down),
   and save data should be backed up first.
 - **Single-game auto-launch**: a self-contained single-game IPA exported from the
@@ -440,7 +439,7 @@ order and the General page order were sketched from reference screenshots of
 another emulator's settings app; every string and line of code is our own and
 that project's GPL code/text is not used (reference only).
 
-**General / System / Gamepad / Cheats / Graphics / Layout / Sound / Debug / Other:**
+**General / System / Camera / Gamepad / Graphics / Layout / Sound / Debug / Other:**
 
 - **General** (0.2.1; two cards, rows in order: Run speed limit, Default speed,
   Turbo limit, Turbo speed · Check for updates, Update channel, Update status):
@@ -484,9 +483,8 @@ that project's GPL code/text is not used (reference only).
   a copied button mapping) live in the in-game menu's Per-Application Settings
   page; anything set to Use global follows the Gamepad page.
 - **Graphics**: render resolution 1×–4× with the exact pixel caption and a
-  **Restart required** badge plus **Takes effect after restarting the game.** (the
-  presented drawable changes at once; the guest 3D renderer's internal scale is read
-  when a system loads),
+  **Requires restart** line (the guest 3D renderer's internal scale is read when a
+  system loads, so a change takes effect after restarting the app),
   **Screen aspect** (Fit / 4:3 / Stretch, `settings.screenAspect`) and
   **Integer scaling** (`settings.integerScale`, whole-console-pixel nearest
   magnification for Fit/4:3) — both are real settings applied immediately to the
@@ -506,14 +504,12 @@ that project's GPL code/text is not used (reference only).
   value with a **Reset** row and a restart badge on every row; all six ship off,
   only change the hardware Vulkan/MoltenVK draw path, and the diagnostics report
   records which ones App.init applied.
-- **Cheats** (usable without a game running): the page lists the library's games
-  and their cheat-file state. A game's page has **Import file…**, **Edit text…**
-  and **Export file**, a switch per cheat and the file's limit/parse errors; the
-  file is `Documents/Cheats/<TITLEID>.txt` in the Citra/Azahar format (`[name]`,
-  optional `*citra_enabled`, `XXXXXXXX YYYYYYYY` lines). The page states that the
-  app ships no codes, that only data patches are supported, and that saves should
-  be backed up. The in-game menu's Cheats page edits the same file for the
-  running game.
+- **Cheats** has no Settings page any more; codes are managed from the in-game
+  menu's Cheats page while a game runs. That page shows the entries and switches,
+  and **Import cheat file** copies a UTF-8 `.txt` into
+  `Documents/Cheats/<TITLEID>.txt` (Citra/Azahar format: `[name]`, optional
+  `*citra_enabled`, `XXXXXXXX YYYYYYYY` lines). The app ships no codes and only
+  data patches are supported; saves should be backed up.
 - **System** (0.1.7-beta5): the real system/appearance rows — **Appearance**
   (System / Light / Dark, `settings.appearance`, applied at the app root as a
   SwiftUI colour scheme), **Device**, **System version**, **App version** and
@@ -554,16 +550,15 @@ running game.
 | Portrait screen layout | Default (default) / Original / Custom layout | The separate **portrait** choice, selected from its own radio picker. **Default** is the top-full-width presenter arrangement (upper 400x240 above the lower screen scaled to 400x300, ABI 7); **Original** uses the presenter's native stack; both apply immediately. **Custom layout** uses the numeric custom rectangles on the readback path and applies from the next game load. |
 | Custom layouts | Landscape custom layout / Portrait custom layout | Each row opens a numeric page for that direction: sections **Upper screen** and **Lower screen**, each with **X position**, **Y position**, **Width** and **Height** as integer percentages of the game view (0–100). The page edits the existing `CustomScreenLayout` archive (archive version 3; older archives migrate on read) and applies from the next game load; **Edit by dragging** opens the full-screen drag editor for the same direction. The shipped defaults are the placements measured from the reference screenshots. |
 | Rotate screen clockwise | off / on | Immediately. Turns the screens inside their area, e.g. the stacked console becomes two columns (480×400) a quarter turn clockwise. The touchscreen is mapped back into the screen's own pixels; the same stored switch is shown in the in-game menu. |
-| Resolution | 1× / 2× / 3× / 4× | The presenter's drawable is the arrangement's own pixels times the factor and CoreAnimation scales it to the screen; the swapchain is resized through `zk_presenter_resize` at once. The internal resolution the host-GPU 3D renderer draws at is set with `zk_set_render_scale` and read when a system loads, so a running game keeps its old internal scale until it is reloaded or restarted. The software renderer always draws at 1×; higher factors cost GPU time and memory. The caption under the picker follows the selection and states its pixel size. The row carries a **Restart required** badge and **Takes effect after restarting the game.** — the drawable resizes at once, but the guest 3D renderer's internal scale is read when a system loads. |
+| Resolution | 1× / 2× / 3× / 4× | The presenter's drawable is the arrangement's own pixels times the factor and CoreAnimation scales it to the screen; the swapchain is resized through `zk_presenter_resize` at once. The internal resolution the host-GPU 3D renderer draws at is set with `zk_set_render_scale` and read when a system loads, so a running game keeps its old internal scale until it is reloaded or restarted. The software renderer always draws at 1×; higher factors cost GPU time and memory. The caption under the picker follows the selection and states its pixel size. The row shows only **Requires restart**; the guest 3D renderer's internal scale is read when a system loads, so a change takes effect after restarting the app. |
 | Screen direction | Auto / Portrait / Landscape | Immediately: the app restricts the supported orientations and asks the window scene to rotate. The in-game layout reflows for portrait/landscape. iOS still decides in some situations (for example during a phone call). |
 
 **Round-4 display cleanup.** The **Aspect ratio** (画面比例) and **Integer
 scaling** rows are gone: the layout presets are GPU presenter arrangements that
 do not use those readback knobs, and only the Custom layouts still place each
 screen natively inside its rectangle. The **Resolution** setting remains; its row
-carries a **Restart required** badge and **Takes effect after restarting the game.** —
-the presented drawable changes at once, while the runtime's internal 3D scale is read
-when a system loads.
+carries only a **Requires restart** line — the runtime's internal 3D scale is read
+when a system loads, so a change takes effect after restarting the app.
 The old stored aspect/integer keys are kept but ignored.
 
 The 3DS screens stay upright in the app's interface, which iOS rotates with the
@@ -744,8 +739,8 @@ hint sits above it and the empty area stays inert) saves the current direction's
   record per title ID
   (`UI.perGameOverrides`) for Rotate screen, Swap screens, Integer scaling and
   Screen aspect; a row left on "Use global" falls back to the global setting,
-  and a Clear action removes the record. Amiibo, cheats and multiplayer are
-  deliberately not shown as rows (see TODO.md).
+  and a Clear action removes the record. Amiibo and multiplayer are deliberately
+  not shown as rows here (see TODO.md).
 - **Analog sticks.** The Circle Pad is a real analog stick: dragging inside it
   reports -1…1 on both axes (a 14% dead zone is removed, so a resting finger is
   exactly 0) into `InputState.circleX/circleY` and `zk_set_input`. It is not a
@@ -1021,9 +1016,9 @@ localized.
   button can never be hidden). The in-game menu keeps the
   same z-order above the picture, the controls and the HUD.
 - The in-game menu's **Landscape screen layout** page and **Settings → Graphics** both show the
-  **Resolution** row with a **Restart required** badge and the note **Takes effect
-  after restarting the game.**: the presented drawable resizes at once, while the
-  guest 3D renderer's internal scale is read when a system loads.
+  **Resolution** row with only a **Requires restart** line: the guest 3D renderer's
+  internal scale is read when a system loads, so a change takes effect after
+  restarting the app.
 - The picture box is top-aligned in the game view: portrait shows the console
   stack from the top and landscape removes the black band above **Large screen** /
   **Side by side** / **Hybrid**; the arrangements stay horizontally centred and

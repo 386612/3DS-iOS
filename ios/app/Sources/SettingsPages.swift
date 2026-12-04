@@ -66,7 +66,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     /// 0.5.2: top-level skin management (the old Layout -> Controller skin row
     /// moved here).
     case skin
-    case cheats
     case graphics
     case layout
     case sound
@@ -83,7 +82,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .camera: return L10n.tr("Camera")
         case .gamepad: return L10n.tr("Gamepad")
         case .skin: return L10n.tr("Skin management")
-        case .cheats: return L10n.tr("Cheats")
         case .graphics: return L10n.tr("Graphics")
         case .layout: return L10n.tr("Layout")
         case .sound: return L10n.tr("Sound")
@@ -100,7 +98,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .camera: return "camera.fill"
         case .gamepad: return "gamecontroller.fill"
         case .skin: return "paintpalette.fill"
-        case .cheats: return "wand.and.stars"
         case .graphics: return "square.grid.2x2.fill"
         case .layout: return "rectangle.split.2x1"
         case .sound: return "speaker.wave.2.fill"
@@ -117,7 +114,6 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .camera: return .red
         case .gamepad: return .green
         case .skin: return .cyan
-        case .cheats: return .yellow
         case .graphics: return .purple
         case .layout: return .orange
         case .sound: return .pink
@@ -151,8 +147,6 @@ struct SettingsCategoryPage: View {
                 // 0.5.2: top-level skin management page (import, per-direction
                 // selection and delete; the installed list moved out of here).
                 SkinSettingsView(settings: settings)
-            case .cheats:
-                CheatsSettingsPage()
             case .graphics:
                 GraphicsSettingsPage(settings: settings, model: model)
             case .layout:
@@ -1116,11 +1110,10 @@ struct GraphicsSettingsPage: View {
             Section {
                 SettingsChoiceRow(
                     title: "Internal resolution",
-                    description: "Internal 3D render scale; 5×+ is heavy on GPU/memory. Applies after reloading the game.",
-                    hint: resolutionHint,
+                    description: "Requires restart",
                     choices: RenderResolution.allCases,
                     selection: persistedBinding(settings, \.renderResolution),
-                    label: { resolutionLabel($0) }
+                    label: { $0.title }
                 )
                 .accessibilityIdentifier("settings-resolution")
 
@@ -1277,19 +1270,6 @@ struct GraphicsSettingsPage: View {
     }
 
     // MARK: - Resolution text
-
-    private func resolutionLabel(_ resolution: RenderResolution) -> String {
-        resolution.isVeryDemanding
-            ? resolution.title + " · " + L10n.tr("very heavy")
-            : resolution.title
-    }
-
-    private var resolutionHint: String? {
-        let scale = settings.effectiveRenderScale(
-            isLandscape: GameViewDeviceMetrics.currentLayoutOrientation == .landscape
-        )
-        return L10n.format("Current load: %ldx.", scale)
-    }
 
     // MARK: - Experimental renderer switches
 
