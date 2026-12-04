@@ -33,9 +33,9 @@
 //  (per-game overrides keyed by title ID) and Close game. The Landscape screen
 //  layout page is the six-choice radio list (0.5.1 second round); the numeric
 //  custom layout pages live in Settings -> Layout only. Save Manager / Export /
-//  Fast-forward / Sound
-//  intentionally stay in Settings/Debug instead of this menu; Amiibo, Cheats and
-//  Multiplayer are recorded in TODO.md, not shown as fake rows.
+//  Fast-forward / Sound intentionally stay in Settings/Debug instead of this
+//  menu; Amiibo and Cheats have their own in-game pages, and Multiplayer is
+//  recorded in TODO.md, not shown as a fake row.
 //
 //  Layout ideas only were taken from reference screenshots; all text/code here
 //  is ours and no GPL code/text is copied.
@@ -104,6 +104,7 @@ struct InGameMenuView: View {
     @ObservedObject private var cheats = CheatRuntime.shared
     @State private var cheatError: String?
     @State private var didRequestCheats = false
+    @State private var isCheatImporterPresented = false
 
     // MARK: - Grouped style
 
@@ -883,22 +884,24 @@ struct InGameMenuView: View {
 
     /// The running game's cheat codes: the entries zk_cheats_json() reports for
     /// the loaded title, each with its runtime switch. A toggle applies from the
-    /// next frame and writes the file back through zk_cheats_save(); the file is
-    /// the same one Settings -> Cheats edits (Documents/Cheats/<TITLEID>.txt).
+    /// next frame and writes the file back through zk_cheats_save(); Import cheat
+    /// file replaces the same Documents/Cheats/<TITLEID>.txt.
     private var cheatsContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.tr("Cheat codes"))
-                    .font(.body)
-                    .foregroundStyle(primaryText)
-                Text(cheatSummaryText)
-                    .font(.footnote)
-                    .foregroundStyle(secondaryText)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
+            if !cheats.snapshot.cheats.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.tr("Cheat codes"))
+                        .font(.body)
+                        .foregroundStyle(primaryText)
+                    Text(cheatSummaryText)
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("menu-cheats-status")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("menu-cheats-status")
 
             if let error = cheatError ?? cheats.snapshot.error {
                 Text(error)
@@ -917,15 +920,11 @@ struct InGameMenuView: View {
                             .font(.footnote)
                             .foregroundStyle(secondaryText)
                     }
-                } else {
-                    Text(cheats.snapshot.fileExists
-                         ? L10n.tr("The cheat file has no entries the runtime can run.")
-                         : L10n.tr("No cheat file for this game yet."))
-                        .font(.footnote)
-                        .foregroundStyle(secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(L10n.format("Add codes in Settings → Cheats. The file is Documents/Cheats/%@.", cheatFileName))
+                } else if cheats.snapshot.fileExists {
+                    // No file exists yet: the import action below is the only
+                    // empty-state UI; we deliberately show no path or how-to
+                    // text here.
+                    Text(L10n.tr("The cheat file has no entries the runtime can run."))
                         .font(.footnote)
                         .foregroundStyle(secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -943,39 +942,69 @@ struct InGameMenuView: View {
             }
 
             rowGroup {
-                actionRow(L10n.tr("Reload from file"),
-                          systemImage: "arrow.clockwise",
-                          tint: tintGray,
-                          identifier: "menu-cheats-reload") {
+                actionRow(L10n.tr("Import cheat file"),
+                          systemImage: "square.and.arrow.down",
+                          tint: tintBlue,
+                          identifier: "menu-cheats-import") {
                     cheatError = nil
-                    cheats.refresh()
+                    isCheatImporterPresented = true
                 }
             }
-
-            Text(L10n.tr("Changes apply from the next frame and are saved to the cheat file."))
-                .font(.footnote)
-                .foregroundStyle(secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear {
             guard !didRequestCheats else { return }
             didRequestCheats = true
             cheats.refresh()
         }
+        .sheet(isPresented: $isCheatImporterPresented) {
+            CheatFilePicker { url in
+                isCheatImporterPresented = false
+                if let url { importCheatFile(url) }
+            }
+        }
     }
 
     private var cheatSummaryText: String {
-        guard !cheats.snapshot.cheats.isEmpty else {
-            return cheats.snapshot.filePathDescription
-        }
-        return L10n.format("%ld cheats · %ld on", cheats.snapshot.cheats.count,
-                           cheats.snapshot.enabledCount)
+        L10n.format("%ld cheats · %ld on", cheats.snapshot.cheats.count,
+                    cheats.snapshot.enabledCount)
     }
 
-    private var cheatFileName: String {
-        titleID.map { "\($0).txt" } ?? "<TITLEID>.txt"
+    /// Import a user-supplied Citra/Azahar text file into this title's cheat
+    /// file and make the runtime reload it. The picked file is validated against
+    /// the runtime limits before anything is written.
+    private func importCheatFile(_ url: URL) {
+        guard let titleID else {
+            cheatError = L10n.tr("The game is not running.")
+            return
+        }
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessing { url.stopAccessingSecurityScopedResource() }
+        }
+        do {
+            let data = try Data(contentsOf: url)
+            guard data.count <= CheatDocument.maxFileBytes else {
+                throw CheatFileError.limit(
+                    CheatLimitIssue.fileTooLarge(bytes: data.count).localizedMessage
+                )
+            }
+            guard let text = String(data: data, encoding: .utf8) else {
+                throw CheatFileError.notUTF8
+            }
+            let parsed = CheatDocument(text: text)
+            let issues = parsed.limitIssues(fileBytes: data.count)
+            guard issues.isEmpty else {
+                throw CheatFileError.limit(issues.map(\.localizedMessage).joined(separator: " "))
+            }
+            try CheatManager.write(parsed, titleID: titleID)
+            cheatError = nil
+            cheats.refresh()
+            AppLog.log("[3ds2apple] cheats: imported %@ for %@", url.lastPathComponent, titleID)
+        } catch {
+            cheatError = error.localizedDescription
+        }
     }
+
 
     private func cheatToggleRow(_ cheat: RuntimeCheat) -> some View {
         HStack(spacing: iconTitleSpacing) {

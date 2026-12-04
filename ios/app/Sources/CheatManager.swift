@@ -189,8 +189,8 @@ struct CheatDocument: Equatable {
 
 // MARK: - Storage
 
-/// What a title's cheat file looks like right now, for the settings list and the
-/// game's detail page.
+/// What a title's cheat file looks like right now, for the in-game Cheats page
+/// and the diagnostics report.
 struct CheatFileSnapshot {
     let titleID: String
     let url: URL
