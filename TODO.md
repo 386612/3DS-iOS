@@ -48,8 +48,8 @@
 ## 0.5.2（Plan A，质量优先；下个发布版本）
 
 - [in_progress] qa task-133：兼容性矩阵 5/11（4 PASS 短测 + KBR FAIL long-run）；其余 6 款待续建 GamePack
-- [in_progress] qa task-142：KBR 热降频/充电/Low Power A/B 对照
-- [in_progress] gpu task-141：KBR 长时掉帧根因（CPU run 2.6→25.5ms、GPU 稳定；shell 构建后接）
+- [x] qa task-142（完成）：第二款 title-A 稳定 61fps → KBR 特有；相机/锁屏/HUD/GPU/audio/内存/AOT 排除
+- [x] gpu task-141（结论）：KBR 特有长时退化，根因候选 guest thread table/HLE/cache/局部热；0.5.2 记为已知/未修复，转 0.5.3
 - [x] gpu task-134（已合并）：崩溃/兼容性 triage 管线（scripts/triage/crash-triage.py、字段表、隐私规则）
 - [x] ios-controls task-135（已合并）：皮肤 animation/sound/filters/debug hitbox/iPad splitView/统一窗口 stage；VM 预检中（task-138）
 - [ ] qa：WDA 输入自动化补强（把相机/金手指/Amiibo 页等人工项变成可回归）
@@ -62,5 +62,7 @@
 
 
 ## 0.5.3 候选
+
+- **KBR 长时性能退化（已知/未修复）**：guest cycles/frame 恒 4.48M，host run 5.7→33ms；已排除相机/锁屏/PerfRestricted/GPU/audio/IO/内存/AOT/通用热；候选 guest thread table/调度 O(n)、HLE/cache、局部热。诊断 patch 在 gpu-kbr-diag fb0831c，待 launcher 可部署路径后加 host CPU/thread/HLE + App thermalState，再修 scheduler/cache 或 thermal-aware 30fps。
 
 - **内部分辨率即时生效（方案 A）**：运行中动态重建 render target/pipeline（保留 emulation 状态），实现设置后无需重启游戏；先由 gpu 做 1 天可行性/风险评估（Vulkan/MoltenVK 纹理/framebuffer/pipeline/深度缓冲重建与首帧卡顿），确认工作量后再排期。0.5.2 保持「需重启游戏生效」。
