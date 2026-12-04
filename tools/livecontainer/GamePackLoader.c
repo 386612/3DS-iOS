@@ -4,9 +4,9 @@
  * LiveContainer app-specific Tweak that loads per-title AOT GamePacks on
  * demand. Install this file as GamePackLoader.dylib in the app's Tweak folder.
  *
- * Put each game pack in the sibling GamePacks/ directory and append
+ * Put each game pack in the same app-specific Tweak folder and append
  * ".disabled" to its filename, for example:
- *   GamePacks/GamePack-0004000000055E00.dylib.disabled
+ *   GamePack-0004000000055E00.dylib.disabled
  *
  * LiveContainer's TweakLoader skips *.disabled entries. This loader can still
  * dlopen those Mach-O files by their full path when the Swift shell requests a
@@ -85,7 +85,7 @@ static int resolve_pack_directory(void) {
                            "%s", tweak_directory);
     g_directory_resolved = 1;
     if (written < 0 || (size_t)written >= sizeof(g_pack_directory)) {
-        set_error("GamePacks directory path is too long");
+        set_error("app-specific Tweak folder path is too long");
         g_pack_directory[0] = '\0';
         return 0;
     }
