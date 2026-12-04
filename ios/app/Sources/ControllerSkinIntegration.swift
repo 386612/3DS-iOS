@@ -505,7 +505,6 @@ final class ControllerSkins {
         var lines: [String] = []
         lines.append("controller_skin_portrait=" + (settings.skinPortraitIdentifier ?? "none"))
         lines.append("controller_skin_landscape=" + (settings.skinLandscapeIdentifier ?? "none"))
-        lines.append("controller_skin_artwork=" + (settings.skinArtworkEnabled ? "1" : "0"))
         let installed = installedSkins()
         lines.append("controller_skins_installed=" + String(installed.count))
         lines.append("controller_skins_bytes=" + String(totalBytes()))

@@ -3,8 +3,9 @@
 //  3ds2apple
 //
 //  Settings -> Layout -> Controller skin: import ManicSkin/DeltaSkin packages,
-//  choose which package supplies each direction's control layout, turn the
-//  artwork on, inspect a package and delete it.
+//  choose which package supplies each direction's control layout, inspect a
+//  package and delete it. A selected skin always draws its artwork and screen
+//  layout; there is no artwork switch any more (0.5.2).
 //
 //  The package parsing/validation lives in ControllerSkinIntegration.swift and
 //  the ControllerSkin module; this file is only the iOS-style UI. The picker is
@@ -67,25 +68,6 @@ struct SkinSettingsView: View {
                 Text("Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to.").lineLimit(2)
             }
 
-            Section {
-                SettingsToggleRow(
-                    title: "Use skin artwork",
-                    description: "Draw the skin's artwork and screen layout; off means layout only.",
-                    isOn: Binding(
-                        get: { settings.skinArtworkEnabled },
-                        set: { settings.skinArtworkEnabled = $0; settings.persist() }
-                    )
-                )
-                .accessibilityIdentifier("skin-artwork-toggle")
-                SettingsInfoRow(title: "Storage used",
-                                value: StorageFormat.size(ControllerSkins.shared.totalBytes()))
-                SettingsInfoRow(title: "Skin layout",
-                                value: layoutSummary)
-            } header: {
-                Text("Behaviour")
-            } footer: {
-                Text("Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off.").lineLimit(2)
-            }
         }
         .onAppear {
             refresh()
@@ -109,12 +91,6 @@ struct SkinSettingsView: View {
         .alert(item: $alert) { item in
             Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
         }
-    }
-
-    private var layoutSummary: String {
-        let portrait = settings.skinSourceName(for: .portrait) ?? L10n.tr("Built-in")
-        let landscape = settings.skinSourceName(for: .landscape) ?? L10n.tr("Built-in")
-        return L10n.format("Portrait: %@ · Landscape: %@", portrait, landscape)
     }
 
     private func refresh() {
@@ -397,7 +373,7 @@ private struct SkinDetailView: View {
                 } header: {
                     Text("Use as control layout")
                 } footer: {
-                    Text("The skin supplies control positions and, with artwork on, the screen layout.").lineLimit(2)
+                    Text("The skin supplies the control positions and the screen layout.").lineLimit(2)
                 }
 
                 Section {

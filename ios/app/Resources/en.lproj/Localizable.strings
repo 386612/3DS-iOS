@@ -953,13 +953,9 @@
 "Import skin…" = "Import skin…";
 "Choose a .manicskin or .deltaskin package." = "Choose a .manicskin or .deltaskin package.";
 "Installed" = "Installed";
-"Use skin artwork" = "Use skin artwork";
+"The skin supplies the control positions and the screen layout." = "The skin supplies the control positions and the screen layout.";
 "Show skin hitboxes (debug)" = "Show skin hitboxes (debug)";
-"Storage used" = "Storage used";
-"Skin layout" = "Skin layout";
-"Behaviour" = "Behaviour";
 "Built-in" = "Built-in";
-"Portrait: %@ · Landscape: %@" = "Portrait: %@ · Landscape: %@";
 "Importing…" = "Importing…";
 "Skin replaced" = "Skin replaced";
 "Skin imported" = "Skin imported";
@@ -1265,8 +1261,6 @@
 "Device clock follows this device; simulated clock is a fixed time you choose." = "Device clock follows this device; simulated clock is a fixed time you choose.";
 "The clock is read when a game loads; a running game keeps its start time." = "The clock is read when a game loads; a running game keeps its start time.";
 "Six hex bytes, e.g. 40:F4:07:00:00:01. An invalid value keeps the previous MAC." = "Six hex bytes, e.g. 40:F4:07:00:00:01. An invalid value keeps the previous MAC.";
-"Draw the skin's artwork and screen layout; off means layout only." = "Draw the skin's artwork and screen layout; off means layout only.";
-"The skin supplies control positions and, with artwork on, the screen layout." = "The skin supplies control positions and, with artwork on, the screen layout.";
 "Removes the package from this device; games and saves are untouched." = "Removes the package from this device; games and saves are untouched.";
 "The runtime refuses files past these limits; import a smaller file or edit it." = "The runtime refuses files past these limits; import a smaller file or edit it.";
 "Import a UTF-8 file or paste the codes with Edit text." = "Import a UTF-8 file or paste the codes with Edit text.";
@@ -1295,7 +1289,6 @@
 "Places the small screen at this point of the large screen; the large screen keeps its size." = "Places the small screen at this point of the large screen; the large screen keeps its size.";
 "When on, standard mapping overrides the rows below; recording a mapping turns Auto-Map off." = "When on, standard mapping overrides the rows below; recording a mapping turns Auto-Map off.";
 "If Hotkey Enable is mapped, hold it with hotkeys; hotkey inputs are not sent to the game." = "If Hotkey Enable is mapped, hold it with hotkeys; hotkey inputs are not sent to the game.";
-"Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off." = "Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off.";
 "No cheat file yet. Import one from the Files app or paste codes with Edit text." = "No cheat file yet. Import one from the Files app or paste codes with Edit text.";
 "Files load at game start; changes apply next start (use in-game Cheats while playing)." = "Files load at game start; changes apply next start (use in-game Cheats while playing).";
 "Scales each control (or D-pad group) in the running overlay; 100% is the layout's own size." = "Scales each control (or D-pad group) in the running overlay; 100% is the layout's own size.";

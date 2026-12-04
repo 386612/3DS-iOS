@@ -955,13 +955,9 @@
 "Import skin…" = "导入皮肤…";
 "Choose a .manicskin or .deltaskin package." = "选择 .manicskin 或 .deltaskin 皮肤包。";
 "Installed" = "已安装";
-"Use skin artwork" = "使用皮肤美术";
+"The skin supplies the control positions and the screen layout." = "皮肤提供控件位置与屏幕布局。";
 "Show skin hitboxes (debug)" = "显示皮肤命中框（调试）";
-"Storage used" = "已用存储";
-"Skin layout" = "皮肤布局";
-"Behaviour" = "行为";
 "Built-in" = "内置";
-"Portrait: %@ · Landscape: %@" = "竖屏：%@ · 横屏：%@";
 "Importing…" = "正在导入…";
 "Skin replaced" = "皮肤已替换";
 "Skin imported" = "皮肤已导入";
@@ -1267,8 +1263,6 @@
 "Device clock follows this device; simulated clock is a fixed time you choose." = "设备时钟跟随本机；模拟时钟是你选定的固定时间。";
 "The clock is read when a game loads; a running game keeps its start time." = "游戏加载时读取时钟；运行中的游戏保持启动时的时间。";
 "Six hex bytes, e.g. 40:F4:07:00:00:01. An invalid value keeps the previous MAC." = "6 个十六进制字节，例如 40:F4:07:00:00:01。无效值会保留原 MAC。";
-"Draw the skin's artwork and screen layout; off means layout only." = "在游戏中绘制皮肤画面和屏幕布局；关闭时仅提供控件布局。";
-"The skin supplies control positions and, with artwork on, the screen layout." = "皮肤提供控件位置；开启画面时还提供屏幕布局。";
 "Removes the package from this device; games and saves are untouched." = "从本机移除该包；游戏和存档不受影响。";
 "The runtime refuses files past these limits; import a smaller file or edit it." = "运行时拒绝超过限制的文件；请导入更小的文件或编辑。";
 "Import a UTF-8 file or paste the codes with Edit text." = "请导入 UTF-8 文件或点“编辑文本”粘贴代码。";
@@ -1297,7 +1291,6 @@
 "Places the small screen at this point of the large screen; the large screen keeps its size." = "把小屏放在大屏的这个位置；大屏保持原大小。";
 "When on, standard mapping overrides the rows below; recording a mapping turns Auto-Map off." = "开启时标准映射覆盖下方各行；录制映射会关闭自动映射。";
 "If Hotkey Enable is mapped, hold it with hotkeys; hotkey inputs are not sent to the game." = "若映射了热键启用键，按住它再按热键；热键输入不会发给游戏。";
-"Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off." = "画面模式按皮肤放置双屏；旋转、交换、宽高比和缩放关闭。";
 "No cheat file yet. Import one from the Files app or paste codes with Edit text." = "还没有金手指文件。可从“文件”导入或用“编辑文本”粘贴代码。";
 "Files load at game start; changes apply next start (use in-game Cheats while playing)." = "文件在游戏启动时读取；修改下次启动生效（游戏中请用菜单的金手指页）。";
 "Scales each control (or D-pad group) in the running overlay; 100% is the layout's own size." = "在运行中的覆盖层缩放每个控件（或十字键组）；100% 为布局自身大小。";

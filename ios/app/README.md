@@ -82,13 +82,16 @@ audio advances behind it.
   outputFrame screens out of it, while ManicEMU translucent overlay skins keep
   their own alpha above the picture. A skin item the skin declares without artwork draws nothing (the
   skin's background art owns its look) and its hit area still works. While skin
-  artwork is on the app's own virtual controls are hidden (the in-game "Show
-  virtual controls" switch is turned off when a skin starts controlling the
-  look); if the user turns that switch back on, the app's shipped default
+  skin controls the look, the app's own virtual controls are hidden (the in-game
+  "Show virtual controls" switch is turned off when a skin starts controlling
+  the look); if the user turns that switch back on, the app's shipped default
   controls appear as one centred cluster and can be moved/resized with the normal
   layout editor. Inputs the skin does not declare at all have no control while
-  the app's buttons are hidden. With skin artwork off, or with no skin, the
-  app's default virtual controls are unchanged. Long-tail format support
+  the app's buttons are hidden. With no skin selected, the app's default virtual
+  controls are unchanged. Selecting a skin always enables its artwork, sounds
+  and switch animations: the controller-skin page has no Behaviour section and
+  the in-game page has no artwork switch, so there is no toggle to turn any of
+  it off. Long-tail format support
   (0.5.3): ManicEMU switch buttons play their spring begin/end animation,
   selfRetracting switches rebound, selected artwork follows the latched state
   and a package root sound.caf plays on button presses; info.json debug=true or

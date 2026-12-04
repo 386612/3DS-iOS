@@ -138,7 +138,9 @@ struct SkinScreenPresentationPolicy: Equatable {
 struct SkinScreenMode: Equatable {
     var portraitLayout: SkinLayout?
     var landscapeLayout: SkinLayout?
-    /// The "Use skin artwork" master switch (M3 AppSettings).
+    /// Whether the skin presentation is active. 0.5.2 removed the app switch:
+    /// the app always passes true when a skin supplies screens. The field stays
+    /// as the resolver's/testable on-off for the pure mode.
     var artworkEnabled: Bool
     /// For the "controlled by <name>" notice.
     var skinName: String?
