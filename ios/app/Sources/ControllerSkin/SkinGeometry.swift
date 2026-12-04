@@ -24,10 +24,15 @@ import Foundation
 public struct SkinDeviceContext: Equatable {
     public var isPad: Bool
     public var isEdgeToEdge: Bool
+    /// iPad multitasking (Split View / Slide Over / Stage Manager): the window is
+    /// smaller than the physical screen and the skin may ship a splitView
+    /// representation. iPhone always keeps this false.
+    public var isSplitView: Bool
 
-    public init(isPad: Bool, isEdgeToEdge: Bool) {
+    public init(isPad: Bool, isEdgeToEdge: Bool, isSplitView: Bool = false) {
         self.isPad = isPad
         self.isEdgeToEdge = isEdgeToEdge
+        self.isSplitView = isSplitView
     }
 }
 
@@ -51,10 +56,20 @@ public enum SkinSelection {
     /// representation with no orientation is skipped.
     public static func select(info: SkinInfo, context: SkinDeviceContext) -> SkinDeviceSelection? {
         if context.isPad {
-            guard let variant = info.variant(device: .iPad, kind: .standard) else { return nil }
-            let orientations = variant.availableOrientations
-            guard !orientations.isEmpty else { return nil }
-            return SkinDeviceSelection(device: .iPad, variant: .standard, orientations: orientations)
+            // iPad multitasking (Split View / Slide Over / Stage Manager) prefers
+            // the splitView representation; a skin without one falls back to the
+            // standard representation, and a skin with only splitView is still
+            // usable in Split View.
+            let preferred: [SkinVariantKind] = context.isSplitView
+                ? [.splitView, .standard]
+                : [.standard, .splitView]
+            for kind in preferred {
+                guard let variant = info.variant(device: .iPad, kind: kind) else { continue }
+                let orientations = variant.availableOrientations
+                guard !orientations.isEmpty else { continue }
+                return SkinDeviceSelection(device: .iPad, variant: kind, orientations: orientations)
+            }
+            return nil
         }
         let preferred: [SkinVariantKind] = context.isEdgeToEdge
             ? [.edgeToEdge, .standard]
@@ -167,17 +182,29 @@ public struct SkinScreenLayout: Equatable {
     /// geometry keeps the skin's rectangle (the picture is stretched to it, the
     /// format semantics); the flag only drives the importer warning.
     public let hasAspectMismatch: Bool
+    /// CoreImage filter chains from the two decoded SkinScreen entries. The GPU
+    /// presenter ignores them (the readback fallback applies them).
+    public let topFilters: [SkinScreenFilter]?
+    public let bottomFilters: [SkinScreenFilter]?
 
     public init(top: CGRect,
                 bottom: CGRect,
                 normalizedTop: SkinNormalizedRect,
                 normalizedBottom: SkinNormalizedRect,
-                hasAspectMismatch: Bool) {
+                hasAspectMismatch: Bool,
+                topFilters: [SkinScreenFilter]? = nil,
+                bottomFilters: [SkinScreenFilter]? = nil) {
         self.top = top
         self.bottom = bottom
         self.normalizedTop = normalizedTop
         self.normalizedBottom = normalizedBottom
         self.hasAspectMismatch = hasAspectMismatch
+        self.topFilters = topFilters
+        self.bottomFilters = bottomFilters
+    }
+
+    public var hasFilters: Bool {
+        (topFilters?.isEmpty == false) || (bottomFilters?.isEmpty == false)
     }
 }
 
@@ -248,6 +275,52 @@ public struct SkinLayoutItem: Equatable {
     }
 }
 
+// MARK: - Switch-button animation
+
+/// A ManicEMU switch-button animation resolved into game-view points. The
+/// begin/end frames in info.json are relative to the parent (item) frame, in
+/// mappingSize points; the renderer scales them with the skin frame and lerps
+/// between them while the switch animates.
+public struct SkinSwitchAnimationRects: Equatable {
+    public let begin: CGRect
+    public let end: CGRect
+
+    /// The interpolated artwork rectangle for progress 0...1 (clamped).
+    public func rect(progress: Double) -> CGRect {
+        let t = min(max(progress, 0), 1)
+        func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+            a + (b - a) * CGFloat(t)
+        }
+        return CGRect(x: lerp(begin.minX, end.minX),
+                      y: lerp(begin.minY, end.minY),
+                      width: lerp(begin.width, end.width),
+                      height: lerp(begin.height, end.height))
+    }
+}
+
+extension SkinLayoutItem {
+    /// The switch animation rectangles in game-view coordinates, or nil when
+    /// this item has no usable spring animation.
+    public func switchAnimationRects(skinScale: CGFloat) -> SkinSwitchAnimationRects? {
+        guard let animation = animation,
+              animation.isSupported,
+              let begin = animation.begin,
+              let end = animation.end,
+              skinScale > 0,
+              begin.width > 0, begin.height > 0,
+              end.width > 0, end.height > 0 else {
+            return nil
+        }
+        func resolved(_ rect: SkinRect) -> CGRect {
+            CGRect(x: frame.minX + CGFloat(rect.x) * skinScale,
+                   y: frame.minY + CGFloat(rect.y) * skinScale,
+                   width: CGFloat(rect.width) * skinScale,
+                   height: CGFloat(rect.height) * skinScale)
+        }
+        return SkinSwitchAnimationRects(begin: resolved(begin), end: resolved(end))
+    }
+}
+
 // MARK: - P1-A placements
 
 /// One ControlLayout placement produced from the skin geometry. The activation
@@ -295,6 +368,9 @@ public struct SkinLayout: Equatable {
     /// "controller opacity" skins): the renderer draws the background above the
     /// picture. False/absent draws it below the picture.
     public let translucent: Bool
+    /// The skin's info.json debug flag: draw the item hit frames as green
+    /// rectangles (an app setting can force this on even for release skins).
+    public let debugHitboxes: Bool
     /// Geometry-level warnings that the schema validator does not report (for
     /// example "menu ignored because HOME exists", "D-pad shape unsupported").
     public let warnings: [SkinIssue]
@@ -309,6 +385,7 @@ public struct SkinLayout: Equatable {
                 backgroundAssetName: String?,
                 assets: SkinAssets?,
                 translucent: Bool = false,
+                debugHitboxes: Bool = false,
                 warnings: [SkinIssue]) {
         self.frame = frame
         self.device = device
@@ -320,6 +397,7 @@ public struct SkinLayout: Equatable {
         self.backgroundAssetName = backgroundAssetName
         self.assets = assets
         self.translucent = translucent
+        self.debugHitboxes = debugHitboxes
         self.warnings = warnings
     }
 
@@ -425,6 +503,7 @@ public enum SkinGeometry {
                           backgroundAssetName: background,
                           assets: orientation.assets,
                           translucent: orientation.translucent ?? false,
+                          debugHitboxes: info.debug ?? false,
                           warnings: warnings)
     }
 
@@ -584,7 +663,9 @@ public enum SkinGeometry {
             bottom: bottom,
             normalizedTop: SkinNormalizedRect(rect: top, container: container),
             normalizedBottom: SkinNormalizedRect(rect: bottom, container: container),
-            hasAspectMismatch: mismatch
+            hasAspectMismatch: mismatch,
+            topFilters: screens[0].filters,
+            bottomFilters: screens[1].filters
         )
     }
 

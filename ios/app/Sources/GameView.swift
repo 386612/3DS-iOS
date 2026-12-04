@@ -550,6 +550,9 @@ struct GameView: View {
             hitTestingEnabled: !model.isPaused,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             haptics: settings.haptics,
+            // 0.5.3: info.json debug=true or the app QA switch shows the hit
+            // frames as green rectangles (the layer already draws them).
+            debugShowsHitFrames: settings.skinDebugHitFrames || layout.debugHitboxes,
             // 0.5.1 beta6: "Show virtual controls" now only controls the APP's
             // own buttons; the skin's hit layer is always live (the skin is the
             // whole control UI while its artwork is on).
@@ -561,7 +564,15 @@ struct GameView: View {
             onQuickSave: { performQuickSave() },
             onQuickLoad: { performQuickLoad() },
             onSwapScreens: { performSwapScreens() },
-            onSettings: { openInGameMenu() }
+            onSettings: { openInGameMenu() },
+            // ManicEMU v1.9.0: one root sound.caf shared by the skin's buttons.
+            onButtonSound: {
+                guard let identifier = settings.storedSkinIdentifier(for: orientation),
+                      let url = ControllerSkins.shared.buttonSoundURL(identifier: identifier) else {
+                    return
+                }
+                SkinButtonSoundPlayer.shared.play(url: url)
+            }
         )
         .ignoresSafeArea()
         .accessibilityIdentifier("skin-controls-overlay")
@@ -571,15 +582,9 @@ struct GameView: View {
     private func screenStage(isLandscape: Bool) -> some View {
         GeometryReader { geometry in
             let skinArtwork = isSkinArtworkActive(isLandscape)
-            let artworkStage = skinArtwork ? presentationStage(isLandscape) : .zero
-            // 0.5.1 beta4: the picture box must be exactly the stage the skin
-            // rectangles and the artwork layer use. The safe-area expansion can
-            // make this GeometryReader report a larger frame than the physical
-            // screen; normalising the presenter against it moved the bottom screen
-            // off the skin's hole. The physical stage wins for the skin path; the
-            // normal layout keeps the measured content box.
-            let available = SkinArtworkPictureStage.pictureBox(physicalStage: artworkStage,
-                                                               measuredFrame: geometry.size)
+            // 0.5.3 Plan A: the picture box is the same unified stage in both
+            // modes (skin or app preset). The measured frame is logged only.
+            let available = presentationStage(isLandscape)
             screenContent(available: available, isLandscape: isLandscape)
                 .onAppear {
                     updateScreenStageSize(geometry.size)
@@ -596,7 +601,10 @@ struct GameView: View {
                 .onChange(of: geometry.size) { updateScreenStageSize($0) }
         }
         .background(Color.black)
-        .modifier(SkinEdgeToEdgeStageModifier(active: isSkinArtworkActive(isLandscape)))
+        // Edge-to-edge stage for both modes so the unified stage box starts at
+        // the physical screen origin (the artwork/preset boxes are computed in
+        // that space).
+        .ignoresSafeArea()
         .accessibilityIdentifier("screens-area")
     }
 
@@ -719,23 +727,23 @@ struct GameView: View {
     /// safe-area box normally (what `screenStage`'s GeometryReader reports),
     /// the whole physical screen while skin artwork mode expands the stage to
     /// edge-to-edge (skin mappings are designed against the full screen).
+    /// The unified picture/skin stage. 0.5.3 Plan A: both skin artwork mode and
+    /// the app's own screen presets use the same stage (the window content size,
+    /// which is the physical screen on a full-screen phone and the smaller window
+    /// in iPad Split View). Saved custom layouts are normalised, so they keep
+    /// their fractions; presets and skins finally agree on one box. Never use the
+    /// measured GeometryReader frame here: it can be inflated by the safe-area
+    /// expansion (0.5.1 beta4 device log: 375x856 / 856x375 instead of
+    /// 375x812 / 812x375).
     private func presentationStage(_ isLandscape: Bool) -> CGSize {
-        let metricsStage = GameViewDeviceMetrics.current()
-            .screenPointSize(for: presentationOrientation(isLandscape))
-        if isSkinArtworkActive(isLandscape) {
-            // 0.5.1 beta4: skin mappings are authored against the physical screen
-            // of their size class, and the artwork layer is laid out in that same
-            // box. Never derive the skin stage from the measured screen-stage
-            // frame: the edge-to-edge modifier can report a safe-area inflated box
-            // (device log: 375x856 portrait / 856x375 landscape instead of
-            // 375x812 / 812x375), which stretched the picture away from the skin's
-            // screen holes. The picture box uses this same value in screenStage.
-            return metricsStage
-        }
+        let orientation = presentationOrientation(isLandscape)
+        let metrics = GameViewDeviceMetrics.current()
+        let stage = metrics.stagePointSize(for: orientation)
+        if stage.width >= 1, stage.height >= 1 { return stage }
         if screenStageSize.width >= 1, screenStageSize.height >= 1 {
             return screenStageSize
         }
-        return metricsStage
+        return metrics.screenPointSize(for: orientation)
     }
 
     /// Skin artwork mode forces the picture presentation the skin rectangles
@@ -789,6 +797,12 @@ struct GameView: View {
         let skinArtwork = isSkinArtworkActive(isLandscape)
         model.setCustomScreenStretch(skinArtwork)
         model.setCustomScreenPlacement(placement)
+        if skinArtwork,
+           let skinLayout = activeSkinArtworkLayout(isLandscape),
+           skinLayout.screens?.hasFilters == true,
+           model.displayPath.usesMetalLayer {
+            AppLog.log("[3ds2apple] skin screen filters: the GPU presenter draws screens unfiltered; the readback fallback would apply them")
+        }
         if skinArtwork {
             // Device diagnosis for the skin screen-rectangle report: the two
             // normalised rectangles the presenter and the artwork mask share,
@@ -1235,9 +1249,12 @@ struct GameView: View {
                 displayScale: displayScale,
                 integerScale: presentedIntegerScale(isLandscape)
             )
+            let skinLayout = activeSkinArtworkLayout(isLandscape)
             readbackScreens((top: viewports.top, bottom: viewports.bottom, topSmall: nil),
                             layoutBox: area, area: area,
-                            stretches: false, alignTop: true, isLandscape: isLandscape)
+                            stretches: false, alignTop: true, isLandscape: isLandscape,
+                            topFilters: skinLayout?.screens?.topFilters,
+                            bottomFilters: skinLayout?.screens?.bottomFilters)
         } else if let viewports = PresetScreenGeometry.readbackViewports(
             settings: settings,
             orientation: orientation,
@@ -1286,7 +1303,9 @@ struct GameView: View {
                                  area: CGSize,
                                  stretches: Bool,
                                  alignTop: Bool,
-                                 isLandscape: Bool) -> some View {
+                                 isLandscape: Bool,
+                                 topFilters: [SkinScreenFilter]? = nil,
+                                 bottomFilters: [SkinScreenFilter]? = nil) -> some View {
         let stretchX = stretches && layoutBox.width > 0 ? area.width / layoutBox.width : 1
         let stretchY = stretches && layoutBox.height > 0 ? area.height / layoutBox.height : 1
         return ZStack(alignment: .topLeading) {
@@ -1298,7 +1317,8 @@ struct GameView: View {
                     screen: swapped ? bottomScreen : topScreen,
                     identifier: "top-screen",
                     isTouchscreen: swapped,
-                    isLandscape: isLandscape
+                    isLandscape: isLandscape,
+                    filters: swapped ? bottomFilters : topFilters
                 )
                 .frame(width: top.width, height: top.height)
                 .offset(x: top.minX, y: top.minY)
@@ -1322,7 +1342,8 @@ struct GameView: View {
                     screen: swapped ? topScreen : bottomScreen,
                     identifier: "bottom-screen",
                     isTouchscreen: !swapped,
-                    isLandscape: isLandscape
+                    isLandscape: isLandscape,
+                    filters: swapped ? topFilters : bottomFilters
                 )
                 .frame(width: bottom.width, height: bottom.height)
                 .offset(x: bottom.minX, y: bottom.minY)
@@ -1350,13 +1371,15 @@ struct GameView: View {
         screen: ZakuroScreen,
         identifier: String,
         isTouchscreen: Bool,
-        isLandscape: Bool
+        isLandscape: Bool,
+        filters: [SkinScreenFilter]? = nil
     ) -> some View {
         let rotation = presentedScreenRotation(isLandscape)
+        let displayImage = image.map { SkinScreenFilters.applied($0, filters: filters) }
         return ZStack {
             Color.black
-            if let image {
-                rotatedScreenImage(image, rotation: rotation)
+            if let displayImage {
+                rotatedScreenImage(displayImage, rotation: rotation)
             }
             if isTouchscreen {
                 bottomTouchOverlay(rotation: rotation)

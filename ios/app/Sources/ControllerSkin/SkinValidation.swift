@@ -64,6 +64,9 @@ public enum SkinIssueCode: String {
     case multiInput
     case itemOverlapsScreen
     case noControls
+    /// A screen filter is present. The readback fallback applies it; the GPU
+    /// presenter draws frames as-is, so the filter is reported as ignored there.
+    case ignoredFilters
 }
 
 public struct SkinIssue: Equatable {
@@ -201,9 +204,8 @@ public enum SkinValidator {
 
         for device in SkinDeviceKind.allCases {
             guard let representations = info.representations?.device(device) else { continue }
-            for variantKind in SkinVariantKind.allCases where variantKind.isSupported {
-                // iPad only has the standard representation in the format.
-                if device == .iPad, variantKind != .standard { continue }
+            for variantKind in SkinVariantKind.allCases
+            where variantKind.isSupported(on: device) {
                 guard let variant = representations.variant(variantKind) else { continue }
                 let orientations = variant.availableOrientations
                 if orientations.isEmpty {
@@ -566,6 +568,13 @@ public enum SkinValidator {
                 warnings.append(.warning(
                     .screenOutsideMapping, screenField,
                     "outputFrame extends past mappingSize and will be clamped"
+                ))
+            }
+            if let filters = screen.filters, !filters.isEmpty {
+                warnings.append(.warning(
+                    .ignoredFilters,
+                    field + "[\(index)].filters",
+                    "screen filters are applied only on the readback fallback path; the GPU presenter draws the screen unfiltered"
                 ))
             }
             let expected = index == 0 ? topScreenAspect : bottomScreenAspect

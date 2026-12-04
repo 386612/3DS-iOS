@@ -56,6 +56,8 @@ struct SkinControlsView: View {
     var onQuickLoad: () -> Void = {}
     var onSwapScreens: () -> Void = {}
     var onSettings: () -> Void = {}
+    /// Played when a skin button is pressed, if the package has a root sound.caf.
+    var onButtonSound: () -> Void = {}
 
     private var container: CGSize { layout.frame.containerSize }
 
@@ -133,7 +135,8 @@ struct SkinControlsView: View {
                               onQuickSave: onQuickSave,
                               onQuickLoad: onQuickLoad,
                               onSwapScreens: onSwapScreens,
-                              onSettings: onSettings)
+                              onSettings: onSettings,
+                              onButtonSound: onButtonSound)
         case .analog(let key):
             SkinAnalogHitArea(item: item,
                               key: key,
@@ -168,8 +171,15 @@ private struct SkinButtonHitArea: View {
     let onQuickLoad: () -> Void
     let onSwapScreens: () -> Void
     let onSettings: () -> Void
+    let onButtonSound: () -> Void
 
     @State private var isPressed = false
+
+    /// ManicEMU switch button: an item with a spring animation and/or selected
+    /// artwork latches a state on each tap (selfRetracting only while pressed).
+    private var isSwitchButton: Bool {
+        item.animation?.isSupported == true || item.selectedAssetName != nil
+    }
 
     var body: some View {
         Color.clear
@@ -201,9 +211,13 @@ private struct SkinButtonHitArea: View {
 
     private func press() {
         interaction.setPressed(key, true)
+        if isSwitchButton, item.selfRetracting {
+            interaction.setSwitch(item, on: true)
+        }
         if haptics {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
+        onButtonSound()
         if let bit = buttonBit {
             onButton(bit, true)
         }
@@ -211,6 +225,13 @@ private struct SkinButtonHitArea: View {
 
     private func release() {
         interaction.setPressed(key, false)
+        if isSwitchButton {
+            if item.selfRetracting {
+                interaction.setSwitch(item, on: false)
+            } else {
+                interaction.setSwitch(item, on: !interaction.isSwitchOn(item))
+            }
+        }
         if let bit = buttonBit {
             onButton(bit, false)
             return
@@ -427,6 +448,7 @@ struct SkinControllerOverlay: View {
     var onQuickLoad: () -> Void = {}
     var onSwapScreens: () -> Void = {}
     var onSettings: () -> Void = {}
+    var onButtonSound: () -> Void = {}
 
     @State private var interaction = SkinInteractionState()
 
@@ -457,7 +479,8 @@ struct SkinControllerOverlay: View {
                                  onQuickSave: onQuickSave,
                                  onQuickLoad: onQuickLoad,
                                  onSwapScreens: onSwapScreens,
-                                 onSettings: onSettings)
+                                 onSettings: onSettings,
+                                 onButtonSound: onButtonSound)
             }
         }
         .accessibilityIdentifier("skin-controller-overlay")

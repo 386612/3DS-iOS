@@ -198,6 +198,20 @@ final class ControllerSkins {
         store.totalInstalledBytes()
     }
 
+    /// The skin's optional button sound: a root sound.caf shared by all buttons
+    /// (ManicEMU v1.9.0 schema). nil when the package has none.
+    func buttonSoundURL(identifier: String) -> URL? {
+        guard let installed = installedSkin(identifier: identifier) else { return nil }
+        let url = installed.skinDirectoryURL.appendingPathComponent("sound.caf",
+                                                                    isDirectory: false)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Whether the installed package ships a button sound (diagnostics/UI hint).
+    func hasButtonSound(identifier: String) -> Bool {
+        buttonSoundURL(identifier: identifier) != nil
+    }
+
     // MARK: Device
 
     /// The current device shape. Called from the main thread only (it reads the
@@ -205,15 +219,26 @@ final class ControllerSkins {
     var deviceContext: SkinDeviceContext {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         var isEdgeToEdge = false
+        var isSplitView = false
         if let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first {
             let window = scene.windows.first { $0.isKeyWindow } ?? scene.windows.first
             if let window = window {
                 isEdgeToEdge = window.safeAreaInsets.top > 20 || window.safeAreaInsets.bottom > 0
+                // iPad multitasking: the window is smaller than the physical
+                // screen (Split View / Slide Over / Stage Manager).
+                let screen = scene.screen.bounds
+                let bounds = window.bounds
+                if isPad {
+                    isSplitView = bounds.width < screen.width - 1
+                        || bounds.height < screen.height - 1
+                }
             }
         }
-        return SkinDeviceContext(isPad: isPad, isEdgeToEdge: isEdgeToEdge)
+        return SkinDeviceContext(isPad: isPad,
+                                 isEdgeToEdge: isEdgeToEdge,
+                                 isSplitView: isSplitView)
     }
 
     // MARK: Documents

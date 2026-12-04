@@ -310,6 +310,40 @@ private func selectionTests() {
         }
         tests.expectEqual(selection.orientations, [.portrait])
     }
+
+    tests.test("iPad Split View prefers the splitView representation") {
+        let json = Fixtures.skin(ipad: Fixtures.device(
+            standard: Fixtures.variant(portrait: Fixtures.orientation(mappingWidth: 609, mappingHeight: 812, items: [])),
+            splitView: Fixtures.variant(portrait: Fixtures.orientation(mappingWidth: 375, mappingHeight: 667, items: []))))
+        guard let info = decoded(json) else { return tests.fail("decode failed") }
+        let split = SkinSelection.select(info: info,
+                                         context: SkinDeviceContext(isPad: true,
+                                                                    isEdgeToEdge: false,
+                                                                    isSplitView: true))
+        tests.expectEqual(split?.variant, .splitView)
+        tests.expectEqual(split?.device, .iPad)
+        let full = SkinSelection.select(info: info,
+                                        context: SkinDeviceContext(isPad: true,
+                                                                   isEdgeToEdge: false,
+                                                                   isSplitView: false))
+        tests.expectEqual(full?.variant, .standard)
+        tests.expectEqual(SkinSelection.select(info: info, context: tabletContext)?.variant, .standard)
+    }
+
+    tests.test("a splitView-only iPad skin validates as usable") {
+        let json = Fixtures.skin(ipad: Fixtures.device(
+            splitView: Fixtures.variant(portrait: Fixtures.orientation(mappingWidth: 375, mappingHeight: 667, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 300, y: 600, width: 40, height: 40)
+            ]))))
+        guard let report = report(json) else { return tests.fail("validation failed") }
+        tests.expect(report.isUsable, "an iPad splitView representation must be usable")
+        guard let info = decoded(json) else { return tests.fail("decode failed") }
+        tests.expectEqual(SkinSelection.select(info: info,
+                                               context: SkinDeviceContext(isPad: true,
+                                                                          isEdgeToEdge: false,
+                                                                          isSplitView: true))?.variant,
+                          .splitView)
+    }
 }
 
 // MARK: - Frame
@@ -666,6 +700,61 @@ private func geometryTests() {
         tests.expectEqual(item.selfRetracting, true)
         tests.expectEqual(item.animation?.end?.y, 18)
     }
+
+    tests.test("a splitView skin lays out in the window stage") {
+        let json = Fixtures.skin(ipad: Fixtures.device(
+            splitView: Fixtures.variant(portrait: Fixtures.orientation(mappingWidth: 375, mappingHeight: 667, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 300, y: 600, width: 40, height: 40)
+            ]))))
+        guard let info = decoded(json),
+              let selection = SkinSelection.select(info: info,
+                                                   context: SkinDeviceContext(isPad: true,
+                                                                              isEdgeToEdge: false,
+                                                                              isSplitView: true)) else {
+            return tests.fail("selection failed")
+        }
+        let layout = SkinGeometry.layout(info: info,
+                                         selection: selection,
+                                         orientation: .portrait,
+                                         container: CGSize(width: 375, height: 667))
+        guard let layout else { return tests.fail("layout failed") }
+        tests.expectEqual(layout.frame.containerSize, CGSize(width: 375, height: 667))
+        tests.expectClose(Double(layout.frame.scale), 1, tolerance: 0.001)
+        tests.expectEqual(layout.items.first?.kind, .button(.buttonA))
+    }
+
+    tests.test("the skin debug flag enables hitbox debugging") {
+        let json = Fixtures.skin(debug: true,
+                                 iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+                                    portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                                        Fixtures.item(inputs: "[\"a\"]", x: 300, y: 700,
+                                                      width: 54, height: 54)
+                                    ]))))
+        guard let layout = makeLayout(json) else { return tests.fail("layout failed") }
+        tests.expect(layout.debugHitboxes, "info.json debug must reach the renderer")
+    }
+
+    tests.test("switch animation resolves begin/end frames relative to the item") {
+        let animation = "{\"type\":\"spring\",\"begin\":{\"x\":0,\"y\":2,\"width\":20,\"height\":20},\"end\":{\"x\":0,\"y\":18,\"width\":20,\"height\":20}}"
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [
+                Fixtures.item(inputs: "[\"menu\"]", x: 100, y: 200, width: 40, height: 20,
+                              animation: animation, selfRetracting: true)
+            ]))))
+        guard let layout = makeLayout(json), let item = layout.items.first else {
+            return tests.fail("layout failed")
+        }
+        guard let animationRects = item.switchAnimationRects(skinScale: layout.frame.scale) else {
+            return tests.fail("missing switch animation")
+        }
+        tests.expectClose(Double(animationRects.begin.minX), 100, tolerance: 0.01)
+        tests.expectClose(Double(animationRects.begin.minY), 202, tolerance: 0.01)
+        tests.expectClose(Double(animationRects.begin.width), 20, tolerance: 0.01)
+        tests.expectClose(Double(animationRects.end.minY), 218, tolerance: 0.01)
+        let middle = animationRects.rect(progress: 0.5)
+        tests.expectClose(Double(middle.minY), 210, tolerance: 0.01)
+        tests.expectEqual(item.selfRetracting, true)
+    }
 }
 
 // MARK: - Screens
@@ -764,6 +853,28 @@ private func screenTests() {
         guard let layout = makeLayout(json) else { tests.fail("layout failed"); return }
         tests.expect(layout.screens == nil, "overlapping screens must not be used")
         tests.expect(layout.warnings.contains { $0.code == .screenOverlap }, "expected screenOverlap")
+    }
+
+    tests.test("screen filters are decoded and reported as ignored on the GPU path") {
+        let filters = "[{\"name\":\"CIGaussianBlur\",\"parameters\":{\"inputRadius\":12}},{\"name\":\"CIColorControls\",\"parameters\":{\"inputBrightness\":-0.15}}]"
+        let json = Fixtures.skin(iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
+            portrait: Fixtures.orientation(mappingWidth: 414, mappingHeight: 896, items: [], screens: [
+                Fixtures.screen(x: 0, y: 64, width: 414, height: 248, filters: filters),
+                Fixtures.screen(x: 0, y: 312, width: 414, height: 311)
+            ]))))
+        guard let info = decoded(json),
+              let variant = info.variant(device: .iPhone, kind: .edgeToEdge),
+              let screen = variant.orientation(.portrait)?.screens?.first else {
+            return tests.fail("decode failed")
+        }
+        tests.expectEqual(screen.filters?.count, 2)
+        tests.expectEqual(screen.filters?.first?.name, "CIGaussianBlur")
+        tests.expectEqual(screen.filters?.first?.parameters?["inputRadius"]?.doubleValue, 12)
+        guard let report = report(json) else { return tests.fail("validation failed") }
+        tests.expect(report.isUsable, "an ignored filter must not block the import")
+        tests.expect(issue(report, .ignoredFilters, severity: .warning) != nil,
+                     "expected the ignoredFilters warning")
+        tests.expect(makeLayout(json)?.screens != nil, "the screen layout must still be usable")
     }
 }
 
