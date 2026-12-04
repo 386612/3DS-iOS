@@ -38,29 +38,6 @@ struct SkinSettingsView: View {
     var body: some View {
         SettingsPageScaffold(title: "Skin management") {
             Section {
-                SettingsActionRow(
-                    title: "Import skin…",
-                    description: "Choose a .manicskin or .deltaskin package.",
-                    systemImage: "square.and.arrow.down",
-                    identifier: "skin-import",
-                    isEnabled: !isWorking
-                ) {
-                    isPickerPresented = true
-                }
-                if isWorking {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text(workingText)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("Import")
-            } footer: {
-                Text("Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to.").lineLimit(2)
-            }
-
-            Section {
                 NavigationLink {
                     SkinSelectionView(settings: settings,
                                       orientation: .portrait,
@@ -93,6 +70,22 @@ struct SkinSettingsView: View {
             }
 
             Section {
+                SettingsActionRow(
+                    title: "Import skin…",
+                    description: "Choose a .manicskin or .deltaskin package.",
+                    systemImage: "square.and.arrow.down",
+                    identifier: "skin-import",
+                    isEnabled: !isWorking
+                ) {
+                    isPickerPresented = true
+                }
+                if isWorking {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(workingText)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 NavigationLink {
                     DeleteSkinsView(settings: settings,
                                     onChanged: refresh)
@@ -108,6 +101,8 @@ struct SkinSettingsView: View {
                 .accessibilityIdentifier("skin-delete-installed")
             } header: {
                 Text("Manage")
+            } footer: {
+                Text("Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to.").lineLimit(2)
             }
         }
         .onAppear {
@@ -232,12 +227,14 @@ struct SkinSettingsView: View {
     }
 }
 
-// MARK: - Direction selection
+// MARK: - Direction selection (visual gallery)
 
-/// Picks the skin used for one screen direction. The first row is Built-in (no
-/// skin, the app's own layout); installed packages follow with their thumbnail,
-/// name and a checkmark when selected. Packages without a layout for this
-/// direction stay listed but cannot be selected.
+/// Picks the skin used for one screen direction as a pure visual gallery: large
+/// artwork previews only, no names, identifiers, badges or explanatory text.
+/// Built-in is the first card (the app's own screen arrangement); installed
+/// packages follow. The current choice gets an accent border and a checkmark;
+/// a package without a layout for this direction is dimmed and not selectable.
+/// Screen-reader users still hear the skin name through the accessibility label.
 private struct SkinSelectionView: View {
     @ObservedObject var settings: AppSettings
     let orientation: ControlLayoutOrientation
@@ -253,18 +250,25 @@ private struct SkinSelectionView: View {
         orientation == .portrait ? "Portrait skin" : "Landscape skin"
     }
 
+    private var columns: [GridItem] {
+        // Portrait skins are tall: two preview columns on a phone (more on an
+        // iPad). Landscape skins are wide: one large card per row.
+        orientation == .portrait
+            ? [GridItem(.adaptive(minimum: 150), spacing: 12)]
+            : [GridItem(.adaptive(minimum: 280), spacing: 16)]
+    }
+
     var body: some View {
-        SettingsPageScaffold(title: title) {
-            Section {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 16) {
                 Button {
                     select(nil)
                 } label: {
-                    SkinChoiceRow(name: L10n.tr("Built-in"),
-                                  subtitle: L10n.tr("No skin; the app's own screen layout and controls."),
-                                  skin: nil,
-                                  preferredOrientation: orientation,
-                                  selected: selectedIdentifier == nil,
-                                  supported: true)
+                    SkinGalleryCard(preview: .builtIn,
+                                    orientation: orientation,
+                                    selected: selectedIdentifier == nil,
+                                    enabled: true,
+                                    accessibilityName: L10n.tr("Built-in"))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("skin-select-builtin")
@@ -274,30 +278,22 @@ private struct SkinSelectionView: View {
                     Button {
                         if supported { select(skin.identifier) }
                     } label: {
-                        SkinChoiceRow(name: skin.name,
-                                      subtitle: skin.identifier,
-                                      skin: skin,
-                                      preferredOrientation: orientation,
-                                      selected: selectedIdentifier == skin.identifier,
-                                      supported: supported)
+                        SkinGalleryCard(preview: .skin(skin.identifier),
+                                        orientation: orientation,
+                                        selected: selectedIdentifier == skin.identifier,
+                                        enabled: supported,
+                                        accessibilityName: skin.name)
                     }
                     .buttonStyle(.plain)
                     .disabled(!supported)
                     .accessibilityIdentifier("skin-select-" + skin.identifier)
                 }
-            } footer: {
-                Text("Tap a skin to use it in this direction. Built-in keeps the app's own layout.").lineLimit(2)
             }
-
-            if skins.isEmpty {
-                Section {
-                    Text("No skins installed.")
-                        .foregroundStyle(.secondary)
-                } footer: {
-                    Text("Import a ManicSkin/DeltaSkin package from the Skin management page.").lineLimit(2)
-                }
-            }
+            .padding(16)
         }
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.large)
         .onAppear {
             skins = ControllerSkins.shared.installedSkins()
         }
@@ -315,67 +311,140 @@ private struct SkinSelectionView: View {
     }
 }
 
-/// One row of the direction picker: thumbnail (or a neutral placeholder for
-/// Built-in), name, package identifier/badges and the current-selection
-/// checkmark. Unsupported packages show the reason instead of a checkmark.
-private struct SkinChoiceRow: View {
-    let name: String
-    let subtitle: String
-    let skin: SkinInstalledSkin?
-    let preferredOrientation: ControlLayoutOrientation
-    let selected: Bool
-    let supported: Bool
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            if let skin {
-                SkinThumbnailView(identifier: skin.identifier,
-                                  preferredOrientation: preferredOrientation,
-                                  box: CGSize(width: 44, height: 72))
-            } else {
-                builtInThumbnail
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name)
-                    .font(.body)
-                    .lineLimit(1)
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let skin {
-                    SkinBadgeRow(skin: skin)
-                }
-                if !supported {
-                    Text("This skin has no layout for this direction.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if selected {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityLabel(Text(L10n.tr("In use")))
-            }
-        }
-        .padding(.vertical, 4)
-        .opacity(supported ? 1 : 0.55)
-        .contentShape(Rectangle())
+/// One gallery card: a large direction-specific preview, an accent border and
+/// checkmark when selected. No visible title or description (the name is only
+/// exposed to VoiceOver).
+private struct SkinGalleryCard: View {
+    enum Preview: Equatable {
+        case builtIn
+        case skin(String)
     }
 
-    private var builtInThumbnail: some View {
+    let preview: Preview
+    let orientation: ControlLayoutOrientation
+    let selected: Bool
+    let enabled: Bool
+    let accessibilityName: String
+
+    private var cardHeight: CGFloat {
+        orientation == .portrait ? 330 : 200
+    }
+
+    var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.secondary.opacity(0.12))
+            SkinGalleryPreview(preview: preview, orientation: orientation)
+                .frame(maxWidth: .infinity)
+                .frame(height: cardHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : Color.clear, lineWidth: 3)
+
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 28, weight: .semibold))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, Color.accentColor)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .accessibilityHidden(true)
+            }
+        }
+        .opacity(enabled ? 1 : 0.35)
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(accessibilityName))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(Text(L10n.tr("Double-tap to use this skin in this direction.")))
+    }
+}
+
+/// The preview inside one gallery card: the skin's own artwork and screen
+/// placeholders for an installed package, or a drawn app-screen arrangement for
+/// Built-in. A package the current device/orientation cannot render (or a
+/// failed thumbnail) shows a neutral placeholder instead.
+private struct SkinGalleryPreview: View {
+    let preview: SkinGalleryCard.Preview
+    let orientation: ControlLayoutOrientation
+
+    var body: some View {
+        GeometryReader { proxy in
+            let stage = CGSize(width: max(proxy.size.width, 1),
+                               height: max(proxy.size.height, 1))
+            Group {
+                switch preview {
+                case .builtIn:
+                    BuiltInSkinPreview(orientation: orientation)
+                case .skin(let identifier):
+                    if let source = ControllerSkins.shared.previewSource(identifier: identifier,
+                                                                          orientation: orientation,
+                                                                          stage: stage) {
+                        SkinLayoutPreview(layout: source.layout,
+                                          packageDirectory: source.packageDirectory)
+                    } else {
+                        galleryPlaceholder
+                    }
+                }
+            }
+        }
+        .background(Color.black)
+    }
+
+    private var galleryPlaceholder: some View {
+        ZStack {
+            Color.black
             Image(systemName: "rectangle.dashed")
-                .font(.system(size: 16, weight: .regular))
+                .font(.system(size: 30, weight: .regular))
                 .foregroundStyle(.secondary)
         }
-        .frame(width: 44, height: 72)
-        .accessibilityHidden(true)
+    }
+}
+
+/// Drawn preview of the app's own (no skin) screen arrangement, so Built-in is
+/// recognisable in the gallery without any label.
+private struct BuiltInSkinPreview: View {
+    let orientation: ControlLayoutOrientation
+
+    private let topAspect: CGFloat = 400.0 / 240.0
+    private let bottomAspect: CGFloat = 320.0 / 240.0
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let height = max(proxy.size.height, 1)
+            ZStack {
+                Color.black
+                if orientation == .portrait {
+                    let widthScale = min(height * 0.85, width * 1.6)
+                    VStack(spacing: max(6, widthScale * 0.025)) {
+                        screen(width: widthScale * 0.74,
+                               aspect: topAspect)
+                        screen(width: widthScale * 0.58,
+                               aspect: bottomAspect)
+                    }
+                } else {
+                    let gap = max(8, width * 0.025)
+                    let available = max(width * 0.9 - gap, 1)
+                    let screenHeight = available / (topAspect + bottomAspect)
+                    HStack(spacing: gap) {
+                        screen(width: screenHeight * topAspect,
+                               aspect: topAspect)
+                        screen(width: screenHeight * bottomAspect,
+                               aspect: bottomAspect)
+                    }
+                }
+            }
+        }
+    }
+
+    private func screen(width: CGFloat, aspect: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color(white: 0.16))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            )
+            .frame(width: width, height: width / aspect)
     }
 }
 
