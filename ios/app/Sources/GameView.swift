@@ -545,13 +545,13 @@ struct GameView: View {
             hitTestingEnabled: !model.isPaused,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             haptics: settings.haptics,
-            // 0.5.3: info.json debug=true or the app QA switch shows the hit
-            // frames as green rectangles (the layer already draws them).
-            debugShowsHitFrames: settings.skinDebugHitFrames || layout.debugHitboxes,
             // 0.5.1 beta6: "Show virtual controls" now only controls the APP's
             // own buttons; the skin's hit layer is always live (the skin is the
             // whole control UI while its artwork is on).
             showsOnlySettings: false,
+            // 0.5.3: info.json debug=true or the app QA switch shows the hit
+            // frames as green rectangles (the layer already draws them).
+            debugShowsHitFrames: settings.skinDebugHitFrames || layout.debugHitboxes,
             onButton: { bit, pressed in model.setOverlayButton(bit, pressed: pressed) },
             onCirclePad: { x, y in model.setOverlayStick(x: x, y: y) },
             onCStick: { x, y in model.setOverlayCStick(x: x, y: y) },
