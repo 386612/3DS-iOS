@@ -117,3 +117,6 @@ node_modules/
 
 # --- User-supplied amiibo keys/dumps (never committed) ---
 /amiibo/
+
+# --- User-supplied cheat codes (never committed) ---
+/cheats/
