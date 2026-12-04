@@ -28,7 +28,7 @@ import Foundation
 
 enum GameInfoWriter {
     static let shellSchemaVersion = 1
-    static let launcherVersion = "0.5.3"
+    static let launcherVersion = "0.5.4"
 
     struct Output {
         var json: [String: Any]
