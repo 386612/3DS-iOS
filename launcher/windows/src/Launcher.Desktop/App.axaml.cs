@@ -98,6 +98,16 @@ public partial class App : Application
                             var parity = row.ImportUpdateCommand.CanExecute(null) == row.ImportDlcCommand.CanExecute(null);
                             Console.Out.WriteLine("ui-smoke: update/DLC import rule parity " + (parity ? "OK" : "MISMATCH"));
                         }
+                        // 0.5.3 optimization-level labels: values stay O1/O2/O3/Oz and O2 stays
+                        // the default; only the dropdown labels change.
+                        var optLabels = viewModel.AotOptLevelOptionLabels;
+                        var optOk = viewModel.SelectedAotOptLevel == "O2"
+                            && optLabels.Count == 4
+                            && optLabels[0].Contains("O1", StringComparison.Ordinal)
+                            && optLabels[1].Contains("O2", StringComparison.Ordinal)
+                            && optLabels[2].Contains("O3", StringComparison.Ordinal)
+                            && optLabels[3].Contains("Oz", StringComparison.Ordinal);
+                        Console.Out.WriteLine("ui-smoke: optimization labels " + (optOk ? "OK" : "MISMATCH") + " [" + string.Join(" | ", optLabels) + "]");
                         if (string.Equals(Environment.GetEnvironmentVariable("THREEDS2APPLE_UI_SMOKE_OPEN_MENU"), "1", StringComparison.Ordinal)
                             && desktop.MainWindow is { } menuWindow)
                         {

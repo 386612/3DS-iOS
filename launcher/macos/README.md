@@ -132,7 +132,10 @@ tooltip and the log — there is no manual "check" button).
   is needed first. The VM ran xcodebuild and `--selfcheck` 212/212; real-device
   re-sign/install still needs acceptance testing (no device in the VM).
   The launcher **Settings** sheet also holds the **高级构建设置 / Advanced build
-  settings** card (moved from Deploy): optimization level (O1/O2/O3/Oz, default O2),
+  settings** card (moved from Deploy): optimization level (values O1/O2/O3/Oz, default
+  O2; the Picker displays `O1 · Fast build` / `O2 · Recommended (default)` /
+  `O3 · Speed first` / `Oz · Size first`, and the build still receives the raw
+  value),
   LTO (default off) and fast-math (default off; it changes guest floating-point
   results and is for measurement/experiments only), each with its impact text and a
   **恢复默认值 / Reset to defaults** button. Defaults keep the -O2 / no-LTO /

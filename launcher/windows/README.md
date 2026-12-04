@@ -301,8 +301,12 @@ The **Advanced build settings** card lives in Settings (Deploy no longer shows i
 the AOT optimization level (O1/O2/O3/Oz), link-time optimization and fast-math, plus
 a **Reset to defaults** button. Each option carries its impact text:
 
-- **Optimization level** (default O2): a higher level builds slower and may perform
-  better; measure on a device before relying on it.
+- **Optimization level** (default O2): the dropdown labels the values while the build
+  still receives O1/O2/O3/Oz. `O1 · Fast build` builds fastest; `O2 · Recommended (default)`
+  is the shipped default; `O3 · Speed first` favors runtime speed at a longer build;
+  `Oz · Size first` favors the smallest package. The hint reads: “O1 / O2 / O3 favor
+  speed as the number grows (slower builds, usually larger packs); Oz favors the
+  smallest pack (usually slower than O2/O3). Measure on device.”
 - **LTO** (default off): longer build/link time, a possible small performance gain.
 - **Fast-math** (default off): changes guest floating-point results; for measurement
   and experiments only, and never enabled by the default release build.
