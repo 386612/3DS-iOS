@@ -167,6 +167,21 @@ struct LauncherStrings {
     var dlcImportDone: String
     var dlcImportFailed: String
     var dlcRemoveDone: String
+    // Launcher-side Citra/Azahar cheat import (user-supplied <TITLEID>.txt)
+    var cheatImport: String
+    var cheatRemove: String
+    var cheatImportTitle: String
+    var cheatOverwriteTitle: String
+    var cheatOverwriteBody: String
+    var cheatOverwriteConfirm: String
+    var cheatImportedTitle: String
+    var cheatImportedBodyFormat: String
+    var cheatImportFailed: String
+    var cheatRemoved: String
+    var deployCheatOverwriteTitle: String
+    var deployCheatOverwriteBodyFormat: String
+    var deployCheatOverwriteContinue: String
+    var deployCheatCancelled: String
     var dlcBaseMismatch: String
     var dlcTitleInvalid: String
     var dlcEncrypted: String
@@ -485,6 +500,20 @@ struct LauncherStrings {
         dlcImport = t("Import DLC…", "导入 DLC…")
         dlcReplace = t("Replace DLC…", "替换 DLC…")
         dlcRemove = t("Remove DLC", "移除 DLC")
+        cheatImport = t("Import cheats…", "导入金手指…")
+        cheatRemove = t("Remove cheats", "移除金手指")
+        cheatImportTitle = t("Import a cheat file", "导入金手指文件")
+        cheatOverwriteTitle = t("Replace imported cheats?", "替换已导入的金手指？")
+        cheatOverwriteBody = t("A cheat file is already stored for this game. Replace it with the selected file?", "该游戏已有金手指文件。要替换为所选文件吗？")
+        cheatOverwriteConfirm = t("Replace cheats", "替换金手指")
+        cheatImportedTitle = t("Cheats imported", "金手指已导入")
+        cheatImportedBodyFormat = t("Cheats imported: %d cheat(s), %d code line(s).", "金手指已导入：%d 条，%d 行代码。")
+        cheatImportFailed = t("Cheat import failed", "金手指导入失败")
+        cheatRemoved = t("Cheat file removed from the launcher (the phone copy stays until a later deploy).", "启动器侧金手指文件已移除（手机副本要等下次部署才会更新）。")
+        deployCheatOverwriteTitle = t("Cheats will be written to the device", "金手指将写入设备")
+        deployCheatOverwriteBodyFormat = t("This deploy writes cheat files for %d game(s) to Documents/Cheats and replaces any existing files. Continue?", "本次部署会把 %d 个游戏的金手指写入 Documents/Cheats，并覆盖已有文件。继续？")
+        deployCheatOverwriteContinue = t("Deploy and replace", "部署并覆盖")
+        deployCheatCancelled = t("Deploy cancelled: cheat files were not pushed.", "部署已取消：金手指未推送。")
         dlcNone = t("No DLC imported", "未导入 DLC")
         dlcStatusFormat = t("DLC: %@ v%u · %d content(s)", "DLC：%@ v%u · %d 个内容")
         dlcImportDone = t("DLC imported", "DLC 已导入")
@@ -825,6 +854,14 @@ struct LauncherStrings {
 
     func aboutBody(_ version: String) -> String {
         String(format: aboutBodyFormat, version)
+    }
+
+    func cheatImportedBody(_ cheats: Int, _ lines: Int) -> String {
+        String(format: cheatImportedBodyFormat, cheats, lines)
+    }
+
+    func deployCheatOverwriteBody(_ games: Int) -> String {
+        String(format: deployCheatOverwriteBodyFormat, games)
     }
 
     func aboutVersion(_ version: String, _ build: String) -> String {

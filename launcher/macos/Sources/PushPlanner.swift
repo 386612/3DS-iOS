@@ -162,6 +162,18 @@ struct PushPlanner {
                 progress: 0
             ))
         }
+        // Optional launcher-side cheat file: the app reads Documents/Cheats/<TITLEID>.txt.
+        if let cheat = game.cheat {
+            files.append(PushFile(
+                name: "Cheats/" + game.titleID.uppercased() + ".txt",
+                localPath: cheat.filePath,
+                remotePath: "Documents/Cheats/" + game.titleID.uppercased() + ".txt",
+                bytes: cheat.bytes,
+                sha256: cheat.sha256,
+                state: .pending,
+                progress: 0
+            ))
+        }
         files.append(PushFile(
             name: PushPlanner.gameInfoFileName,
             localPath: infoPath.path,

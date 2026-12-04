@@ -95,6 +95,9 @@
                       <Separator />
                       <MenuItem Header="{Binding DlcImportLabel}" Command="{Binding ImportDlcCommand}" />
                       <MenuItem Header="{Binding DlcRemoveLabel}" Command="{Binding RemoveDlcCommand}" IsVisible="{Binding HasDlc}" />
+                      <Separator />
+                      <MenuItem Header="{Binding CheatImportLabel}" Command="{Binding ImportCheatsCommand}" />
+                      <MenuItem Header="{Binding CheatRemoveLabel}" Command="{Binding RemoveCheatsCommand}" IsVisible="{Binding HasCheats}" />
                     </ContextMenu>
                   </Border.ContextMenu>
                   <Grid RowDefinitions="Auto,Auto,Auto">

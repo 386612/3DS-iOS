@@ -1,4 +1,5 @@
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
+using ThreeDsTwoApple.Launcher.Core.Cheats;
 using ThreeDsTwoApple.Launcher.Core.Device;
 using ThreeDsTwoApple.Launcher.Core.Models;
 using ThreeDsTwoApple.Launcher.Core.Signing;
@@ -34,7 +35,7 @@ public sealed record PushFile(string RemoteName, string LocalPath, string Sha256
 /// </summary>
 public sealed class GamePushPlan
 {
-    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath, TexturePackInfo? texturePack, bool replaceRemoteTextures, UpdatePackageInfo? update, bool replaceRemoteUpdate, IReadOnlyList<DlcPackageInfo> dlc, bool replaceRemoteDlc)
+    private GamePushPlan(string titleId, string displayName, string? productCode, int aotVersion, IReadOnlyList<PushFile> files, string gameInfoPath, TexturePackInfo? texturePack, bool replaceRemoteTextures, UpdatePackageInfo? update, bool replaceRemoteUpdate, IReadOnlyList<DlcPackageInfo> dlc, bool replaceRemoteDlc, string? cheatPath)
     {
         TitleId = titleId;
         DisplayName = displayName;
@@ -48,6 +49,7 @@ public sealed class GamePushPlan
         ReplaceRemoteUpdate = replaceRemoteUpdate;
         Dlc = dlc;
         ReplaceRemoteDlc = replaceRemoteDlc;
+        CheatPath = cheatPath;
     }
 
     public string TitleId { get; }
@@ -95,6 +97,14 @@ public sealed class GamePushPlan
     /// <summary>Clear the remote dlc/ directory before this push (DLC replaced/removed).</summary>
     public bool ReplaceRemoteDlc { get; }
 
+    /// <summary>Optional launcher-side cheat file pushed to Documents/Cheats/&lt;TITLEID&gt;.txt.</summary>
+    public string? CheatPath { get; }
+
+    public bool HasCheat => CheatPath is not null;
+
+    /// <summary>Absolute container path the iOS app reads the cheat file from.</summary>
+    public string RemoteCheatPath => "Documents/Cheats/" + TitleId + ".txt";
+
     public long TotalBytes => Files.Sum(file => file.Bytes);
 
     /// <summary>
@@ -124,7 +134,8 @@ public sealed class GamePushPlan
         bool replaceRemoteUpdate = false,
         IReadOnlyList<DlcPackageInfo>? dlc = null,
         string? dlcDirectory = null,
-        bool replaceRemoteDlc = false)
+        bool replaceRemoteDlc = false,
+        string? cheatPath = null)
     {
         var normalizedTitle = GameInfoWriter.NormalizeTitleId(titleId);
         if (!File.Exists(romPath))
@@ -273,6 +284,16 @@ public sealed class GamePushPlan
             log?.Invoke("Queued " + dlcFiles.Count.ToString() + " decrypted DLC file(s) for the push.");
         }
 
+        string? cheatSha256 = null;
+        long cheatBytes = 0;
+        if (!string.IsNullOrWhiteSpace(cheatPath) && File.Exists(cheatPath))
+        {
+            log?.Invoke("Hashing " + Path.GetFileName(cheatPath) + " (cheat file)…");
+            var cheatHash = await HashFileAsync(cheatPath, cancellationToken).ConfigureAwait(false);
+            cheatSha256 = cheatHash.Sha256;
+            cheatBytes = cheatHash.Bytes;
+        }
+
         var document = GameInfoWriter.Build(
             normalizedTitle,
             displayName,
@@ -311,8 +332,17 @@ public sealed class GamePushPlan
         files.AddRange(textureFiles);
         files.AddRange(updateFiles);
         files.AddRange(dlcFiles);
+        if (cheatSha256 is not null)
+        {
+            files.Add(new PushFile(
+                "Cheats/" + normalizedTitle + ".txt",
+                cheatPath!,
+                cheatSha256,
+                cheatBytes,
+                RemotePathOverride: "Documents/Cheats/" + normalizedTitle + ".txt"));
+        }
         files.Add(new PushFile(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes));
-        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures, update, replaceRemoteUpdate, dlcList, replaceRemoteDlc);
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures, update, replaceRemoteUpdate, dlcList, replaceRemoteDlc, cheatSha256 is null ? null : cheatPath);
     }
 
     /// <summary>
@@ -399,7 +429,7 @@ public sealed class GamePushPlan
         {
             new(GameInfoWriter.GameInfoFileName, gameInfoPath, gameInfoHash.Sha256, gameInfoHash.Bytes),
         };
-        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures: true, update, replaceRemoteUpdate: false, dlcList, replaceRemoteDlc: false);
+        return new GamePushPlan(normalizedTitle, displayName, productCode, aotVersion, files, gameInfoPath, texturePack, replaceRemoteTextures: true, update, replaceRemoteUpdate: false, dlcList, replaceRemoteDlc: false, cheatPath: null);
     }
 
     public static async Task<(string Sha256, long Bytes)> HashFileAsync(string path, CancellationToken cancellationToken = default)

@@ -988,6 +988,15 @@ final class AppModel: ObservableObject {
         refreshTexturePacks()
         refreshUpdates()
         refreshDlcs()
+        refreshCheats()
+    }
+
+    /// Re-read the optional launcher-side cheat file for every library game.
+    private func refreshCheats() {
+        let workspaceRoot = pack.outRoot.deletingLastPathComponent().path
+        for index in games.indices {
+            games[index].cheat = LauncherCheatStore.find(workspaceRoot: workspaceRoot, titleID: games[index].titleID)
+        }
     }
 
     /// Re-read the optional texture pack for every library game from the portable workspace.
@@ -1334,6 +1343,43 @@ final class AppModel: ObservableObject {
             appendLog(.error, "texture", failure.plainText)
             banner = Banner(kind: .error, title: strings.texturePackImportFailed, message: failure.message)
         }
+    }
+
+    /// Import the user's own <TITLEID>.txt cheat file into the launcher archive.
+    func importCheats(titleID: String, sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        guard let game = game(id: titleID) else { return }
+        do {
+            let workspaceRoot = pack.outRoot.deletingLastPathComponent().path
+            let stored = try LauncherCheatStore.importFile(
+                workspaceRoot: workspaceRoot,
+                titleID: titleID,
+                englishName: game.englishDisplayName,
+                sourcePath: sourcePath,
+                overwrite: true
+            )
+            updateGame(titleID) { entry in entry.cheat = stored }
+            appendLog(.success, "cheats", "imported cheat file for " + game.displayName + ": " + stored.filePath
+                + " (" + String(stored.cheatCount) + " cheat(s), " + String(stored.codeLines) + " code line(s))")
+            banner = Banner(kind: .success, title: strings.cheatImportedTitle, message: strings.cheatImportedBody(stored.cheatCount, stored.codeLines))
+        } catch {
+            let failure = error.launcherFailure()
+            appendLog(.error, "cheats", failure.plainText)
+            banner = Banner(kind: .error, title: strings.cheatImportFailed, message: failure.message)
+        }
+    }
+
+    /// Remove the launcher-side cheat file (the phone copy is replaced/removed by a later deploy).
+    func removeCheats(titleID: String) {
+        guard let game = game(id: titleID) else { return }
+        let workspaceRoot = pack.outRoot.deletingLastPathComponent().path
+        let removed = LauncherCheatStore.remove(workspaceRoot: workspaceRoot, titleID: titleID)
+        updateGame(titleID) { entry in entry.cheat = nil }
+        appendLog(.info, "cheats", removed
+            ? "removed cheat file for " + game.displayName
+            : "no launcher cheat file for " + game.displayName)
+        banner = Banner(kind: .info, title: strings.cheatRemoved, message: game.displayName)
     }
 
     /// Remove the local texture pack; the next deploy/re-push clears it from the phone too.
@@ -1770,6 +1816,18 @@ final class AppModel: ObservableObject {
             return
         }
         let titles = selected.map { $0.titleID }
+        let cheatGames = selected.filter { $0.cheat != nil }.count
+        if cheatGames > 0 {
+            let alert = NSAlert()
+            alert.messageText = strings.deployCheatOverwriteTitle
+            alert.informativeText = strings.deployCheatOverwriteBody(cheatGames)
+            alert.addButton(withTitle: strings.deployCheatOverwriteContinue)
+            alert.addButton(withTitle: strings.cancel)
+            if alert.runModal() != .alertFirstButtonReturn {
+                banner = Banner(kind: .warning, title: strings.deployCheatOverwriteTitle, message: strings.deployCheatCancelled)
+                return
+            }
+        }
 
         if devices.isEmpty {
             if let found = try? await bridge.devices(), !found.isEmpty {

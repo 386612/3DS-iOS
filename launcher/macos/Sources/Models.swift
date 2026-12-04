@@ -193,6 +193,16 @@ struct GameEntry: Identifiable, Equatable {
     var update: UpdatePackageInfo? = nil
     /// Optional decrypted DLC CIAs associated with this base game (out/launcher-dlc/<BASE_TITLEID>).
     var dlc: [DlcPackageInfo] = []
+    /// Optional launcher-side Citra/Azahar cheat file (cheats/<TITLEID> - <English name>/<TITLEID>.txt).
+    var cheat: LauncherCheatFile? = nil
+
+    /// SMDH English name used for the cheat archive folder (falls back to the current display name).
+    var englishDisplayName: String {
+        if let english = displayNames["en"], !english.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return english
+        }
+        return displayName
+    }
 
     var packIsReal: Bool { (packFormat ?? "") == "macho" }
 
