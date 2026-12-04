@@ -42,7 +42,7 @@
 
 - [x] 启动器导入金手指（task-130，已合并）：右键 Import cheats…/Remove cheats；校验 <TITLEID>.txt（Citra/Azahar、≤256 KiB/≤128 条/≤1024 行）；Deploy 写入 Documents/Cheats/；macOS 入口待 VM 编译验证
 - [x] 字体回退（task-131，已合并）：删除内置 Noto JP/SC 与语言自动选择；只用默认字符集，用户自行导入 shared_font.bin
-- [ ] 字体文档/许可残留清理（task-136，docs）：NOTICE/THIRD_PARTY/licenses/docs/media-kit
+- [x] 字体文档/许可残留清理（task-136，docs，已合并）：NOTICE/THIRD_PARTY/licenses/docs/media-kit；App 本地化过期键交 ios-ui task-137
 - [x] 游戏内菜单黑块删除（task-132，已合并）：去掉菜单上滑时背景 dim 层，保留点按外部关闭
 
 ## 0.5.3（Plan A，质量优先）
