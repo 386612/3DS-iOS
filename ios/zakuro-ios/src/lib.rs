@@ -1559,6 +1559,54 @@ pub extern "C" fn zk_set_render_scale(scale: u32) -> i32 {
     0
 }
 
+/// A-reduced runtime resolution change: rebuild the loaded host-GPU renderer at
+/// a new internal scale, keeping the emulated console, guest memory, AOT code
+/// and save-state data untouched. The presenter/swapchain and the app's drawable
+/// are not rebuilt; only the internal 3D renderer changes.
+///
+/// Call on the runtime serial queue, between zk_run_frame calls, with the frame
+/// loop stopped (the in-game menu/pause boundary). The runtime flushes dirty GPU
+/// surfaces back to guest memory, drops the old renderer, builds the new one on
+/// the same device/pipeline cache, and updates Config.resolution. On failure the
+/// old scale is restored and a non-zero result leaves the system usable.
+///
+/// The process-wide setting is updated on success, so the next load uses the
+/// same scale. Returns 0, or -1 with the reason in zk_last_error on the calling
+/// thread. The software renderer keeps its scale for the next load; this call
+/// reports that a reload is needed instead of pretending to switch.
+#[no_mangle]
+pub extern "C" fn zk_apply_render_scale(system: *mut c_void, scale: u32) -> i32 {
+    if !(MIN_RENDER_SCALE..=MAX_RENDER_SCALE).contains(&scale) {
+        let message = format!(
+            "zk_apply_render_scale: scale {scale} is outside {MIN_RENDER_SCALE}..={MAX_RENDER_SCALE}"
+        );
+        eprintln!("{message}");
+        set_last_error(message);
+        return -1;
+    }
+    if system.is_null() {
+        set_last_error("zk_apply_render_scale: NULL system handle");
+        return -1;
+    }
+    // SAFETY: same contract as zk_run_frame: a live pointer returned by zk_create
+    // and serial runtime-queue calls, so no other &mut aliases it.
+    let system = unsafe { &mut *(system as *mut System) };
+    match system.reload_hardware_renderer(scale) {
+        Ok(name) => {
+            // Successful switch: future loads and the process-wide setting agree.
+            let _ = store_render_scale(scale);
+            eprintln!("zk_apply_render_scale: now drawing the 3D at {scale}x ({name})");
+            0
+        }
+        Err(error) => {
+            let message = format!("zk_apply_render_scale: {error}");
+            eprintln!("{message}");
+            set_last_error(message);
+            -1
+        }
+    }
+}
+
 /// Points the next zk_create/zk_create_presented at a decrypted update CIA.
 ///
 /// NULL or an empty string clears the update, so the base game loads alone.
@@ -2070,7 +2118,7 @@ mod tests {
         zk_last_frame_gpu_busy_micros, zk_last_frame_micros, zk_last_screen_read_micros,
         zk_linked_code, zk_linked_program_id, zk_profiler_hot_spots, zk_profiler_start,
         zk_recompiled, zk_recompiled_status, zk_set_dlc_paths, zk_set_hardware_option,
-        zk_set_hardware_renderer, zk_set_render_scale, zk_set_texture_packs,
+        zk_apply_render_scale, zk_set_hardware_renderer, zk_set_render_scale, zk_set_texture_packs,
         zk_set_vulkan_library, texture_packs_enabled, DEFAULT_RENDER_SCALE,
         KEYBOARD_JSON_MAX_BYTES, MAX_RENDER_SCALE, MIN_RENDER_SCALE, RENDER_SCALE,
     };
@@ -2281,6 +2329,14 @@ mod tests {
     fn hardware_status_without_a_system_is_readable() {
         let text = hardware_status(ptr::null_mut());
         assert!(text.contains("no system"), "unexpected: {text}");
+    }
+
+    #[test]
+    fn apply_render_scale_rejects_invalid_arguments_without_touching_a_system() {
+        assert_eq!(zk_apply_render_scale(ptr::null_mut(), 2), -1);
+        for scale in [0u32, MAX_RENDER_SCALE + 1, 100, u32::MAX] {
+            assert_eq!(zk_apply_render_scale(ptr::null_mut(), scale), -1);
+        }
     }
 
     /// The cheapest proof that `ash` can make a Vulkan device at all on the

@@ -358,6 +358,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// first load. The runtime's internal 3D renderer reads the same factor when
     /// a system loads (see `applyRenderScale`).
     private var requestedRenderScale: CGFloat = 1
+    /// A-reduced: an internal scale waiting for the next in-game pause/menu.
+    /// Main queue only; the runtime apply itself runs on runtimeQueue.
+    private var pendingPausedRenderScale: Int?
     /// Integer scaling for the layer's magnification (nearest-pixel filtering).
     /// The layout box itself is computed by the game view from the setting.
     private var integerScaleSetting = false
@@ -1380,6 +1383,16 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         if let override = MoltenVKTuning.diagnosticRenderScale {
             internalScale = min(max(override, 1), 10)
         }
+        // A-reduced: the Settings menu is opened from the in-game pause, so a
+        // loaded system can rebuild its internal renderer right there. If the
+        // change arrives while running (or from another entry point), keep it
+        // pending and apply it at the next pauseForMenu boundary.
+        let canApplyNow = isPaused && isRuntimeLoaded
+        if canApplyNow {
+            pendingPausedRenderScale = nil
+        } else if isRuntimeLoaded {
+            pendingPausedRenderScale = internalScale
+        }
         // The value is read while a system loads, and loads run on the runtime
         // queue: queue the write there so it can never race a load.
         runtimeQueue.async {
@@ -1387,12 +1400,34 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             if result != 0 {
                 AppLog.log("[3ds2apple] zk_set_render_scale(%d) failed: %@",
                       internalScale, Self.currentRuntimeError())
+                return
+            }
+            if canApplyNow, let system = self.system {
+                let applied = zk_apply_render_scale(system, UInt32(internalScale))
+                if applied != 0 {
+                    AppLog.log("[3ds2apple] zk_apply_render_scale(%d) failed, kept the old scale: %@",
+                          internalScale, Self.currentRuntimeError())
+                } else {
+                    AppLog.log("[3ds2apple] render scale: internal 3D renderer now %dx (menu pause)",
+                          internalScale)
+                }
+            } else if !canApplyNow {
+                AppLog.log("[3ds2apple] render scale: internal 3D renderer %dx applies at the next pause",
+                      internalScale)
             }
         }
         applyPresentedGeometry()
+        let timing: String
+        if canApplyNow {
+            timing = "applies now (paused)"
+        } else if isRuntimeLoaded {
+            timing = "applies at the next pause"
+        } else {
+            timing = "applies on the next load"
+        }
         AppLog.log(
-            "[3ds2apple] render scale: %dx drawable · internal 3D renderer %dx applies on the next load",
-            factor, internalScale
+            "[3ds2apple] render scale: %dx drawable · internal 3D renderer %dx %@",
+            factor, internalScale, timing
         )
     }
 
@@ -1466,7 +1501,27 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         framePauseClock.pause(at: FrameClock.now())
         stopFrameLoop()
         stopAudio()
+        applyPendingPausedRenderScale()
         AppLog.log("[3ds2apple] runtime paused")
+    }
+
+    /// Applies a resolution change queued while the title was running, now that
+    /// the frame loop is stopped at the in-game menu boundary. Main queue only;
+    /// the runtime call runs on runtimeQueue.
+    private func applyPendingPausedRenderScale() {
+        guard isRuntimeLoaded, let scale = pendingPausedRenderScale else { return }
+        pendingPausedRenderScale = nil
+        runtimeQueue.async {
+            guard let system = self.system else { return }
+            let result = zk_apply_render_scale(system, UInt32(scale))
+            if result != 0 {
+                AppLog.log("[3ds2apple] zk_apply_render_scale(%d) failed, kept the old scale: %@",
+                      scale, Self.currentRuntimeError())
+            } else {
+                AppLog.log("[3ds2apple] render scale: internal 3D renderer now %dx (menu pause)",
+                      scale)
+            }
+        }
     }
 
     /// Continues a session paused by `pauseForMenu()`.
