@@ -64,8 +64,12 @@ struct GameViewInsets: Equatable {
 /// (width <= height) and measured in points. Captured from the active window
 /// scene, so the editors use the real screen the user is holding.
 struct GameViewDeviceMetrics: Equatable {
-    /// Portrait-normalised screen size in points (e.g. 393 x 852).
+    /// Portrait-normalised physical screen size in points (e.g. 393 x 852).
     var screenSize: CGSize
+    /// Portrait-normalised window content size in points. Equal to screenSize on
+    /// a full-screen phone window; smaller in iPad Split View / Slide Over /
+    /// Stage Manager. This is the unified skin and non-skin picture stage.
+    var windowSize: CGSize
     /// Safe-area insets in portrait (notch on top, home indicator at the bottom).
     var portraitInsets: GameViewInsets
     /// Safe-area insets in landscape (notch on one side, status bar typically
@@ -76,6 +80,7 @@ struct GameViewDeviceMetrics: Equatable {
     /// example a headless screenshot launch before the first window is up).
     static let fallback = GameViewDeviceMetrics(
         screenSize: CGSize(width: 393, height: 852),
+        windowSize: CGSize(width: 393, height: 852),
         portraitInsets: GameViewInsets(top: 59, leading: 0, bottom: 34, trailing: 0),
         landscapeInsets: GameViewInsets(top: 0, leading: 59, bottom: 21, trailing: 59)
     )
@@ -95,6 +100,11 @@ struct GameViewDeviceMetrics: Equatable {
                                 height: max(bounds.width, bounds.height))
         let window = scene.keyWindow ?? scene.windows.first
         let insets = window?.safeAreaInsets ?? .zero
+        let windowBounds = window?.bounds.size ?? CGSize.zero
+        let windowSize = windowBounds.width > 1 && windowBounds.height > 1
+            ? CGSize(width: min(windowBounds.width, windowBounds.height),
+                     height: max(windowBounds.width, windowBounds.height))
+            : screenSize
         let isLandscape = scene.interfaceOrientation == .landscapeLeft
             || scene.interfaceOrientation == .landscapeRight
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
@@ -105,6 +115,7 @@ struct GameViewDeviceMetrics: Equatable {
                                            trailing: insets.right)
             return GameViewDeviceMetrics(
                 screenSize: screenSize,
+                windowSize: windowSize,
                 portraitInsets: portraitInsets(fromLandscape: landscape, isPad: isPad),
                 landscapeInsets: landscape
             )
@@ -115,9 +126,30 @@ struct GameViewDeviceMetrics: Equatable {
                                       trailing: insets.right)
         return GameViewDeviceMetrics(
             screenSize: screenSize,
+            windowSize: windowSize,
             portraitInsets: portrait,
             landscapeInsets: landscapeInsets(fromPortrait: portrait, isPad: isPad)
         )
+    }
+
+    /// The unified picture stage in points for an orientation: the window
+    /// content size (the physical screen on a full-screen phone window, the
+    /// smaller window in iPad multitasking). Both skin and non-skin modes use
+    /// this stage, so a skin and the app's presets agree on one box.
+    func stagePointSize(for orientation: ControlLayoutOrientation) -> CGSize {
+        let stage = windowPointSize(for: orientation)
+        guard stage.width >= 1, stage.height >= 1 else {
+            return screenPointSize(for: orientation)
+        }
+        return stage
+    }
+
+    /// The window content size in points for an orientation.
+    func windowPointSize(for orientation: ControlLayoutOrientation) -> CGSize {
+        switch orientation {
+        case .portrait: return windowSize
+        case .landscape: return CGSize(width: windowSize.height, height: windowSize.width)
+        }
     }
 
     /// The physical screen size in points for an orientation.

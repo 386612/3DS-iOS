@@ -88,7 +88,19 @@ audio advances behind it.
   controls appear as one centred cluster and can be moved/resized with the normal
   layout editor. Inputs the skin does not declare at all have no control while
   the app's buttons are hidden. With skin artwork off, or with no skin, the
-  app's default virtual controls are unchanged.
+  app's default virtual controls are unchanged. Long-tail format support
+  (0.5.3): ManicEMU switch buttons play their spring begin/end animation,
+  selfRetracting switches rebound, selected artwork follows the latched state
+  and a package root sound.caf plays on button presses; info.json debug=true or
+  the "Show skin hitboxes" switch outlines the hit frames; DeltaSkin
+  screens[].filters are decoded and applied on the readback fallback path only
+  (the GPU presenter cannot post-process frames and reports ignoredFilters);
+  iPad Split View / Slide Over / Stage Manager prefer the splitView
+  representation; the skin and the app's own screen presets share one stage
+  (the window content size, which is the physical screen on a phone), so saved
+  custom layouts keep their normalised fractions. ManicEMU's advertised free
+  scaling / screen flipping have no fields in the public DeltaSkin/ManicSkin
+  info.json schema (as of the 2.0.x guides), so they are not imported.
 - Audio through `zk_take_audio` and AVAudioEngine, with volume, mute and an IO
   buffer size preference.
 - Instant save states: three slots per game, one file per slot under

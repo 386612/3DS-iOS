@@ -182,17 +182,29 @@ public struct SkinScreenLayout: Equatable {
     /// geometry keeps the skin's rectangle (the picture is stretched to it, the
     /// format semantics); the flag only drives the importer warning.
     public let hasAspectMismatch: Bool
+    /// CoreImage filter chains from the two decoded SkinScreen entries. The GPU
+    /// presenter ignores them (the readback fallback applies them).
+    public let topFilters: [SkinScreenFilter]?
+    public let bottomFilters: [SkinScreenFilter]?
 
     public init(top: CGRect,
                 bottom: CGRect,
                 normalizedTop: SkinNormalizedRect,
                 normalizedBottom: SkinNormalizedRect,
-                hasAspectMismatch: Bool) {
+                hasAspectMismatch: Bool,
+                topFilters: [SkinScreenFilter]? = nil,
+                bottomFilters: [SkinScreenFilter]? = nil) {
         self.top = top
         self.bottom = bottom
         self.normalizedTop = normalizedTop
         self.normalizedBottom = normalizedBottom
         self.hasAspectMismatch = hasAspectMismatch
+        self.topFilters = topFilters
+        self.bottomFilters = bottomFilters
+    }
+
+    public var hasFilters: Bool {
+        (topFilters?.isEmpty == false) || (bottomFilters?.isEmpty == false)
     }
 }
 
@@ -651,7 +663,9 @@ public enum SkinGeometry {
             bottom: bottom,
             normalizedTop: SkinNormalizedRect(rect: top, container: container),
             normalizedBottom: SkinNormalizedRect(rect: bottom, container: container),
-            hasAspectMismatch: mismatch
+            hasAspectMismatch: mismatch,
+            topFilters: screens[0].filters,
+            bottomFilters: screens[1].filters
         )
     }
 

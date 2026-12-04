@@ -701,6 +701,28 @@ private func geometryTests() {
         tests.expectEqual(item.animation?.end?.y, 18)
     }
 
+    tests.test("a splitView skin lays out in the window stage") {
+        let json = Fixtures.skin(ipad: Fixtures.device(
+            splitView: Fixtures.variant(portrait: Fixtures.orientation(mappingWidth: 375, mappingHeight: 667, items: [
+                Fixtures.item(inputs: "[\"a\"]", x: 300, y: 600, width: 40, height: 40)
+            ]))))
+        guard let info = decoded(json),
+              let selection = SkinSelection.select(info: info,
+                                                   context: SkinDeviceContext(isPad: true,
+                                                                              isEdgeToEdge: false,
+                                                                              isSplitView: true)) else {
+            return tests.fail("selection failed")
+        }
+        let layout = SkinGeometry.layout(info: info,
+                                         selection: selection,
+                                         orientation: .portrait,
+                                         container: CGSize(width: 375, height: 667))
+        guard let layout else { return tests.fail("layout failed") }
+        tests.expectEqual(layout.frame.containerSize, CGSize(width: 375, height: 667))
+        tests.expectClose(Double(layout.frame.scale), 1, tolerance: 0.001)
+        tests.expectEqual(layout.items.first?.kind, .button(.buttonA))
+    }
+
     tests.test("the skin debug flag enables hitbox debugging") {
         let json = Fixtures.skin(debug: true,
                                  iphone: Fixtures.device(edgeToEdge: Fixtures.variant(
