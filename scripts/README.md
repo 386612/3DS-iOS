@@ -264,6 +264,37 @@ The app shows `AOT: linked, active` (linked code accepted),
 `AOT: interpreter shell` (no linked code). Runtime logs use
 `zk_create: …`, `AOT active/inactive: …` and `zk_perf: …`.
 
+### Crash and compatibility triage
+
+A user or QA crash can be reduced to one redacted host archive and a first
+classification without a device:
+
+~~~bash
+python3 scripts/triage/crash-triage.py \
+  --input <diagnostics.txt> --input <latest.log> \
+  --out /tmp/triage --archive /tmp/triage/report.tar.gz
+~~~
+
+The report has triage.json, SUMMARY.md and redacted copies of every text input.
+It parses the runtime fatal block (type/result/pc/process/rev, CPU-exception
+registers and prefetch aborts), the app diagnostics keys, and text-only .ips
+crash reports; it classifies the failure as AOT/GamePack, FS/HLE, GPU/Metal,
+memory/jetsam, input, timing/race, ROM/user data or UNKNOWN, with host next
+steps. It never reads or archives ROMs, keys, BIOS, IPAs/GamePacks, pictures,
+screenshots or user font/amiibo data and redacts paths/UDID/MAC/IP/email/tokens
+and user filenames. The field names shared with the QA compatibility matrix
+(task-133) and the full reproduction guide are in [triage/README.md](triage/README.md)
+and [triage/compat-fields.md](triage/compat-fields.md).
+
+The historical title-side FS fatal (result 0xE0C04702 at pc 0x00499CB4) is the
+worked example: it classifies as FS/HLE with a ROM/user-data differential,
+because an incomplete decrypted dump, not the FS HLE, turned out to be the
+cause. Run the synthetic fixtures with:
+
+~~~bash
+bash scripts/tests/triage-selfcheck.sh
+~~~
+
 ### Serial compile fallback and troubleshooting
 
 Large generated files can exhaust memory on an 8 GB build VM:
@@ -288,6 +319,7 @@ Large generated files can exhaust memory on an 8 GB build VM:
 | `tests/game-catalog-selfcheck.sh` | Catalog helper: generation, schema validation, builder/script wiring, `--help` checks (Linux and macOS) |
 | `tests/desktop-aot-selfcheck.sh` | Desktop pipeline: synthetic ROM import, fake build, schema-v2 catalogue, preview IPA and script safety checks (no Xcode/ROM needed) |
 | `tests/perf-selfcheck.sh` | Performance contract: this file's performance section, diagnostics badge, AOT flags, MoltenVK hook |
+| `tests/triage-selfcheck.sh` | Crash-triage host checks: parses the historical title-side FS fatal, asserts FS/HLE primary plus the ROM/user-data differential, checks the archive is text-only with no ROM/picture entries, and runs the privacy redaction fixture (paths/UDID/MAC/IP/email/tokens/ROM names) |
 | `tests/release-selfcheck.sh` | Release gate: synthetic Windows/macOS zips and a synthetic Linux `tar.gz` prove `verify-release.sh` accepts the complete three-platform contract and rejects missing/altered licence texts, extra files, ROM payloads, Linux layout/shell-manifest/local-AOT violations, a stale Linux launcher version (the v0.3.0 tar reported `0.2.2-beta6`) and non-whitelisted IPAs; also drives `assemble-release.sh` (dry-run, three canonical assets, idempotent re-run, `--force`) (offline, python3 zip/tar, mktemp only) |
 
 ## Release

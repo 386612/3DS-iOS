@@ -1,0 +1,43 @@
+3ds2apple diagnostics
+date=2026-12-03 10:12:49 +0000
+app=0.5.0 (1)
+package_version=0.5.0
+device=iPhone · iOS 16.7.16
+device_identifier=iPhone10,3
+device_model_code=iPhone10,3
+ios_build=20H350
+gpu_name=Apple A11 GPU
+screen=1125x2436 @3x
+phase=running
+game=Retail Title (0004000000000000)
+single_game_build=0
+memory_warnings=0
+aot=linked, active
+aot_diagnostics=linked
+aot_linked_code=1
+aot_recompiled=1
+aot_recompiled_status=ok
+aot_percent=100.00
+aot_interpreted_percent=0.00
+aot_fallbacks=0
+aot_pack=/Users/example/Library/3ds2apple/GamePack.dylib
+metal_moltenvk_embedded=1
+renderer_software=0
+display=metalDirect
+hardware=host GPU (Metal) 3x
+fps=60.0
+frames=4210
+last_result=0x00000000
+timing_ms_run=4.12/8.90/5.01
+timing_ms_run_gpu=3.80/8.10/5.00
+timing_ms_interval=16.63/20.10/16.70
+screen_layout=standard
+render_scale=3x
+screen_direction=automatic
+rotate_screen_clockwise=0
+region=JPN region_value=0
+country=JP
+console_language=ja
+new3ds_mode=1
+shared_font_lang=jp effective=jp
+shared_font_block=off

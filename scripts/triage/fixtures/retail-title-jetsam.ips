@@ -1,0 +1,2 @@
+{"bug_type":"298","timestamp":"2026-12-04 09:00:00.00 +0800","name":"3ds2apple","os_version":"iPhone OS 16.7.16 (20H350)"}
+{"exception":{"type":"EXC_CRASH","signal":"SIGKILL"},"termination":{"reason":"Namespace SPRINGBOARD, Code 0x2, per-process-limit"}}

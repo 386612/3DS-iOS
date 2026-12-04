@@ -1,0 +1,7 @@
+2026-12-03 10:12:49.165 [runtime] === the title reported a fatal error ===
+2026-12-03 10:12:49.165 [runtime]   type    generic (0)
+2026-12-03 10:12:49.165 [runtime]   result  0xE0C04702
+2026-12-03 10:12:49.165 [runtime]   pc      0x00499CB4
+2026-12-03 10:12:49.165 [runtime]   process 0x00000022
+2026-12-03 10:12:49.165 [runtime]   rev     0.62125
+2026-12-03 10:12:49.165 [app] [3ds2apple] the game reported a fatal error; see the runtime log above
