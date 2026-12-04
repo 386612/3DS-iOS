@@ -488,6 +488,28 @@ app's Documents/Cheats/<TITLEID>.txt (the folder is created when missing) and
 asks before replacing an existing device file. Removing the launcher-side file
 leaves the phone copy until a later deploy/cleanup.
 
+## App-global skin and font imports (0.5.2)
+
+Library cards expose **Import skin… / Remove pending skin** and **Import font… /
+Remove font** in the right-click menu. These are app-global user files, not tied to
+one game: the next Deploy copies them into the installed app's container.
+
+- **Skin**: pick a `.manicskin` or `.deltaskin` package. The launcher checks the
+  extension, the size (at most 100 MiB) and that the ZIP is readable, then keeps one
+  pending skin under `<data root>/skin-imports/` (replacing an earlier pending skin
+  after confirmation). Deploy pushes it to `Documents/Skin Imports/<filename>`; the
+  app auto-imports the inbox and deletes the source file, so the launcher clears its
+  pending copy after a successful push.
+- **Font**: pick the console's `shared_font.bin`. It must be exactly **3,145,728**
+  bytes and carry the 3DS CFNU block the app validates (status/version/block size and
+  the `CFNU` magic at 0x80). The launcher stores it under `<data root>/fonts/` and
+  Deploy writes it to `Documents/Fonts/shared_font.bin` after asking before replacing
+  the existing font; the app applies it after restart. Remove font deletes only the
+  launcher copy.
+
+No skin or font content is bundled; both are user-supplied local data and never enter
+the signed IPA or git.
+
 ## Launcher self-update (0.4.1 A)
 
 The Windows/Linux launcher checks the public GitHub Releases for a newer launcher

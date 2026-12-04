@@ -182,6 +182,31 @@ struct LauncherStrings {
     var deployCheatOverwriteBodyFormat: String
     var deployCheatOverwriteContinue: String
     var deployCheatCancelled: String
+    // App-global launcher imports (skin inbox + console font)
+    var skinImport: String
+    var skinRemove: String
+    var skinImportTitle: String
+    var skinOverwriteTitle: String
+    var skinOverwriteBodyFormat: String
+    var skinOverwriteConfirm: String
+    var skinImportDone: String
+    var skinImportFailed: String
+    var skinRemoveDone: String
+    var fontImport: String
+    var fontRemove: String
+    var fontImportTitle: String
+    var fontOverwriteTitle: String
+    var fontOverwriteBody: String
+    var fontOverwriteConfirm: String
+    var fontImportDone: String
+    var fontImportFailed: String
+    var fontRestartHint: String
+    var fontRemoveDone: String
+    var fontRemoveHint: String
+    var deployAssetsOverwriteTitle: String
+    var deployAssetsOverwriteBodyFormat: String
+    var deployAssetsOverwriteContinue: String
+    var deployAssetsCancelled: String
     var dlcBaseMismatch: String
     var dlcTitleInvalid: String
     var dlcEncrypted: String
@@ -514,6 +539,30 @@ struct LauncherStrings {
         deployCheatOverwriteBodyFormat = t("This deploy writes cheat files for %d game(s) to Documents/Cheats and replaces any existing files. Continue?", "本次部署会把 %d 个游戏的金手指写入 Documents/Cheats，并覆盖已有文件。继续？")
         deployCheatOverwriteContinue = t("Deploy and replace", "部署并覆盖")
         deployCheatCancelled = t("Deploy cancelled: cheat files were not pushed.", "部署已取消：金手指未推送。")
+        skinImport = t("Import skin…", "导入皮肤…")
+        skinRemove = t("Remove pending skin", "移除待导入皮肤")
+        skinImportTitle = t("Import a controller skin", "导入控制器皮肤")
+        skinOverwriteTitle = t("Replace pending skin?", "替换待导入皮肤？")
+        skinOverwriteBodyFormat = t("A skin is already waiting for the next deploy (%@). Replace it with the selected file?", "已有一个皮肤等待下次部署（%@）。要替换为所选文件吗？")
+        skinOverwriteConfirm = t("Replace skin", "替换皮肤")
+        skinImportDone = t("Skin queued for the next deploy", "皮肤已加入待部署队列")
+        skinImportFailed = t("Skin import failed", "皮肤导入失败")
+        skinRemoveDone = t("Pending skin removed", "待导入皮肤已移除")
+        fontImport = t("Import font…", "导入字体…")
+        fontRemove = t("Remove font", "移除字体")
+        fontImportTitle = t("Import the console font", "导入主机字体")
+        fontOverwriteTitle = t("Replace the launcher's console font?", "替换启动器里的主机字体？")
+        fontOverwriteBody = t("A shared_font.bin is already imported. Replace it with the selected file?", "启动器已导入 shared_font.bin。要替换为所选文件吗？")
+        fontOverwriteConfirm = t("Replace font", "替换字体")
+        fontImportDone = t("Console font imported", "主机字体已导入")
+        fontImportFailed = t("Font import failed", "字体导入失败")
+        fontRestartHint = t("It is pushed on the next deploy and applies after the app restarts.", "下次部署推送，App 重启后生效。")
+        fontRemoveDone = t("Launcher console font removed", "启动器主机字体已移除")
+        fontRemoveHint = t("The device copy is kept until a later cleanup.", "设备上的副本等到后续清理。")
+        deployAssetsOverwriteTitle = t("Skin/font imports will be written to the device", "皮肤/字体将写入设备")
+        deployAssetsOverwriteBodyFormat = t("This deploy writes %d pending skin(s) and/or shared_font.bin to the app container, replacing any existing font. Continue?", "本次部署会把 %d 个待导入皮肤和/或 shared_font.bin 写入 App 容器，并覆盖已有字体。继续？")
+        deployAssetsOverwriteContinue = t("Deploy and replace", "部署并替换")
+        deployAssetsCancelled = t("Deploy cancelled: skin/font imports were not pushed.", "部署已取消：皮肤/字体未推送。")
         dlcNone = t("No DLC imported", "未导入 DLC")
         dlcStatusFormat = t("DLC: %@ v%u · %d content(s)", "DLC：%@ v%u · %d 个内容")
         dlcImportDone = t("DLC imported", "DLC 已导入")
@@ -854,6 +903,15 @@ struct LauncherStrings {
 
     func aboutBody(_ version: String) -> String {
         String(format: aboutBodyFormat, version)
+    }
+
+    func skinOverwriteBody(_ fileName: String) -> String {
+        String(format: skinOverwriteBodyFormat, fileName)
+    }
+
+    func deployAssetsOverwriteBody(_ skins: Int, _ hasFont: Bool) -> String {
+        _ = hasFont
+        return String(format: deployAssetsOverwriteBodyFormat, skins)
     }
 
     func cheatImportedBody(_ cheats: Int, _ lines: Int) -> String {

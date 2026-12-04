@@ -74,6 +74,9 @@ public partial class MainWindow : Window
             viewModel.DlcImportRequested += OnDlcImportRequested;
             viewModel.CheatImportRequested += OnCheatImportRequested;
             viewModel.CheatPushConfirmationRequested += OnCheatPushConfirmationRequested;
+            viewModel.SkinImportRequested += OnSkinImportRequested;
+            viewModel.FontImportRequested += OnFontImportRequested;
+            viewModel.LauncherAssetsPushConfirmationRequested += OnLauncherAssetsPushConfirmationRequested;
             ((INotifyCollectionChanged)viewModel.LogLines).CollectionChanged += (_, _) => ScrollLogToEnd();
         }
         ScrollLogToEnd();
@@ -301,6 +304,104 @@ public partial class MainWindow : Window
             Loc.T("deploy.cheats.overwriteTitle"),
             Loc.T("deploy.cheats.overwriteBody", cheatGames),
             Loc.T("deploy.cheats.overwriteConfirm"));
+
+    /// <summary>Library skin import: pick .manicskin/.deltaskin, confirm replacing a pending skin.</summary>
+    private async void OnSkinImportRequested()
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel)
+            {
+                return;
+            }
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = Loc.T("library.assets.skin.importTitle"),
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType(Loc.T("library.assets.skin.filter")) { Patterns = new[] { "*.manicskin", "*.deltaskin" } },
+                    FilePickerFileTypes.All,
+                },
+            });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path)
+            {
+                return;
+            }
+            if (viewModel.HasPendingSkin)
+            {
+                var pending = viewModel.PendingSkinFileName ?? "?";
+                var replace = await ConfirmAsync(
+                    Loc.T("library.assets.skin.overwriteTitle"),
+                    Loc.T("library.assets.skin.overwriteBody", pending),
+                    Loc.T("library.assets.skin.overwriteConfirm"));
+                if (!replace)
+                {
+                    return;
+                }
+            }
+            await viewModel.ImportSkinAsync(path);
+        }
+        catch (Exception exception)
+        {
+            ViewModel?.Log("skin file picker failed: " + exception.Message);
+        }
+    }
+
+    /// <summary>Library font import: pick shared_font.bin, confirm replacing an imported font.</summary>
+    private async void OnFontImportRequested()
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel)
+            {
+                return;
+            }
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = Loc.T("library.assets.font.importTitle"),
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType(Loc.T("library.assets.font.filter")) { Patterns = new[] { "shared_font.bin", "*.bin" } },
+                    FilePickerFileTypes.All,
+                },
+            });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path)
+            {
+                return;
+            }
+            if (viewModel.HasLocalFont)
+            {
+                var replace = await ConfirmAsync(
+                    Loc.T("library.assets.font.overwriteTitle"),
+                    Loc.T("library.assets.font.overwriteBody"),
+                    Loc.T("library.assets.font.overwriteConfirm"));
+                if (!replace)
+                {
+                    return;
+                }
+            }
+            await viewModel.ImportFontAsync(path);
+        }
+        catch (Exception exception)
+        {
+            ViewModel?.Log("font file picker failed: " + exception.Message);
+        }
+    }
+
+    private Task<bool> OnLauncherAssetsPushConfirmationRequested(int pendingSkins, bool hasFont)
+    {
+        var message = pendingSkins > 0 && hasFont
+            ? Loc.T("deploy.assets.overwriteBodyBoth", pendingSkins)
+            : hasFont
+                ? Loc.T("deploy.assets.overwriteBodyFont")
+                : Loc.T("deploy.assets.overwriteBodySkin", pendingSkins);
+        return ConfirmAsync(
+            Loc.T("deploy.assets.overwriteTitle"),
+            message,
+            Loc.T("deploy.assets.overwriteConfirm"));
+    }
 
     /// <summary>Small yes/no modal used by the cheat prompts.</summary>
     private async Task<bool> ConfirmAsync(string title, string message, string confirmLabel)

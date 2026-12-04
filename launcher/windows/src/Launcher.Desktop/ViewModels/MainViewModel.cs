@@ -3,6 +3,7 @@ using System.Globalization;
 using ThreeDsTwoApple.Launcher.Core;
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.Cheats;
+using ThreeDsTwoApple.Launcher.Core.LauncherAssets;
 using ThreeDsTwoApple.Launcher.Core.Platform;
 using ThreeDsTwoApple.Launcher.Core.Deploy;
 using ThreeDsTwoApple.Launcher.Core.Distribution;
@@ -46,6 +47,10 @@ public sealed class GameRow : ObservableObject
         RemoveDlcCommand = new AsyncRelayCommand(() => _owner.RemoveDlcAsync(this), () => !_owner.IsBusy && HasDlc);
         ImportCheatsCommand = new RelayCommand(() => _owner.RequestCheatImport(this), () => !_owner.IsBusy);
         RemoveCheatsCommand = new AsyncRelayCommand(() => _owner.RemoveCheatsAsync(this), () => !_owner.IsBusy && HasCheats);
+        ImportSkinCommand = new RelayCommand(() => _owner.RequestSkinImport(), () => !_owner.IsBusy);
+        RemovePendingSkinCommand = new AsyncRelayCommand(() => _owner.RemovePendingSkinsAsync(), () => !_owner.IsBusy && HasPendingSkin);
+        ImportFontCommand = new RelayCommand(() => _owner.RequestFontImport(), () => !_owner.IsBusy);
+        RemoveFontCommand = new AsyncRelayCommand(() => _owner.RemoveFontAsync(), () => !_owner.IsBusy && HasLocalFont);
         RemoveTexturePackCommand = new AsyncRelayCommand(() => _owner.RemoveTexturePackAsync(this), () => !_owner.IsBusy && HasTexturePack);
         RepushTexturePackCommand = new AsyncRelayCommand(() => _owner.RepushTexturePackAsync(this), () => !_owner.IsBusy && CanRepushTextures);
         ToggleTextureCoverageCommand = new RelayCommand(ToggleTextureCoverage);
@@ -203,6 +208,14 @@ public sealed class GameRow : ObservableObject
     public string CheatImportLabel => Loc.T("library.cheats.import");
     public string CheatRemoveLabel => Loc.T("library.cheats.remove");
 
+    /// <summary>App-global pending skin / font imports (the menu is on every card).</summary>
+    public bool HasPendingSkin => _owner.HasPendingSkin;
+    public bool HasLocalFont => _owner.HasLocalFont;
+    public string SkinImportLabel => Loc.T("library.assets.skin.import");
+    public string SkinRemoveLabel => Loc.T("library.assets.skin.remove");
+    public string FontImportLabel => Loc.T("library.assets.font.import");
+    public string FontRemoveLabel => Loc.T("library.assets.font.remove");
+
     public RelayCommand ToggleTextureCoverageCommand { get; }
 
     private static string HealthLabel(string health) => health switch
@@ -272,6 +285,10 @@ public sealed class GameRow : ObservableObject
     public RelayCommand ImportDlcCommand { get; }
     public RelayCommand ImportCheatsCommand { get; }
     public AsyncRelayCommand RemoveCheatsCommand { get; }
+    public RelayCommand ImportSkinCommand { get; }
+    public AsyncRelayCommand RemovePendingSkinCommand { get; }
+    public RelayCommand ImportFontCommand { get; }
+    public AsyncRelayCommand RemoveFontCommand { get; }
     public AsyncRelayCommand RemoveDlcCommand { get; }
     public AsyncRelayCommand RemoveTexturePackCommand { get; }
     public AsyncRelayCommand RepushTexturePackCommand { get; }
@@ -340,6 +357,12 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(HasCheats));
         OnPropertyChanged(nameof(CheatImportLabel));
         OnPropertyChanged(nameof(CheatRemoveLabel));
+        OnPropertyChanged(nameof(HasPendingSkin));
+        OnPropertyChanged(nameof(HasLocalFont));
+        OnPropertyChanged(nameof(SkinImportLabel));
+        OnPropertyChanged(nameof(SkinRemoveLabel));
+        OnPropertyChanged(nameof(FontImportLabel));
+        OnPropertyChanged(nameof(FontRemoveLabel));
         OnPropertyChanged(nameof(HasDlc));
         OnPropertyChanged(nameof(HasMultipleDlc));
         OnPropertyChanged(nameof(DlcLine));
@@ -372,6 +395,10 @@ public sealed class GameRow : ObservableObject
         RemoveDlcCommand.RaiseCanExecuteChanged();
         ImportCheatsCommand.RaiseCanExecuteChanged();
         RemoveCheatsCommand.RaiseCanExecuteChanged();
+        ImportSkinCommand.RaiseCanExecuteChanged();
+        RemovePendingSkinCommand.RaiseCanExecuteChanged();
+        ImportFontCommand.RaiseCanExecuteChanged();
+        RemoveFontCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>Recompute the cache label; cheap (size/mtime only, never reads the ROM).</summary>
@@ -762,6 +789,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Confirm before a deploy replaces Documents/Cheats/&lt;TITLEID&gt;.txt on the device.</summary>
     public event Func<int, Task<bool>>? CheatPushConfirmationRequested;
+
+    /// <summary>Library "Import skin…": ask the view for a .manicskin/.deltaskin file.</summary>
+    public event Action? SkinImportRequested;
+
+    /// <summary>Library "Import font…": ask the view for the console's shared_font.bin.</summary>
+    public event Action? FontImportRequested;
+
+    /// <summary>Confirm before a deploy pushes the pending skin inbox / overwrites the device font.</summary>
+    public event Func<int, bool, Task<bool>>? LauncherAssetsPushConfirmationRequested;
 
     public RelayCommand ShowLibraryCommand { get; }
     public RelayCommand ShowDeployCommand { get; }
@@ -1422,6 +1458,137 @@ public sealed partial class MainViewModel : ObservableObject
             row.Refresh();
             Log("texture pack removed for " + row.TitleID + ": " + name + " (the ROM and the phone are untouched; re-push textures to remove them from the device)");
             StatusText = Loc.T("status.textureRemoved", name);
+            await Task.CompletedTask;
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    public bool HasPendingSkin => LauncherAssetService.FindPendingSkins(_services.Workspace.Root).Count > 0;
+
+    public string? PendingSkinFileName => LauncherAssetService.FindPendingSkins(_services.Workspace.Root).FirstOrDefault()?.FileName;
+
+    public bool HasLocalFont => LauncherAssetService.FindFont(_services.Workspace.Root) is not null;
+
+    public void RequestSkinImport() => SkinImportRequested?.Invoke();
+
+    public void RequestFontImport() => FontImportRequested?.Invoke();
+
+    private void RefreshLibraryAssets()
+    {
+        foreach (var row in Games)
+        {
+            row.Refresh();
+        }
+        RaiseCommandStates();
+    }
+
+    /// <summary>Validate a .manicskin/.deltaskin and keep it in the launcher inbox for the next deploy.</summary>
+    public async Task ImportSkinAsync(string sourcePath)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.skinImporting"));
+        try
+        {
+            LauncherAssetService.ValidateSkin(sourcePath);
+            // One pending skin at a time: a new import replaces the old inbox.
+            LauncherAssetService.RemovePendingSkins(_services.Workspace.Root);
+            var pending = LauncherAssetService.ImportSkin(_services.Workspace.Root, sourcePath, overwrite: true);
+            RefreshLibraryAssets();
+            Log("skin import queued for the next deploy: " + pending.FileName + " ("
+                + pending.Bytes.ToString(CultureInfo.InvariantCulture) + " bytes, sha256 " + pending.Sha256[..12] + "…)");
+            StatusText = Loc.T("status.skinImported", pending.FileName);
+        }
+        catch (LauncherAssetException exception)
+        {
+            StatusText = Loc.T("status.skinImportFailed", exception.Message);
+            Log("skin import failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.skinImportFailed", exception.Message);
+            Log("skin import failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    public async Task RemovePendingSkinsAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.skinRemoving"));
+        try
+        {
+            var removed = LauncherAssetService.RemovePendingSkins(_services.Workspace.Root);
+            RefreshLibraryAssets();
+            Log("pending skin imports removed: " + removed.ToString(CultureInfo.InvariantCulture));
+            StatusText = Loc.T("status.skinRemoved");
+            await Task.CompletedTask;
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    /// <summary>Validate the 3,145,728-byte CFNU font and keep it for the next deploy.</summary>
+    public async Task ImportFontAsync(string sourcePath)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.fontImporting"));
+        try
+        {
+            var pending = LauncherAssetService.ImportFont(_services.Workspace.Root, sourcePath);
+            RefreshLibraryAssets();
+            Log("console font imported for the next deploy: " + pending.Bytes.ToString(CultureInfo.InvariantCulture) + " bytes, sha256 " + pending.Sha256[..12] + "…");
+            StatusText = Loc.T("status.fontImported");
+        }
+        catch (LauncherAssetException exception)
+        {
+            StatusText = Loc.T("status.fontImportFailed", exception.Message);
+            Log("font import failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.fontImportFailed", exception.Message);
+            Log("font import failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    public async Task RemoveFontAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.fontRemoving"));
+        try
+        {
+            var removed = LauncherAssetService.RemoveFont(_services.Workspace.Root);
+            RefreshLibraryAssets();
+            Log(removed ? "launcher console font removed" : "font removal skipped: no launcher font file");
+            StatusText = removed ? Loc.T("status.fontRemoved") : Loc.T("status.fontRemovedNone");
             await Task.CompletedTask;
         }
         finally
@@ -2253,6 +2420,36 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // Dev smoke fixtures must never fail the smoke run.
         }
+        // Dev-only: one pending skin and a valid shared_font.bin so the context menu shows the
+        // skin/font entries and the Remove variants.
+        try
+        {
+            var skinSource = Path.Combine(fixtureDirectory, "Example.deltaskin");
+            using (var archive = System.IO.Compression.ZipFile.Open(skinSource, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var entry = new StreamWriter(archive.CreateEntry("info.json").Open()))
+                {
+                    entry.Write("{\"name\":\"Example\",\"screens\":[]}");
+                }
+                using (var png = archive.CreateEntry("background.png").Open())
+                {
+                    png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+                }
+            }
+            LauncherAssetService.ImportSkin(_services.Workspace.Root, skinSource, overwrite: true);
+            var fontSource = Path.Combine(fixtureDirectory, "shared_font.bin");
+            var font = new byte[LauncherAssetService.FontBytes];
+            BitConverter.GetBytes((uint)2).CopyTo(font, 0);
+            BitConverter.GetBytes((uint)1).CopyTo(font, 4);
+            BitConverter.GetBytes((uint)0x2CD28C).CopyTo(font, 8);
+            System.Text.Encoding.ASCII.GetBytes("CFNU").CopyTo(font, LauncherAssetService.FontHeaderSize);
+            File.WriteAllBytes(fontSource, font);
+            LauncherAssetService.ImportFont(_services.Workspace.Root, fontSource);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or LauncherAssetException)
+        {
+            // Dev smoke fixtures must never fail the smoke run.
+        }
         // 0.5.1 card status demo: base title version 4.8.0 (raw 4224) is replaced by the
         // update's version 5.3.0 (raw 5168); the second card shows a base version + one DLC.
         built.TitleVersion = 4224;
@@ -2643,6 +2840,18 @@ public sealed partial class MainViewModel : ObservableObject
                 DeployMessage = Loc.T("deploy.cheats.cancelled");
                 OnPropertyChanged(nameof(DeployMessage));
                 StatusText = Loc.T("deploy.cheats.cancelled");
+                return;
+            }
+        }
+        var pendingSkinCount = LauncherAssetService.FindPendingSkins(_services.Workspace.Root).Count;
+        var hasFont = LauncherAssetService.FindFont(_services.Workspace.Root) is not null;
+        if ((pendingSkinCount > 0 || hasFont) && LauncherAssetsPushConfirmationRequested is { } confirmAssets)
+        {
+            if (!await confirmAssets(pendingSkinCount, hasFont).ConfigureAwait(true))
+            {
+                DeployMessage = Loc.T("deploy.assets.cancelled");
+                OnPropertyChanged(nameof(DeployMessage));
+                StatusText = Loc.T("deploy.assets.cancelled");
                 return;
             }
         }

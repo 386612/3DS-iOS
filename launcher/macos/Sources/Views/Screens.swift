@@ -358,6 +358,15 @@ private struct GameCard: View {
             if game.cheat != nil {
                 Button(strings.cheatRemove) { model.removeCheats(titleID: game.titleID) }
             }
+            Divider()
+            Button(strings.skinImport) { chooseSkin() }
+            if !model.pendingSkins.isEmpty {
+                Button(strings.skinRemove) { model.removePendingSkin() }
+            }
+            Button(strings.fontImport) { chooseFont() }
+            if model.localFont != nil {
+                Button(strings.fontRemove) { model.removeFont() }
+            }
         }
         .alert(strings.removeConfirmTitle, isPresented: $showingRemove) {
             Button(strings.cancel, role: .cancel) {}
@@ -499,6 +508,46 @@ private struct GameCard: View {
         if index >= 0 && index < actions.count {
             actions[index]()
         }
+    }
+
+    /// Import a .manicskin/.deltaskin into the app's Skin Imports inbox (next deploy).
+    private func chooseSkin() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = strings.skinImportTitle
+        panel.allowedContentTypes = [UTType(filenameExtension: "manicskin") ?? .data, UTType(filenameExtension: "deltaskin") ?? .data]
+        guard panel.runModal() == .OK, let url = panel.urls.first else { return }
+        if !model.pendingSkins.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = strings.skinOverwriteTitle
+            alert.informativeText = strings.skinOverwriteBody(model.pendingSkins.first?.fileName ?? "?")
+            alert.addButton(withTitle: strings.skinOverwriteConfirm)
+            alert.addButton(withTitle: strings.cancel)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        Task { await model.importSkin(sourcePath: url.path) }
+    }
+
+    /// Import the console's shared_font.bin (validated 3 MiB CFNU block; next deploy).
+    private func chooseFont() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = strings.fontImportTitle
+        panel.allowedContentTypes = [UTType(filenameExtension: "bin") ?? .data]
+        guard panel.runModal() == .OK, let url = panel.urls.first else { return }
+        if model.localFont != nil {
+            let alert = NSAlert()
+            alert.messageText = strings.fontOverwriteTitle
+            alert.informativeText = strings.fontOverwriteBody
+            alert.addButton(withTitle: strings.fontOverwriteConfirm)
+            alert.addButton(withTitle: strings.cancel)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        Task { await model.importFont(sourcePath: url.path) }
     }
 
     /// Import the user's own <TITLEID>.txt for this game (Citra/Azahar format validated
