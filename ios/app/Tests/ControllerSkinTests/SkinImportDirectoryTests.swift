@@ -33,10 +33,10 @@ func runSkinImportDirectoryTests() {
     }
 
     tests.test("skin import inbox recognises package extensions") {
-        tests.expect(SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a.manicskin")))
-        tests.expect(SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a.DELTASKIN")))
-        tests.expect(!SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a.zip")))
-        tests.expect(!SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a")))
+        tests.expect(SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a.manicskin")), "manicskin is supported")
+        tests.expect(SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a.DELTASKIN")), "deltaskin is supported case-insensitively")
+        tests.expect(!SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a.zip")), "zip is not a skin package")
+        tests.expect(!SkinImportDirectory.isSupportedArchive(URL(fileURLWithPath: "/tmp/a")), "an extensionless file is not a skin package")
         tests.expectEqual(SkinImportDirectory.directory(documents: URL(fileURLWithPath: "/docs")).path,
                           "/docs/Skin Imports")
     }
