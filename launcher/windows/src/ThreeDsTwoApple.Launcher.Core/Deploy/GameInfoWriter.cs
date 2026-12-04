@@ -328,6 +328,44 @@ public static class GameInfoWriter
         return normalized.Count == 0 ? null : normalized;
     }
 
+    /// <summary>
+    /// Metadata that a built/pushed GameInfo must carry when the GamePack was compiled
+    /// from a decrypted update content rather than the base ROM. Display-free and safe to
+    /// expose: it is just the update identity needed to match the pack to the runtime.
+    /// </summary>
+    public static GameInfoUpdate? UpdateMetadata(UpdatePackageInfo? update, string titleId) =>
+        NormalizeUpdate(update, NormalizeTitleId(titleId));
+
+    /// <summary>
+    /// Add the update block to a provider-written GameInfo.json without deserializing
+    /// and re-serializing the whole document (the pack CLI writes a compatible but not
+    /// byte-identical schema; a typed round-trip would drop Rust-only fields such as
+    /// pack.format/rom.path). Existing properties are preserved verbatim.
+    /// </summary>
+    public static async Task RecordUpdateMetadataAsync(
+        string gameInfoPath,
+        UpdatePackageInfo? update,
+        string titleId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(gameInfoPath) || !File.Exists(gameInfoPath))
+        {
+            return;
+        }
+        var metadata = UpdateMetadata(update, titleId);
+        if (metadata is null)
+        {
+            return;
+        }
+        var text = await File.ReadAllTextAsync(gameInfoPath, cancellationToken).ConfigureAwait(false);
+        if (System.Text.Json.Nodes.JsonNode.Parse(text) is not System.Text.Json.Nodes.JsonObject root)
+        {
+            throw new System.Text.Json.JsonException("GameInfo.json is not a JSON object.");
+        }
+        root["update"] = System.Text.Json.JsonSerializer.SerializeToNode(metadata, Json.WriteOptions);
+        await File.WriteAllTextAsync(gameInfoPath, root.ToJsonString(Json.WriteOptions) + "\n", cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Validate the optional decrypted update metadata associated with the base game.</summary>
     private static GameInfoUpdate? NormalizeUpdate(UpdatePackageInfo? update, string normalizedTitle)
     {

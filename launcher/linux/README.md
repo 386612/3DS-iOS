@@ -46,6 +46,15 @@ functional/parity reference and is not compiled here.
   clang `-target arm64-apple-ios16.0` → ld64.lld), then record/export a `.32a`.
   No Apple SDK, macOS or Windows is used. The staged LLVM pin is the exact official 23.1.6 release; the actual version is
   written to the payload's `PINS-local-aot.json` (no version is misreported).
+- **Update-aware matrix AOT (0.5.3)**: a game whose runtime loads `update.cia` must be
+  compiled from that update, not the base ROM. The headless matrix path
+  `linux-device-test --rom <base> --update <update.cia>` imports the update through
+  `UpdatePackageService` (extracts content 0, records its title ID/version/bytes/
+  SHA-256), builds the GamePack from content 0, and writes the update identity into
+  the package `GameInfo.json`. If the conventional `../update/<name>_update.cia`
+  exists and `--update` is omitted, the harness refuses the base-only build
+  (`AOT_UPDATE_REQUIRED`) so a matrix pack cannot silently mismatch the runtime;
+  games without a decrypted update stay base-only.
 - **Repeat local-AOT builds reuse objects (0.3.4)**: the generated clang wrapper
   keeps a content-addressed object cache in the portable workspace's
   `workspace/cc-cache` (keyed by the clang binary, Darwin stubs/resource trees,
