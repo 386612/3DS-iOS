@@ -30,22 +30,21 @@ The build is arm64 for iOS 16.0+ and has no third-party dependencies.
 2. In LiveContainer, open the **app-specific Tweak folder** for 3ds2apple.
 3. Import `GamePackLoader.dylib` into the root of that folder and leave it
    enabled.
-4. Create a subfolder named `GamePacks`.
-5. Import each per-title file into `GamePacks/`. The filename must be
-   `GamePack-<16-digit-TITLEID>.dylib`.
-6. In LiveContainer's Tweak list, switch each GamePack file **off**. This
+4. Import each per-title GamePack into the same app-specific Tweak folder. The
+   filename must be `GamePack-<16-digit-TITLEID>.dylib`.
+5. In LiveContainer's Tweak list, switch each GamePack file **off**. This
    renames it to `.dylib.disabled`, preventing TweakLoader from loading it as
-   an ordinary tweak. GamePackLoader opens it on demand by its full path.
-7. Fully quit and reopen 3ds2apple through LiveContainer.
+   an ordinary tweak. LiveContainer still signs disabled dylibs in that folder;
+   GamePackLoader opens the file on demand by its full path.
+6. Fully quit and reopen 3ds2apple through LiveContainer.
 
 Expected layout:
 
 ```
 <App-specific Tweak folder>/
   GamePackLoader.dylib
-  GamePacks/
-    GamePack-0004000000055E00.dylib.disabled
-    GamePack-0004000000055E01.dylib.disabled
+  GamePack-0004000000055E00.dylib.disabled
+  GamePack-0004000000055E01.dylib.disabled
 ```
 
 The title ID in the filename must match the title ID in GameCatalog.json. The
