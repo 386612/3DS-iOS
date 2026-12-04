@@ -16,13 +16,14 @@
 - [x] 纹理整理：texture/MonsterHunterXX/Asuna/（12.9GB，35,986 files / 35,544 PNG），RAR 已删除
 - [x] 项目清理：out/launchers staging、各 launcher bin/obj、devpush/builder target、旧 beta 证据、/mnt/data/tmp 旧构建（71G→3.2M）已清理；发布物 sha 校验未变
 - [x] 文档：AGENTS/PROJECT_HANDOFF/PROJECT_FILES 重写为当前状态；删除过期 0.5.0 计划；cheats/ 加入 gitignore
+- [x] 金手指归档：cheats/0004000000197100 - MONSTER HUNTER XX/0004000000197100.txt（无 README/variants；.gitignore）
 
 ## 0.5.2 候选（待排期）
 
 - 皮肤长尾：Manic animation 播放/selfRetracting/音效、debug hitbox、screens filters、iPad splitView、非皮肤 stage 统一、自由缩放/翻转
 - 相机/输入：KBR 游戏内 amiibo 扫描（WDA 输入注入限制）、Amiibo 页 runtime 状态显示
 - 兼容性/性能矩阵、zk_perf 计数拆分、iOS GamePack hints 重建
-- 金手指归档：可选启动器“导入金手指包”支持（<TITLEID>.txt 校验+推送 Documents/Cheats）
+- 金手指：启动器「导入金手指」实现中（task-130）：右键 Import cheats… → 校验 <TITLEID>.txt（Citra/Azahar 格式/大小限制）→ 推送 Documents/Cheats/；归档结构 cheats/<TITLEID> - <英文名>/<TITLEID>.txt 已应用（无 README/variants）
 
 ## 规则提醒
 
