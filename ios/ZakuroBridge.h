@@ -755,6 +755,17 @@ int32_t zk_present_custom_touch_map(uint32_t width, uint32_t height,
  */
 int32_t zk_set_render_scale(uint32_t scale);
 
+/// A-reduced: apply an internal render scale to an already loaded system.
+///
+/// Call on the runtime serial queue, between frames, with the frame loop
+/// stopped (the in-game menu/pause boundary). The runtime flushes dirty host-GPU
+/// surfaces back to guest memory, rebuilds only the hardware renderer (the
+/// presenter/swapchain and drawable are untouched), and updates the process-wide
+/// setting for future loads. On failure it restores the old scale and returns -1;
+/// zk_last_error has the reason. Returns -1 for NULL/invalid arguments. The
+/// software renderer reports that it needs a reload instead of switching.
+int32_t zk_apply_render_scale(zk_system_t system, uint32_t scale);
+
 /**
  * Points the next zk_create()/zk_create_presented() at a decrypted update CIA
  * pushed beside the base game (Documents/Games/<TITLEID>/update.cia). The loader

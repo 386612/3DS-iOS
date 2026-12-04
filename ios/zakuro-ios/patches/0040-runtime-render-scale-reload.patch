@@ -1,0 +1,109 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -238,6 +238,49 @@
+ }
+ 
+ impl System {
++    /// Runtime internal-resolution change (A-reduced): flush the current host
++    /// GPU, rebuild only its renderer, and update Config.resolution. CPU,
++    /// kernel, services, guest memory, AOT and save-state data are untouched.
++    ///
++    /// Call only between frames, with the frame loop stopped. On failure the old
++    /// scale is recreated (and its error returned), so the session keeps
++    /// running; if even that fails, the caller can fall back to software.
++    pub fn reload_hardware_renderer(&mut self, scale: u32) -> Result<String, String> {
++        if !self.config.hardware_renderer {
++            return Err("the loaded system renders in software; reload it for a new internal scale".into());
++        }
++        let scale = scale.clamp(1, 10);
++        let old_scale = self.config.resolution;
++        if scale == old_scale {
++            return Ok(format!("already at {scale}x"));
++        }
++        let device = self.config.device.clone();
++        let title = self.title.as_ref().map(|title| title.program_id());
++        // Write dirty host surfaces back before the renderer is dropped. A
++        // failure here leaves the current renderer and scale untouched.
++        let linear_base = self.kernel.linear_base;
++        let mut guest = GuestMemory { memory: &mut self.memory, linear_base, writes: 0 };
++        self.gpu.flush_hardware(&mut guest)?;
++        match self.gpu.reload_hardware_renderer(scale, device.clone(), title) {
++            Ok(name) => {
++                self.config.resolution = scale;
++                Ok(name)
++            }
++            Err(error) => {
++                // Rebuild the old scale; the guest never saw a half-switch.
++                let restored = self
++                    .gpu
++                    .reload_hardware_renderer(old_scale, device, title)
++                    .map(|_| ())
++                    .map_err(|restore| format!("{error}; restoring {old_scale}x also failed: {restore}"));
++                match restored {
++                    Ok(()) => Err(error),
++                    Err(both) => Err(both),
++                }
++            }
++        }
++    }
++
+     pub fn new(config: Config) -> System {
+         let boot_clock = config.clock.unwrap_or_else(memory::config::host_clock);
+         let idle = idle::IdleLoops::new(config.skip_idle_loops);
+diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
+--- a/crates/zakuro-gpu/src/lib.rs
++++ b/crates/zakuro-gpu/src/lib.rs
+@@ -680,6 +680,52 @@
+         Ok(name)
+     }
+ 
++    /// Writes every dirty host-GPU surface back to guest memory before the
++    /// renderer is replaced. A no-op in software. Call only between frames.
++    #[cfg(feature = "vulkan")]
++    pub fn flush_hardware<M: GpuMemory>(&mut self, memory: &mut M) -> Result<(), String> {
++        match self.resources.hardware.as_mut() {
++            Some(hardware) => hardware.flush(memory),
++            None => Ok(()),
++        }
++    }
++
++    /// Runtime resolution change (A-reduced): flush first, drop the host-GPU
++    /// renderer, then build a new one on the same device/pipeline cache. The
++    /// caller must call flush_hardware first, while the frame loop is stopped.
++    /// Emulation/guest state is untouched; only host caches/resources are
++    /// rebuilt. Failure leaves no host renderer, so the caller recreates the old
++    /// scale and keeps the system alive.
++    #[cfg(feature = "vulkan")]
++    pub fn reload_hardware_renderer(
++        &mut self,
++        scale: u32,
++        device: Option<std::sync::Arc<SharedDevice>>,
++        title: Option<u64>,
++    ) -> Result<String, String> {
++        // Drop texture/semantic caches that name old Vulkan images before the
++        // renderer teardown; Hardware::drop waits for the device.
++        self.resources.forget();
++        self.resources.hardware = None;
++        self.enable_hardware_renderer(scale, device, title)
++    }
++
++    /// Non-Vulkan builds keep the API shape but cannot rebuild a host renderer.
++    #[cfg(not(feature = "vulkan"))]
++    pub fn flush_hardware<M: GpuMemory>(&mut self, _memory: &mut M) -> Result<(), String> {
++        Ok(())
++    }
++
++    #[cfg(not(feature = "vulkan"))]
++    pub fn reload_hardware_renderer(
++        &mut self,
++        _scale: u32,
++        _device: Option<std::sync::Arc<SharedDevice>>,
++        _title: Option<u64>,
++    ) -> Result<String, String> {
++        Err("this build has no Vulkan host renderer".into())
++    }
++
+     /// draws the texture pack's pictures in place of the textures they replace, or no pack's
+     /// only the host's GPU draws them, so a pack waits for enable_hardware_renderer, and says if it's drawn
+     pub fn set_texture_pack(&mut self, pack: Option<std::sync::Arc<pack::Pack>>) -> bool {
