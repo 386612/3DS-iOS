@@ -5,7 +5,7 @@
 //  Settings -> Layout -> Controller skin: import ManicSkin/DeltaSkin packages,
 //  choose which package supplies each direction's control layout, inspect a
 //  package and delete it. A selected skin always draws its artwork and screen
-//  layout; there is no artwork switch any more (0.5.2).
+//  layout; a selected skin always draws both (0.5.2).
 //
 //  The package parsing/validation lives in ControllerSkinIntegration.swift and
 //  the ControllerSkin module; this file is only the iOS-style UI. The picker is

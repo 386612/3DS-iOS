@@ -1137,7 +1137,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         applyPresentedGeometry()
     }
 
-    /// Skin artwork mode stretches each console picture to the skin's
+    /// A selected skin stretches each console picture to the skin's
     /// outputFrame; the user custom layout keeps fitting the native shape
     /// inside the rectangle. Set together with the placement.
     func setCustomScreenStretch(_ stretches: Bool) {

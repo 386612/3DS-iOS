@@ -783,7 +783,7 @@ final class AppSettings: ObservableObject {
 
     /// The imported ManicSkin/DeltaSkin package selected for the portrait
     /// direction, or nil for the built-in layout. A selected skin always draws
-    /// its artwork and screen layout (0.5.2 removed the artwork switch).
+    /// its artwork and screen layout (0.5.2 always renders a selected skin).
     @Published var skinPortraitIdentifier: String?
     /// The selected skin for the landscape direction, or nil.
     @Published var skinLandscapeIdentifier: String?
@@ -1454,7 +1454,7 @@ final class AppSettings: ObservableObject {
         skinLandscapeIdentifier = ControllerSkins.shared.installedSkinExists(storedSkinLandscape)
             ? storedSkinLandscape
             : nil
-        // 0.5.2: the skin artwork switch is gone. Artwork (and the skin's sounds)
+        // 0.5.2: a selected skin always renders its artwork (and the skin's sounds).
         // always follow the selected skin; delete the old preference so a user
         // who had turned it off now gets the same behaviour as a fresh install.
         defaults.removeObject(forKey: "UI.skinArtworkEnabled")
@@ -1660,7 +1660,7 @@ final class AppSettings: ObservableObject {
     }
 
     /// Whether the active choice for one direction is the custom layout. A
-    /// skin's artwork mode also uses the custom screen placement (the skin's
+    /// skin's presentation also uses the custom screen placement (the skin's
     /// rectangles instead of the user's stored custom layout).
     func usesCustomLayout(for orientation: ControlLayoutOrientation) -> Bool {
         if isSkinArtworkActive(for: orientation) { return true }
@@ -1730,7 +1730,7 @@ final class AppSettings: ObservableObject {
 
     /// The skin's screen rectangles as the custom screen placement the presenter
     /// and the readback path consume, normalised to the whole game-view stage.
-    /// This is the single source of truth for the skin artwork mode: callers
+    /// This is the single source of truth for the skin presentation: callers
     /// must use it instead of reading `customScreenLayout` directly. When the
     /// direction has no skin artwork the user's stored custom layout is returned.
     func effectiveCustomScreenPlacement(for orientation: ControlLayoutOrientation,
@@ -1756,7 +1756,7 @@ final class AppSettings: ObservableObject {
     /// The presentation values a skin forces while its artwork is shown: the
     /// skin's screen rectangles are fixed, so screen rotation, screen swapping,
     /// aspect changes and integer scaling would move the picture away from them.
-    /// nil when the direction is not in skin artwork mode. GameView applies
+    /// nil when the direction has no selected skin presentation. GameView applies
     /// these (Lead integration).
     func skinPresentationOverride(for orientation: ControlLayoutOrientation) -> SkinPresentationOverride? {
         guard isSkinArtworkActive(for: orientation) else { return nil }
@@ -2245,7 +2245,7 @@ final class AppSettings: ObservableObject {
         static let controlLayoutLandscape = "UI.controlLayoutLandscape"
         static let customScreenLayout = "UI.customScreenLayout"
         /// 0.3.3 controller skins: the selected skin per orientation and the
-        /// one-time hidden-row migration marker (the artwork switch key was
+        /// one-time hidden-row migration marker (the old skin-artwork setting key was
         /// removed in 0.5.2 and is cleaned up in load()).
         static let skinPortraitIdentifier = "UI.skinPortraitIdentifier"
         static let skinLandscapeIdentifier = "UI.skinLandscapeIdentifier"

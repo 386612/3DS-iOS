@@ -402,7 +402,7 @@ public struct SkinLayout: Equatable {
     }
 
     /// Every control any item declares, independent of whether the item carries
-    /// artwork. Skin-artwork mode uses this to keep the app's own vector
+    /// artwork. The skin artwork layer uses this to keep the app's own vector
     /// controls away from skin-declared controls (the hit layer still owns the
     /// input; an artless item relies on the skin's background art).
     public var declaredControlKeys: Set<SkinControlKey> {

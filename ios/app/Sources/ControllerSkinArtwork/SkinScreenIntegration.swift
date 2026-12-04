@@ -4,7 +4,7 @@
 //
 //  M5: the bridge between the pure skin screen rules (SkinScreenSupport.swift)
 //  and the app's existing screen stage. Nothing here draws a new picture path:
-//  the game view already has everything skin artwork mode needs,
+//  the game view already has everything the skin presentation needs,
 //  - the custom GPU presenter layout (ABI 8) with two arbitrary normalised
 //    viewports, and
 //  - zk_present_custom_touch_map() for the touchscreen inside those viewports.
@@ -128,11 +128,12 @@ extension SkinScreenMode {
         return L10n.tr("Screen layout and screen rotation are controlled by the active skin.")
     }
 
-    /// Legacy query for callers outside GameView. 0.5.1 beta6: while skin
-    /// artwork is on the app's controls are hidden; if the user turns them back
-    /// on they are shown as a centred default cluster and GameView allows the
-    /// normal layout editor on them, so editing depends on the runtime
-    /// "Show virtual controls" switch rather than on the skin alone.
+    /// Legacy query for callers outside GameView. While a skin supplies the
+    /// artwork the app's controls are hidden; if the user turns "Show virtual
+    /// controls" back on they are shown as a centred default cluster and can be
+    /// edited, so editing depends on that switch rather than on the skin alone.
+    /// This value only says whether a skin is active; callers must also check
+    /// the Show virtual controls state.
     func isControlEditingEnabled(for orientation: ControlLayoutOrientation) -> Bool {
         !isArtworkActive(for: orientation)
     }
@@ -141,7 +142,7 @@ extension SkinScreenMode {
     /// editing availability from the "Show virtual controls" switch.
     func controlEditingNotice(for orientation: ControlLayoutOrientation) -> String? {
         guard isArtworkActive(for: orientation) else { return nil }
-        return L10n.tr("Virtual controls follow the skin layout and cannot be edited while skin artwork is on.")
+        return L10n.tr("Show virtual controls first, then the default controls can be moved and resized.")
     }
 
     /// Whether the screen rotation / swap-screen controls may be used. The skin
@@ -152,10 +153,10 @@ extension SkinScreenMode {
     }
 
     /// Every control the skin declares (with or without artwork) and hit-tests.
-    /// 0.5.1 beta6: the skin is the whole look while its artwork is on; the app's
-    /// vector controls are hidden automatically and only appear (centred) when
-    /// the user turns them back on. An input the skin does not declare at all has
-    /// no control while the app's buttons are hidden.
+    /// 0.5.1 beta6: the skin is the whole look while it supplies the artwork; the
+    /// app's vector controls are hidden automatically and only appear (centred)
+    /// when the user turns them back on. An input the skin does not declare at
+    /// all has no control while the app's buttons are hidden.
     func skinDrawnControlElements(for orientation: ControlLayoutOrientation) -> Set<ControlElement> {
         // Every control the skin declares, with or without artwork: the skin's
         // hit layer owns all of them, and an artless item's look comes from the
@@ -166,8 +167,8 @@ extension SkinScreenMode {
         })
     }
 
-    /// Controls the artwork mode deliberately ignores even when the skin has an
-    /// item for them: the skin's swap-screens / reverseScreens item keeps its
+    /// Controls the skin presentation deliberately ignores even when the skin
+    /// has an item for them: the skin's swap-screens / reverseScreens item keeps its
     /// artwork but never swaps (D9), so the vector overlay must not show a live
     /// swap button either.
     func ignoredControlElements(for orientation: ControlLayoutOrientation) -> Set<ControlElement> {
