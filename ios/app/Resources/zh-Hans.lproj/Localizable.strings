@@ -1249,10 +1249,6 @@
 "Play coins & step counter" = "游戏币与计步器";
 "Not found" = "未找到";
 "Found" = "已找到";
-"The character set of the bundled font the console's own text uses." = "主机自身文本使用的内置字体字符集。";
-"The console's own text uses the JIS X 0208 Japanese character set." = "主机自身文本使用 JIS X 0208 日文字符集。";
-"The home menu, applets and titles draw their own text with this character set. The runtime reads the bundled font once per app launch: a change applies after the app is restarted." = "主菜单、小程序和游戏标题会用该字符集绘制文本。运行时每次 App 启动只读取一次内置字体：修改在重新启动 App 后生效。";
-"Delete the imported file and use the bundled shared font again." = "删除已导入的文件并重新使用内置共享字体。";
 "Invalid: %@" = "无效：%@";
 "Loaded (%@, block %@)" = "已加载（%@，数据块 %@）";
 "The console font file could not be read." = "无法读取主机字体文件。";
@@ -1293,11 +1289,9 @@
 "Compiled pipelines are cached, so later loads and first uses skip the compiles." = "编译管线已缓存，后续加载和首次使用都会跳过编译。";
 "All settings return to default; games, saves and diagnostics exports are kept. Reopen to apply." = "所有设置恢复默认；游戏、存档和诊断导出保留。重新打开 App 生效。";
 "Emulate a New Nintendo 3DS instead of an Old 3DS. Applies after reloading the game." = "模拟 New Nintendo 3DS 而不是 Old 3DS。重新加载游戏后生效。";
-"Bundled font loads once per launch; restart to apply. An imported console font overrides it." = "内置字体每次启动只读一次，重启生效；导入的主机字体优先。";
 "Up to 10 characters (console user name); applies after reloading the game." = "最多 10 个字符（主机用户名）；重新加载游戏后生效。";
 "Coins go to gamecoin.dat, steps via ptm; reload to apply; a running game keeps its values." = "游戏币写入 gamecoin.dat，步数经 ptm；重新加载生效；运行中的游戏保持原值。";
 "The cameras show this device's camera live while a game runs (no restart)." = "游戏运行时摄像头实时显示本机画面（无需重启）。";
-"The GB2312 Chinese character set, for Chinese fan translations." = "GB2312 中文字符集，适用于中文汉化游戏。";
 "Default: each texture keeps the game's own filter (safest)." = "默认：每张纹理沿用游戏自身的过滤（最安全）。";
 "Places the small screen at this point of the large screen; the large screen keeps its size." = "把小屏放在大屏的这个位置；大屏保持原大小。";
 "When on, standard mapping overrides the rows below; recording a mapping turns Auto-Map off." = "开启时标准映射覆盖下方各行；录制映射会关闭自动映射。";
@@ -1324,13 +1318,10 @@
 "Six renderer switches, off by default; relaunch applies. Turn off one by one if graphics differ." = "六个渲染开关默认关闭，重启生效；画面异常时逐项关闭。";
 "Version/device/GPU, AOT/runtime, skins, settings, logs; no Apple ID/UDID, serial/vendor ID." = "版本/设备/GPU、AOT/运行时、皮肤、设置、日志；不含 Apple ID/UDID、序列号/供应商 ID。";
 "Restores default positions and toggled-off controls; sizes return to 100% in both orientations." = "恢复默认位置和切换控制状态；两个方向的大小都回到 100%。";
-"Uses Simplified Chinese on Chinese systems and Japanese otherwise." = "中文系统使用简体中文，其他系统使用日文。";
 "That file is not in Documents/Amiibo." = "该文件不在 Documents/Amiibo 中。";
 "That amiibo file is missing." = "找不到该 amiibo 文件。";
 "Each camera can be blank, a picture or live; one live at a time (camera permission)." = "每路可选空白、图片或实时；同一时间一个实时（需相机权限）。";
 "Font" = "字体";
-"Copy your own 3ds shared_font.bin (about 3 MB) from the Files app." = "从“文件”App 复制你自己的 3DS shared_font.bin（约 3 MB）。";
-"Delete it and use the bundled fonts again." = "删除后重新使用内置字体。";
 "Installed replacement texture packs; enable or disable one per game." = "已安装的替换纹理包；可按游戏启用或停用。";
 "No game has a replacement texture pack installed." = "没有安装替换纹理包的游戏。";
 "The desktop launcher pushes packs into Documents/data; import one there first." = "桌面启动器会把纹理包推送到 Documents/data；请先导入。";
