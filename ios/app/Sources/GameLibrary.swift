@@ -586,7 +586,7 @@ final class GameLibrary: ObservableObject {
         history = PlayHistory(schemaVersion: PlayHistory.supportedSchemaVersion, lastPlayed: playTimes)
         notice = nil
         hiddenGameCount = 0
-        entries = catalogGames.map { game in
+        entries = catalog.games.map { game in
             GameEntry(titleID: game.titleID,
                       title: game.displayName,
                       productCode: game.productCode,
