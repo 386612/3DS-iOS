@@ -75,11 +75,11 @@
 
 ## 0.5.3（规划中，详见 .internal/0.5.3-plan.md）
 
-- [ ] P0 KBR 长时性能根因/修复（gpu+qa，launcher deploy harness 诊断 + thermalState）
-- [ ] P0 内部分辨率即时生效方案 A 可行性（gpu，1 天评估）
-- [ ] P0 兼容性矩阵收尾（qa+gpu，11 base/3 update/1 DLC，长时/内存/jetsam）
-- [ ] P1 WDA 自动化补强（qa+ios-ui）、Amiibo 游戏内扫描验证（gpu+qa）
-- [ ] 0.5.3 beta/发布门；tag/Release 需用户批准
+- [ ] P0 KBR 长时性能根因/修复（gpu+qa；pack 已修 140,834/0%，但 KBR 首启数据分享弹窗无法自动 dismiss，等用户手动或输入注入）
+- [x] P0 内部分辨率 A-reduced 原型已合并 main（patch 0040 + zk_apply_render_scale + pause 应用）；待 0.5.3 最终构建批次跑 Xcode/GPU/内存/回退验证
+- [ ] P0 兼容性矩阵收尾：已测 9/11 base；新 ROM 3 base + MH4G update + FE DLC PASS；FE/Ocarina/MH3G gameplay 与 KBR 受输入阻塞；MHXX O2 首次加载 flaky（Oz 8/8 vs O2 3/8）
+- [ ] P1 WDA 自动化补强（KBR 弹窗/长时 gameplay 输入仍阻塞）、Amiibo 游戏内扫描验证
+- [ ] 0.5.3 最终构建批次（验证 A-reduced + 新 UI/pack failure 文案）与发布门；tag/Release 需用户批准
 
 ## 0.5.4（规划中，详见 .internal/0.5.4-plan.md）
 
