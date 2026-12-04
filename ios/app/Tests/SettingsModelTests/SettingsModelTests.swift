@@ -24,6 +24,7 @@ func runSettingsModelTests() {
     runCameraDeviceTests()
     runCameraDefaultTests()
     runCameraFrameMathTests()
+    runAOTUnavailableReasonTests()
     runCameraOrientationMappingTests()
     runAmiiboStoreTests()
     runSystemProfileTests()
@@ -509,6 +510,42 @@ func runCameraOrientationMappingTests() {
         tests.expectEqual(Set(CameraInterfaceOrientation.allCases.map {
             CameraOrientationMath.mapping(interface: $0, isFrontCamera: false).videoOrientation
         }).count, 4)
+    }
+}
+
+// MARK: - AOT load-failure messaging (0.5.3)
+
+func runAOTUnavailableReasonTests() {
+    tests.test("a failed pack load is not reported as a missing AOT build") {
+        let reason = AOTUnavailableReason.packageInvalid("dlopen: vm_allocate result=3")
+        tests.expect(reason.isPackageLoadFailure, "packageInvalid is a load failure")
+        tests.expectEqual(reason.userNoticeTitle, "This game cannot be started")
+        tests.expectEqual(
+            reason.userNoticeMessage,
+            "The game pack failed to load. Quit and reopen the app, then try again."
+        )
+        tests.expect(!reason.userNoticeMessage.contains("No AOT build"),
+                     "the UI must not claim a missing AOT build")
+        tests.expect(reason.localizedMessage.contains("vm_allocate result=3"),
+                     "technical detail stays available for diagnostics")
+    }
+
+    tests.test("a missing pack keeps the missing-AOT notice") {
+        let missing = AOTUnavailableReason.packageMissing("Frameworks/GamePack-0004000000055E00.dylib")
+        tests.expect(!missing.isPackageLoadFailure, "packageMissing is not a load failure")
+        tests.expectEqual(missing.userNoticeTitle, "No AOT build for this game")
+        tests.expect(missing.userNoticeMessage.contains("missing from this app"),
+                     "the missing package detail is preserved")
+    }
+
+    tests.test("other unavailable reasons keep the existing notice") {
+        for reason in [AOTUnavailableReason.noAOTAllocated,
+                       .noBundledGameData,
+                       .noLinkedCode] {
+            tests.expect(!reason.isPackageLoadFailure, "not a pack load failure")
+            tests.expectEqual(reason.userNoticeTitle, "No AOT build for this game")
+            tests.expectEqual(reason.userNoticeMessage, reason.localizedMessage)
+        }
     }
 }
 

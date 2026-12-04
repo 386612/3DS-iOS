@@ -67,51 +67,14 @@ enum AOTCodeSource: Equatable {
     case bundlePackage(String)
 }
 
-/// Why a catalog game cannot be started by this build.
-enum AOTUnavailableReason: Equatable {
-    /// The catalog says the desktop build did not allocate AOT code.
-    case noAOTAllocated
-    /// The catalog lists a packFile that is not in the app bundle.
-    case packageMissing(String)
-    /// dlopen()/registration/title/ABI validation failed; detail is technical.
-    case packageInvalid(String)
-    /// The catalog entry is a package but does not name bundled game data.
-    case noBundledGameData
-    /// The catalog names bundled game data that is not in the app bundle.
-    case packageGameDataMissing(String)
-    /// The linked AOT code belongs to another title.
-    case linkedTitleMismatch(expected: String, linked: String)
-    /// The catalog expects static AOT code but the binary has none.
-    case noLinkedCode
-
-    /// One localized sentence for the "No AOT build for this game" notice.
-    var localizedMessage: String {
-        switch self {
-        case .noAOTAllocated:
-            return L10n.tr("The desktop build did not allocate AOT code for this game. Build it on your computer and install that build.")
-        case .packageMissing(let path):
-            return L10n.format("The game package “%@” is missing from this app. Repackage the app on your computer and reinstall it.", path)
-        case .packageInvalid(let detail):
-            return L10n.format("The game package could not be loaded: %@", detail)
-        case .noBundledGameData:
-            return L10n.tr("This game package does not bundle its game data. Build it on your computer with the ROM included and install that build.")
-        case .packageGameDataMissing(let path):
-            return L10n.format("The game data “%@” is missing from this app. Repackage the app on your computer with the ROM included and reinstall it.", path)
-        case .linkedTitleMismatch(let expected, let linked):
-            return L10n.format("The AOT code linked into this app is for title %@, not %@. Rebuild the app for this game.", linked, expected)
-        case .noLinkedCode:
-            return L10n.tr("This app contains no linked AOT code. Build the game on your computer and install that build.")
-        }
-    }
-}
-
 /// The result of asking the loader about a catalog game.
 enum AOTResolution {
     /// The build has statically linked AOT code for the title.
     case staticLinked
     /// The pack was loaded and its AOT tables registered for this launch.
     case package(AOTPackage)
-    /// The game cannot run: the UI reports it as "No AOT build for this game".
+    /// The game cannot run: the UI reports the missing-AOT notice or, when a
+    /// present pack failed to load, the pack load-failure notice.
     case unavailable(AOTUnavailableReason)
 }
 

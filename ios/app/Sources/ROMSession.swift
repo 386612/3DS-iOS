@@ -658,6 +658,12 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 )
                 startPackaged(entry)
             case .unavailable(let reason):
+                AppLog.log(
+                    "[3ds2apple] game pack load failed: %@ (%@): %@",
+                    entry.title,
+                    entry.titleID,
+                    reason.localizedMessage
+                )
                 presentNoAOTNotice(for: entry, reason: reason)
             case .staticLinked:
                 startStaticallyLinked(entry)
@@ -823,11 +829,23 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     }
 
     /// Shows the "No AOT build for this game" state on the home page (red: the
-    /// game cannot run in this build).
+    /// game cannot run in this build). A pack that exists but failed to dlopen/
+    /// register gets the load-failure copy instead, with the technical detail
+    /// kept in the log/diagnostics.
     func presentNoAOTNotice(for entry: GameEntry, reason: AOTUnavailableReason) {
+        if reason.isPackageLoadFailure {
+            // The caller already logged the technical reason; the notice keeps
+            // only the short user-facing copy.
+            presentNotice(
+                title: reason.userNoticeTitle,
+                message: reason.userNoticeMessage,
+                severity: .error
+            )
+            return
+        }
         presentNotice(
-            title: L10n.tr("No AOT build for this game"),
-            message: L10n.format("%@ — %@", entry.title, reason.localizedMessage),
+            title: reason.userNoticeTitle,
+            message: L10n.format("%@ — %@", entry.title, reason.userNoticeMessage),
             severity: .error
         )
     }

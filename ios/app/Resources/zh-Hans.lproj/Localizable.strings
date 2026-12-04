@@ -1297,3 +1297,4 @@
 "Import cheat file" = "导入金手指文件";
 "Requires restarting the game" = "需重启游戏生效";
 "(unnamed)" = "（未命名）";
+"The game pack failed to load. Quit and reopen the app, then try again." = "游戏包载入失败，请完全退出并重开 App 后重试。";
