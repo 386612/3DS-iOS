@@ -82,7 +82,7 @@ static int resolve_pack_directory(void) {
     *slash = '\0';
 
     int written = snprintf(g_pack_directory, sizeof(g_pack_directory),
-                           "%s/GamePacks", tweak_directory);
+                           "%s", tweak_directory);
     g_directory_resolved = 1;
     if (written < 0 || (size_t)written >= sizeof(g_pack_directory)) {
         set_error("GamePacks directory path is too long");
@@ -107,7 +107,7 @@ static int pack_path_for_title(const char *title_id, char *out, size_t out_size)
         return 0;
     }
     if (access(out, R_OK) != 0) {
-        set_error("GamePack file is missing; expected GamePacks/GamePack-<TITLEID>.dylib.disabled");
+        set_error("GamePack file is missing; expected GamePack-<TITLEID>.dylib.disabled");
         return 0;
     }
     return 1;
