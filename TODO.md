@@ -83,6 +83,8 @@
 
 ## 0.5.4（规划中，详见 .internal/0.5.4-plan.md）
 
+- [ ] 复查 MH4G update AOT：运行中 interpreted 0.10–0.11%（非 0.00%），确认是否符合 AOT-only 0 fallback 口径；0.5.3 记录为 0.10–0.11% 不写 0.00%
+
 - [ ] 真机实测 O1/O2/O3/Oz（≥3 款游戏）选最佳默认构建选项；记录 GamePack 大小/构建耗时/5min fps/CPU/温度
 - [ ] 若改默认值，同步 launcher/README/release notes/缓存标记
 
