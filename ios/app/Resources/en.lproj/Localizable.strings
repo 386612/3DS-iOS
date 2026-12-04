@@ -927,8 +927,6 @@
 "Choose the skin used when the device is upright." = "Choose the skin used when the device is upright.";
 "Choose the skin used when the device is sideways." = "Choose the skin used when the device is sideways.";
 "A selected skin always draws its artwork and screen layout. Built-in keeps the app's own layout." = "A selected skin always draws its artwork and screen layout. Built-in keeps the app's own layout.";
-"No skin; the app's own screen layout and controls." = "No skin; the app's own screen layout and controls.";
-"Tap a skin to use it in this direction. Built-in keeps the app's own layout." = "Tap a skin to use it in this direction. Built-in keeps the app's own layout.";
 "Delete installed skins" = "Delete installed skins";
 "Remove packages from this device." = "Remove packages from this device.";
 "Deleting a package removes it from this device; games and saves are untouched." = "Deleting a package removes it from this device; games and saves are untouched.";
@@ -936,11 +934,11 @@
 "Some skins could not be imported" = "Some skins could not be imported";
 "Skins" = "Skins";
 "The inbox folder could not be created: %@" = "The inbox folder could not be created: %@";
-"Import a ManicSkin/DeltaSkin package from the Skin management page." = "Import a ManicSkin/DeltaSkin package from the Skin management page.";
 "Import skin…" = "Import skin…";
 "Choose a .manicskin or .deltaskin package." = "Choose a .manicskin or .deltaskin package.";
 "Show skin hitboxes (debug)" = "Show skin hitboxes (debug)";
 "Built-in" = "Built-in";
+"Double-tap to use this skin in this direction." = "Double-tap to use this skin in this direction.";
 "Importing…" = "Importing…";
 "Skin replaced" = "Skin replaced";
 "Skin imported" = "Skin imported";
@@ -958,7 +956,6 @@
 "Working…" = "Working…";
 "Import notes" = "Import notes";
 "Delete this skin?" = "Delete this skin?";
-"This skin has no layout for this direction." = "This skin has no layout for this direction.";
 "Skin deleted" = "Skin deleted";
 "The package was removed from this device." = "The package was removed from this device.";
 "Delete failed" = "Delete failed";
@@ -982,7 +979,6 @@
 "Screen layout and screen rotation are controlled by the active skin." = "Screen layout and screen rotation are controlled by the active skin.";
 "Screen layout and screen rotation are controlled by the skin “%@”." = "Screen layout and screen rotation are controlled by the skin “%@”.";
 
-"In use" = "In use";
 "Skin preview" = "Skin preview";
 /* --- 0.3.4 diagnostics export (Settings -> Debug) --- */
 "Write the diagnostics report and session log, then share them." = "Write the diagnostics report and session log, then share them.";
