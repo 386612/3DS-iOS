@@ -1,6 +1,7 @@
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.Cheats;
 using ThreeDsTwoApple.Launcher.Core.Device;
+using ThreeDsTwoApple.Launcher.Core.LauncherAssets;
 using ThreeDsTwoApple.Launcher.Core.Models;
 using ThreeDsTwoApple.Launcher.Core.Signing;
 using ThreeDsTwoApple.Launcher.Core.Util;
@@ -618,6 +619,64 @@ public sealed class PushService
             ? "Texture pack re-pushed and verified (" + pushed.Count.ToString() + " file(s))."
             : "Texture pack removed; the GameInfo manifest no longer advertises one.");
         return new PushOutcome(true, plan.RemoteDirectory, pushed, Array.Empty<string>(), null, null);
+    }
+
+    /// <summary>
+    /// Push app-global launcher assets (pending skins to Documents/Skin Imports and the
+    /// optional shared_font.bin to Documents/Fonts), creating missing parent directories
+    /// and verifying every file after the write. The caller removes pending skins after
+    /// a successful push; fonts stay local and are re-pushed on later deploys.
+    /// </summary>
+    public async Task<LauncherAssetPushOutcome> PushLauncherAssetsAsync(
+        string bundleId,
+        string? udid,
+        IReadOnlyList<LauncherAssetFile> files,
+        Action<string>? log,
+        CancellationToken cancellationToken = default)
+    {
+        if (files.Count == 0)
+        {
+            return LauncherAssetPushOutcome.Empty;
+        }
+        var pushed = new List<string>();
+        try
+        {
+            foreach (var file in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var directory = file.RemotePath.LastIndexOf('/') is var index && index > 0 ? file.RemotePath[..index] : string.Empty;
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    await EnsureRemoteDirectoryAsync(bundleId, directory, udid, log, cancellationToken).ConfigureAwait(false);
+                }
+                log?.Invoke("Pushing launcher asset " + file.RemotePath + "…");
+                var result = await _client.PutAsync(bundleId, file.LocalPath, file.RemotePath, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (result.Bytes > 0 && result.Bytes != file.Bytes)
+                {
+                    return new LauncherAssetPushOutcome(false, pushed, "asset_push_size_mismatch",
+                        "devpush reported " + result.Bytes.ToString() + " bytes for " + file.RemotePath + ", expected " + file.Bytes.ToString() + ".");
+                }
+                if (!string.IsNullOrWhiteSpace(result.Sha256)
+                    && !string.Equals(result.Sha256, file.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new LauncherAssetPushOutcome(false, pushed, "asset_push_sha_mismatch",
+                        "devpush reported sha256 " + result.Sha256 + " for " + file.RemotePath + ", expected " + file.Sha256 + ".");
+                }
+                var entry = await _client.StatAsync(bundleId, file.RemotePath, udid: udid, cancellationToken: cancellationToken).ConfigureAwait(false);
+                if (entry is null || entry.IsDir || entry.Size != file.Bytes)
+                {
+                    return new LauncherAssetPushOutcome(false, pushed, "asset_push_verify_failed",
+                        "After the push, " + file.RemotePath + " is missing or has the wrong size on the phone.");
+                }
+                pushed.Add(file.RemotePath);
+                log?.Invoke("Pushed launcher asset " + file.RemotePath + " (" + FormatBytes(file.Bytes) + ").");
+            }
+            return new LauncherAssetPushOutcome(true, pushed, null, null);
+        }
+        catch (LauncherToolException error)
+        {
+            return new LauncherAssetPushOutcome(false, pushed, error.Code, error.Message);
+        }
     }
 
     /// <summary>Remove one remote file (no-op when absent).</summary>

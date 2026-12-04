@@ -49,6 +49,9 @@ final class AppModel: ObservableObject {
     @Published var selectedForDeploy: Set<String> = []
     @Published var deployReport: DeployReport?
     @Published var pushPlans: [String: PushPlan] = [:]
+    /// Launcher-side app-global imports: pending skins and the optional console font.
+    @Published var pendingSkins: [LauncherPendingSkin] = []
+    @Published var localFont: LauncherPendingFont?
 
     // Activity
     @Published var tasks: [TaskRecord] = []
@@ -989,6 +992,14 @@ final class AppModel: ObservableObject {
         refreshUpdates()
         refreshDlcs()
         refreshCheats()
+        refreshLauncherAssets()
+    }
+
+    /// Re-read the optional app-global launcher imports (pending skins + font).
+    private func refreshLauncherAssets() {
+        let root = pack.outRoot.deletingLastPathComponent().path
+        pendingSkins = LauncherAssetStore.pendingSkins(workspaceRoot: root)
+        localFont = LauncherAssetStore.localFont(workspaceRoot: root)
     }
 
     /// Re-read the optional launcher-side cheat file for every library game.
@@ -1343,6 +1354,60 @@ final class AppModel: ObservableObject {
             appendLog(.error, "texture", failure.plainText)
             banner = Banner(kind: .error, title: strings.texturePackImportFailed, message: failure.message)
         }
+    }
+
+    /// Import a .manicskin/.deltaskin into the pending inbox (pushed on the next deploy).
+    func importSkin(sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        let root = pack.outRoot.deletingLastPathComponent().path
+        do {
+            try LauncherAssetStore.validateSkin(sourcePath)
+            LauncherAssetStore.removePendingSkins(workspaceRoot: root)
+            let pending = try LauncherAssetStore.importSkin(workspaceRoot: root, sourcePath: sourcePath, overwrite: true)
+            refreshLauncherAssets()
+            appendLog(.success, "skin", "skin queued for the next deploy: " + pending.fileName
+                + " (" + FileProbe.formatBytes(pending.bytes) + ", sha256 " + String(pending.sha256.prefix(12)) + "…)")
+            banner = Banner(kind: .success, title: strings.skinImportDone, message: pending.fileName)
+        } catch {
+            let failure = error.launcherFailure()
+            appendLog(.error, "skin", failure.plainText)
+            banner = Banner(kind: .error, title: strings.skinImportFailed, message: failure.message)
+        }
+    }
+
+    func removePendingSkin() {
+        let root = pack.outRoot.deletingLastPathComponent().path
+        let removed = LauncherAssetStore.removePendingSkins(workspaceRoot: root)
+        refreshLauncherAssets()
+        appendLog(.info, "skin", "pending skin imports removed: " + String(removed))
+        banner = Banner(kind: .info, title: strings.skinRemoveDone, message: "")
+    }
+
+    /// Import a validated 3DS shared_font.bin (pushed on the next deploy).
+    func importFont(sourcePath: String) async {
+        guard beginBusy() else { return }
+        defer { endBusy() }
+        let root = pack.outRoot.deletingLastPathComponent().path
+        do {
+            let pending = try LauncherAssetStore.importFont(workspaceRoot: root, sourcePath: sourcePath)
+            refreshLauncherAssets()
+            appendLog(.success, "font", "console font imported for the next deploy: " + FileProbe.formatBytes(pending.bytes)
+                + ", sha256 " + String(pending.sha256.prefix(12)) + "…")
+            banner = Banner(kind: .success, title: strings.fontImportDone, message: strings.fontRestartHint)
+        } catch {
+            let failure = error.launcherFailure()
+            appendLog(.error, "font", failure.plainText)
+            banner = Banner(kind: .error, title: strings.fontImportFailed, message: failure.message)
+        }
+    }
+
+    func removeFont() {
+        let root = pack.outRoot.deletingLastPathComponent().path
+        let removed = LauncherAssetStore.removeFont(workspaceRoot: root)
+        refreshLauncherAssets()
+        appendLog(.info, "font", removed ? "launcher console font removed" : "no launcher console font to remove")
+        banner = Banner(kind: .info, title: strings.fontRemoveDone, message: removed ? strings.fontRemoveHint : "")
     }
 
     /// Import the user's own <TITLEID>.txt cheat file into the launcher archive.
@@ -1828,6 +1893,17 @@ final class AppModel: ObservableObject {
                 return
             }
         }
+        if !pendingSkins.isEmpty || localFont != nil {
+            let alert = NSAlert()
+            alert.messageText = strings.deployAssetsOverwriteTitle
+            alert.informativeText = strings.deployAssetsOverwriteBody(pendingSkins.count, localFont != nil)
+            alert.addButton(withTitle: strings.deployAssetsOverwriteContinue)
+            alert.addButton(withTitle: strings.cancel)
+            if alert.runModal() != .alertFirstButtonReturn {
+                banner = Banner(kind: .warning, title: strings.deployAssetsOverwriteTitle, message: strings.deployAssetsCancelled)
+                return
+            }
+        }
 
         if devices.isEmpty {
             if let found = try? await bridge.devices(), !found.isEmpty {
@@ -2035,6 +2111,7 @@ final class AppModel: ObservableObject {
                 setDeployStep(5, .running, strings.deployPushed(offset + 1))
             }
             setDeployStep(5, .succeeded, strings.deployPushed(titles.count))
+            try await pushLauncherAssets(bundleID: resolvedBundleID, device: device)
 
             // 6. final verification and the explicit Done state
             setDeployStep(6, .running, strings.statusLabel)
@@ -2077,6 +2154,49 @@ final class AppModel: ObservableObject {
             appendLog(.error, "deploy", failure.message + " " + failure.hint)
             banner = Banner(kind: .error, title: strings.deployFailedTitle, message: failure.plainText)
         }
+    }
+
+    /// Push app-global launcher imports: pending skins to Documents/Skin Imports (the app
+    /// imports and deletes them) and the validated font to Documents/Fonts/shared_font.bin.
+    private func pushLauncherAssets(bundleID: String, device: DeviceInfo) async throws {
+        let root = pack.outRoot.deletingLastPathComponent().path
+        let files: [LauncherAssetFile]
+        do {
+            files = try LauncherAssetStore.buildPendingPushFiles(workspaceRoot: root)
+        } catch {
+            let failure = error.launcherFailure()
+            throw LauncherFailure(code: failure.code.isEmpty ? "asset_invalid" : failure.code,
+                                  message: failure.message,
+                                  hint: "Re-import the skin/font from the Library card, then retry the deploy.",
+                                  detail: "", exitCode: nil)
+        }
+        guard !files.isEmpty else { return }
+        for file in files {
+            let directory = (file.remotePath as NSString).deletingLastPathComponent
+            if !directory.isEmpty {
+                try await ensureRemoteDirectory(bundleID: bundleID, path: directory, udid: device.udid)
+            }
+            appendLog(.command, "assets", "put " + file.remotePath + " (" + FileProbe.formatBytes(file.bytes) + ")")
+            _ = try await bridge.put(
+                bundleID: bundleID,
+                local: file.localPath,
+                remote: file.remotePath,
+                udid: device.udid,
+                onProgress: { _, _ in }
+            )
+            guard let remote = try await bridge.stat(bundleID: bundleID, path: file.remotePath, udid: device.udid),
+                  let remoteSize = remote.size,
+                  remoteSize == file.bytes else {
+                throw LauncherFailure(code: "asset_push_verify_failed",
+                                      message: "The device is missing " + file.remotePath + " after the transfer.",
+                                      hint: "Check USB/unlock/Trust, then retry the deploy.", detail: nil, exitCode: nil)
+            }
+            if file.removeLocalAfterPush {
+                try? FileManager.default.removeItem(atPath: file.localPath)
+            }
+            appendLog(.success, "assets", "pushed " + file.remotePath)
+        }
+        refreshLauncherAssets()
     }
 
     /// Resolve the bundle identifier of the app that is ACTUALLY installed: the
