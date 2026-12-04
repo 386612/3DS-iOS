@@ -939,7 +939,6 @@
 "Import a ManicSkin/DeltaSkin package from the Skin management page." = "Import a ManicSkin/DeltaSkin package from the Skin management page.";
 "Import skin…" = "Import skin…";
 "Choose a .manicskin or .deltaskin package." = "Choose a .manicskin or .deltaskin package.";
-"Show skin hitboxes (debug)" = "Show skin hitboxes (debug)";
 "Built-in" = "Built-in";
 "Importing…" = "Importing…";
 "Skin replaced" = "Skin replaced";
