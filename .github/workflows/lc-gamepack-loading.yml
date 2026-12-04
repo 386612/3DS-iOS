@@ -1,6 +1,18 @@
 name: LiveContainer GamePack loading build
 
 on:
+  push:
+    branches:
+      - lc-gamepack-loading
+    paths:
+      - ".github/workflows/lc-gamepack-loading.yml"
+      - "ios/app/**"
+      - "ios/zakuro-ios/**"
+      - "scripts/build-zakuro-ios.sh"
+      - "scripts/build-ios-app.sh"
+      - "scripts/package-ipa.sh"
+      - "scripts/build-livecontainer-tweak.sh"
+      - "tools/livecontainer/**"
   workflow_dispatch:
     inputs:
       build_mode:
@@ -29,22 +41,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install XcodeGen
-        if: inputs.build_mode == 'ipa_and_tweak'
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         run: brew install xcodegen
 
       - name: Build Zakuro iOS static library
-        if: inputs.build_mode == 'ipa_and_tweak'
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         run: scripts/build-zakuro-ios.sh
 
       - name: Build iOS app
-        if: inputs.build_mode == 'ipa_and_tweak'
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         run: scripts/build-ios-app.sh --configuration Release
 
       - name: Build GamePackLoader tweak
         run: bash scripts/build-livecontainer-tweak.sh Loader
 
       - name: Package unsigned IPA
-        if: inputs.build_mode == 'ipa_and_tweak'
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         run: |
           scripts/package-ipa.sh \
             ios/app/build/Release-iphoneos/3ds2apple.app \
@@ -52,7 +64,7 @@ jobs:
             --out-dir IPA
 
       - name: Upload unsigned IPA
-        if: inputs.build_mode == 'ipa_and_tweak'
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         uses: actions/upload-artifact@v4
         with:
           name: 3ds2apple-livecontainer-gamepack-loading-ipa
@@ -69,7 +81,7 @@ jobs:
           retention-days: 30
 
       - name: Publish base IPA and loader tweak
-        if: inputs.build_mode == 'ipa_and_tweak'
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: lc-gamepack-loading-${{ github.run_number }}-${{ github.run_attempt }}
@@ -88,7 +100,7 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Publish loader tweak only
-        if: inputs.build_mode == 'tweak_only'
+        if: github.event_name == 'workflow_dispatch' && inputs.build_mode == 'tweak_only'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: lc-gamepack-loader-only-${{ github.run_number }}-${{ github.run_attempt }}
