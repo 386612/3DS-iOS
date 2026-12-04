@@ -55,8 +55,7 @@ enum SkinScreenFilters {
             if let x, let y, let width = object["width"]?.doubleValue,
                let height = object["height"]?.doubleValue {
                 // CICrop.inputRectangle and similar rectangle parameters.
-                return CIVector(x: CGFloat(x), y: CGFloat(y),
-                                width: CGFloat(width), height: CGFloat(height))
+                return CIVector(cgRect: CGRect(x: x, y: y, width: width, height: height))
             }
             if let x, let y {
                 return CIVector(x: CGFloat(x), y: CGFloat(y))

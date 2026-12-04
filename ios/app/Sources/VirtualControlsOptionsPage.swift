@@ -200,7 +200,7 @@ struct VirtualControlsOptionsPage: View {
                 toggleRow(
                     L10n.tr("Show skin hitboxes (debug)"),
                     systemImage: "rectangle.dashed",
-                    tint: tintGray,
+                    tint: tintTeal,
                     identifier: "virtual-controls-skin-debug-hitboxes",
                     isOn: persisted(\.skinDebugHitFrames)
                 )
