@@ -383,11 +383,11 @@ struct SettingsSheetView: View {
                         }
                     )) {
                         ForEach(AdvancedBuildOptions.optLevels, id: \.self) { level in
-                            Text(level).tag(level)
+                            Text(strings.advancedBuildOptLevelLabel(level)).tag(level)
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 100)
+                    .frame(width: 210)
                 }
                 Text(strings.advancedBuildOptLevelHint)
                     .font(.system(size: 10.5))

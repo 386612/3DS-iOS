@@ -308,6 +308,10 @@ struct LauncherStrings {
     var advancedBuildBody: String
     var advancedBuildOptLevel: String
     var advancedBuildOptLevelHint: String
+    var advancedBuildOptLevelO1: String
+    var advancedBuildOptLevelO2: String
+    var advancedBuildOptLevelO3: String
+    var advancedBuildOptLevelOz: String
     var advancedBuildLto: String
     var advancedBuildLtoHint: String
     var advancedBuildFastMath: String
@@ -693,9 +697,13 @@ struct LauncherStrings {
         )
         advancedBuildOptLevel = t("Optimization level (default O2)", "优化级别（默认 O2）")
         advancedBuildOptLevelHint = t(
-            "O1 / O2 / O3 / Oz. Higher levels build slower; game performance may improve (measure on a device first).",
-            "O1 / O2 / O3 / Oz。级别越高端构建越慢，游戏性能可能更好（请先在真机上测量）。"
+            "O1 / O2 / O3 favor speed as the number grows (slower builds, usually larger packs); Oz favors the smallest pack (usually slower than O2/O3). Measure on device.",
+            "O1/O2/O3：数字越大越偏向性能（构建更慢、包通常更大）；Oz：优先包体最小（通常慢于 O2/O3）。请按真机实测选择。"
         )
+        advancedBuildOptLevelO1 = t("O1 · Fast build", "O1 · 快速构建")
+        advancedBuildOptLevelO2 = t("O2 · Recommended (default)", "O2 · 推荐（默认）")
+        advancedBuildOptLevelO3 = t("O3 · Speed first", "O3 · 性能优先")
+        advancedBuildOptLevelOz = t("Oz · Size first", "Oz · 体积优先")
         advancedBuildLto = t("Link-time optimization (LTO, default off)", "链接时优化 LTO（默认关）")
         advancedBuildLtoHint = t(
             "Enables -flto: the build/link takes longer; performance may improve slightly.",
@@ -899,6 +907,17 @@ struct LauncherStrings {
 
     func logsExported(_ path: String) -> String {
         String(format: logsExportedFormat, path)
+    }
+
+    /// Display-only label for one AOT optimization value (the build still receives the raw value).
+    func advancedBuildOptLevelLabel(_ level: String) -> String {
+        switch level {
+        case "O1": return advancedBuildOptLevelO1
+        case "O2": return advancedBuildOptLevelO2
+        case "O3": return advancedBuildOptLevelO3
+        case "Oz": return advancedBuildOptLevelOz
+        default: return level
+        }
     }
 
     func aboutBody(_ version: String) -> String {

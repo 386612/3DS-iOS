@@ -1,4 +1,5 @@
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
+using ThreeDsTwoApple.Launcher.Core.Localization;
 using ThreeDsTwoApple.Launcher.Core.LauncherState;
 using ThreeDsTwoApple.Launcher.Core.Models;
 using Xunit;
@@ -23,6 +24,49 @@ public sealed class AdvancedBuildSettingsTests
         Assert.True(options.Validate());
         Assert.Equal("opt=O2;lto=0;fastmath=0", options.CacheMarker);
         Assert.Equal(string.Empty, options.CompilerArgumentSuffix());
+    }
+
+    [Fact]
+    public void OptimizationLevelValuesStayStable()
+    {
+        Assert.Equal(new[] { "O1", "O2", "O3", "Oz" }, AdvancedBuildOptions.OptLevels);
+        Assert.Equal("O2", AdvancedBuildOptions.Default.OptLevel);
+        Assert.Equal("-O1", new AdvancedBuildOptions("O1").CompilerArgumentSuffix());
+        Assert.Equal("-O3", new AdvancedBuildOptions("O3").CompilerArgumentSuffix());
+        Assert.Equal("-Oz", new AdvancedBuildOptions("Oz").CompilerArgumentSuffix());
+    }
+
+    [Fact]
+    public void OptimizationLevelLabelsAndHintAreUnambiguous()
+    {
+        var expectedEn = new[]
+        {
+            ("O1", "O1 · Fast build"),
+            ("O2", "O2 · Recommended (default)"),
+            ("O3", "O3 · Speed first"),
+            ("Oz", "Oz · Size first"),
+        };
+        var expectedZh = new[]
+        {
+            ("O1", "O1 · 快速构建"),
+            ("O2", "O2 · 推荐（默认）"),
+            ("O3", "O3 · 性能优先"),
+            ("Oz", "Oz · 体积优先"),
+        };
+        foreach (var (level, label) in expectedEn)
+        {
+            Assert.Equal(label, LanguageCatalog.Text(LanguageCatalog.EnglishTag, "settings.advanced.optLevel." + level));
+        }
+        foreach (var (level, label) in expectedZh)
+        {
+            Assert.Equal(label, LanguageCatalog.Text(LanguageCatalog.ChineseSimplifiedTag, "settings.advanced.optLevel." + level));
+        }
+        Assert.Equal(
+            "O1 / O2 / O3 favor speed as the number grows (slower builds, usually larger packs); Oz favors the smallest pack (usually slower than O2/O3). Measure on device.",
+            LanguageCatalog.Text(LanguageCatalog.EnglishTag, "settings.advanced.optLevelHint"));
+        Assert.Equal(
+            "O1/O2/O3：数字越大越偏向性能（构建更慢、包通常更大）；Oz：优先包体最小（通常慢于 O2/O3）。请按真机实测选择。",
+            LanguageCatalog.Text(LanguageCatalog.ChineseSimplifiedTag, "settings.advanced.optLevelHint"));
     }
 
     [Fact]

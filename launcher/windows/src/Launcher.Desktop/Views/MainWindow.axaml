@@ -372,7 +372,13 @@
                   <TextBlock Text="{Binding L.SettingsAdvancedBody}" Classes="caption" />
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <TextBlock Text="{Binding L.SettingsAdvancedOptLevel}" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding AotOptLevelOptions}" SelectedItem="{Binding SelectedAotOptLevel}" Width="110" />
+                    <ComboBox ItemsSource="{Binding AotOptLevelOptions}" SelectedItem="{Binding SelectedAotOptLevelOption}" Width="210">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
                   </StackPanel>
                   <TextBlock Text="{Binding L.SettingsAdvancedOptLevelHint}" Classes="caption" />
                   <CheckBox Content="{Binding L.SettingsAdvancedLto}" IsChecked="{Binding AotLto}" />

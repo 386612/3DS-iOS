@@ -698,6 +698,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _exportFormatIpa;
     private string _exportDestination = string.Empty;
     private string _refreshSigningStatus = string.Empty;
+    private readonly List<AotOptLevelOption> _aotOptLevelOptions = new();
 
     public MainViewModel() : this(LauncherServices.Create())
     {
@@ -709,6 +710,7 @@ public sealed partial class MainViewModel : ObservableObject
         InitializeUpdates();
         _languagePreference = LanguageCatalog.ParsePreference(_services.Workspace.State.Language);
         Loc.ApplyPreference(_languagePreference, CultureInfo.CurrentUICulture.Name);
+        RefreshAotOptLevelOptions();
         StatusText = Loc.T("status.ready");
         DeviceStatus = Loc.T("deploy.deviceNone");
         ShowLibraryCommand = new RelayCommand(ShowLibrary);
@@ -1074,7 +1076,44 @@ public sealed partial class MainViewModel : ObservableObject
 
     // --- Settings -> Advanced build settings (AOT codegen options, applied to the next build) ---
 
-    public IReadOnlyList<string> AotOptLevelOptions => AdvancedBuildOptions.OptLevels;
+    public IReadOnlyList<AotOptLevelOption> AotOptLevelOptions => _aotOptLevelOptions;
+
+    /// <summary>Labels only (same order as <see cref="AdvancedBuildOptions.OptLevels"/>); used by UI smoke checks.</summary>
+    public IReadOnlyList<string> AotOptLevelOptionLabels => _aotOptLevelOptions.Select(option => option.Label).ToList();
+
+    /// <summary>The ComboBox selection is an option object; its <see cref="AotOptLevelOption.Value"/> is the build value.</summary>
+    public AotOptLevelOption? SelectedAotOptLevelOption
+    {
+        get => _aotOptLevelOptions.FirstOrDefault(option => string.Equals(option.Value, SelectedAotOptLevel, StringComparison.Ordinal))
+               ?? _aotOptLevelOptions.FirstOrDefault(option => option.Value == "O2");
+        set
+        {
+            if (value is not null)
+            {
+                SelectedAotOptLevel = value.Value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rebuild/refill the option labels after a language switch. The option objects stay stable
+    /// so the ComboBox does not lose its selection (same rule as the language picker).
+    /// </summary>
+    private void RefreshAotOptLevelOptions()
+    {
+        if (_aotOptLevelOptions.Count == 0)
+        {
+            foreach (var level in AdvancedBuildOptions.OptLevels)
+            {
+                _aotOptLevelOptions.Add(new AotOptLevelOption(level, Loc.T("settings.advanced.optLevel." + level)));
+            }
+            return;
+        }
+        foreach (var option in _aotOptLevelOptions)
+        {
+            option.Label = Loc.T("settings.advanced.optLevel." + option.Value);
+        }
+    }
 
     public string SelectedAotOptLevel
     {
@@ -1125,6 +1164,7 @@ public sealed partial class MainViewModel : ObservableObject
         var normalized = options.Normalized();
         _services.Workspace.SetBuildOptions(normalized);
         OnPropertyChanged(nameof(SelectedAotOptLevel));
+        OnPropertyChanged(nameof(SelectedAotOptLevelOption));
         OnPropertyChanged(nameof(AotLto));
         OnPropertyChanged(nameof(AotFastMath));
         OnPropertyChanged(nameof(IsAdvancedBuildCustomized));
@@ -3506,6 +3546,9 @@ public sealed partial class MainViewModel : ObservableObject
             _services.Workspace.SaveState();
         }
         L = new LocalizedText();
+        RefreshAotOptLevelOptions();
+        OnPropertyChanged(nameof(AotOptLevelOptionLabels));
+        OnPropertyChanged(nameof(SelectedAotOptLevelOption));
         RefreshUpdateLabels();
         // Refresh the labels IN PLACE: replacing the ComboBox items would drop the selected
         // item object and leave the language box blank after a switch (task-20 L3).
