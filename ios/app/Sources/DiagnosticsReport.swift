@@ -411,7 +411,7 @@ enum DiagnosticsExporter {
         integer_scale=\(settings.integerScale ? 1 : 0)
         render_resolution=\(settings.renderResolution.rawValue)
         render_scale=\(settings.effectiveRenderScale(isLandscape: layoutIsLandscape))x
-        render_scale_applies=next_load
+        render_scale_applies=pause_boundary
         region=\(settings.region.code) region_value=\(settings.region.rawValue)
         country=\(settings.countryCode) country_name=\(settings.country?.isoCode ?? "-")
         console_language=\(settings.consoleLanguage.rawValue)

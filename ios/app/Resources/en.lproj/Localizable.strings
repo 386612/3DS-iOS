@@ -1293,6 +1293,6 @@
 "Use the built-in character set again." = "Use the built-in character set again.";
 "Show virtual controls first, then the default controls can be moved and resized." = "Show virtual controls first, then the default controls can be moved and resized.";
 "Import cheat file" = "Import cheat file";
-"Requires restarting the game" = "Requires restarting the game";
+"Applies while paused" = "Applies while paused";
 "(unnamed)" = "(unnamed)";
 "The game pack failed to load. Quit and reopen the app, then try again." = "The game pack failed to load. Quit and reopen the app, then try again.";

@@ -1110,7 +1110,7 @@ struct GraphicsSettingsPage: View {
             Section {
                 SettingsChoiceRow(
                     title: "Internal resolution",
-                    description: "Requires restarting the game",
+                    description: "Applies while paused",
                     choices: RenderResolution.allCases,
                     selection: persistedBinding(settings, \.renderResolution),
                     label: { $0.title }
