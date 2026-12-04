@@ -48,8 +48,9 @@
 ## 0.5.3（Plan A，质量优先）
 
 - [in_progress] qa task-133：15 款 ROM 兼容性矩阵 + KBR 1–2 分钟后掉帧专项（fps/内存/thermal/syslog 时间序列）
-- [in_progress] gpu task-134：崩溃/兼容性 triage 管线（脱敏归档脚本/分类表/host 复现，KBR 验证）
-- [in_progress] ios-controls task-135：皮肤长尾（Manic animation/selfRetracting/音效、filters、debug hitbox、iPad splitView、非皮肤 stage 统一、自由缩放/翻转）
+- [x] gpu task-134（已合并）：崩溃/兼容性 triage 管线（scripts/triage/crash-triage.py、字段表、隐私规则）
+- [x] ios-controls task-135（已合并）：皮肤 animation/sound/filters/debug hitbox/iPad splitView/统一窗口 stage；VM 预检中（task-138）
 - [ ] qa：WDA 输入自动化补强（把相机/金手指/Amiibo 页等人工项变成可回归）
-- [ ] 0.5.3 发布门/验收清单（质量优先，无大 UI 重构）
+- [in_progress] gpu task-138：合并后 VM 编译+三套单测预检（不建 shell/不改版本）
+- [ ] 0.5.3 beta 构建/QA 验收（等预检 + qa 矩阵结果）
 
