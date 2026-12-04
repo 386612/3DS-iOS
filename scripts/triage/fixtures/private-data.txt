@@ -1,0 +1,16 @@
+2026-12-03 10:00:00.000 [app] 3ds2apple log started; device name "Alice's iPhone"
+2026-12-03 10:00:01.000 [app] diagnostics kept at /Users/alice/Documents/3ds2apple-diagnostics-20261203.txt
+2026-12-03 10:00:02.000 [app] game rom rom_path=/Users/alice/ROM/Secret Game.cia
+2026-12-03 10:00:02.100 [app] rom_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+2026-12-03 10:00:02.200 [app] username=Alice mac_address=AA:BB:CC:DD:EE:FF
+2026-12-03 10:00:02.300 [app] serial=00008030-001A2D3E4F5G6H7I udid=00008030001A2D3E4F5G6H7I8J9K0L1M2
+2026-12-03 10:00:02.400 [app] contact alice@example.com from 192.168.1.23
+2026-12-03 10:00:02.500 [app] Authorization: Bearer abc123secret
+2026-12-03 10:00:02.600 [app] password=hunter2
+2026-12-03 10:00:02.700 [app] C:\Users\bob\AppData\Local\3ds2apple\log.txt
+2026-12-03 10:00:02.800 [app] screenshot=/Users/alice/Documents/screenshot with game.png
+2026-12-03 10:00:03.000 [runtime] fs: command 0x0803
+2026-12-03 10:00:03.100 [runtime] === the title reported a fatal error ===
+2026-12-03 10:00:03.100 [runtime]   type    generic (0)
+2026-12-03 10:00:03.100 [runtime]   result  0xE0C04702
+2026-12-03 10:00:03.100 [runtime]   pc      0x00499CB4
