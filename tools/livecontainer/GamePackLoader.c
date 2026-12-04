@@ -253,6 +253,7 @@ void *lc_gamepack_activate_title(const char *title_id) {
 
     if (g_loaded_count >= MAX_GAMEPACKS) {
         set_error("too many GamePacks are loaded in this process");
+        unregister_runtime_pack();
         dlclose(handle);
         pthread_mutex_unlock(&g_lock);
         return NULL;
