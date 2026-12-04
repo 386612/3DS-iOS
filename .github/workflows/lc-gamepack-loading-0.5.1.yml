@@ -5,7 +5,7 @@ on:
     branches:
       - lc-gamepack-loading-0.5.1
     paths:
-      - ".github/workflows/lc-gamepack-loading.yml"
+      - ".github/workflows/lc-gamepack-loading-0.5.1.yml"
       - "ios/app/**"
       - "ios/zakuro-ios/**"
       - "scripts/build-zakuro-ios.sh"
