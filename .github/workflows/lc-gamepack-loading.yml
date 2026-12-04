@@ -1,0 +1,102 @@
+name: LiveContainer GamePack loading build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "Build the base IPA once, or rebuild only the LiveContainer Tweak"
+        required: true
+        type: choice
+        default: ipa_and_tweak
+        options:
+          - ipa_and_tweak
+          - tweak_only
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lc-gamepack-loading-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build LiveContainer GamePack loader
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        if: inputs.build_mode == 'ipa_and_tweak'
+        run: brew install xcodegen
+
+      - name: Build Zakuro iOS static library
+        if: inputs.build_mode == 'ipa_and_tweak'
+        run: scripts/build-zakuro-ios.sh
+
+      - name: Build iOS app
+        if: inputs.build_mode == 'ipa_and_tweak'
+        run: scripts/build-ios-app.sh --configuration Release
+
+      - name: Build GamePackLoader tweak
+        run: bash scripts/build-livecontainer-tweak.sh Loader
+
+      - name: Package unsigned IPA
+        if: inputs.build_mode == 'ipa_and_tweak'
+        run: |
+          scripts/package-ipa.sh \
+            ios/app/build/Release-iphoneos/3ds2apple.app \
+            3ds2apple-livecontainer-gamepack-loading \
+            --out-dir IPA
+
+      - name: Upload unsigned IPA
+        if: inputs.build_mode == 'ipa_and_tweak'
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3ds2apple-livecontainer-gamepack-loading-ipa
+          path: IPA/3ds2apple-livecontainer-gamepack-loading.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload GamePackLoader tweak
+        uses: actions/upload-artifact@v4
+        with:
+          name: GamePackLoader-dylib
+          path: Loader/GamePackLoader.dylib
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish base IPA and loader tweak
+        if: inputs.build_mode == 'ipa_and_tweak'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lc-gamepack-loading-${{ github.run_number }}-${{ github.run_attempt }}
+          name: "LiveContainer GamePack loading #${{ github.run_number }}"
+          body: |
+            LiveContainer 外部 GamePack ロード対応版です。
+
+            - 署名なしベース IPA
+            - GamePackLoader.dylib（LiveContainer のアプリ別 Tweak）
+            - 各ゲームの GamePack は別途追加できます
+          files: |
+            IPA/3ds2apple-livecontainer-gamepack-loading.ipa
+            Loader/GamePackLoader.dylib
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+
+      - name: Publish loader tweak only
+        if: inputs.build_mode == 'tweak_only'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lc-gamepack-loader-only-${{ github.run_number }}-${{ github.run_attempt }}
+          name: "GamePackLoader tweak #${{ github.run_number }}"
+          body: |
+            GamePackLoader.dylib 単体ビルドです。
+            ベース IPA の再ビルドは行っていません。
+          files: Loader/GamePackLoader.dylib
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
