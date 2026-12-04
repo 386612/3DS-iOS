@@ -51,6 +51,66 @@ public sealed class UpdatePackageTests
     }
 
     [Fact]
+    public async Task RecordUpdateMetadataPreservesProviderGameInfoFields()
+    {
+        using var temp = new TempDir();
+        var update = UpdateInfo(new byte[] { 1, 2, 3, 4 });
+        var path = Path.Combine(temp.Path, "GameInfo.json");
+        var providerJson = string.Join("\n", new[]
+        {
+            "{",
+            "  \"schemaVersion\": 1,",
+            "  \"titleID\": \"0004000000197100\",",
+            "  \"displayName\": \"Example Game\",",
+            "  \"aotVersion\": 1,",
+            "  \"pack\": { \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"bytes\": 123, \"format\": \"macho\" },",
+            "  \"rom\": { \"path\": \"/tmp/base.cci\", \"fileName\": \"base.cci\", \"bytes\": 456 },",
+            "  \"aot\": true,",
+            "  \"packABIVersion\": 1",
+            "}",
+        });
+        await File.WriteAllTextAsync(path, providerJson);
+        await GameInfoWriter.RecordUpdateMetadataAsync(path, update, BaseTitle);
+        using var parsed = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        var root = parsed.RootElement;
+        Assert.True(root.GetProperty("aot").GetBoolean());
+        Assert.Equal(1, root.GetProperty("packABIVersion").GetInt32());
+        Assert.Equal("macho", root.GetProperty("pack").GetProperty("format").GetString());
+        Assert.Equal(123, root.GetProperty("pack").GetProperty("bytes").GetInt64());
+        Assert.Equal("/tmp/base.cci", root.GetProperty("rom").GetProperty("path").GetString());
+        var block = root.GetProperty("update");
+        Assert.Equal(UpdateTitle, block.GetProperty("titleID").GetString());
+        Assert.Equal(4224, block.GetProperty("version").GetInt64());
+        Assert.Equal(update.CiaSha256, block.GetProperty("sha256").GetString());
+    }
+    [Fact]
+    public async Task UpdateMetadataCanBeRecordedOnAnExistingBuiltGameInfo()
+    {
+        using var temp = new TempDir();
+        var update = UpdateInfo(new byte[] { 1, 2, 3, 4 });
+        var metadata = GameInfoWriter.UpdateMetadata(update, BaseTitle);
+        Assert.NotNull(metadata);
+        Assert.Equal(UpdateTitle, metadata!.TitleID);
+        Assert.Equal(4224u, metadata.Version);
+        Assert.Equal(4, metadata.Bytes);
+        Assert.Equal(update.CiaSha256, metadata.Sha256);
+
+        // The update AOT path rewrites the provider-written package GameInfo; verify the
+        // document round-trips with exactly the same update block the deploy push writes.
+        var built = GameInfoWriter.Build(BaseTitle, "Example Game", "CTR-P-EXAM", 1, null, null,
+            new string('a', 64), 100, DateTimeOffset.UnixEpoch);
+        var rewritten = built with { Update = metadata };
+        var path = Path.Combine(temp.Path, "GameInfo.json");
+        await GameInfoWriter.WriteAsync(path, rewritten);
+        var read = await GameInfoWriter.ReadAsync(path);
+        Assert.NotNull(read);
+        Assert.Equal(UpdateTitle, read!.Update!.TitleID);
+        Assert.Equal(update.CiaSha256, read.Update.Sha256);
+        Assert.Equal(4224u, read.Update.Version);
+        Assert.Equal(4, read.Update.Bytes);
+    }
+
+    [Fact]
     public async Task PushPlanPushesUpdateCiaNextToTheBaseGame()
     {
         using var temp = new TempDir();

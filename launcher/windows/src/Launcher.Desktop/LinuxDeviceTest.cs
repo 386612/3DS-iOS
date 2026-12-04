@@ -16,6 +16,12 @@ namespace ThreeDsTwoApple.Launcher.App;
 ///
 ///   --linux-device-test [--workspace <dir>] [--package <32a>]
 ///                       [--no-deploy] [--refresh-signing] [--report <path>]
+///   --linux-device-test --rom <base ROM> [--update <update.cia>] [--name <display>]
+///                       [--export-32a] [--workspace <dir>]
+/// The update-aware ROM path imports the decrypted update (when present), builds the
+/// GamePack from its content 0 through UpdatePackageService, and records the update
+/// identity in GameInfo.json. A base-only build is refused when the conventional
+/// sibling <ROM>/../update/<name>_update.cia exists — see task-167.
 /// </summary>
 internal static class LinuxDeviceTest
 {
@@ -31,6 +37,7 @@ internal static class LinuxDeviceTest
         var refreshSigning = args.Contains("--refresh-signing");
         var noDeploy = args.Contains("--no-deploy");
         var rom = Option(args, "--rom");
+        var update = Option(args, "--update");
         var skipAccount = args.Contains("--skip-account");
         var aotName = Option(args, "--name");
         var aotExport = args.Contains("--export-32a");
@@ -68,7 +75,7 @@ internal static class LinuxDeviceTest
 
             if (!string.IsNullOrWhiteSpace(rom))
             {
-                var exit = await RunAotBuildAsync(services, rom!, aotName, aotExport, Line);
+                var exit = await RunAotBuildAsync(services, rom!, update, aotName, aotExport, Line);
                 SaveReport();
                 return exit;
             }
@@ -210,6 +217,7 @@ internal static class LinuxDeviceTest
     private static async Task<int> RunAotBuildAsync(
         LauncherServices services,
         string romPath,
+        string? updatePath,
         string? name,
         bool export,
         Action<string> line)
@@ -218,6 +226,26 @@ internal static class LinuxDeviceTest
         {
             line("aot: ROM not found: " + romPath);
             return 2;
+        }
+        if (!string.IsNullOrWhiteSpace(updatePath) && !File.Exists(updatePath))
+        {
+            line("aot: update not found: " + updatePath);
+            return 2;
+        }
+        // Guard against the exact task-167 failure: a base-only pack must not be built
+        // silently for a title whose decrypted update is present next to the ROM tree.
+        if (string.IsNullOrWhiteSpace(updatePath))
+        {
+            var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(romPath))!;
+            var expectedUpdate = Path.Combine(baseDirectory, "..", "update",
+                Path.GetFileNameWithoutExtension(romPath).Replace("_base", "_update", StringComparison.OrdinalIgnoreCase) + ".cia");
+            if (File.Exists(expectedUpdate))
+            {
+                line("aot: refusing base-only AOT: update exists at " + expectedUpdate
+                     + " — pass --update <path> so the GamePack matches the runtime (base+update) content.");
+                line("RESULT: AOT_UPDATE_REQUIRED");
+                return 2;
+            }
         }
         if (services.Pack is not { } pack)
         {
@@ -254,10 +282,47 @@ internal static class LinuxDeviceTest
         var displayName = string.IsNullOrWhiteSpace(imported.DisplayName) ? (name ?? titleId) : imported.DisplayName;
         line("aot: title=" + titleId + " display=" + displayName);
 
+        // The update path needs a real library entry (UpdatePackageService stores the
+        // extracted content 0 + SHA/version under the base title). Base-only builds did
+        // not require one; create/refresh it here so both paths share the launcher state.
+        var entry = services.Workspace.Find(titleId) ?? new LibraryEntry { TitleID = titleId };
+        entry.DisplayName = displayName;
+        entry.ProductCode = imported.ProductCode;
+        entry.DisplayNames = imported.DisplayNames is { Count: > 0 }
+            ? new Dictionary<string, string>(imported.DisplayNames, StringComparer.OrdinalIgnoreCase)
+            : entry.DisplayNames;
+        entry.Publisher = imported.Publisher ?? entry.Publisher;
+        entry.Region = imported.Region ?? entry.Region;
+        entry.RomPath = romPath;
+        entry.PackageDir = imported.PackageDir;
+        entry.PackPath = Path.Combine(imported.PackageDir, GameInfoWriter.GamePackFileName);
+        entry.State = imported.Status;
+        services.Workspace.Upsert(entry);
+        services.Workspace.SaveState();
+
         var work = Path.Combine(services.Workspace.WorkDirectory, "linux-aot", titleId);
         var request = new PackBuildRequest(titleId, displayName, imported.ProductCode, romPath, work);
         var progress = new Progress<BuildProgress>(item => line("aot progress: " + item.Stage + " " + (item.Percent?.ToString("F0") ?? "?") + "% — " + item.Message));
-        var outcome = await provider.BuildAsync(request, progress, text => line("[aot] " + text));
+        PackBuildOutcome outcome;
+        if (!string.IsNullOrWhiteSpace(updatePath))
+        {
+            var updateService = services.CreateUpdatePackageService();
+            if (updateService is null)
+            {
+                line("aot: no update package service (3ds2apple-pack missing)");
+                return 2;
+            }
+            line("aot: update import=" + updatePath);
+            var updateInfo = await updateService.ImportAsync(entry, updatePath);
+            line("aot: update=" + updateInfo.UpdateTitleID + " version=" + updateInfo.Version
+                 + " ciaBytes=" + updateInfo.CiaBytes + " ciaSha256=" + updateInfo.CiaSha256);
+            outcome = await updateService.BuildAotAsync(provider, entry, progress, text => line("[aot] " + text));
+            line("aot: update build path used (base title " + titleId + ")");
+        }
+        else
+        {
+            outcome = await provider.BuildAsync(request, progress, text => line("[aot] " + text));
+        }
         line("aot: success=" + outcome.Success + " installable=" + outcome.Installable
              + " pack=" + (outcome.PackPath ?? "-") + " error=" + (outcome.ErrorCode ?? "-") + " " + (outcome.ErrorMessage ?? string.Empty));
         if (!outcome.Success)

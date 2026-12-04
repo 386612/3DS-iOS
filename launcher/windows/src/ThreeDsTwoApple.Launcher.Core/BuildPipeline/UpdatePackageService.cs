@@ -217,6 +217,11 @@ public sealed class UpdatePackageService
             entry.Build = artifact;
             update.AotBuiltAt = artifact.BuiltAt;
             update.AotPackSha256 = outcome.Pack?.Sha256;
+            // The out package GameInfo is written by the pack provider from the update
+            // content; add the update identity so a composed/app package records which
+            // update this AOT code belongs to (base-only metadata is not enough to match
+            // a runtime that also loads update.cia).
+            await RecordUpdateMetadataAsync(gameInfoPath, baseTitle, update, log, cancellationToken).ConfigureAwait(false);
             _workspace.SaveState();
             log?.Invoke("update AOT build ok: " + baseTitle + " pack " + (outcome.Pack?.Sha256 ?? "?")
                         + " (base ROM identity " + BuildCachePolicy.ShortHash(artifact.RomSha256) + ")");
@@ -233,6 +238,33 @@ public sealed class UpdatePackageService
             update.AotPackSha256 = previousAotSha;
             _workspace.SaveState();
             throw;
+        }
+    }
+
+    /// <summary>Record the update identity in the built package's GameInfo.json (best-effort).</summary>
+    private static async Task RecordUpdateMetadataAsync(
+        string gameInfoPath,
+        string baseTitle,
+        UpdatePackageInfo update,
+        Action<string>? log,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(gameInfoPath) || !File.Exists(gameInfoPath))
+        {
+            return;
+        }
+        try
+        {
+            await GameInfoWriter.RecordUpdateMetadataAsync(gameInfoPath, update, baseTitle, cancellationToken).ConfigureAwait(false);
+            var metadata = GameInfoWriter.UpdateMetadata(update, baseTitle);
+            log?.Invoke("update AOT metadata recorded in " + GameInfoWriter.GameInfoFileName
+                        + (metadata is null ? string.Empty : " (update " + metadata.TitleID + " v" + metadata.Version + ")"));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // The build itself passed the AOT gate; do not turn a metadata write into a
+            // failed build. The deploy path rewrites GameInfo from state on push anyway.
+            log?.Invoke("warning: could not record update metadata in " + GameInfoWriter.GameInfoFileName + ": " + exception.Message);
         }
     }
 
