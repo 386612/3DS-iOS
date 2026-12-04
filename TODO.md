@@ -16,6 +16,8 @@
 - [x] 纹理整理：texture/MonsterHunterXX/Asuna/（12.9GB，35,986 files / 35,544 PNG），RAR 已删除
 - [x] 项目清理：out/launchers staging、各 launcher bin/obj、devpush/builder target、旧 beta 证据、/mnt/data/tmp 旧构建（71G→3.2M）已清理；发布物 sha 校验未变
 - [x] 文档：AGENTS/PROJECT_HANDOFF/PROJECT_FILES 重写为当前状态；删除过期 0.5.0 计划；cheats/ 加入 gitignore
+- [x] 字体目录整理：font/console/shared_font.bin（3,145,728 B，0a3c76ee…）+ 使用前阅读.txt；原 zip 已删
+- [x] GitHub：v0.5.1 之后提交身份统一为 HFYKratos；CI 非目标记录移到 CONTRIBUTING 且 selfcheck 改为检查它（不再被文档重写打断）；issue #12 已礼貌回复计划 0.6.0 评估
 - [x] 金手指归档：cheats/0004000000197100 - MONSTER HUNTER XX/0004000000197100.txt（无 README/variants；.gitignore）
 
 ## 0.5.2 候选（待排期）
@@ -23,7 +25,7 @@
 - 皮肤长尾：Manic animation 播放/selfRetracting/音效、debug hitbox、screens filters、iPad splitView、非皮肤 stage 统一、自由缩放/翻转
 - 相机/输入：KBR 游戏内 amiibo 扫描（WDA 输入注入限制）、Amiibo 页 runtime 状态显示
 - 兼容性/性能矩阵、zk_perf 计数拆分、iOS GamePack hints 重建
-- 金手指：启动器「导入金手指」实现中（task-130）：右键 Import cheats… → 校验 <TITLEID>.txt（Citra/Azahar 格式/大小限制）→ 推送 Documents/Cheats/；归档结构 cheats/<TITLEID> - <英文名>/<TITLEID>.txt 已应用（无 README/variants）
+- 金手指：启动器「导入金手指」已实现（task-130，未发布）：右键 Import cheats… → 校验 <TITLEID>.txt（Citra/Azahar 格式/大小限制）→ 推送 Documents/Cheats/；归档结构 cheats/<TITLEID> - <英文名>/<TITLEID>.txt 已应用（无 README/variants）
 
 ## 规则提醒
 
@@ -35,3 +37,18 @@
 
 - 不内置 Cheat code manager：金手指仅用户自备 txt（启动器导入 + App 读取），不下载/不内置代码库。
 - 不实现 Network/本地联机、LLE、CPU JIT、CPU 频率、3D 立体、AirPlay 副屏、纹理滤镜（Anime4K/xBRZ 等）、Artic Base、3GX/RPC、唯一数据主机类型等（reference emulator 的对应项不纳入本产品）。
+
+## 0.5.2（开发中，未发布）
+
+- [x] 启动器导入金手指（task-130，已合并）：右键 Import cheats…/Remove cheats；校验 <TITLEID>.txt（Citra/Azahar、≤256 KiB/≤128 条/≤1024 行）；Deploy 写入 Documents/Cheats/；macOS 入口待 VM 编译验证
+- [ ] 字体回退（task-131）：删除内置 Noto JP/SC 与语言自动选择；只用默认字符集，用户自行导入 shared_font.bin
+- [ ] 游戏内菜单黑块删除（task-132）：去掉菜单上滑时背景 dim 层，保留点按外部关闭
+
+## 0.5.3（Plan A，质量优先）
+
+- [in_progress] qa task-133：15 款 ROM 兼容性矩阵 + KBR 1–2 分钟后掉帧专项（fps/内存/thermal/syslog 时间序列）
+- [in_progress] gpu task-134：崩溃/兼容性 triage 管线（脱敏归档脚本/分类表/host 复现，KBR 验证）
+- [in_progress] ios-controls task-135：皮肤长尾（Manic animation/selfRetracting/音效、filters、debug hitbox、iPad splitView、非皮肤 stage 统一、自由缩放/翻转）
+- [ ] qa：WDA 输入自动化补强（把相机/金手指/Amiibo 页等人工项变成可回归）
+- [ ] 0.5.3 发布门/验收清单（质量优先，无大 UI 重构）
+
