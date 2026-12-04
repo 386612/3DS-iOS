@@ -64,6 +64,9 @@ struct GameView: View {
     /// The direction whose profile is being edited (fixed when edit mode opens).
     @State private var editingOrientation: ControlLayoutOrientation = .portrait
     @State private var sheet: GameSheet?
+    /// Navigation path for the Settings sheet, so a 3ds2apple://settings/skin
+    /// deep link can push the Skin management category while a game runs.
+    @State private var settingsPath = NavigationPath()
     /// Kept copy of the last diagnostics export (relative to Documents).
     @State private var diagnosticsHint: String?
 
@@ -285,7 +288,7 @@ struct GameView: View {
             case .quickDisplaySettings:
                 QuickDisplaySettingsView(settings: settings)
             case .settings:
-                NavigationStack {
+                NavigationStack(path: $settingsPath) {
                     SettingsView(settings: settings, model: model)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
@@ -316,6 +319,24 @@ struct GameView: View {
         // The game owns the whole screen: hide the clock, battery and signal
         // (the skin's SAVE/LOAD chips sit next to the notch at the very top).
         .statusBarHidden(true)
+        .onAppear {
+            openPendingSkinManagement()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openSkinManagement)) { _ in
+            openPendingSkinManagement()
+        }
+    }
+
+    /// Opens Settings -> Skin management for a 3ds2apple://settings/skin deep
+    /// link received while a game is running (the request is consumed once and
+    /// the category is pushed after the Settings navigation destination exists).
+    private func openPendingSkinManagement() {
+        guard SkinManagementRouter.shared.consume() else { return }
+        settingsPath = NavigationPath()
+        sheet = .settings
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            settingsPath.append(SettingsCategory.skin)
+        }
     }
 
     // MARK: - Full-bleed layout

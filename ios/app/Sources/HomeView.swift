@@ -33,6 +33,7 @@
 //  No developer telemetry on this screen.
 //
 
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -102,6 +103,7 @@ struct HomeView: View {
                 SettingsView(settings: settings, model: model)
             }
             .onAppear {
+                openPendingSkinManagement()
                 guard DebugLaunch.openSettings, debugSettingsPath.isEmpty else { return }
                 debugSettingsPath.append(HomeRoute.settings)
                 guard let category = DebugLaunch.openSettingsCategory else { return }
@@ -109,6 +111,9 @@ struct HomeView: View {
                     try? await Task.sleep(nanoseconds: 250_000_000)
                     debugSettingsPath.append(category)
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openSkinManagement)) { _ in
+                openPendingSkinManagement()
             }
             .alert(deleteConfirmationTitle, isPresented: $isDeleteConfirmationPresented) {
                 Button(L10n.tr("Delete"), role: .destructive) {
@@ -118,6 +123,19 @@ struct HomeView: View {
             } message: {
                 Text(deleteConfirmationMessage)
             }
+        }
+    }
+
+    /// Handles a 3ds2apple://settings/skin deep link (launcher skin push). The
+    /// request may have arrived before this page appeared, so it is consumed
+    /// once here; a short delay lets the Settings navigation destination exist
+    /// before the category is appended (same pattern as the screenshot hook).
+    private func openPendingSkinManagement() {
+        guard SkinManagementRouter.shared.consume() else { return }
+        debugSettingsPath = NavigationPath()
+        debugSettingsPath.append(HomeRoute.settings)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            debugSettingsPath.append(SettingsCategory.skin)
         }
     }
 

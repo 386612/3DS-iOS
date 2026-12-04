@@ -71,6 +71,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // them while the app is in the foreground too, because the daily check
         // runs when ContentView appears.
         UNUserNotificationCenter.current().delegate = self
+        // Documents/Skin Imports is the desktop launcher's skin push folder.
+        // Create it at launch (the launcher may write there before the page is
+        // opened) and import anything already waiting; failures stay in the
+        // folder and are logged, never crash.
+        _ = SkinImportDirectoryInbox.shared.directory()
+        SkinImportDirectoryInbox.shared.scanAndImport(appVersion: ControllerSkins.appVersion)
         return true
     }
 
@@ -90,16 +96,32 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         AppOrientation.currentMask()
     }
 
-    /// "Open in 3ds2apple" for a .manicskin/.deltaskin file. The document type
-    /// declarations live in Info.plist (Lead integration); this only queues the
-    /// URL for the Settings -> Controller skin page, which is the only place that
-    /// can import it.
+    /// Two external URL forms:
+    /// - "Open in 3ds2apple" for a .manicskin/.deltaskin file: queue it for the
+    ///   Skin management page (the only place that imports via the picker's
+    ///   shared path). The document type declarations live in Info.plist.
+    /// - 3ds2apple://settings/skin (CFBundleURLTypes): the launcher can push
+    ///   packages into Documents/Skin Imports and then open the management page.
     func application(_ app: UIApplication,
                      open url: URL,
                      options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        SkinImportInbox.shared.enqueue(url)
-        AppLog.log("[3ds2apple] controller skin: received a file to import")
-        return true
+        if url.isFileURL {
+            SkinImportInbox.shared.enqueue(url)
+            AppLog.log("[3ds2apple] controller skin: received a file to import")
+            return true
+        }
+        if url.scheme?.lowercased() == "3ds2apple" {
+            let host = url.host?.lowercased() ?? ""
+            let path = url.path.lowercased()
+            let isSkinPage = (host == "settings" && path == "/skin")
+                || host == "skin"
+                || path == "/skin"
+            guard isSkinPage else { return false }
+            SkinManagementRouter.shared.requestOpen()
+            AppLog.log("[3ds2apple] skin management URL: opening the page")
+            return true
+        }
+        return false
     }
 
     /// iOS warns before memory pressure turns into a termination. The runtime

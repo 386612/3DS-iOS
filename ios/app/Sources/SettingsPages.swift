@@ -63,6 +63,9 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     /// 0.5.0-beta1: the emulated cameras' picture source (reference menu order).
     case camera
     case gamepad
+    /// 0.5.2: top-level skin management (the old Layout -> Controller skin row
+    /// moved here).
+    case skin
     case cheats
     case graphics
     case layout
@@ -79,6 +82,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return L10n.tr("System")
         case .camera: return L10n.tr("Camera")
         case .gamepad: return L10n.tr("Gamepad")
+        case .skin: return L10n.tr("Skin management")
         case .cheats: return L10n.tr("Cheats")
         case .graphics: return L10n.tr("Graphics")
         case .layout: return L10n.tr("Layout")
@@ -95,6 +99,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return "iphone"
         case .camera: return "camera.fill"
         case .gamepad: return "gamecontroller.fill"
+        case .skin: return "paintpalette.fill"
         case .cheats: return "wand.and.stars"
         case .graphics: return "square.grid.2x2.fill"
         case .layout: return "rectangle.split.2x1"
@@ -111,6 +116,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return .blue
         case .camera: return .red
         case .gamepad: return .green
+        case .skin: return .cyan
         case .cheats: return .yellow
         case .graphics: return .purple
         case .layout: return .orange
@@ -141,6 +147,10 @@ struct SettingsCategoryPage: View {
                 // 0.5.0-beta1 (task-28): the whole gamepad page is the
                 // ios-controls component; this is the only entry point.
                 ControllerGamepadSettingsPage()
+            case .skin:
+                // 0.5.2: top-level skin management page (import, per-direction
+                // selection and delete; the installed list moved out of here).
+                SkinSettingsView(settings: settings)
             case .cheats:
                 CheatsSettingsPage()
             case .graphics:
@@ -835,13 +845,6 @@ struct LayoutSettingsPage: View {
                     CustomScreenLayoutValuesView(settings: settings, orientation: .portrait)
                 }
 
-                SettingsNavigationRow(
-                    title: "Controller skin",
-                    description: "Import ManicSkin/DeltaSkin packages and use their control layout and artwork.",
-                    identifier: "settings-controller-skin"
-                ) {
-                    SkinSettingsView(settings: settings)
-                }
             } header: {
                 Text("Screens")
             }
@@ -1007,7 +1010,7 @@ struct OtherSettingsPage: View {
                     value: StorageFormat.size(storage.logBytes)
                 )
                 SettingsInfoRow(
-                    title: "Controller skins",
+                    title: "Skins",
                     value: storage.skinCount == 0
                         ? StorageFormat.size(0)
                         : StorageFormat.size(storage.skinBytes),

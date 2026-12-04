@@ -2,21 +2,29 @@
 //  SkinSettingsView.swift
 //  3ds2apple
 //
-//  Settings -> Layout -> Controller skin: import ManicSkin/DeltaSkin packages,
-//  choose which package supplies each direction's control layout, inspect a
-//  package and delete it. A selected skin always draws its artwork and screen
-//  layout; a selected skin always draws both (0.5.2).
+//  Settings -> Skin management: import ManicSkin/DeltaSkin packages, choose the
+//  package used for each screen direction and delete installed packages. The
+//  page is a top-level Settings category since 0.5.2 (it used to live under
+//  Layout as "Controller skin"). There is no installed-package list on the main
+//  page: the two direction rows and the delete page are the entry points.
 //
-//  The package parsing/validation lives in ControllerSkinIntegration.swift and
-//  the ControllerSkin module; this file is only the iOS-style UI. The picker is
-//  a plain document picker (asCopy) and the import runs off the main thread.
+//  A selected skin always draws its artwork and screen layout and plays its
+//  switch animations/sounds; there is no artwork switch any more. The package
+//  parsing/validation lives in ControllerSkinIntegration.swift and the
+//  ControllerSkin module; this file is only the iOS-style UI.
+//
+//  "Documents/Skin Imports/" is the desktop-launcher inbox: files dropped there
+//  are imported automatically on app launch and whenever this page appears,
+//  and a successfully imported source file is deleted (failures are kept and
+//  logged). The Files app "Open in 3ds2apple" path still queues a URL through
+//  SkinImportInbox.
 //
 
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// MARK: - Page
+// MARK: - Management page
 
 struct SkinSettingsView: View {
     @ObservedObject var settings: AppSettings
@@ -28,24 +36,8 @@ struct SkinSettingsView: View {
     @State private var alert: SkinAlert?
 
     var body: some View {
-        SettingsPageScaffold(title: "Controller skins") {
+        SettingsPageScaffold(title: "Skin management") {
             Section {
-                ForEach(skins, id: \.identifier) { skin in
-                    NavigationLink {
-                        SkinDetailView(settings: settings,
-                                       identifier: skin.identifier,
-                                       onChanged: refresh)
-                    } label: {
-                        SkinRow(skin: skin,
-                                isPortrait: settings.skinPortraitIdentifier == skin.identifier,
-                                isLandscape: settings.skinLandscapeIdentifier == skin.identifier)
-                    }
-                    .accessibilityIdentifier("skin-row-" + skin.identifier)
-                }
-                if skins.isEmpty {
-                    Text("No skins installed.")
-                        .foregroundStyle(.secondary)
-                }
                 SettingsActionRow(
                     title: "Import skin…",
                     description: "Choose a .manicskin or .deltaskin package.",
@@ -63,20 +55,70 @@ struct SkinSettingsView: View {
                     }
                 }
             } header: {
-                Text("Installed")
+                Text("Import")
             } footer: {
                 Text("Skins stay on this device; the app bundles/downloads none. Use only skins you have rights to.").lineLimit(2)
             }
 
+            Section {
+                NavigationLink {
+                    SkinSelectionView(settings: settings,
+                                      orientation: .portrait,
+                                      onChanged: refresh)
+                } label: {
+                    directionRow(
+                        title: "Portrait",
+                        description: "Choose the skin used when the device is upright.",
+                        value: settings.skinSourceName(for: .portrait) ?? L10n.tr("Built-in")
+                    )
+                }
+                .accessibilityIdentifier("skin-direction-portrait")
+
+                NavigationLink {
+                    SkinSelectionView(settings: settings,
+                                      orientation: .landscape,
+                                      onChanged: refresh)
+                } label: {
+                    directionRow(
+                        title: "Landscape",
+                        description: "Choose the skin used when the device is sideways.",
+                        value: settings.skinSourceName(for: .landscape) ?? L10n.tr("Built-in")
+                    )
+                }
+                .accessibilityIdentifier("skin-direction-landscape")
+            } header: {
+                Text("Screen directions")
+            } footer: {
+                Text("A selected skin always draws its artwork and screen layout. Built-in keeps the app's own layout.").lineLimit(2)
+            }
+
+            Section {
+                NavigationLink {
+                    DeleteSkinsView(settings: settings,
+                                    onChanged: refresh)
+                } label: {
+                    directionRow(
+                        title: "Delete installed skins",
+                        description: "Remove packages from this device.",
+                        value: skins.isEmpty
+                            ? L10n.tr("None")
+                            : L10n.format("%ld skin(s)", skins.count)
+                    )
+                }
+                .accessibilityIdentifier("skin-delete-installed")
+            } header: {
+                Text("Manage")
+            }
         }
         .onAppear {
             refresh()
             // "Open with 3ds2apple" (Files / AirDrop) leaves the skin package in
-            // the inbox; consume it here so the pending import starts without the
-            // user having to pick the same file again.
+            // the URL inbox; consume it here so the pending import starts without
+            // the user having to pick the same file again.
             if let url = SkinImportInbox.shared.take() {
                 importSkin(from: url)
             }
+            scanInbox()
         }
         .onReceive(SkinImportInbox.shared.$pendingArchiveURL.compactMap { $0 }) { _ in
             guard !isWorking, let url = SkinImportInbox.shared.take() else { return }
@@ -93,12 +135,50 @@ struct SkinSettingsView: View {
         }
     }
 
+    /// One navigation row with a trailing current value (the system Settings
+    /// look used by the rest of this page family).
+    @ViewBuilder
+    private func directionRow(title: LocalizedStringKey,
+                              description: LocalizedStringKey,
+                              value: String) -> some View {
+        SettingsRowShell(title: title, description: description) {
+            Text(value)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
     private func refresh() {
         skins = ControllerSkins.shared.installedSkins()
         let before = (settings.skinPortraitIdentifier, settings.skinLandscapeIdentifier)
         settings.reconcileControllerSkins()
         if before != (settings.skinPortraitIdentifier, settings.skinLandscapeIdentifier) {
             settings.persist()
+        }
+    }
+
+    /// Imports anything the launcher left in Documents/Skin Imports (and on a
+    /// first launch also creates the directory so the launcher can push now).
+    private func scanInbox() {
+        SkinImportDirectoryInbox.shared.scanAndImport(appVersion: ControllerSkins.appVersion) { result in
+            guard !result.isEmpty else { return }
+            if result.importedCount > 0 {
+                refresh()
+            }
+            if !result.failures.isEmpty {
+                alert = SkinAlert(
+                    title: L10n.tr("Some skins could not be imported"),
+                    message: result.failures.joined(separator: "\n")
+                )
+            }
+        }
+        // The launch scan may still be running when the page appears; the
+        // service ignores a second concurrent scan, so refresh once it can have
+        // finished to pick up anything it imported.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            refresh()
         }
     }
 
@@ -152,67 +232,271 @@ struct SkinSettingsView: View {
     }
 }
 
-// MARK: - Row
+// MARK: - Direction selection
 
-private struct SkinRow: View {
-    let skin: SkinInstalledSkin
-    let isPortrait: Bool
-    let isLandscape: Bool
+/// Picks the skin used for one screen direction. The first row is Built-in (no
+/// skin, the app's own layout); installed packages follow with their thumbnail,
+/// name and a checkmark when selected. Packages without a layout for this
+/// direction stay listed but cannot be selected.
+private struct SkinSelectionView: View {
+    @ObservedObject var settings: AppSettings
+    let orientation: ControlLayoutOrientation
+    let onChanged: () -> Void
 
-    private var activeText: String? {
-        var parts: [String] = []
-        if isPortrait { parts.append(L10n.tr("Portrait")) }
-        if isLandscape { parts.append(L10n.tr("Landscape")) }
-        return parts.isEmpty ? nil : L10n.format("Using in %@", parts.joined(separator: " · "))
+    @State private var skins: [SkinInstalledSkin] = []
+
+    private var selectedIdentifier: String? {
+        settings.storedSkinIdentifier(for: orientation)
     }
 
-    /// Whether the skin has a representation for the device family this app is
-    /// running on (the badges show everything the package supports; this flag
-    /// only drives the "not available" note).
-    private var availableOnThisDevice: Bool {
-        let variants = skin.manifest.variants.keys
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            return variants.contains { $0.hasPrefix("ipad.") }
-        }
-        return variants.contains { $0.hasPrefix("iphone.") }
+    private var title: LocalizedStringKey {
+        orientation == .portrait ? "Portrait skin" : "Landscape skin"
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            SkinThumbnailView(identifier: skin.identifier,
-                              preferredOrientation: .portrait,
-                              box: CGSize(width: 44, height: 72))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(skin.name)
-                        .font(.body)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    if isPortrait || isLandscape {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityLabel(Text(L10n.tr("In use")))
-                    }
+        SettingsPageScaffold(title: title) {
+            Section {
+                Button {
+                    select(nil)
+                } label: {
+                    SkinChoiceRow(name: L10n.tr("Built-in"),
+                                  subtitle: L10n.tr("No skin; the app's own screen layout and controls."),
+                                  skin: nil,
+                                  preferredOrientation: orientation,
+                                  selected: selectedIdentifier == nil,
+                                  supported: true)
                 }
-                Text(skin.identifier)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("skin-select-builtin")
+
+                ForEach(skins, id: \.identifier) { skin in
+                    let supported = supports(skin)
+                    Button {
+                        if supported { select(skin.identifier) }
+                    } label: {
+                        SkinChoiceRow(name: skin.name,
+                                      subtitle: skin.identifier,
+                                      skin: skin,
+                                      preferredOrientation: orientation,
+                                      selected: selectedIdentifier == skin.identifier,
+                                      supported: supported)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!supported)
+                    .accessibilityIdentifier("skin-select-" + skin.identifier)
+                }
+            } footer: {
+                Text("Tap a skin to use it in this direction. Built-in keeps the app's own layout.").lineLimit(2)
+            }
+
+            if skins.isEmpty {
+                Section {
+                    Text("No skins installed.")
+                        .foregroundStyle(.secondary)
+                } footer: {
+                    Text("Import a ManicSkin/DeltaSkin package from the Skin management page.").lineLimit(2)
+                }
+            }
+        }
+        .onAppear {
+            skins = ControllerSkins.shared.installedSkins()
+        }
+    }
+
+    private func supports(_ skin: SkinInstalledSkin) -> Bool {
+        ControllerSkins.shared.selectedSkin(identifier: skin.identifier,
+                                            orientation: orientation) != nil
+    }
+
+    private func select(_ identifier: String?) {
+        settings.setSkinIdentifier(identifier, for: orientation)
+        settings.persist()
+        onChanged()
+    }
+}
+
+/// One row of the direction picker: thumbnail (or a neutral placeholder for
+/// Built-in), name, package identifier/badges and the current-selection
+/// checkmark. Unsupported packages show the reason instead of a checkmark.
+private struct SkinChoiceRow: View {
+    let name: String
+    let subtitle: String
+    let skin: SkinInstalledSkin?
+    let preferredOrientation: ControlLayoutOrientation
+    let selected: Bool
+    let supported: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            if let skin {
+                SkinThumbnailView(identifier: skin.identifier,
+                                  preferredOrientation: preferredOrientation,
+                                  box: CGSize(width: 44, height: 72))
+            } else {
+                builtInThumbnail
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name)
+                    .font(.body)
+                    .lineLimit(1)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                SkinBadgeRow(skin: skin)
-                if let activeText {
-                    Text(activeText)
-                        .font(.footnote)
-                        .foregroundStyle(Color.accentColor)
-                } else if !availableOnThisDevice {
-                    Text("Not available on this device")
+                if let skin {
+                    SkinBadgeRow(skin: skin)
+                }
+                if !supported {
+                    Text("This skin has no layout for this direction.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if selected {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityLabel(Text(L10n.tr("In use")))
+            }
         }
         .padding(.vertical, 4)
+        .opacity(supported ? 1 : 0.55)
+        .contentShape(Rectangle())
+    }
+
+    private var builtInThumbnail: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.secondary.opacity(0.12))
+            Image(systemName: "rectangle.dashed")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(.secondary)
+        }
+        .frame(width: 44, height: 72)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Delete page
+
+/// Lists every installed package with a destructive action. Deleting clears the
+/// direction references that pointed at the package (through the same
+/// setSkinIdentifier/reconcile path as the rest of the app) and persists.
+private struct DeleteSkinsView: View {
+    @ObservedObject var settings: AppSettings
+    let onChanged: () -> Void
+
+    @State private var skins: [SkinInstalledSkin] = []
+    @State private var pendingDeletion: SkinInstalledSkin?
+    @State private var isWorking = false
+    @State private var alert: SkinAlert?
+
+    var body: some View {
+        SettingsPageScaffold(title: "Delete installed skins") {
+            Section {
+                ForEach(skins, id: \.identifier) { skin in
+                    HStack(alignment: .top, spacing: 12) {
+                        SkinThumbnailView(identifier: skin.identifier,
+                                          preferredOrientation: .portrait,
+                                          box: CGSize(width: 44, height: 72))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(skin.name)
+                                .font(.body)
+                                .lineLimit(1)
+                            Text(skin.identifier)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            SkinBadgeRow(skin: skin)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Button(role: .destructive) {
+                            pendingDeletion = skin
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.body)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(isWorking)
+                        .accessibilityIdentifier("skin-delete-" + skin.identifier)
+                        .accessibilityLabel(Text(L10n.tr("Delete skin")))
+                    }
+                    .padding(.vertical, 4)
+                }
+                if skins.isEmpty {
+                    Text("No skins installed.")
+                        .foregroundStyle(.secondary)
+                }
+                if isWorking {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(L10n.tr("Working…"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("Deleting a package removes it from this device; games and saves are untouched.").lineLimit(2)
+            }
+        }
+        .onAppear {
+            skins = ControllerSkins.shared.installedSkins()
+        }
+        .confirmationDialog(
+            "Delete this skin?",
+            isPresented: Binding(
+                get: { pendingDeletion != nil },
+                set: { if !$0 { pendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let skin = pendingDeletion { delete(skin) }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDeletion = nil
+            }
+        } message: {
+            if let skin = pendingDeletion {
+                Text(L10n.format("Remove %@ from this device? Games and saves are untouched.", skin.name))
+            }
+        }
+        .alert(item: $alert) { item in
+            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
+        }
+    }
+
+    private func delete(_ skin: SkinInstalledSkin) {
+        let identifier = skin.identifier
+        pendingDeletion = nil
+        isWorking = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try ControllerSkins.shared.deleteSkin(identifier: identifier)
+                DispatchQueue.main.async {
+                    isWorking = false
+                    if settings.skinPortraitIdentifier == identifier {
+                        settings.setSkinIdentifier(nil, for: .portrait)
+                    }
+                    if settings.skinLandscapeIdentifier == identifier {
+                        settings.setSkinIdentifier(nil, for: .landscape)
+                    }
+                    settings.persist()
+                    skins = ControllerSkins.shared.installedSkins()
+                    onChanged()
+                    alert = SkinAlert(title: L10n.tr("Skin deleted"),
+                                      message: L10n.tr("The package was removed from this device."))
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    isWorking = false
+                    alert = SkinAlert(title: L10n.tr("Delete failed"),
+                                      message: error.localizedDescription)
+                }
+            }
+        }
     }
 }
 
@@ -334,239 +618,6 @@ private struct SkinBadgeRow: View {
     }
 }
 
-// MARK: - Detail
-
-private struct SkinDetailView: View {
-    @ObservedObject var settings: AppSettings
-    let identifier: String
-    let onChanged: () -> Void
-
-    @State private var isWorking = false
-    @State private var confirmDelete = false
-    @State private var alert: SkinAlert?
-
-    private var skin: SkinInstalledSkin? {
-        ControllerSkins.shared.installedSkin(identifier: identifier)
-    }
-
-    var body: some View {
-        SettingsPageScaffold(title: LocalizedStringKey(skin?.name ?? L10n.tr("Skin details"))) {
-            if let skin = skin {
-                previewSection
-                Section {
-                    SettingsInfoRow(title: "Identifier", value: skin.identifier)
-                    SettingsInfoRow(title: "Source", value: skin.manifest.sourceFileName)
-                    SettingsInfoRow(title: "Size", value: StorageFormat.size(skin.manifest.totalBytes))
-                    SettingsInfoRow(title: "Imported", value: importedText(skin))
-                    SettingsInfoRow(title: "Supports", value: supportsText(skin))
-                    SettingsInfoRow(title: "Unsupported inputs",
-                                    value: skin.manifest.unsupportedInputs.isEmpty
-                                        ? L10n.tr("None")
-                                        : skin.manifest.unsupportedInputs.joined(separator: ", "))
-                } header: {
-                    Text("Package")
-                }
-
-                Section {
-                    orientationToggle(skin: skin, portrait: true)
-                    orientationToggle(skin: skin, portrait: false)
-                } header: {
-                    Text("Use as control layout")
-                } footer: {
-                    Text("The skin supplies the control positions and the screen layout.").lineLimit(2)
-                }
-
-                Section {
-                    SettingsActionRow(title: "Verify integrity",
-                                      description: "Check that the installed files still match the import.",
-                                      systemImage: "checkmark.shield",
-                                      identifier: "skin-verify",
-                                      isEnabled: !isWorking) {
-                        verify()
-                    }
-                    SettingsActionRow(title: "Delete skin",
-                                      description: "Remove the package from this device.",
-                                      systemImage: "trash",
-                                      identifier: "skin-delete",
-                                      isEnabled: !isWorking) {
-                        confirmDelete = true
-                    }
-                    if isWorking {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text(L10n.tr("Working…"))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                if !skin.manifest.warnings.isEmpty {
-                    Section {
-                        ForEach(skin.manifest.warnings, id: \.self) { warning in
-                            Text(warning)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    } header: {
-                        Text("Import notes")
-                    }
-                }
-            } else {
-                Text("This skin is no longer installed.")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .alert(item: $alert) { item in
-            Alert(title: Text(item.title), message: Text(item.message), dismissButton: .default(Text("OK")))
-        }
-        .alert("Delete this skin?", isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive) { delete() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Removes the package from this device; games and saves are untouched.").lineLimit(2)
-        }
-    }
-
-    /// The large read-only artwork preview at the top of the detail page: the
-    /// skin's own background and item artwork with neutral screen placeholders,
-    /// rendered by the shared SkinArtworkView/SkinAssetRenderer path.
-    @ViewBuilder
-    private var previewSection: some View {
-        if let orientation = ControllerSkins.shared.previewOrientation(identifier: identifier) {
-            Section {
-                GeometryReader { proxy in
-                    let stage = CGSize(width: max(proxy.size.width, 1),
-                                       height: max(proxy.size.height, 1))
-                    if let source = ControllerSkins.shared.previewSource(identifier: identifier,
-                                                                          orientation: orientation,
-                                                                          stage: stage) {
-                        SkinLayoutPreview(layout: source.layout,
-                                          packageDirectory: source.packageDirectory)
-                            .frame(width: stage.width, height: stage.height)
-                    } else {
-                        previewPlaceholder
-                    }
-                }
-                .frame(height: 300)
-            } header: {
-                Text("Preview")
-            } footer: {
-                Text("Preview only: no game picture and no input.")
-            }
-        }
-    }
-
-    private var previewPlaceholder: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.secondary.opacity(0.12))
-            VStack(spacing: 6) {
-                Image(systemName: "gamecontroller")
-                    .font(.title3)
-                Text("Preview unavailable")
-                    .font(.footnote)
-            }
-            .foregroundStyle(.secondary)
-        }
-    }
-
-    @ViewBuilder
-    private func orientationToggle(skin: SkinInstalledSkin, portrait: Bool) -> some View {
-        let supported = skinSupports(skin, portrait: portrait)
-        SettingsToggleRow(
-            title: portrait ? "Use in portrait" : "Use in landscape",
-            description: supported
-                ? (portrait ? "Apply this skin's layout when the device is upright."
-                            : "Apply this skin's layout when the device is sideways.")
-                : "This skin has no layout for this direction.",
-            isOn: Binding(
-                get: {
-                    portrait ? settings.skinPortraitIdentifier == skin.identifier
-                             : settings.skinLandscapeIdentifier == skin.identifier
-                },
-                set: { isOn in
-                    settings.setSkinIdentifier(isOn ? skin.identifier : nil,
-                                               for: portrait ? .portrait : .landscape)
-                    settings.persist()
-                }
-            )
-        )
-        .disabled(!supported || isWorking)
-    }
-
-    private func skinSupports(_ skin: SkinInstalledSkin, portrait: Bool) -> Bool {
-        let orientation = portrait ? "portrait" : "landscape"
-        return skin.manifest.variants.values.contains { $0.contains(orientation) }
-    }
-
-    private func importedText(_ skin: SkinInstalledSkin) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: skin.manifest.importedAt)
-    }
-
-    private func supportsText(_ skin: SkinInstalledSkin) -> String {
-        let keys = skin.manifest.variants.keys.sorted()
-        if keys.isEmpty {
-            return L10n.tr("Not available on this device")
-        }
-        return keys.map { key in
-            key + " " + (skin.manifest.variants[key] ?? []).joined(separator: "/")
-        }.joined(separator: ", ")
-    }
-
-    private func verify() {
-        isWorking = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                let report = try ControllerSkins.shared.verify(identifier: identifier)
-                DispatchQueue.main.async {
-                    isWorking = false
-                    alert = SkinAlert(
-                        title: report.isValid ? L10n.tr("Skin is complete") : L10n.tr("Skin needs attention"),
-                        message: report.isValid
-                            ? L10n.tr("Every installed file matches the import.")
-                            : report.issues.map { $0.detail }.joined(separator: "\n")
-                    )
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    isWorking = false
-                    alert = SkinAlert(title: L10n.tr("Verify failed"), message: error.localizedDescription)
-                }
-            }
-        }
-    }
-
-    private func delete() {
-        isWorking = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                try ControllerSkins.shared.deleteSkin(identifier: identifier)
-                DispatchQueue.main.async {
-                    isWorking = false
-                    if settings.skinPortraitIdentifier == identifier {
-                        settings.setSkinIdentifier(nil, for: .portrait)
-                    }
-                    if settings.skinLandscapeIdentifier == identifier {
-                        settings.setSkinIdentifier(nil, for: .landscape)
-                    }
-                    settings.persist()
-                    onChanged()
-                    alert = SkinAlert(title: L10n.tr("Skin deleted"),
-                                      message: L10n.tr("The package was removed from this device."))
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    isWorking = false
-                    alert = SkinAlert(title: L10n.tr("Delete failed"), message: error.localizedDescription)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Helpers
 
 private struct SkinAlert: Identifiable {
@@ -635,9 +686,9 @@ private struct SkinArchivePicker: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        // The skin extensions have no system UTType; the picker accepts any file
-        // and the importer validates the ZIP and the info.json. The Lead adds the
-        // document type declarations for Files app "Open in" support.
+        // The skin extensions have no system UTType of their own; the picker
+        // accepts any file and the importer validates the ZIP and the info.json.
+        // The document type / URL scheme declarations live in project.yml.
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
         picker.delegate = context.coordinator
         picker.allowsMultipleSelection = false
