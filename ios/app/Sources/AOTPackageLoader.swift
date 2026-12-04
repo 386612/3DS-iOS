@@ -315,7 +315,7 @@ final class AOTPackageLoader {
             productCode: manifest?.productCode,
             aot: true,
             aotVersion: manifest?.aotVersion ?? 1,
-            packFile: "LiveContainer/GamePacks/GamePack-\\(titleID).dylib.disabled",
+            packFile: "LiveContainer/GamePacks/GamePack-\(titleID).dylib.disabled",
             romFile: nil,
             packABIVersion: manifest?.packABIVersion ?? Int(hostABIVersion),
             registrationSymbol: manifest?.registrationSymbol,
