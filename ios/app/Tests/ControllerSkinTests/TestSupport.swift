@@ -154,7 +154,8 @@ enum Fixtures {
 
     static func screen(x: Double, y: Double, width: Double, height: Double,
                        inputWidth: Double? = nil, inputHeight: Double? = nil,
-                       inputY: Double = 0) -> String {
+                       inputY: Double = 0,
+                       filters: String? = nil) -> String {
         var fields: [(String, String)] = [
             ("outputFrame", jsonObject([
                 ("x", number(x)), ("y", number(y)),
@@ -166,6 +167,9 @@ enum Fixtures {
                 ("x", "0"), ("y", number(inputY)),
                 ("width", number(inputWidth)), ("height", number(inputHeight))
             ])))
+        }
+        if let filters = filters {
+            fields.append(("filters", filters))
         }
         return jsonObject(fields)
     }
@@ -205,28 +209,35 @@ enum Fixtures {
 
     static func device(standard: String? = nil,
                        edgeToEdge: String? = nil,
-                       duo: String? = nil) -> String {
+                       duo: String? = nil,
+                       splitView: String? = nil) -> String {
         var fields: [(String, String)] = []
         if let standard = standard { fields.append(("standard", standard)) }
         if let edgeToEdge = edgeToEdge { fields.append(("edgeToEdge", edgeToEdge)) }
         if let duo = duo { fields.append(("duo", duo)) }
+        if let splitView = splitView { fields.append(("splitView", splitView)) }
         return jsonObject(fields)
     }
 
     static func skin(name: String = "Test Skin",
                      identifier: String = "com.example.3ds.test",
                      gameType: String = Fixtures.gameType,
+                     debug: Bool? = nil,
                      iphone: String? = nil,
                      ipad: String? = nil) -> String {
         var representations: [(String, String)] = []
         if let iphone = iphone { representations.append(("iphone", iphone)) }
         if let ipad = ipad { representations.append(("ipad", ipad)) }
-        return jsonObject([
+        var fields: [(String, String)] = [
             ("name", "\"\(name)\""),
             ("identifier", "\"\(identifier)\""),
-            ("gameTypeIdentifier", "\"\(gameType)\""),
-            ("representations", jsonObject(representations))
-        ])
+            ("gameTypeIdentifier", "\"\(gameType)\"")
+        ]
+        if let debug = debug {
+            fields.append(("debug", debug ? "true" : "false"))
+        }
+        fields.append(("representations", jsonObject(representations)))
+        return jsonObject(fields)
     }
 
     // MARK: Reference-shaped fixture

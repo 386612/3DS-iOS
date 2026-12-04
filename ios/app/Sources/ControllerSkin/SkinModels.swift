@@ -65,8 +65,20 @@ public enum SkinVariantKind: String, CaseIterable {
     case duo
     case splitView
 
+    /// Whether this variant can be selected/validated for a device family.
+    /// iPad multitasking uses the splitView representation; duo is a ManicEMU
+    /// multi-device mode we do not ship.
+    public func isSupported(on device: SkinDeviceKind) -> Bool {
+        switch device {
+        case .iPhone:
+            return self == .standard || self == .edgeToEdge
+        case .iPad:
+            return self == .standard || self == .splitView
+        }
+    }
+
     public var isSupported: Bool {
-        self == .standard || self == .edgeToEdge
+        self != .duo
     }
 }
 
@@ -402,7 +414,9 @@ public struct SkinItem: Equatable {
     /// ManicEMU switch-button behaviour: the pressed state lasts until the next
     /// press (optional; only meaningful with a switch animation/selected art).
     public let selfRetracting: Bool
-    /// ManicEMU sound effect name (optional; the app does not play skin sounds).
+    /// Per-item sound name. The public ManicEMU schema does not use this field:
+    /// a skin ships one root sound.caf shared by its buttons. Decoded for
+    /// forward compatibility only; the renderer plays the root sound.caf.
     public let sound: String?
 
     public init(frame: SkinRect,
@@ -449,6 +463,59 @@ extension SkinItem: Decodable {
     }
 }
 
+/// One generic JSON value inside a screen filter's parameters (DeltaSkin allows
+/// any CIFilter input: numbers, strings, booleans, objects such as CICrop's
+/// inputRectangle, or arrays).
+public indirect enum SkinFilterValue: Equatable, Decodable {
+    case number(Double)
+    case bool(Bool)
+    case string(String)
+    case object([String: SkinFilterValue])
+    case array([SkinFilterValue])
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+            return
+        }
+        if let value = try? container.decode(Double.self) {
+            self = .number(value)
+            return
+        }
+        if let value = try? container.decode(String.self) {
+            self = .string(value)
+            return
+        }
+        if let value = try? container.decode([String: SkinFilterValue].self) {
+            self = .object(value)
+            return
+        }
+        if let value = try? container.decode([SkinFilterValue].self) {
+            self = .array(value)
+            return
+        }
+        throw DecodingError.dataCorruptedError(in: container,
+                                               debugDescription: "unsupported filter parameter")
+    }
+
+    public var doubleValue: Double? {
+        if case .number(let value) = self { return value }
+        return nil
+    }
+}
+
+/// One CoreImage filter a skin applies to a screen (DeltaSkin screens[].filters).
+public struct SkinScreenFilter: Equatable, Decodable {
+    public let name: String
+    public let parameters: [String: SkinFilterValue]?
+
+    public init(name: String, parameters: [String: SkinFilterValue]? = nil) {
+        self.name = name
+        self.parameters = parameters
+    }
+}
+
 public struct SkinScreen: Equatable, Decodable {
     /// Where the console screen is shown on the skin. This is the field the
     /// renderer and the custom screen layout need.
@@ -456,10 +523,18 @@ public struct SkinScreen: Equatable, Decodable {
     /// The source region inside the emulator's video frame. 3DS skins disagree
     /// on it, so it is decoded but never used for geometry.
     public let inputFrame: SkinRect?
+    /// DeltaSkin CoreImage filters applied to this screen. 3DS skins in the
+    /// wild do not use them; the app applies them on the readback fallback path
+    /// only (the GPU presenter does not post-process frames) and reports that in
+    /// the import report.
+    public let filters: [SkinScreenFilter]?
 
-    public init(outputFrame: SkinRect, inputFrame: SkinRect? = nil) {
+    public init(outputFrame: SkinRect,
+                inputFrame: SkinRect? = nil,
+                filters: [SkinScreenFilter]? = nil) {
         self.outputFrame = outputFrame
         self.inputFrame = inputFrame
+        self.filters = filters
     }
 }
 
