@@ -430,6 +430,13 @@ Public builds are published on [GitHub Releases](https://github.com/HFYKratos/3d
 
 From 0.1.1 on the Windows/macOS zips carry those three license texts at their root and the Linux tar carries them inside the launcher folder, byte-identical to the copies in this repository, so a downloaded package is self-contained. They are not published as separate release assets, and the GPL projects listed in [THIRD_PARTY.md](THIRD_PARTY.md) remain read-only references — no GPL code or text is packaged. The 0.1.0 packages predate this and rely on the repository copies. The ROM-free shell template is embedded in all launchers and is not a separate download. GitHub shows the SHA-256 digest of every release asset; no game data is ever attached.
 
+## LiveContainer external GamePacks
+
+The iOS shell can also load per-title AOT GamePacks from LiveContainer's
+app-specific Tweak folder, avoiding a new IPA for every added game. Build and
+installation instructions are in [tools/livecontainer/README.md](tools/livecontainer/README.md).
+The base IPA still needs to be built once with the exported GamePack host ABI.
+
 ## Build from source
 
 | Component | Build / test |
