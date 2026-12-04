@@ -592,7 +592,7 @@ enum CustomScreenGeometry {
         }
     }
 
-    /// - Parameter stretchesToPlacement: true for skin artwork mode: the skin's
+    /// - Parameter stretchesToPlacement: true for the skin presentation: the skin's
     ///   outputFrame is the exact picture rectangle (DeltaSkin semantics), so
     ///   the console picture is stretched into it. false keeps the user custom
     ///   layout behaviour (native shape fitted inside the rectangle).

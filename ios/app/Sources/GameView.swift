@@ -366,7 +366,7 @@ struct GameView: View {
                                           packageDirectory: directory,
                                           orientation: orientation)
                     // 0.5.1 beta6: while the skin owns the look the app's own
-                    // controls stay hidden (entering skin artwork mode turns the
+                    // controls stay hidden (selecting a skin turns the
                     // "Show virtual controls" switch off). If the user turns it
                     // back on manually, the shipped defaults appear as one
                     // centred cluster on top of the skin art and can be edited;
@@ -437,8 +437,8 @@ struct GameView: View {
         return ControlLayoutProfile.centeredDefault(for: orientation)
     }
 
-    /// Entering skin artwork mode turns the app's own controls off (the skin is
-    /// the whole look). The switch state is persisted so the in-game virtual
+    /// Selecting a skin turns the app's own controls off (the skin is the whole
+    /// look). The switch state is persisted so the in-game virtual
     /// controls page shows it off; the user can turn it back on at any time.
     private func autoHideDefaultControlsForSkinIfNeeded(isLandscape: Bool) {
         guard isSkinArtworkActive(isLandscape), settings.showTouchControls else { return }
@@ -547,7 +547,7 @@ struct GameView: View {
             haptics: settings.haptics,
             // 0.5.1 beta6: "Show virtual controls" now only controls the APP's
             // own buttons; the skin's hit layer is always live (the skin is the
-            // whole control UI while its artwork is on).
+            // whole control UI while the skin supplies the artwork).
             showsOnlySettings: false,
             // 0.5.3: info.json debug=true or the app QA switch shows the hit
             // frames as green rectangles (the layer already draws them).
@@ -720,9 +720,9 @@ struct GameView: View {
 
     /// The point space the current direction is laid out in: the game view's
     /// safe-area box normally (what `screenStage`'s GeometryReader reports),
-    /// the whole physical screen while skin artwork mode expands the stage to
+    /// the whole physical screen while a selected skin expands the stage to
     /// edge-to-edge (skin mappings are designed against the full screen).
-    /// The unified picture/skin stage. 0.5.3 Plan A: both skin artwork mode and
+    /// The unified picture/skin stage. 0.5.3 Plan A: both a selected skin and
     /// the app's own screen presets use the same stage (the window content size,
     /// which is the physical screen on a full-screen phone and the smaller window
     /// in iPad Split View). Saved custom layouts are normalised, so they keep
@@ -741,8 +741,8 @@ struct GameView: View {
         return metrics.screenPointSize(for: orientation)
     }
 
-    /// Skin artwork mode forces the picture presentation the skin rectangles
-    /// were drawn for (design D5/D9); otherwise the user's settings apply.
+    /// A selected skin forces the picture presentation its rectangles were drawn
+    /// for (design D5/D9); otherwise the user's settings apply.
     private func presentedScreenRotation(_ isLandscape: Bool) -> ScreenRotation {
         if let skin = settings.skinPresentationOverride(for: presentationOrientation(isLandscape)) {
             return skin.rotation
@@ -783,7 +783,7 @@ struct GameView: View {
         // The GPU custom layout needs the current direction's rectangles; every
         // other preset ignores this. One source of truth for the presenter, the
         // readback fallback and the skin artwork holes: the effective placement
-        // (skin rectangles while skin artwork is on, the user's layout else).
+        // (the skin rectangles while a skin supplies the artwork, the user's layout else).
         let stage = presentationStage(isLandscape)
         let placement = settings.effectiveCustomScreenPlacement(for: orientation,
                                                                 stage: stage)
@@ -856,12 +856,12 @@ struct GameView: View {
     private func beginControlEditing(isLandscape: Bool) {
         let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
         if isSkinArtworkActive(isLandscape) {
-            // 0.5.1 beta6: while the skin owns the look the app controls are
-            // hidden; the user can turn them on (they appear centred) and then
-            // move/resize them. With the controls still hidden there is nothing
-            // to edit.
+            // A selected skin draws its own full look and turns the app's
+            // controls off. To move/resize the default buttons the user must
+            // turn Show virtual controls back on first (they appear as one
+            // centred cluster); while they are hidden there is nothing to edit.
             guard settings.showTouchControls else {
-                quickSaveToast = L10n.tr("Virtual controls follow the skin layout and cannot be edited while skin artwork is on.")
+                quickSaveToast = L10n.tr("Show virtual controls first, then the default controls can be moved and resized.")
                 return
             }
             editingOrientation = orientation
@@ -1551,7 +1551,7 @@ struct GameView: View {
 
 // MARK: - Skin artwork stage (0.3.3 P1-B)
 
-/// Skin artwork mode lays the skin out edge-to-edge over the whole physical
+/// A selected skin lays its artwork out edge-to-edge over the whole physical
 /// screen (the skin's mappingSize space); every other mode keeps the game view's
 /// safe-area box, unchanged.
 private struct SkinEdgeToEdgeStageModifier: ViewModifier {

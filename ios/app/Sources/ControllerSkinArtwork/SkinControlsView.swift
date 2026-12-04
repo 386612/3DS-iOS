@@ -2,7 +2,7 @@
 //  SkinControlsView.swift
 //  3ds2apple
 //
-//  M4: the interactive layer for skin artwork mode. It replaces the vector
+//  M4: the interactive layer for the selected skin's artwork. It replaces the vector
 //  overlay's hit geometry while the skin draws the controls:
 //  - every item the skin draws is hit-tested with its own hitFrame (item frame +
 //    extendedEdges, design 6.8.3), so the padding written into the skin works;
@@ -17,7 +17,7 @@
 //  - items without artwork are left to VirtualControlsView at their skin-derived
 //    positions (P1-A fill-in controls, design 6.6 item 2);
 //  - the reverseScreens / swap-screens item keeps its artwork but never triggers
-//    a swap in artwork mode (D9).
+//    a swap while the skin supplies the artwork (D9).
 //
 //  GameView places SkinArtworkView below this layer and VirtualControlsView
 //  (with skippedElements = the controls the skin draws) above it.
@@ -43,7 +43,7 @@ struct SkinControlsView: View {
     /// "Show virtual controls" off: keep only the Settings/HOME item live so the
     /// in-game menu stays reachable (mirrors VirtualControlsView.showsOnlySettings).
     var showsOnlySettings: Bool = false
-    /// Controls the artwork mode ignores even though the skin draws them.
+    /// Controls the skin presentation ignores even though the skin draws them.
     var excludedControls: Set<SkinControlKey> = [.swapScreens]
     /// QA aid: outline every live hitFrame.
     var debugShowsHitFrames: Bool = false

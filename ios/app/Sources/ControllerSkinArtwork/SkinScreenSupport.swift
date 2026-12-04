@@ -16,7 +16,7 @@
 //    semantics); there is no aspect-fit and the background is not punched with
 //    holes: normal skins draw the background below the picture, translucent
 //    overlay skins draw it above;
-//  - skin artwork mode forces upright rotation, swap off, aspect ignored and
+//  - the skin presentation forces upright rotation, swap off, aspect ignored and
 //    integer scaling off, and disables the screen-layout editor.
 //
 
@@ -31,7 +31,7 @@ enum SkinScreenSlot: String, CaseIterable, Equatable {
     case bottom
 }
 
-/// One console screen in skin artwork mode. 0.5.1 beta6: the picture fills the
+/// One console screen in the skin presentation. 0.5.1 beta6: the picture fills the
 /// skin's outputFrame exactly (stretch, DeltaSkin semantics), so placement and
 /// picture are the same rectangle. Kept as two properties because callers and
 /// tests conceptually distinguish "where the skin puts the screen" from "where
@@ -95,7 +95,7 @@ struct SkinScreenPresentation: Equatable {
 
 // MARK: - Presentation rules
 
-/// What skin artwork mode enforces on the screen stage (design 6.7.2 / D5/D9).
+/// What the skin presentation enforces on the screen stage (design 6.7.2 / D5/D9).
 /// The app bridge maps these to the real ScreenRotation / ScreenAspect / settings
 /// values; keeping them as flags here lets the rules be unit tested.
 struct SkinScreenPresentationPolicy: Equatable {
@@ -120,7 +120,7 @@ struct SkinScreenPresentationPolicy: Equatable {
     /// No skin artwork for this direction: the user's settings apply unchanged.
     static let inactive = SkinScreenPresentationPolicy()
 
-    /// The v1 rules while skin artwork drives the screens.
+    /// The v1 rules while the selected skin drives the screens.
     static let skinArtwork = SkinScreenPresentationPolicy(
         forcesUprightRotation: true,
         forcesSwapScreensOff: true,
@@ -191,7 +191,7 @@ struct SkinScreenMode: Equatable {
     }
 }
 
-/// Why the screen-layout editor is unavailable in skin artwork mode.
+/// Why the screen-layout editor is unavailable while a skin supplies the screens.
 enum SkinScreenEditingNotice: Equatable {
     case controlledBySkin(skinName: String?)
 

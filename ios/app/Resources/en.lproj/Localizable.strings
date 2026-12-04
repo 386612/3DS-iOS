@@ -1009,7 +1009,6 @@
 "Bottom screen" = "Bottom screen";
 "Screen layout and screen rotation are controlled by the active skin." = "Screen layout and screen rotation are controlled by the active skin.";
 "Screen layout and screen rotation are controlled by the skin “%@”." = "Screen layout and screen rotation are controlled by the skin “%@”.";
-"Virtual controls follow the skin layout and cannot be edited while skin artwork is on." = "Virtual controls follow the skin layout and cannot be edited while skin artwork is on.";
 
 "In use" = "In use";
 "Skin preview" = "Skin preview";
@@ -1335,3 +1334,4 @@
 "Which phone camera this view uses." = "Which phone camera this view uses.";
 "Not imported (using the built-in character set)." = "Not imported (using the built-in character set).";
 "Use the built-in character set again." = "Use the built-in character set again.";
+"Show virtual controls first, then the default controls can be moved and resized." = "Show virtual controls first, then the default controls can be moved and resized.";
