@@ -782,16 +782,11 @@ final class AppSettings: ObservableObject {
     // MARK: Controller skins (0.3.3; see ControllerSkinIntegration.swift)
 
     /// The imported ManicSkin/DeltaSkin package selected for the portrait
-    /// direction, or nil for the built-in layout. The skin supplies the on-screen
-    /// control geometry; `skinArtworkEnabled` decides whether its artwork and
-    /// screen layout are also drawn.
+    /// direction, or nil for the built-in layout. A selected skin always draws
+    /// its artwork and screen layout (0.5.2 removed the artwork switch).
     @Published var skinPortraitIdentifier: String?
     /// The selected skin for the landscape direction, or nil.
     @Published var skinLandscapeIdentifier: String?
-    /// Draw the selected skin's artwork and its screen rectangles in game. When
-    /// off, the skin only supplies the control geometry (the vector controls are
-    /// still drawn by the app).
-    @Published var skinArtworkEnabled: Bool = true
 
     /// Draw the active skin's item hit frames as green rectangles (QA aid).
     /// info.json debug=true also enables it for that skin.
@@ -1459,7 +1454,10 @@ final class AppSettings: ObservableObject {
         skinLandscapeIdentifier = ControllerSkins.shared.installedSkinExists(storedSkinLandscape)
             ? storedSkinLandscape
             : nil
-        skinArtworkEnabled = Self.bool(defaults, Keys.skinArtworkEnabled, fallback: true)
+        // 0.5.2: the skin artwork switch is gone. Artwork (and the skin's sounds)
+        // always follow the selected skin; delete the old preference so a user
+        // who had turned it off now gets the same behaviour as a fresh install.
+        defaults.removeObject(forKey: "UI.skinArtworkEnabled")
         skinDebugHitFrames = Self.bool(defaults, Keys.skinDebugHitFrames, fallback: false)
     }
 
@@ -1579,7 +1577,6 @@ final class AppSettings: ObservableObject {
         } else {
             defaults.removeObject(forKey: Keys.skinLandscapeIdentifier)
         }
-        defaults.set(skinArtworkEnabled, forKey: Keys.skinArtworkEnabled)
         defaults.set(skinDebugHitFrames, forKey: Keys.skinDebugHitFrames)
         // In-game virtual-control options (per-direction hidden rows since
         // 0.1.6-beta2, global size scales).
@@ -1713,11 +1710,12 @@ final class AppSettings: ObservableObject {
     }
 
     /// Whether the skin's artwork and screen rectangles drive the game view.
+    /// A selected skin always draws its artwork now (0.5.2 removed the switch).
     /// Needs the skin's two screen rectangles: artwork without screens has no
     /// hole to show the picture through, so that skin keeps the user's screen
     /// layout and only supplies the control geometry (design 6.7).
     func isSkinArtworkActive(for orientation: ControlLayoutOrientation) -> Bool {
-        guard skinArtworkEnabled, isSkinActive(for: orientation),
+        guard isSkinActive(for: orientation),
               let identifier = storedSkinIdentifier(for: orientation) else { return false }
         return ControllerSkins.shared.hasScreenLayout(identifier: identifier,
                                                       orientation: orientation)
@@ -2246,11 +2244,11 @@ final class AppSettings: ObservableObject {
         static let controlLayoutPortrait = "UI.controlLayoutPortrait"
         static let controlLayoutLandscape = "UI.controlLayoutLandscape"
         static let customScreenLayout = "UI.customScreenLayout"
-        /// 0.3.3 controller skins: the selected skin per orientation, the
-        /// artwork switch and the one-time hidden-row migration marker.
+        /// 0.3.3 controller skins: the selected skin per orientation and the
+        /// one-time hidden-row migration marker (the artwork switch key was
+        /// removed in 0.5.2 and is cleaned up in load()).
         static let skinPortraitIdentifier = "UI.skinPortraitIdentifier"
         static let skinLandscapeIdentifier = "UI.skinLandscapeIdentifier"
-        static let skinArtworkEnabled = "UI.skinArtworkEnabled"
         static let skinDebugHitFrames = "UI.skinDebugHitFrames"
         static let skinHiddenDefaultsMigrated = "UI.skinHiddenDefaultsMigrated"
         // Keys already used by earlier builds; kept so existing installs keep

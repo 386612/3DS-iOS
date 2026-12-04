@@ -214,10 +214,6 @@ struct GameView: View {
             .onChange(of: settings.portraitScreenLayout) { _ in
                 syncPresentedLayout(isLandscape)
             }
-            .onChange(of: settings.skinArtworkEnabled) { _ in
-                syncPresentedLayout(isLandscape)
-                skinControlsModeDidChange(isLandscape: isLandscape)
-            }
             .onChange(of: settings.skinPortraitIdentifier) { _ in
                 syncPresentedLayout(isLandscape)
                 skinControlsModeDidChange(isLandscape: isLandscape)
@@ -457,7 +453,7 @@ struct GameView: View {
     private func logSkinRendererDiagnostics(isLandscape: Bool) {
         let orientation: ControlLayoutOrientation = isLandscape ? .landscape : .portrait
         let stored = settings.storedSkinIdentifier(for: orientation)
-        guard settings.skinArtworkEnabled || stored != nil else { return }
+        guard stored != nil else { return }
         let stage = presentationStage(isLandscape)
         let selected = stored.flatMap {
             ControllerSkins.shared.selectedSkin(identifier: $0, orientation: orientation)
@@ -473,9 +469,8 @@ struct GameView: View {
             selectedSkin.selection.device.rawValue + "/" + selectedSkin.selection.variant.rawValue
         } ?? "-"
         AppLog.log(
-            "[3ds2apple] skin renderer: direction=%@ artworkSwitch=%@ stored=%@ selected=%@ variant=%@ reportErrors=%@ reportWarnings=%@ stage=%.0fx%.0f layout=%@ screens=%ld translucent=%@ background=%@ active=%@",
+            "[3ds2apple] skin renderer: direction=%@ stored=%@ selected=%@ variant=%@ reportErrors=%@ reportWarnings=%@ stage=%.0fx%.0f layout=%@ screens=%ld translucent=%@ background=%@ active=%@",
             orientation.rawValue,
-            settings.skinArtworkEnabled ? "on" : "off",
             stored ?? "none",
             selected == nil ? "nil" : "ok",
             variant,

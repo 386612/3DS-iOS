@@ -185,35 +185,20 @@ struct VirtualControlsOptionsPage: View {
     }
 
     private var skinCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            card {
-                skinRow
-                rowDivider
-                toggleRow(
-                    L10n.tr("Use skin artwork"),
-                    systemImage: "photo.fill",
-                    tint: tintGreen,
-                    identifier: "virtual-controls-skin-artwork",
-                    isOn: persisted(\.skinArtworkEnabled)
-                )
-                rowDivider
-                toggleRow(
-                    L10n.tr("Show skin hitboxes (debug)"),
-                    systemImage: "rectangle.dashed",
-                    tint: tintTeal,
-                    identifier: "virtual-controls-skin-debug-hitboxes",
-                    isOn: persisted(\.skinDebugHitFrames)
-                )
-                .disabled(!settings.skinArtworkEnabled)
-            }
-            Text(L10n.tr("Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off."))
-                .font(.footnote)
-                .foregroundStyle(secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, rowHorizontalPadding)
+        card {
+            skinRow
+            rowDivider
+            // 0.5.2: a selected skin always draws its artwork (no switch); only
+            // the QA hitbox outline remains configurable.
+            toggleRow(
+                L10n.tr("Show skin hitboxes (debug)"),
+                systemImage: "rectangle.dashed",
+                tint: tintTeal,
+                identifier: "virtual-controls-skin-debug-hitboxes",
+                isOn: persisted(\.skinDebugHitFrames)
+            )
         }
     }
-
     // MARK: - Rows
 
     private var appearanceRow: some View {
