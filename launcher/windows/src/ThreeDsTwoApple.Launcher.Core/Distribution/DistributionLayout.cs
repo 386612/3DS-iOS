@@ -72,6 +72,29 @@ public static class DistributionLayout
         PropertyNameCaseInsensitive = true,
     };
 
+    private static readonly string[] WindowsPayloadMarkers =
+    {
+        "Bin/3ds2apple-pack.exe",
+        "Bin/devpush.exe",
+        "ThirdParty/Impactor/plumesign-windows-x86_64.exe",
+        "ThirdParty/Impactor/Impactor-windows-x86_64-portable.exe",
+    };
+
+    /// <summary>
+    /// True when a distribution directory carries the Windows tool payload. A Linux-hosted
+    /// clean-folder test of a Windows-packaged launcher must treat its Linux-payload check as
+    /// cross-platform (WARN) instead of reporting a false failure.
+    /// </summary>
+    public static bool HasWindowsPayload(string? root)
+    {
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+        {
+            return false;
+        }
+        return WindowsPayloadMarkers.Any(marker => File.Exists(Path.Combine(
+            root, marker.Replace('/', Path.DirectorySeparatorChar))));
+    }
+
     /// <summary>Relative paths a release package must provide; checked by --self-test.</summary>
     public static IReadOnlyList<string> ExpectedRelativePaths { get; } = new[]
     {
