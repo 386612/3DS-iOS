@@ -1092,7 +1092,7 @@ struct OtherSettingsPage: View {
 // MARK: - Graphics
 
 /// Settings -> Graphics (0.5.0-beta1 rework): the internal resolution (auto /
-/// native / 2x...10x), the global texture sampler override, the right-eye
+/// native / 2x...8x), the global texture sampler override, the right-eye
 /// toggle, the Custom textures sub-page and the disk shader cache entry that
 /// moved here from Other.
 ///
@@ -1111,7 +1111,7 @@ struct GraphicsSettingsPage: View {
                 SettingsChoiceRow(
                     title: "Internal resolution",
                     description: "Applies while paused",
-                    choices: RenderResolution.allCases,
+                    choices: RenderResolution.selectableCases,
                     selection: persistedBinding(settings, \.renderResolution),
                     label: { $0.title }
                 )

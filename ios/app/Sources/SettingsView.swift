@@ -178,7 +178,7 @@ struct QuickDisplaySettingsView: View {
                             "Internal resolution",
                             selection: persistedBinding(settings, \.renderResolution)
                         ) {
-                            ForEach(RenderResolution.allCases) { resolution in
+                            ForEach(RenderResolution.selectableCases) { resolution in
                                 Text(resolution.title).tag(resolution)
                             }
                         }

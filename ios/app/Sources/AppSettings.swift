@@ -721,7 +721,7 @@ final class AppSettings: ObservableObject {
     /// arrangements), so the value stays at its default.
     @Published var integerScale: Bool
     /// The internal 3D render resolution (0.5.0-beta1): automatic (screen size),
-    /// native (1x) or 2x...10x. The Metal drawable and the presenter geometry use
+    /// native (1x) or 2x...8x. The Metal drawable and the presenter geometry use
     /// the resolved factor at once; the runtime's internal renderer reads it when
     /// a system loads, so an already loaded game keeps its internal resolution
     /// until the next load.
@@ -959,13 +959,19 @@ final class AppSettings: ObservableObject {
         }
         defaults.removeObject(forKey: Keys.legacyScreenRotation)
         integerScale = Self.bool(defaults, Keys.integerScale, fallback: false)
-        // Internal resolution (0.5.0-beta1): auto/native/2x...10x. Install for
+        // Internal resolution (0.5.0-beta1): auto/native/2x...8x. Install for
         // an older build stored a 1...4 factor (UI.renderScale), or, before
         // that, only a "double resolution" switch; both migrate to the closest
-        // new choice. A fresh install starts on Auto (fit to the screen).
+        // new choice. A fresh install starts on Auto (fit to the screen). Old
+        // x9/x10 values are migrated to x8 (the product cap; 10x risks a device
+        // watchdog panic) and the corrected value is written back.
         if let raw = defaults.string(forKey: Keys.renderResolution),
            let stored = RenderResolution(rawValue: raw) {
-            renderResolution = stored
+            let migrated = stored.migratedForSelection
+            renderResolution = migrated
+            if migrated != stored {
+                defaults.set(migrated.rawValue, forKey: Keys.renderResolution)
+            }
         } else if defaults.object(forKey: Keys.renderScale) != nil {
             switch defaults.integer(forKey: Keys.renderScale) {
             case 2: renderResolution = .x2
@@ -2262,10 +2268,11 @@ final class AppSettings: ObservableObject {
         defaults.string(forKey: key) ?? fallback
     }
 
-    /// Clamps a render scale to the 1...10 both the drawable and the runtime's
-    /// internal 3D renderer accept since 0.5.0-beta1 (patch 0030).
+    /// Clamps a render scale to the product-safe 1...8. The runtime accepts up
+    /// to 10 since patch 0030, but 9x/10x are never applied: 10x can trip the
+    /// system watchdog, so stored x9/x10 settings migrate to x8.
     static func clampRenderScale(_ value: Int) -> Int {
-        min(max(value, 1), 10)
+        min(max(value, 1), RenderResolution.maximumScale)
     }
 
     // MARK: Layout decoding
