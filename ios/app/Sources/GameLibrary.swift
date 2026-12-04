@@ -658,7 +658,7 @@ final class GameLibrary: ObservableObject {
         // matching external dylib exists, synthesize a catalog entry so adding
         // a game does not require rebuilding the IPA.
         var catalogGames = catalog.games
-        var knownTitleIDs = Set(catalogGames.map(\\.titleID))
+        var knownTitleIDs = Set(catalogGames.map(\.titleID))
         for installed in dataByTitle.values where !knownTitleIDs.contains(installed.titleID) {
             if let external = AOTPackageLoader.externalCatalogEntry(for: installed) {
                 catalogGames.append(external)
