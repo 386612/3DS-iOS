@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
 using ThreeDsTwoApple.Launcher.Core.Cheats;
+using ThreeDsTwoApple.Launcher.Core.LauncherAssets;
 using ThreeDsTwoApple.Launcher.Core.LauncherState;
 using ThreeDsTwoApple.Launcher.Core.Localization;
 using ThreeDsTwoApple.Launcher.Core.Models;
@@ -127,6 +128,13 @@ public interface IGameDataPusher
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<string>> VerifyAsync(GamePushPlan plan, string bundleId, string? deviceUdid, CancellationToken cancellationToken);
+
+    /// <summary>Push the launcher-side skin/font inbox (app-global, once per deploy).</summary>
+    Task<LauncherAssetPushOutcome> PushLauncherAssetsAsync(
+        string bundleId,
+        string? deviceUdid,
+        Action<string>? log,
+        CancellationToken cancellationToken) => Task.FromResult(LauncherAssetPushOutcome.Empty);
 }
 
 /// <summary>Concrete <see cref="IGameDataPusher"/> over the existing bridge push service.</summary>
@@ -216,6 +224,27 @@ public sealed class LauncherGameDataPusher : IGameDataPusher
 
     public Task<IReadOnlyList<string>> VerifyAsync(GamePushPlan plan, string bundleId, string? deviceUdid, CancellationToken cancellationToken) =>
         _pushService.VerifyAsync(plan, bundleId, deviceUdid, cancellationToken);
+
+    public async Task<LauncherAssetPushOutcome> PushLauncherAssetsAsync(
+        string bundleId,
+        string? deviceUdid,
+        Action<string>? log,
+        CancellationToken cancellationToken)
+    {
+        var files = LauncherAssetService.BuildPendingPushFiles(_workspace.Root);
+        if (files.Count == 0)
+        {
+            return LauncherAssetPushOutcome.Empty;
+        }
+        var outcome = await _pushService.PushLauncherAssetsAsync(bundleId, deviceUdid, files, log, cancellationToken).ConfigureAwait(false);
+        if (outcome.Success)
+        {
+            // The app auto-imports and deletes the Skin Imports source files; clear the
+            // launcher-side pending inbox so a later deploy does not push them again.
+            LauncherAssetService.RemovePendingSkins(_workspace.Root);
+        }
+        return outcome;
+    }
 
     internal static string DisplayName(LibraryEntry entry)
     {
@@ -782,6 +811,36 @@ public sealed class DeployOrchestrator
             {
                 MarkGame(games, entry.TitleID, game => game with { Pushed = true, Verified = true });
                 log?.Invoke("push: " + LauncherGameDataPusher.DisplayName(entry) + " data is already current; nothing to push");
+            }
+        }
+
+        // --- Step 4b: launcher-side skin/font inbox (app-global, once) -------
+        if (_pusher is not null && !string.IsNullOrWhiteSpace(pushBundleId))
+        {
+            LauncherAssetPushOutcome assetOutcome;
+            try
+            {
+                assetOutcome = await _pusher.PushLauncherAssetsAsync(
+                    pushBundleId, request.DeviceUdid,
+                    line => log?.Invoke("[assets] " + line), cancellationToken).ConfigureAwait(false);
+            }
+            catch (LauncherToolException error)
+            {
+                return Fail(progress, DeployStepKind.Push, error.Code,
+                    "Pushing launcher skin/font imports failed: " + error.Message,
+                    error.Hint ?? "Check USB/unlock/Trust and device bridge, then press Retry. The imports stay in the launcher.", games);
+            }
+            if (!assetOutcome.Success)
+            {
+                return Fail(progress, DeployStepKind.Push, assetOutcome.ErrorCode ?? "asset_push_failed",
+                    "Pushing launcher skin/font imports failed: " + (assetOutcome.ErrorMessage ?? "unknown error"),
+                    "Check USB/unlock/Trust and device bridge, then press Retry. The imports stay in the launcher.", games);
+            }
+            if (assetOutcome.Pushed.Count > 0)
+            {
+                log?.Invoke("push: launcher skin/font imports -> " + string.Join(", ", assetOutcome.Pushed));
+                Report(progress, DeployStepKind.Push, DeployStepStatus.Running,
+                    "Pushed " + assetOutcome.Pushed.Count + " launcher skin/font import(s).", PushEnd);
             }
         }
 

@@ -98,6 +98,11 @@
                       <Separator />
                       <MenuItem Header="{Binding CheatImportLabel}" Command="{Binding ImportCheatsCommand}" />
                       <MenuItem Header="{Binding CheatRemoveLabel}" Command="{Binding RemoveCheatsCommand}" IsVisible="{Binding HasCheats}" />
+                      <Separator />
+                      <MenuItem Header="{Binding SkinImportLabel}" Command="{Binding ImportSkinCommand}" />
+                      <MenuItem Header="{Binding SkinRemoveLabel}" Command="{Binding RemovePendingSkinCommand}" IsVisible="{Binding HasPendingSkin}" />
+                      <MenuItem Header="{Binding FontImportLabel}" Command="{Binding ImportFontCommand}" />
+                      <MenuItem Header="{Binding FontRemoveLabel}" Command="{Binding RemoveFontCommand}" IsVisible="{Binding HasLocalFont}" />
                     </ContextMenu>
                   </Border.ContextMenu>
                   <Grid RowDefinitions="Auto,Auto,Auto">
