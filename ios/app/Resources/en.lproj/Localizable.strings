@@ -1295,3 +1295,4 @@
 "Import cheat file" = "Import cheat file";
 "Requires restarting the game" = "Requires restarting the game";
 "(unnamed)" = "(unnamed)";
+"The game pack failed to load. Quit and reopen the app, then try again." = "The game pack failed to load. Quit and reopen the app, then try again.";

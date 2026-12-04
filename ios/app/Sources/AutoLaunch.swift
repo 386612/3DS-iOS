@@ -152,7 +152,7 @@ enum AutoLaunch {
             diagnosticsLine = "started \(entry.titleID)"
         case .unavailable(let reason):
             diagnosticsLine = "failed (no runnable AOT code for \(entry.titleID))"
-            AutoLaunchState.shared.markFailed(reason.localizedMessage)
+            AutoLaunchState.shared.markFailed(reason.userNoticeMessage)
         }
         AppLog.log(
             "[3ds2apple] auto launch: starting %@ (%@); AOT %@, game data from %@",
