@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/release-v0.5.1-brightgreen" alt="最新版本：v0.5.1"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/release-v0.5.2-brightgreen" alt="最新版本：v0.5.2"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.5.1</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.5.2</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -146,6 +146,7 @@
 - **皮肤美术**——选中的皮肤始终渲染完整外观：皮肤背景绘制在画面周围（普通皮肤按 outputFrame 为两块屏幕挖洞，半透明覆盖皮肤保留自身透明度），游戏画面精确拉伸到该 outputFrame（宽高比不符只报告警告、不修正）；皮肤内的 PDF/PNG 控件美术按普通/按下状态绘制，摇杆 knob 按可见内容移动；ManicEMU 的切换字段（spring、selfRetracting、sound）、十字键方向名与皮肤按键音效都会自动生效。皮肤外观接管游戏画面：选中皮肤会关闭 App 的 **显示虚拟按键** 开关，皮肤未声明的控件没有 App 按钮；皮肤接管外观期间屏幕旋转、上下屏交换与自定义屏幕布局不可用（你的布局设置会保留，未选皮肤时再生效），画面比例与整数缩放被忽略。若要移动或调整默认控件，请先重新打开 **显示虚拟按键**：App 会以居中的默认按键簇显示，再次关闭即恢复自动隐藏。触摸命中使用下屏的 outputFrame。
 - **自备文件、只留在本机**——App 不内置、不下载也不分发任何皮肤。导入的包保存在 App 自己的数据容器内（不参与 iCloud 备份），导入时会完整校验（ZIP 安全性、`info.json` schema、单包 64 MiB / 解压后 128 MiB / 256 个条目的上限，最多安装 50 个皮肤）。列表会标明皮肤覆盖 iPhone / iPad 中的哪些设备；没有对应方向布局的皮肤无法在该方向启用；覆盖在下屏上的皮肤条目不会抢走触屏；不支持或未知的皮肤输入会被忽略并写进导入说明。请确保你拥有所导入皮肤的使用权。
 
+- **皮肤动画、调试框与窗口化**——ManicSkin 的切换控件会播放 spring 动画（selfRetracting 控件只在按住时保持开启），皮肤根目录的 `sound.caf` 在按下时播放；虚拟按键选项页新增皮肤命中框调试开关（默认关闭，`info.json` 的 `debug=true` 也会打开），可叠加显示命中框。iPad 分屏、Slide Over 与 Stage Manager 会优先使用皮肤里的 splitView 表示；皮肤渲染与 App 屏幕预设共用按窗口计算的统一舞台，全屏和分屏窗口内都贴边；皮肤声明的屏幕滤镜在 readback 路径生效（GPU presenter 会记录为不支持）。
 ## 纹理包
 
 右键点击游戏卡片（macOS 上是同一个上下文菜单）即可管理纹理包、游戏更新与 DLC；卡片本身只保留 **构建**、**导出** 与 **移除**。**导入纹理…** 是唯一入口：先选择文件夹或 `.zip`，再交给系统选择器。写入任何内容之前，启动器都会校验来源——文件类型与导入限制、至少一张带有效签名的颜色 PNG、安全的 ZIP 路径以及可解析的 `pack.json`——因此不合规的包会给出明确错误并保留原纹理包。校验通过的包按游戏保存并随游戏数据推送；同一个菜单还提供 **移除纹理包**、**重推纹理** 与 **覆盖率详情**。App 默认加载纹理包，只支持颜色 PNG（DDS/KTX 与 normal map 会被忽略）；HD 放大图会下采样到原纹理尺寸以控制内存，且只有哈希真正匹配的纹理会被替换。纹理包是自己的本地数据：不内置、不下载、不会进入签名 IPA，请只使用你有权使用的纹理包。
@@ -160,7 +161,7 @@
 
 ## 设置、手柄与更新
 
-App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General、System、Camera、Gamepad、皮肤管理、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，并支持原生 push/pop 子页。System 与多数 Graphics/Layout 项在游戏加载时读取，页面会标明「**重新加载游戏后生效**」；摄像头图片从下次加载起生效，实时摄像头则即时更新。
+App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General、System、Camera、Gamepad、皮肤管理、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，并支持原生 push/pop 子页。打开游戏内菜单不再在画面上绘制黑色 dim 遮罩块，只保留透明的点击外部层。System 与多数 Graphics/Layout 项在游戏加载时读取，页面会标明「**重新加载游戏后生效**」；摄像头图片从下次加载起生效，实时摄像头则即时更新。
 
 - **运行速度**——Default 与 Turbo 速度各为 1×–4×；关闭 Run speed limit 或 Turbo limit 即可去掉上限、实现真正无限制速度（过热、电量与静音警告仍会保留）。快进是独立的 1× / 2× / 4× 控件。
 - **更新通道**——按 Stable 或 Beta 通道检查 GitHub 更新，可手动或后台检查（每 24 小时最多一次），有新版本时发送本地通知。
@@ -186,6 +187,8 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 金手指是你自备的 Citra/Azahar 文本文件，不是 App 或启动器内置的内容。App 从 `Documents/Cheats/<TITLEID>.txt` 读取（使用与游戏目录相同的 16 位 title ID），格式与桌面工具一致：一行 `[name]`、可选的 `*citra_enabled` 行，然后是 `XXXXXXXX YYYYYYYY` 代码行。
 
 - **游戏内菜单 → 金手指** 显示当前运行游戏的代码并可在游玩中开关。游戏还没有金手指文件时，页面只显示 **导入金手指文件**：从「文件」App 选择一个 UTF-8 `.txt`，复制到 `Documents/Cheats/<TITLEID>.txt`，代码随即出现并可开关。
+- **启动器导入。** 游戏卡右键菜单也可导入校验后的金手指文件（导入金手指… / 移除金手指）：文件名必须是 `<TITLEID>.txt`，通过与 App 相同的 Citra/Azahar 校验后，部署时推送到 `Documents/Cheats/<TITLEID>.txt`；导入不会自动启用任何代码。
+
 - **不内置数据库。** App 不附带也不下载任何代码，只使用你提供的代码。运行时最多接受 128 条金手指、每文件 256 KiB、每条金手指 1024 行。
 - **只支持数据修改。** 改写游戏自身代码的金手指可能拖慢 AOT 构建或需要关闭；修改游戏数据的代码才是支持场景。使用前请备份存档。
 

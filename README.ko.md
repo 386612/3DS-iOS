@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="라이선스: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/release-v0.5.1-brightgreen" alt="최신 릴리스: v0.5.1"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/release-v0.5.2-brightgreen" alt="최신 릴리스: v0.5.2"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드 수"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 상태"></a>
@@ -31,13 +31,13 @@
 ## 다운로드
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.1/3ds2apple-0.5.1-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub에서 모든 릴리스 보기"></a>
 </p>
 
-<p align="center"><sub><b>최신 안정 버전: v0.5.1</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 버전: v0.5.2</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -149,6 +149,7 @@
 - **스킨 아트워크** — 선택한 스킨은 항상 전체 외형을 렌더링합니다: 스킨 배경이 화면 주위에 그려지고(일반 스킨은 outputFrame에 두 화면 구멍을 내고, 반투명 오버레이 스킨은 자체 알파를 유지), 게임 화면은 해당 outputFrame으로 정확히 늘어나며(종횡비 불일치는 경고만 하고 보정하지 않음), 스킨의 PDF/PNG 컨트롤 아트가 일반/선택 상태로 그려지고 썸스틱 knob은 보이는 내용을 기준으로 이동합니다. ManicEMU 전환 필드(spring, selfRetracting, sound), 십자키 방향 이름, 스킨 버튼 소리도 자동으로 적용됩니다. 스킨 외형이 게임 화면을 소유하며, 스킨을 선택하면 앱의 **가상 컨트롤 표시**가 꺼지고 스킨이 선언하지 않은 컨트롤에는 앱 버튼이 없습니다. 스킨이 외형을 담당하는 동안 화면 회전, 화면 교체, 사용자 지정 화면 레이아웃은 사용할 수 없습니다(레이아웃 설정은 유지되며 스킨 미선택 시 다시 적용). 화면 비율과 정수 배율은 무시됩니다. 기본 컨트롤을 이동·크기 조정하려면 **가상 컨트롤 표시**를 다시 켜세요: 출시 기본 컨트롤이 중앙의 하나의 클러스터로 나타나고, 다시 끄면 자동 숨김으로 돌아갑니다. 터치 판정은 아래 화면의 outputFrame을 사용합니다.
 - **직접 준비한 파일, 이 기기에만** — 앱은 스킨을 포함하지 않고 다운로드나 배포도 하지 않습니다. 가져온 패키지는 앱 자체 데이터 컨테이너(iCloud 백업 제외)에 저장되며 가져올 때 검증됩니다(ZIP 안전성, `info.json` 스키마, 패키지당 64 MiB / 압축 해제 128 MiB / 256개 항목 제한, 최대 스킨 50개). 목록에는 스킨이 지원하는 기기(iPhone / iPad)가 표시되고, 해당 방향 레이아웃이 없는 스킨은 그 방향에서 켤 수 없습니다. 화면을 덮는 스킨 항목은 터치 입력을 가져가지 않으며, 지원되지 않거나 알 수 없는 스킨 입력은 무시되고 가져오기 참고 사항에 표시됩니다. 가져오는 스킨을 사용할 권리가 있는지 확인하세요.
 
+- **스킨 애니메이션, 디버그 프레임, 창 모드** — ManicSkin 스위치 컨트롤은 spring 애니메이션을 재생하고(selfRetracting은 누르는 동안에만 켜짐), 스킨 루트의 `sound.caf`를 누를 때 재생합니다. 가상 컨트롤 옵션에는 스킨 히트 프레임 디버그 스위치(기본 꺼짐, `info.json`의 `debug=true`로도 켜짐)가 있어 항목 히트 프레임을 겹쳐 표시합니다. iPad Split View, Slide Over, Stage Manager는 스킨의 splitView 표현을 우선 사용하고, 스킨 렌더링과 앱 화면 프리셋은 창 크기 기준의 공통 스테이지를 공유해 전체 화면과 분할 창 모두 가장자리까지 표시합니다. 스킨이 선언한 화면 필터는 readback 렌더링 경로에서 적용됩니다(GPU presenter는 미지원으로 기록).
 ## 텍스처 팩
 
 라이브러리 카드를 마우스 오른쪽 버튼으로 클릭(macOS도 같은 컨텍스트 메뉴)하면 텍스처 팩, 게임 업데이트, DLC 작업을 열 수 있습니다. 카드 자체에는 **빌드**, **내보내기**, **제거**만 남습니다. **텍스처 가져오기…**가 유일한 진입점이며 폴더 또는 `.zip`을 고른 뒤 네이티브 선택기를 사용합니다. 쓰기 전에 런처가 소스를 검증합니다——파일 형식과 가져오기 제한, 유효한 서명이 있는 색상 PNG 최소 1장, 안전한 ZIP 경로, 파싱 가능한 `pack.json`——실패하면 명확한 오류를 표시하고 이전 팩을 유지합니다. 검증된 팩은 게임별로 저장되어 게임 데이터와 함께 푸시되며, 같은 메뉴에서 **텍스처 팩 제거**, **텍스처 다시 푸시**, **커버리지 세부 정보**도 사용할 수 있습니다. 앱은 기본적으로 팩을 로드하며 색상 PNG만 지원합니다(DDS/KTX와 normal map은 무시). HD 그림은 원래 텍스처 크기로 다운샘플되고 해시가 일치하는 텍스처만 교체됩니다. 팩은 사용자 자신의 로컬 데이터입니다. 포함되거나 다운로드되지 않으며 서명된 IPA에도 들어가지 않습니다. 사용 권리가 있는 팩만 사용하세요.
@@ -163,7 +164,7 @@
 
 ## 설정, 게임패드, 업데이트
 
-앱의 **Settings** 페이지는 iOS 26/27 inset-grouped 언어——General, System, Camera, Gamepad, 스킨 관리, Graphics, Layout, Sound, Debug, Other——를 사용하며 각 항목에 두 줄 설명이 있습니다. 게임 내 메뉴도 같은 언어로 만들어지고 네이티브 push/pop 하위 페이지를 지원합니다. System과 대부분의 Graphics/Layout 항목은 게임 로드 시 읽히며 페이지에 **게임을 다시 로드하면 적용됩니다**가 표시됩니다. 카메라 사진은 다음 로드부터 적용되고, 라이브 카메라는 실시간으로 갱신됩니다.
+앱의 **Settings** 페이지는 iOS 26/27 inset-grouped 언어——General, System, Camera, Gamepad, 스킨 관리, Graphics, Layout, Sound, Debug, Other——를 사용하며 각 항목에 두 줄 설명이 있습니다. 게임 내 메뉴도 같은 언어로 만들어지고 네이티브 push/pop 하위 페이지를 지원합니다. 게임 내 메뉴를 열어도 화면 위에 검은 dim 블록을 그리지 않고 투명한 바깥 탭 레이어만 남깁니다. System과 대부분의 Graphics/Layout 항목은 게임 로드 시 읽히며 페이지에 **게임을 다시 로드하면 적용됩니다**가 표시됩니다. 카메라 사진은 다음 로드부터 적용되고, 라이브 카메라는 실시간으로 갱신됩니다.
 
 - **실행 속도** — Default와 Turbo 속도는 각각 1×–4×이며, Run speed limit 또는 Turbo limit을 끄면 상한이 사라져 진짜 무제한 속도가 됩니다(발열·배터리·음소거 경고는 유지). 빨리 감기는 별도의 1× / 2× / 4× 컨트롤입니다.
 - **업데이트 채널** — Stable 또는 Beta 채널로 GitHub를 확인하며, 수동 또는 백그라운드(24시간에 최대 1회)로 확인하고 새 릴리스가 있으면 로컬 알림을 보냅니다.
@@ -190,6 +191,8 @@
 치트 코드는 직접 준비하는 Citra/Azahar 텍스트 파일이며 앱이나 런처가 포함하는 것이 아닙니다. 앱은 `Documents/Cheats/<TITLEID>.txt`(게임 폴더와 같은 16자리 타이틀 ID)에서 데스크톱 도구와 같은 형식——`[name]` 줄, 선택적 `*citra_enabled` 줄, 그 뒤 `XXXXXXXX YYYYYYYY` 코드 줄——으로 읽습니다.
 
 - **게임 내 메뉴 → 치트**는 실행 중인 게임의 코드를 보여 주고 플레이 중 켜고 끌 수 있습니다. 아직 치트 파일이 없으면 페이지에는 **치트 파일 가져오기**만 표시됩니다: 파일 앱에서 UTF-8 `.txt`를 선택하면 `Documents/Cheats/<TITLEID>.txt`로 복사되고 코드가 나타나 전환할 수 있습니다.
+- **런처 가져오기.** 게임 카드 우클릭 메뉴에서도 검증된 치트 파일을 가져올 수 있습니다(치트 가져오기… / 치트 제거). 파일 이름은 `<TITLEID>.txt`여야 하며 앱과 같은 Citra/Azahar 검증을 통과한 뒤 배포 시 `Documents/Cheats/<TITLEID>.txt`로 기록됩니다. 가져와도 코드가 자동으로 켜지지 않습니다.
+
 - **데이터베이스를 포함하지 않습니다.** 앱은 코드를 포함하거나 내려받지 않으며 직접 준비한 코드만 사용합니다. 런타임은 최대 128개 치트, 파일당 256 KiB, 치트당 1024줄을 허용합니다.
 - **데이터 패치만.** 게임 자체 코드를 바꾸는 치트는 AOT 빌드를 느리게 하거나 꺼야 할 수 있습니다. 게임 데이터를 바꾸는 코드가 지원 대상입니다. 사용 전에 세이브를 백업하세요.
 
