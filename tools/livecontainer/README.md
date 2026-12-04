@@ -34,9 +34,11 @@ The build is arm64 for iOS 16.0+ and has no third-party dependencies.
    filename must be `GamePack-<16-digit-TITLEID>.dylib`.
 5. In LiveContainer's Tweak list, switch each GamePack file **off**. This
    renames it to `.dylib.disabled`, preventing TweakLoader from loading it as
-   an ordinary tweak. LiveContainer still signs disabled dylibs in that folder;
-   GamePackLoader opens the file on demand by its full path.
-6. Fully quit and reopen 3ds2apple through LiveContainer.
+   an ordinary tweak.
+6. Use LiveContainer's **Sign** action for the app-specific Tweak folder so
+   both enabled and disabled dylibs are signed. If the Sign action is absent,
+   configure a signing certificate in LiveContainer first.
+7. Fully quit and reopen 3ds2apple through LiveContainer.
 
 Expected layout:
 
