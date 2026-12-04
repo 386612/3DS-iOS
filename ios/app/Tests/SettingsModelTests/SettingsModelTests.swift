@@ -673,181 +673,14 @@ func runSystemProfileTests() {
     }
 }
 
-// MARK: - Shared font (0.5.0 final)
+// MARK: - Shared font (0.5.2: built-in character set only)
 
 func runSharedFontTests() {
-    tests.test("the shared font env and resource names are stable") {
-        tests.expectEqual(SharedFontSupport.environmentKey, "ZAKURO_SHARED_FONT")
-        tests.expectEqual(SharedFontSupport.cjkEnvironmentKey, "ZAKURO_SHARED_FONT_CJK")
-        tests.expectEqual(SharedFontSupport.languageEnvironmentKey, "ZAKURO_SHARED_FONT_LANG")
-        tests.expectEqual(SharedFontSupport.resourceName, "NotoSansJP-Regular-subset")
-        tests.expectEqual(SharedFontSupport.simplifiedChineseResourceName,
-                          "NotoSansSC-Regular-subset")
-        tests.expectEqual(SharedFontSupport.resourceExtension, "otf")
+    tests.test("the only shared-font environment is the user block") {
+        tests.expectEqual(SharedFontSupport.blockEnvironmentKey, "ZAKURO_SHARED_FONT_BLOCK")
     }
 
-    tests.test("the Japanese language maps to the JP path and jp lang") {
-        let configuration = SharedFontSupport.configuration(
-            language: .japanese,
-            japanesePath: "/app/jp.otf",
-            simplifiedChinesePath: "/app/sc.otf"
-        )
-        tests.expectEqual(configuration.effective, .japanese)
-        tests.expectEqual(configuration.commands, [
-            .set(key: SharedFontSupport.environmentKey, value: "/app/jp.otf"),
-            .set(key: SharedFontSupport.languageEnvironmentKey,
-                 value: SharedFontLanguage.japanese.rawValue),
-            .unset(key: SharedFontSupport.cjkEnvironmentKey),
-        ])
-        tests.expect(configuration.warnings.isEmpty, "no warnings for jp")
-    }
-
-    tests.test("the Simplified Chinese language sets the CJK path and sc lang") {
-        let configuration = SharedFontSupport.configuration(
-            language: .simplifiedChinese,
-            japanesePath: "/app/jp.otf",
-            simplifiedChinesePath: "/app/sc.otf"
-        )
-        tests.expectEqual(configuration.effective, .simplifiedChinese)
-        tests.expectEqual(configuration.commands, [
-            .set(key: SharedFontSupport.cjkEnvironmentKey, value: "/app/sc.otf"),
-            .set(key: SharedFontSupport.environmentKey, value: "/app/jp.otf"),
-            .set(key: SharedFontSupport.languageEnvironmentKey,
-                 value: SharedFontLanguage.simplifiedChinese.rawValue),
-        ])
-        tests.expect(configuration.warnings.isEmpty, "no warnings for sc")
-    }
-
-    tests.test("a missing SC font falls back to Japanese with a warning") {
-        let configuration = SharedFontSupport.configuration(
-            language: .simplifiedChinese,
-            japanesePath: "/app/jp.otf",
-            simplifiedChinesePath: nil
-        )
-        tests.expectEqual(configuration.requested, .simplifiedChinese)
-        tests.expectEqual(configuration.effective, .japanese)
-        tests.expectEqual(configuration.commands, [
-            .set(key: SharedFontSupport.environmentKey, value: "/app/jp.otf"),
-            .set(key: SharedFontSupport.languageEnvironmentKey,
-                 value: SharedFontLanguage.japanese.rawValue),
-            .unset(key: SharedFontSupport.cjkEnvironmentKey),
-        ])
-        tests.expectEqual(configuration.warnings.count, 1)
-        tests.expect(configuration.warnings.first?.contains("falling back") == true,
-                     configuration.warnings.joined(separator: "; "))
-    }
-
-    tests.test("a missing JP font warns but keeps the SC font usable") {
-        let configuration = SharedFontSupport.configuration(
-            language: .simplifiedChinese,
-            japanesePath: nil,
-            simplifiedChinesePath: "/app/sc.otf"
-        )
-        tests.expectEqual(configuration.effective, .simplifiedChinese)
-        tests.expectEqual(configuration.commands, [
-            .set(key: SharedFontSupport.cjkEnvironmentKey, value: "/app/sc.otf"),
-            .set(key: SharedFontSupport.languageEnvironmentKey,
-                 value: SharedFontLanguage.simplifiedChinese.rawValue),
-        ])
-        tests.expectEqual(configuration.warnings.count, 1)
-    }
-
-    tests.test("diagnostics report the language and both font paths") {
-        let missing = SharedFontSupport.diagnosticsLine(
-            language: .japanese,
-            japanesePath: nil,
-            simplifiedChinesePath: nil,
-            environment: [:]
-        )
-        tests.expect(missing.contains("shared_font_lang=jp"), missing)
-        tests.expect(missing.contains("effective=jp"), missing)
-        tests.expect(missing.contains("jp=missing"), missing)
-        tests.expect(missing.contains("sc=missing"), missing)
-
-        let applied = SharedFontSupport.diagnosticsLine(
-            language: .simplifiedChinese,
-            japanesePath: "/app/jp.otf",
-            simplifiedChinesePath: "/app/sc.otf",
-            environment: [
-                SharedFontSupport.environmentKey: "/app/jp.otf",
-                SharedFontSupport.cjkEnvironmentKey: "/app/sc.otf",
-                SharedFontSupport.languageEnvironmentKey: "sc",
-            ]
-        )
-        tests.expect(applied.contains("shared_font_lang=sc"), applied)
-        tests.expect(applied.contains("effective=sc"), applied)
-        tests.expect(applied.contains("jp=applied:/app/jp.otf"), applied)
-        tests.expect(applied.contains("sc=applied:/app/sc.otf"), applied)
-
-        let notApplied = SharedFontSupport.diagnosticsLine(
-            language: .japanese,
-            japanesePath: "/app/jp.otf",
-            simplifiedChinesePath: "/app/sc.otf",
-            environment: [:]
-        )
-        tests.expect(notApplied.contains("not applied:/app/jp.otf"), notApplied)
-    }
-
-    tests.test("the shared font language cases and defaults are stable") {
-        tests.expectEqual(SharedFontLanguage.allCases,
-                          [.automatic, .japanese, .simplifiedChinese])
-        tests.expectEqual(SharedFontLanguage.automatic.rawValue, "auto")
-        tests.expectEqual(SharedFontLanguage.japanese.rawValue, "jp")
-        tests.expectEqual(SharedFontLanguage.simplifiedChinese.rawValue, "sc")
-        for language in SharedFontLanguage.allCases {
-            tests.expect(!language.title.isEmpty, "title for \(language.rawValue)")
-            tests.expect(!language.detail.isEmpty, "detail for \(language.rawValue)")
-        }
-    }
-
-    tests.test("automatic follows the first system language") {
-        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["zh-Hans-CN"]),
-                          .simplifiedChinese)
-        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["zh-Hant-TW"]),
-                          .simplifiedChinese)
-        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["ja-JP"]),
-                          .japanese)
-        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: ["en-US"]),
-                          .japanese)
-        tests.expectEqual(SharedFontLanguage.automatic.resolved(systemLanguageIdentifiers: []),
-                          .japanese)
-        tests.expectEqual(SharedFontLanguage.japanese.resolved(systemLanguageIdentifiers: ["zh-Hans"]),
-                          .japanese)
-        tests.expectEqual(SharedFontLanguage.simplifiedChinese.resolved(systemLanguageIdentifiers: ["ja-JP"]),
-                          .simplifiedChinese)
-    }
-
-    tests.test("an automatic configuration resolves to the system language") {
-        let chinese = SharedFontSupport.configuration(
-            language: .automatic,
-            japanesePath: "/app/jp.otf",
-            simplifiedChinesePath: "/app/sc.otf",
-            systemLanguageIdentifiers: ["zh-Hans"]
-        )
-        tests.expectEqual(chinese.requested, .simplifiedChinese)
-        tests.expectEqual(chinese.effective, .simplifiedChinese)
-        tests.expectEqual(chinese.commands, [
-            .set(key: SharedFontSupport.cjkEnvironmentKey, value: "/app/sc.otf"),
-            .set(key: SharedFontSupport.environmentKey, value: "/app/jp.otf"),
-            .set(key: SharedFontSupport.languageEnvironmentKey,
-                 value: SharedFontLanguage.simplifiedChinese.rawValue),
-        ])
-        let japanese = SharedFontSupport.configuration(
-            language: .automatic,
-            japanesePath: "/app/jp.otf",
-            simplifiedChinesePath: "/app/sc.otf",
-            systemLanguageIdentifiers: ["en-US"]
-        )
-        tests.expectEqual(japanese.effective, .japanese)
-        tests.expectEqual(japanese.commands, [
-            .set(key: SharedFontSupport.environmentKey, value: "/app/jp.otf"),
-            .set(key: SharedFontSupport.languageEnvironmentKey,
-                 value: SharedFontLanguage.japanese.rawValue),
-            .unset(key: SharedFontSupport.cjkEnvironmentKey),
-        ])
-    }
-
-    tests.test("the console font block env is off by default and applies when enabled") {
+    tests.test("the user block is unset unless a valid path is enabled") {
         let off = SharedFontSupport.consoleFontBlockPlan(enabled: false, path: "/app/shared_font.bin")
         tests.expectEqual(off.commands, [.unset(key: SharedFontSupport.blockEnvironmentKey)])
         tests.expect(off.warnings.isEmpty, "off has no warning")
@@ -856,25 +689,41 @@ func runSharedFontTests() {
         tests.expectEqual(on.commands, [
             .set(key: SharedFontSupport.blockEnvironmentKey, value: "/app/shared_font.bin"),
         ])
-        tests.expect(on.warnings.isEmpty, "an existing file has no warning")
-    }
+        tests.expect(on.warnings.isEmpty, "a valid file has no warning")
 
-    tests.test("an enabled console font block without a file warns and falls back") {
         let missing = SharedFontSupport.consoleFontBlockPlan(enabled: true, path: nil)
         tests.expectEqual(missing.commands, [.unset(key: SharedFontSupport.blockEnvironmentKey)])
         tests.expectEqual(missing.warnings.count, 1)
-        tests.expect(missing.warnings.first?.contains("bundled shared font") == true,
-                     missing.warnings.joined(separator: "; "))
     }
 
-    tests.test("a build without the font resources keeps the fallback and does not crash") {
-        // The host test executable has no Resources: the lookups are nil, the
-        // configuration warns and no setenv call is attempted for the fonts.
-        tests.expectNil(SharedFontSupport.bundledFontPath(bundle: .main))
-        tests.expectNil(SharedFontSupport.bundledFontPath(for: .simplifiedChinese, bundle: .main))
-        let configuration = SharedFontSupport.configure(language: .japanese, bundle: .main)
-        tests.expectNil(configuration.japanesePath)
-        tests.expectEqual(configuration.warnings.count, 1)
+    tests.test("configure applies only the user block command") {
+        let configuration = SharedFontSupport.configure(
+            consoleFontBlockPath: "/app/shared_font.bin",
+            consoleFontBlockEnabled: true
+        )
+        tests.expectEqual(configuration.commands, [
+            .set(key: SharedFontSupport.blockEnvironmentKey, value: "/app/shared_font.bin"),
+        ])
+        tests.expectEqual(configuration.consoleFontBlockPath, "/app/shared_font.bin")
+        tests.expect(configuration.consoleFontBlockEnabled, "block enabled")
+        tests.expect(configuration.warnings.isEmpty, "no warnings")
+        for command in configuration.commands {
+            if case .set(let key, _) = command {
+                tests.expectEqual(key, SharedFontSupport.blockEnvironmentKey)
+            }
+        }
+    }
+
+    tests.test("diagnostics report the built-in character set and block state") {
+        let off = SharedFontSupport.diagnosticsLine(environment: [:])
+        tests.expect(off.contains("shared_font=builtin"), off)
+        tests.expect(off.contains("shared_font_block=unset"), off)
+
+        let on = SharedFontSupport.diagnosticsLine(environment: [
+            SharedFontSupport.blockEnvironmentKey: "/app/shared_font.bin",
+        ])
+        tests.expect(on.contains("shared_font=builtin"), on)
+        tests.expect(on.contains("shared_font_block=applied:/app/shared_font.bin"), on)
     }
 }
 
