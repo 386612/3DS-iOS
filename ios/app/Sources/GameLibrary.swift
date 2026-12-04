@@ -4,18 +4,19 @@
 //
 //  The app's game library. A game has two halves:
 //
-//  - the AOT code (FrameWorks/GamePack-<TITLEID>.dylib) and its catalog entry
-//    are part of the signed IPA, written by the desktop launcher when it builds
-//    the app (adding a game = rebuild + reinstall the shell);
+//  - AOT code is either a signed app-bundle GamePack listed in GameCatalog.json
+//    or a per-title GamePack in LiveContainer's app-specific Tweak folder;
+//  - the game data (the user's decrypted ROM + GameInfo.json) is pushed into
+//    Documents/Games/<TITLEID>/ after the install and stays there across app
+//    updates. LiveContainer entries are synthesized from this manifest.
 //  - the game data (the user's decrypted ROM + GameInfo.json) is pushed into
 //    Documents/Games/<TITLEID>/ after the install and stays there across app
 //    updates.
 //
-//  This type reads the bundle's GameCatalog.json for the game list, joins each
-//  entry with the pushed game data found by InstalledGame.swift, and publishes
-//  one card per game: AOT (ready), Checking (verifying the ROM hash), Data
-//  missing (launcher push not done yet) or Error (broken push). A fresh shell
-//  with an empty catalog simply shows the launcher empty state.
+//  This type reads the bundle catalog, discovers external LiveContainer packs,
+//  joins entries with the pushed game data found by InstalledGame.swift, and
+//  publishes one card per game: AOT (ready), Checking (verifying the ROM hash),
+//  Data missing or Error (broken push).
 //
 //  The device state is Documents/Library/playHistory.json (title id -> last
 //  played time), Documents/Library/removedGames.json (titles the user deleted
