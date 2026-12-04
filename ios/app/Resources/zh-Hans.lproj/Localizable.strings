@@ -1300,5 +1300,5 @@
 "Use the built-in character set again." = "重新使用内置字符集。";
 "Show virtual controls first, then the default controls can be moved and resized." = "先打开“显示虚拟控制器”，再移动/缩放默认按钮。";
 "Import cheat file" = "导入金手指文件";
-"Requires restart" = "需重启生效";
+"Requires restarting the game" = "需重启游戏生效";
 "(unnamed)" = "（未命名）";

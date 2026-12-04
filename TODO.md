@@ -59,3 +59,8 @@
 - [x] ios-ui task-144（已合并）：皮肤 artwork 过期提示/注释改为“先打开切换控制再编辑默认按钮”
 - [ ] 0.5.2 beta 构建/QA 验收（等预检 + qa 矩阵结果）
 
+
+
+## 0.5.3 候选
+
+- **内部分辨率即时生效（方案 A）**：运行中动态重建 render target/pipeline（保留 emulation 状态），实现设置后无需重启游戏；先由 gpu 做 1 天可行性/风险评估（Vulkan/MoltenVK 纹理/framebuffer/pipeline/深度缓冲重建与首帧卡顿），确认工作量后再排期。0.5.2 保持「需重启游戏生效」。
