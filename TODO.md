@@ -49,6 +49,7 @@
 
 - [x] 最终 shell 8ff8f323…（7,888,376 B，Info 0.5.2/1/0.5.2）；三资产 Win 154,927,115 / mac 6,574,741 / Linux 205,628,446；verify 34/0/0
 - [x] 文档/站点/媒体包 0.5.2 已填最终数字；release notes release-notes-0.5.2.md；Pages 部署中
+- [x] 最终 UI-final shell 012958e2…（7,901,111 B）/ 三资产 154,944,643 / 6,574,756 / 205,644,367；verify 34/0/0；qa final2 无 FAIL；Pages/CI success
 - [ ] **等用户批准 tag v0.5.2 + GitHub Release + 上传三资产**；批准后清理 v0.5.1/旧证据并更新发布记录
 
 - [in_progress] qa task-133：兼容性矩阵 5/11（4 PASS 短测 + KBR FAIL long-run）；其余 6 款待续建 GamePack
