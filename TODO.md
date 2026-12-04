@@ -45,7 +45,11 @@
 - [x] 字体文档/许可残留清理（task-136，docs，已合并）：NOTICE/THIRD_PARTY/licenses/docs/media-kit；App 本地化过期键交 ios-ui task-137
 - [x] 游戏内菜单黑块删除（task-132，已合并）：去掉菜单上滑时背景 dim 层，保留点按外部关闭
 
-## 0.5.2（Plan A，质量优先；下个发布版本）
+## 0.5.2（发布物已就绪，待批准 tag/Release）
+
+- [x] 最终 shell 8ff8f323…（7,888,376 B，Info 0.5.2/1/0.5.2）；三资产 Win 154,927,115 / mac 6,574,741 / Linux 205,628,446；verify 34/0/0
+- [x] 文档/站点/媒体包 0.5.2 已填最终数字；release notes release-notes-0.5.2.md；Pages 部署中
+- [ ] **等用户批准 tag v0.5.2 + GitHub Release + 上传三资产**；批准后清理 v0.5.1/旧证据并更新发布记录
 
 - [in_progress] qa task-133：兼容性矩阵 5/11（4 PASS 短测 + KBR FAIL long-run）；其余 6 款待续建 GamePack
 - [x] qa task-142（完成）：第二款 title-A 稳定 61fps → KBR 特有；相机/锁屏/HUD/GPU/audio/内存/AOT 排除
