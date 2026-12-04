@@ -1083,7 +1083,7 @@
 "Auto (screen size)" = "自动（屏幕大小）";
 "Native (400×240)" = "原生（400×240）";
 "%ld× (%ld×%ld)" = "%ld 倍（%ld×%ld）";
-"Very heavy on performance and memory. Expect a much lower frame rate." = "非常耗性能与内存，帧率会明显下降。";
+"Very heavy on performance and memory; 8× is the highest. Expect a much lower frame rate." = "性能与内存开销很大；最高 8×，帧率会明显降低。";
 "Internal resolution" = "内部分辨率";
 "Whole-pixel scaling for the picture; presets only." = "画面按整数倍缩放；仅预设布局。";
 "Disable right eye rendering" = "禁用右眼渲染";
@@ -1234,7 +1234,7 @@
 "Controls toggled off are not drawn or touchable; the D-pad toggles as one group." = "关闭的控件不显示也不响应触摸；十字键作为一个整体切换。";
 "Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art." = "最近邻过滤：锐利、块状像素。适合像素风游戏。";
 "Linear filtering: smoother texels. Helps harsh-looking textures." = "线性过滤：更平滑的纹理。可改善生硬的纹理。";
-"Fits the 3DS picture at the largest whole scale the screen can show." = "以屏幕能显示的最大整数倍适配 3DS 画面。";
+"Fits the 3DS picture at the largest whole scale the screen can show (up to 8×)." = "让 3DS 画面以屏幕能显示的最大整数倍适配（最高 8×）。";
 "Sharper but costs GPU time; applies after reloading the game." = "更清晰但更耗 GPU；重新加载游戏后生效。";
 "The shipped arrangement: small screen at the lower right." = "默认布局：小屏位于右下角。";
 "The cameras see the chosen picture; applies after reloading the game." = "摄像头显示所选图片；重新加载游戏后生效。";

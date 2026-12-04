@@ -525,12 +525,14 @@ enum TextureSampling: Int, CaseIterable, Identifiable {
 // MARK: - Internal resolution
 
 /// The internal 3D render resolution (Settings -> Graphics), the value
-/// zk_set_render_scale() takes. The runtime accepts 1...10 since patch 0030.
+/// zk_set_render_scale() takes. The runtime accepts 1...10 since patch 0030, but
+/// the product exposes and applies at most 8x: 9x/10x remain only so old stored
+/// values can be migrated safely to 8x.
 ///
 /// Auto fits the console's 400x240 screens to the device: the largest whole
-/// multiplier whose output still fits the screen in pixels, clamped to 1...10
+/// multiplier whose output still fits the screen in pixels, clamped to 1...8
 /// and recomputed when the device turns. Native is the console's own 400x240
-/// (1x); 2x...10x multiply both axes.
+/// (1x); 2x...8x are the selectable multipliers (9x/10x are migration-only).
 enum RenderResolution: String, CaseIterable, Identifiable {
     case auto
     case native
@@ -545,6 +547,30 @@ enum RenderResolution: String, CaseIterable, Identifiable {
     case x10
 
     var id: String { rawValue }
+
+    /// Product-safe maximum. 9x/10x remain in the enum only so stored values
+    /// from older builds can be migrated to 8x; they are never offered.
+    static let maximumScale = 8
+
+    /// The choices the Settings pickers can show: auto/native/2x...8x.
+    static let selectableCases: [RenderResolution] = [
+        .auto, .native, .x2, .x3, .x4, .x5, .x6, .x7, .x8,
+    ]
+
+    /// Maps a stored value to the choice a current build may use. Old x9/x10
+    /// settings become x8; everything else is unchanged.
+    var migratedForSelection: RenderResolution {
+        switch self {
+        case .x9, .x10: return .x8
+        default: return self
+        }
+    }
+
+    /// Decodes a stored raw value and migrates x9/x10 to x8. Used by
+    /// AppSettings.init; also host-testable.
+    static func migratingStoredValue(_ raw: String) -> RenderResolution? {
+        RenderResolution(rawValue: raw)?.migratedForSelection
+    }
 
     /// The whole multiplier, nil for automatic.
     var multiplier: Int? {
@@ -581,26 +607,30 @@ enum RenderResolution: String, CaseIterable, Identifiable {
 
     var detail: String {
         if self == .auto {
-            return L10n.tr("Fits the 3DS picture at the largest whole scale the screen can show.")
+            return L10n.tr("Fits the 3DS picture at the largest whole scale the screen can show (up to 8×).")
         }
         if isVeryDemanding {
-            return L10n.tr("Very heavy on performance and memory. Expect a much lower frame rate.")
+            return L10n.tr("Very heavy on performance and memory; 8× is the highest. Expect a much lower frame rate.")
         }
         return L10n.tr("Sharper but costs GPU time; applies after reloading the game.")
     }
 
     /// The automatic choice: floor(min(width / 400, height / 240)), clamped to
-    /// the runtime's 1...10. Width/height are the current presentation's screen
-    /// pixels, so the value follows the device orientation.
+    /// the product-safe 1...8. Width/height are the current presentation's
+    /// screen pixels, so the value follows the device orientation.
     static func autoScale(screenWidth: Int, screenHeight: Int) -> Int {
         let horizontal = max(screenWidth, 1) / 400
         let vertical = max(screenHeight, 1) / 240
-        return min(max(min(horizontal, vertical), 1), 10)
+        return min(max(min(horizontal, vertical), 1), maximumScale)
     }
 
-    /// The scale this choice asks for right now (1...10).
+    /// The scale this choice asks for right now (1...8). An explicit 9x/10x
+    /// stored value is clamped even if it somehow reaches this method without
+    /// the init migration.
     func effectiveScale(screenWidth: Int, screenHeight: Int) -> Int {
-        multiplier ?? Self.autoScale(screenWidth: screenWidth, screenHeight: screenHeight)
+        let requested = multiplier ?? Self.autoScale(screenWidth: screenWidth,
+                                                    screenHeight: screenHeight)
+        return min(max(requested, 1), Self.maximumScale)
     }
 }
 

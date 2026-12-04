@@ -1389,9 +1389,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     /// already loaded keeps its internal resolution until it is reloaded or
     /// restarted (see zk_set_render_scale in ios/ZakuroBridge.h).
     func applyRenderScale(_ scale: CGFloat) {
-        // 0.5.0-beta1: patch 0030 raised the runtime's render scale to 10; the
-        // Settings page offers auto/native/2x...10x.
-        let factor = min(max(Int(scale.rounded()), 1), 10)
+        // 0.5.0-beta1: patch 0030 raised the runtime's render scale to 10, but
+        // the product caps at 8x (10x can trip the system watchdog); old 9x/10x
+        // settings are migrated before they reach this path.
+        let factor = min(max(Int(scale.rounded()), 1), RenderResolution.maximumScale)
         requestedRenderScale = CGFloat(factor)
         // A diagnostic profile can ask the internal 3D renderer for another
         // factor than the drawable's (the 2x3x profile draws the 3D at 2x and
@@ -1399,7 +1400,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // release build has no such variable and uses the setting for both.
         var internalScale = factor
         if let override = MoltenVKTuning.diagnosticRenderScale {
-            internalScale = min(max(override, 1), 10)
+            internalScale = min(max(override, 1), RenderResolution.maximumScale)
         }
         // A-reduced: the Settings menu is opened from the in-game pause, so a
         // loaded system can rebuild its internal renderer right there. If the

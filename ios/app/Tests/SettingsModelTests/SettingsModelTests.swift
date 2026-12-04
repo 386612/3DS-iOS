@@ -221,12 +221,29 @@ func runTextureSamplingTests() {
 // MARK: - Render resolution
 
 func runRenderResolutionTests() {
-    tests.test("the resolution choices are auto, native and 2x...10x") {
+    tests.test("the picker offers auto, native and 2x...8x") {
         tests.expectEqual(RenderResolution.allCases.count, 11)
+        tests.expectEqual(RenderResolution.selectableCases, [
+            .auto, .native, .x2, .x3, .x4, .x5, .x6, .x7, .x8,
+        ])
+        tests.expect(!RenderResolution.selectableCases.contains(.x9), "9x is hidden")
+        tests.expect(!RenderResolution.selectableCases.contains(.x10), "10x is hidden")
         tests.expectEqual(RenderResolution.auto.multiplier == nil, true)
         tests.expectEqual(RenderResolution.native.multiplier, 1)
         tests.expectEqual(RenderResolution.x2.multiplier, 2)
+        tests.expectEqual(RenderResolution.x8.multiplier, 8)
+        // Kept for decoding old stored values only.
         tests.expectEqual(RenderResolution.x10.multiplier, 10)
+        tests.expectEqual(RenderResolution.maximumScale, 8)
+    }
+
+    tests.test("old 9x/10x stored values migrate to 8x") {
+        tests.expectEqual(RenderResolution.migratingStoredValue("x9"), .x8)
+        tests.expectEqual(RenderResolution.migratingStoredValue("x10"), .x8)
+        tests.expectEqual(RenderResolution.migratingStoredValue("x8"), .x8)
+        tests.expectEqual(RenderResolution.migratingStoredValue("auto"), .auto)
+        tests.expect(RenderResolution.migratingStoredValue("garbage") == nil,
+                     "unknown stored values are ignored")
     }
 
     tests.test("automatic scale fits whole multiples of 400x240 into the screen") {
@@ -239,8 +256,8 @@ func runRenderResolutionTests() {
         // Tiny screens never go below 1x.
         tests.expectEqual(RenderResolution.autoScale(screenWidth: 400, screenHeight: 240), 1)
         tests.expectEqual(RenderResolution.autoScale(screenWidth: 0, screenHeight: 0), 1)
-        // Huge screens clamp at the runtime maximum.
-        tests.expectEqual(RenderResolution.autoScale(screenWidth: 8000, screenHeight: 6000), 10)
+        // Huge screens clamp at the product maximum.
+        tests.expectEqual(RenderResolution.autoScale(screenWidth: 8000, screenHeight: 6000), 8)
     }
 
     tests.test("effective scale honours the explicit choices") {
@@ -250,6 +267,12 @@ func runRenderResolutionTests() {
                                                               screenHeight: 2436), 3)
         tests.expectEqual(RenderResolution.auto.effectiveScale(screenWidth: 2436,
                                                                 screenHeight: 1125), 4)
+        // An old explicit 9x/10x value can never exceed the product cap even if
+        // it reaches the scale calculation without the init migration.
+        tests.expectEqual(RenderResolution.x9.effectiveScale(screenWidth: 1125,
+                                                              screenHeight: 2436), 8)
+        tests.expectEqual(RenderResolution.x10.effectiveScale(screenWidth: 1125,
+                                                               screenHeight: 2436), 8)
     }
 
     tests.test("5x and above are marked as very demanding") {
