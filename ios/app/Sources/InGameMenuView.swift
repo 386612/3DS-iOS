@@ -12,14 +12,14 @@
 //  label, secondaryLabel, the system fills), so light and dark follow the system.
 //
 //  Presentation is unchanged: portrait shows a bottom sheet, landscape a centred
-//  card, tapping the dimmed area resumes the game, the header keeps the running
+//  card, tapping outside the panel resumes the game, the header keeps the running
 //  game's name and the power / restart / close buttons, and every sub-page is a
 //  NavigationStack push with the system pop animation.
 //
 //  0.2.1-beta2 animation fix: the landscape card could stutter for one frame when
 //  it popped up because the insertion transaction animated two transitions at
 //  once (GameView's container transition plus the sheet's own scale/opacity
-//  transition), the dimmed backdrop faded on its own, and the onAppear save-state
+//  transition), the old dimmed backdrop faded on its own, and the onAppear save-state
 //  refresh published new observable state in the middle of the spring. The menu
 //  now keeps exactly one transition of its own (the portrait card's bottom-edge
 //  move; the landscape container spring belongs to GameView), adds no implicit
@@ -159,11 +159,13 @@ struct InGameMenuView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                // Tap-outside resume. The dim has no transition of its own: it
-                // fades with the single container animation (GameView's
-                // presentation transition) instead of running a second, parallel
-                // opacity animation inside this view.
-                Color.black.opacity(0.32)
+                // Transparent tap-outside catcher. There is deliberately no dim
+                // layer: it used to slide up as a black block over the game
+                // picture with the panel. The clear layer keeps the tap-outside
+                // resume hit area (the sheet and its controls sit above it) and
+                // has no visual effect of its own. The single container
+                // animation is still owned by GameView.
+                Color.clear
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture { onResume() }
