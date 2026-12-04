@@ -530,8 +530,8 @@ check "in-game menu sub-pages use a NavigationStack push/pop" \
   bash -c 'grep -q "NavigationStack(path: \$pagePath)" ios/app/Sources/InGameMenuView.swift && grep -q "navigationDestination(for: MenuPage.self)" ios/app/Sources/InGameMenuView.swift && grep -q "pushPage(.saveState)" ios/app/Sources/InGameMenuView.swift && grep -q "popPage()" ios/app/Sources/InGameMenuView.swift && ! grep -q "\.id(page)" ios/app/Sources/InGameMenuView.swift'
 check "Graphics settings keep Integer scaling and drop the Screen aspect row" \
   bash -c 'grep -q "settings-integer-scaling" ios/app/Sources/SettingsPages.swift && grep -q "integerScale" ios/app/Sources/SettingsPages.swift && ! grep -q "settings-screen-aspect" ios/app/Sources/SettingsPages.swift'
-check "TODO.md records the unsupported reference-emulator items" \
-  bash -c 'test -f TODO.md && grep -q "reference emulator" TODO.md && grep -q "Cheat code manager" TODO.md'
+check "CONTRIBUTING records the unsupported reference-emulator items" \
+  bash -c 'test -f CONTRIBUTING.md && grep -q "reference emulator" CONTRIBUTING.md && grep -q "Cheat code manager" CONTRIBUTING.md'
 check "per-orientation control profiles exist" contains ios/app/Sources/AppSettings.swift 'controlLayoutLandscape'
 check "runtime overlay draws the editable layout" contains ios/app/Sources/VirtualControlsView.swift 'struct VirtualControlsView'
 check "analog stick reports a vector (not D-pad bits)" contains ios/app/Sources/VirtualControlsView.swift 'onCirclePad'

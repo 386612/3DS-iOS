@@ -191,6 +191,16 @@ launcher builds need the .NET 10 SDK installed there.
 5. Download the published assets once into a clean directory and check them
    against the digests shown on the Release page.
 
+## Non-goals
+
+Some reference emulator features are intentionally not implemented; they are
+listed here so requests have a clear answer:
+
+- A built-in **Cheat code manager**: cheat codes are user-supplied text files
+  only; the project never bundles or downloads a cheat library.
+- Online network play, LLE, CPU JIT, CPU clock changes, stereoscopic 3D and
+  AirPlay secondary-screen output.
+
 ### Immutability
 
 Released tags and assets are immutable: never move, delete or force-push a
