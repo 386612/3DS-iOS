@@ -7,6 +7,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using ThreeDsTwoApple.Launcher.App.ViewModels;
+using ThreeDsTwoApple.Launcher.Core.Localization;
 
 namespace ThreeDsTwoApple.Launcher.App.Views;
 
@@ -71,6 +72,8 @@ public partial class MainWindow : Window
             viewModel.TexturePackImportRequested += OnTexturePackImportRequested;
             viewModel.UpdateImportRequested += OnUpdateImportRequested;
             viewModel.DlcImportRequested += OnDlcImportRequested;
+            viewModel.CheatImportRequested += OnCheatImportRequested;
+            viewModel.CheatPushConfirmationRequested += OnCheatPushConfirmationRequested;
             ((INotifyCollectionChanged)viewModel.LogLines).CollectionChanged += (_, _) => ScrollLogToEnd();
         }
         ScrollLogToEnd();
@@ -248,6 +251,99 @@ public partial class MainWindow : Window
         {
             ViewModel?.Log("texture pack picker failed: " + exception.Message);
         }
+    }
+
+    /// <summary>Library cheats: pick one .txt; ask before replacing a stored file.</summary>
+    private async void OnCheatImportRequested(GameRow row)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel)
+            {
+                return;
+            }
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = Loc.T("library.cheats.importTitle"),
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType(Loc.T("library.cheats.fileFilter")) { Patterns = new[] { "*.txt" } },
+                    FilePickerFileTypes.All,
+                },
+            });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path)
+            {
+                return;
+            }
+            if (viewModel.GameHasCheats(row))
+            {
+                var replace = await ConfirmAsync(
+                    Loc.T("library.cheats.overwriteTitle"),
+                    Loc.T("library.cheats.overwriteBody", row.TitleID),
+                    Loc.T("library.cheats.overwriteConfirm"));
+                if (!replace)
+                {
+                    return;
+                }
+            }
+            await viewModel.ImportCheatsAsync(row, path);
+        }
+        catch (Exception exception)
+        {
+            ViewModel?.Log("cheat file picker failed: " + exception.Message);
+        }
+    }
+
+    /// <summary>Ask before the deploy overwrites Documents/Cheats/&lt;TITLEID&gt;.txt on the phone.</summary>
+    private Task<bool> OnCheatPushConfirmationRequested(int cheatGames) =>
+        ConfirmAsync(
+            Loc.T("deploy.cheats.overwriteTitle"),
+            Loc.T("deploy.cheats.overwriteBody", cheatGames),
+            Loc.T("deploy.cheats.overwriteConfirm"));
+
+    /// <summary>Small yes/no modal used by the cheat prompts.</summary>
+    private async Task<bool> ConfirmAsync(string title, string message, string confirmLabel)
+    {
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 460,
+            Height = 230,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var confirmed = false;
+        var confirm = new Button
+        {
+            Content = confirmLabel,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        confirm.Click += (_, _) => { confirmed = true; dialog.Close(); };
+        var cancel = new Button
+        {
+            Content = Loc.T("library.export.cancel"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        cancel.Click += (_, _) => dialog.Close();
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(18),
+            Spacing = 10,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = message,
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                },
+                confirm,
+                cancel,
+            },
+        };
+        await dialog.ShowDialog(this);
+        return confirmed;
     }
 
     /// <summary>Small source-kind chooser for the single "Import texture…" action.</summary>

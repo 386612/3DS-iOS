@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
+using ThreeDsTwoApple.Launcher.Core.Cheats;
 using ThreeDsTwoApple.Launcher.Core.LauncherState;
 using ThreeDsTwoApple.Launcher.Core.Localization;
 using ThreeDsTwoApple.Launcher.Core.Models;
@@ -199,7 +200,8 @@ public sealed class LauncherGameDataPusher : IGameDataPusher
             dlcDirectory: entry.Dlc.Count == 0
                 ? null
                 : _workspace.DlcDirectory(entry.TitleID),
-            replaceRemoteDlc: entry.Dlc.Count > 0 || entry.PushedDlcFiles.Count > 0);
+            replaceRemoteDlc: entry.Dlc.Count > 0 || entry.PushedDlcFiles.Count > 0,
+            cheatPath: CheatService.Find(_workspace.Root, entry.TitleID)?.FilePath);
     }
 
     public Task<PushOutcome> PushAsync(

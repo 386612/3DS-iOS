@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using ThreeDsTwoApple.Launcher.Core;
 using ThreeDsTwoApple.Launcher.Core.BuildPipeline;
+using ThreeDsTwoApple.Launcher.Core.Cheats;
 using ThreeDsTwoApple.Launcher.Core.Platform;
 using ThreeDsTwoApple.Launcher.Core.Deploy;
 using ThreeDsTwoApple.Launcher.Core.Distribution;
@@ -43,6 +44,8 @@ public sealed class GameRow : ObservableObject
         BuildUpdateCommand = new AsyncRelayCommand(() => _owner.BuildUpdateAsync(this), () => !_owner.IsBusy && HasUpdate);
         ImportDlcCommand = new RelayCommand(() => _owner.RequestDlcImport(this), () => LibrarySideDataPolicy.CanImport(_owner.IsBusy));
         RemoveDlcCommand = new AsyncRelayCommand(() => _owner.RemoveDlcAsync(this), () => !_owner.IsBusy && HasDlc);
+        ImportCheatsCommand = new RelayCommand(() => _owner.RequestCheatImport(this), () => !_owner.IsBusy);
+        RemoveCheatsCommand = new AsyncRelayCommand(() => _owner.RemoveCheatsAsync(this), () => !_owner.IsBusy && HasCheats);
         RemoveTexturePackCommand = new AsyncRelayCommand(() => _owner.RemoveTexturePackAsync(this), () => !_owner.IsBusy && HasTexturePack);
         RepushTexturePackCommand = new AsyncRelayCommand(() => _owner.RepushTexturePackAsync(this), () => !_owner.IsBusy && CanRepushTextures);
         ToggleTextureCoverageCommand = new RelayCommand(ToggleTextureCoverage);
@@ -194,6 +197,12 @@ public sealed class GameRow : ObservableObject
         }
     }
 
+    /// <summary>True when a cheat file is stored for this card (menu Remove entry visibility).</summary>
+    public bool HasCheats => _owner.GameHasCheats(this);
+
+    public string CheatImportLabel => Loc.T("library.cheats.import");
+    public string CheatRemoveLabel => Loc.T("library.cheats.remove");
+
     public RelayCommand ToggleTextureCoverageCommand { get; }
 
     private static string HealthLabel(string health) => health switch
@@ -261,6 +270,8 @@ public sealed class GameRow : ObservableObject
     public AsyncRelayCommand RemoveUpdateCommand { get; }
     public AsyncRelayCommand BuildUpdateCommand { get; }
     public RelayCommand ImportDlcCommand { get; }
+    public RelayCommand ImportCheatsCommand { get; }
+    public AsyncRelayCommand RemoveCheatsCommand { get; }
     public AsyncRelayCommand RemoveDlcCommand { get; }
     public AsyncRelayCommand RemoveTexturePackCommand { get; }
     public AsyncRelayCommand RepushTexturePackCommand { get; }
@@ -326,6 +337,9 @@ public sealed class GameRow : ObservableObject
         OnPropertyChanged(nameof(UpdateImportLabel));
         OnPropertyChanged(nameof(UpdateRemoveLabel));
         OnPropertyChanged(nameof(UpdateBuildLabel));
+        OnPropertyChanged(nameof(HasCheats));
+        OnPropertyChanged(nameof(CheatImportLabel));
+        OnPropertyChanged(nameof(CheatRemoveLabel));
         OnPropertyChanged(nameof(HasDlc));
         OnPropertyChanged(nameof(HasMultipleDlc));
         OnPropertyChanged(nameof(DlcLine));
@@ -356,6 +370,8 @@ public sealed class GameRow : ObservableObject
         BuildUpdateCommand.RaiseCanExecuteChanged();
         ImportDlcCommand.RaiseCanExecuteChanged();
         RemoveDlcCommand.RaiseCanExecuteChanged();
+        ImportCheatsCommand.RaiseCanExecuteChanged();
+        RemoveCheatsCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>Recompute the cache label; cheap (size/mtime only, never reads the ROM).</summary>
@@ -740,6 +756,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Raised by a Library DLC-CIA import button; the view opens the file picker.</summary>
     public event Action<GameRow>? DlcImportRequested;
+
+    /// <summary>Library "Import cheats…": ask the view for a .txt file for one game.</summary>
+    public event Action<GameRow>? CheatImportRequested;
+
+    /// <summary>Confirm before a deploy replaces Documents/Cheats/&lt;TITLEID&gt;.txt on the device.</summary>
+    public event Func<int, Task<bool>>? CheatPushConfirmationRequested;
 
     public RelayCommand ShowLibraryCommand { get; }
     public RelayCommand ShowDeployCommand { get; }
@@ -1519,6 +1541,79 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ask the view to open the .cia picker for a decrypted DLC archive.</summary>
     public void RequestDlcImport(GameRow row) => DlcImportRequested?.Invoke(row);
 
+    public void RequestCheatImport(GameRow row) => CheatImportRequested?.Invoke(row);
+
+    /// <summary>True when a validated cheat file is stored in the launcher archive for this card.</summary>
+    public bool GameHasCheats(GameRow row) => CheatService.Find(_services.Workspace.Root, row.TitleID) is not null;
+
+    /// <summary>The archive folder uses the SMDH English name (fall back to the current display name).</summary>
+    private static string CheatArchiveName(LibraryEntry entry) =>
+        entry.DisplayNames.TryGetValue("en", out var english) && !string.IsNullOrWhiteSpace(english)
+            ? english
+            : entry.DisplayName;
+
+    /// <summary>Validate the picked .txt (file name/title ID + Citra/Azahar format) and store it.</summary>
+    public async Task ImportCheatsAsync(GameRow row, string sourcePath)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.cheatImporting"));
+        try
+        {
+            var stored = CheatService.Import(_services.Workspace.Root, row.TitleID, CheatArchiveName(row.Entry), sourcePath, overwrite: true);
+            row.Refresh();
+            Log("cheats imported for " + row.TitleID + ": " + stored.FilePath + " ("
+                + stored.CheatCount.ToString(CultureInfo.InvariantCulture) + " cheat(s), "
+                + stored.CodeLines.ToString(CultureInfo.InvariantCulture) + " code line(s), "
+                + stored.Bytes.ToString(CultureInfo.InvariantCulture) + " bytes)");
+            StatusText = Loc.T("status.cheatImported",
+                stored.CheatCount.ToString(CultureInfo.InvariantCulture),
+                stored.CodeLines.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (CheatException exception)
+        {
+            StatusText = Loc.T("status.cheatImportFailed", exception.Message);
+            Log("cheat import failed (" + exception.Code + "): " + exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            StatusText = Loc.T("status.cheatImportFailed", exception.Message);
+            Log("cheat import failed: " + exception.Message);
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
+    /// <summary>Remove the launcher-side cheat archive for one game (the phone copy is left alone).</summary>
+    public async Task RemoveCheatsAsync(GameRow row)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+        SetBusy(true, Loc.T("status.cheatRemoving"));
+        try
+        {
+            var removed = CheatService.Remove(_services.Workspace.Root, row.TitleID);
+            row.Refresh();
+            Log(removed
+                ? "cheat file removed for " + row.TitleID + " (the copy already on the phone is only removed by a later deploy/cleanup)"
+                : "cheat removal skipped: no archive file for " + row.TitleID);
+            StatusText = removed ? Loc.T("status.cheatRemoved") : Loc.T("status.cheatRemovedNone");
+            await Task.CompletedTask;
+        }
+        finally
+        {
+            SetBusy(false, StatusText);
+            RaiseCommandStates();
+        }
+    }
+
     /// <summary>Inspect/copy a decrypted DLC CIA and associate its low 32 title bits with this base game.</summary>
     public async Task ImportDlcAsync(GameRow row, string sourcePath)
     {
@@ -2146,6 +2241,18 @@ public sealed partial class MainViewModel : ObservableObject
         {
             // Dev smoke fixtures must never fail the smoke run; the card just shows no pack.
         }
+        // Dev-only: seed a valid cheat file so the context menu exposes Remove cheats and the
+        // UI smoke screenshot/log exercises the new archive entry.
+        try
+        {
+            var cheatSource = Path.Combine(fixtureDirectory, built.TitleID + ".txt");
+            File.WriteAllText(cheatSource, "* Example smoke cheats\n[Smoke cheat]\n*by 3ds2apple smoke fixture\n00123456 00000001\n0012345A 00000002\n");
+            CheatService.Import(_services.Workspace.Root, built.TitleID, "Example Game", cheatSource, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CheatException)
+        {
+            // Dev smoke fixtures must never fail the smoke run.
+        }
         // 0.5.1 card status demo: base title version 4.8.0 (raw 4224) is replaced by the
         // update's version 5.3.0 (raw 5168); the second card shows a base version + one DLC.
         built.TitleVersion = 4224;
@@ -2525,6 +2632,19 @@ public sealed partial class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(DeployMessage));
             StatusText = Loc.T("deploy.needSelection");
             return;
+        }
+        // The launcher pushes its own cheat files into Documents/Cheats/<TITLEID>.txt during
+        // deploy; ask before replacing a file that may already exist on the phone.
+        var cheatGames = selected.Count(entry => CheatService.Find(_services.Workspace.Root, entry.TitleID) is not null);
+        if (cheatGames > 0 && CheatPushConfirmationRequested is { } confirmCheats)
+        {
+            if (!await confirmCheats(cheatGames).ConfigureAwait(true))
+            {
+                DeployMessage = Loc.T("deploy.cheats.cancelled");
+                OnPropertyChanged(nameof(DeployMessage));
+                StatusText = Loc.T("deploy.cheats.cancelled");
+                return;
+            }
         }
         _shell ??= await _services.LoadShellAsync().ConfigureAwait(true);
         if (_shell is null)

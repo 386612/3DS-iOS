@@ -353,6 +353,11 @@ private struct GameCard: View {
             if !game.dlc.isEmpty {
                 Button(strings.dlcRemove) { model.removeDlc(titleID: game.titleID) }
             }
+            Divider()
+            Button(strings.cheatImport) { chooseCheat() }
+            if game.cheat != nil {
+                Button(strings.cheatRemove) { model.removeCheats(titleID: game.titleID) }
+            }
         }
         .alert(strings.removeConfirmTitle, isPresented: $showingRemove) {
             Button(strings.cancel, role: .cancel) {}
@@ -494,6 +499,27 @@ private struct GameCard: View {
         if index >= 0 && index < actions.count {
             actions[index]()
         }
+    }
+
+    /// Import the user's own <TITLEID>.txt for this game (Citra/Azahar format validated
+    /// by the launcher; the file is pushed to Documents/Cheats/<TITLEID>.txt on deploy).
+    private func chooseCheat() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = strings.cheatImportTitle
+        panel.allowedContentTypes = [UTType(filenameExtension: "txt") ?? .plainText]
+        guard panel.runModal() == .OK, let url = panel.urls.first else { return }
+        if game.cheat != nil {
+            let alert = NSAlert()
+            alert.messageText = strings.cheatOverwriteTitle
+            alert.informativeText = strings.cheatOverwriteBody
+            alert.addButton(withTitle: strings.cheatOverwriteConfirm)
+            alert.addButton(withTitle: strings.cancel)
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        Task { await model.importCheats(titleID: game.titleID, sourcePath: url.path) }
     }
 
     private func chooseDlc() {

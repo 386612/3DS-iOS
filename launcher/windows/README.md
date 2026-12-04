@@ -471,6 +471,23 @@ base game's ROM/GameInfo/cover stay unchanged, and the update is never imported
 or pushed as a separate game. The update archive is user-supplied local data and
 is never bundled into the IPA or committed to git.
 
+## Optional cheat codes (0.5.2)
+
+Library cards expose **Import cheats…** / **Remove cheats** in the right-click
+menu. The user picks their own Citra/Azahar .txt; the file name must be exactly
+the card's 16-digit title ID plus .txt (<TITLEID>.txt) and the launcher validates
+UTF-8 text: [name] sections, optional *citra_enabled markers, XXXXXXXX YYYYYYYY
+code lines (notes/comments and blank lines are allowed), at most 256 KiB per
+file, 128 cheats and 1024 code lines per cheat. Invalid input is reported with a
+clear reason and nothing is stored. No codes are built in and none are enabled
+automatically.
+
+The validated file is archived under the portable data root at
+cheats/<TITLEID> - <SMDH English name>/<TITLEID>.txt. Deploy pushes it to the
+app's Documents/Cheats/<TITLEID>.txt (the folder is created when missing) and
+asks before replacing an existing device file. Removing the launcher-side file
+leaves the phone copy until a later deploy/cleanup.
+
 ## Launcher self-update (0.4.1 A)
 
 The Windows/Linux launcher checks the public GitHub Releases for a newer launcher
