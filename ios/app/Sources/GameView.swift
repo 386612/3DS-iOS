@@ -550,6 +550,9 @@ struct GameView: View {
             hitTestingEnabled: !model.isPaused,
             deadzone: settings.effectiveAnalogDeadzone(titleID: presentationTitleID),
             haptics: settings.haptics,
+            // 0.5.3: info.json debug=true or the app QA switch shows the hit
+            // frames as green rectangles (the layer already draws them).
+            debugShowsHitFrames: settings.skinDebugHitFrames || layout.debugHitboxes,
             // 0.5.1 beta6: "Show virtual controls" now only controls the APP's
             // own buttons; the skin's hit layer is always live (the skin is the
             // whole control UI while its artwork is on).
@@ -561,7 +564,15 @@ struct GameView: View {
             onQuickSave: { performQuickSave() },
             onQuickLoad: { performQuickLoad() },
             onSwapScreens: { performSwapScreens() },
-            onSettings: { openInGameMenu() }
+            onSettings: { openInGameMenu() },
+            // ManicEMU v1.9.0: one root sound.caf shared by the skin's buttons.
+            onButtonSound: {
+                guard let identifier = settings.storedSkinIdentifier(for: orientation),
+                      let url = ControllerSkins.shared.buttonSoundURL(identifier: identifier) else {
+                    return
+                }
+                SkinButtonSoundPlayer.shared.play(url: url)
+            }
         )
         .ignoresSafeArea()
         .accessibilityIdentifier("skin-controls-overlay")

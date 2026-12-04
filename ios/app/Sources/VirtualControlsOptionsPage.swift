@@ -196,6 +196,15 @@ struct VirtualControlsOptionsPage: View {
                     identifier: "virtual-controls-skin-artwork",
                     isOn: persisted(\.skinArtworkEnabled)
                 )
+                rowDivider
+                toggleRow(
+                    L10n.tr("Show skin hitboxes (debug)"),
+                    systemImage: "rectangle.dashed",
+                    tint: tintGray,
+                    identifier: "virtual-controls-skin-debug-hitboxes",
+                    isOn: persisted(\.skinDebugHitFrames)
+                )
+                .disabled(!settings.skinArtworkEnabled)
             }
             Text(L10n.tr("Artwork mode: screens follow the skin; rotation, swap, aspect and scaling are off."))
                 .font(.footnote)

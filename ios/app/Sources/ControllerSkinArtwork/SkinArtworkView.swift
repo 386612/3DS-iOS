@@ -42,6 +42,24 @@ enum SkinScreenContent: Equatable {
 struct SkinInteractionState: Equatable {
     var pressedControls: Set<SkinControlKey> = []
     var stickVectors: [SkinControlKey: CGVector] = [:]
+    /// Latched state of ManicEMU switch buttons, keyed by item index. A
+    /// self-retracting switch is only on while its item is pressed; a normal
+    /// switch toggles on each tap.
+    var switchStates: [Int: Bool] = [:]
+
+    /// True while the switch-button item is latched on (or pressed, for a
+    /// self-retracting switch).
+    func isSwitchOn(_ item: SkinLayoutItem) -> Bool {
+        switchStates[item.index] == true
+    }
+
+    mutating func setSwitch(_ item: SkinLayoutItem, on: Bool) {
+        if on {
+            switchStates[item.index] = true
+        } else {
+            switchStates.removeValue(forKey: item.index)
+        }
+    }
 
     func isPressed(_ item: SkinLayoutItem) -> Bool {
         switch item.kind {
@@ -295,6 +313,7 @@ struct SkinItemsLayerView: View {
                                    packageDirectory: packageDirectory,
                                    renderer: renderer,
                                    isPressed: interaction.isPressed(item),
+                                   switchOn: interaction.isSwitchOn(item),
                                    stickVector: interaction.vector(for: item))
             .frame(width: max(extent.width, 1), height: max(extent.height, 1))
             .position(x: extent.midX, y: extent.midY)
@@ -356,6 +375,9 @@ private struct SkinItemArtworkView: View {
     let packageDirectory: URL
     let renderer: SkinAssetRenderer
     let isPressed: Bool
+    /// ManicEMU switch-button latched state (only meaningful when the item has
+    /// an animation/selected art).
+    let switchOn: Bool
     let stickVector: CGVector
 
     @Environment(\.displayScale) private var displayScale
@@ -373,8 +395,8 @@ private struct SkinItemArtworkView: View {
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: max(item.frame.width, 1), height: max(item.frame.height, 1))
-                    .position(x: localFrame.midX, y: localFrame.midY)
+                    .frame(width: max(baseArtRect.width, 1), height: max(baseArtRect.height, 1))
+                    .position(x: baseArtCenter.x, y: baseArtCenter.y)
             }
             if let thumbstickImage, let artSize = thumbstickArtSize, let center = thumbstickCenter {
                 Image(uiImage: thumbstickImage)
@@ -385,12 +407,13 @@ private struct SkinItemArtworkView: View {
             }
         }
         .frame(width: max(extent.width, 1), height: max(extent.height, 1), alignment: .topLeading)
-        // A skin with selected artwork gets the real pressed state; the press
-        // feedback below only applies when the skin has no selected art (the
-        // thumbsticks follow the finger instead).
-        .brightness(isAnalog || hasSelectedArtwork ? 0 : (isPressed ? 0.18 : 0))
-        .scaleEffect(isAnalog || hasSelectedArtwork ? 1 : (isPressed ? 0.97 : 1))
+        // A skin with selected artwork gets the real selected/pressed state; the
+        // press feedback below only applies when the skin has neither selected
+        // artwork nor a switch animation (the thumbsticks follow the finger).
+        .brightness(isAnalog || hasSelectedArtwork || hasSwitchAnimation ? 0 : (isPressed ? 0.18 : 0))
+        .scaleEffect(isAnalog || hasSelectedArtwork || hasSwitchAnimation ? 1 : (isPressed ? 0.97 : 1))
         .animation(.easeOut(duration: 0.08), value: isPressed)
+        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: switchProgress)
         .task(id: loadKey) { await loadArtwork() }
     }
 
@@ -403,8 +426,42 @@ private struct SkinItemArtworkView: View {
         item.selectedAssetName != nil
     }
 
+    private var hasSwitchAnimation: Bool {
+        item.switchAnimationRects(skinScale: skinScale) != nil
+    }
+
+    /// The artwork rectangle in canvas coordinates: the item frame normally, or
+    /// the interpolated ManicEMU switch animation begin/end rectangle when this
+    /// is a switch button.
+    private var baseArtRect: CGRect {
+        let rect = animationRects?.rect(progress: switchProgress) ?? item.frame
+        return rect.offsetBy(dx: -extent.minX, dy: -extent.minY)
+    }
+
+    private var baseArtCenter: CGPoint {
+        CGPoint(x: baseArtRect.midX, y: baseArtRect.midY)
+    }
+
+    private var animationRects: SkinSwitchAnimationRects? {
+        item.switchAnimationRects(skinScale: skinScale)
+    }
+
+    /// 0 = begin frame (off), 1 = end frame (on). A self-retracting switch is
+    /// on only while the item is pressed; a normal switch follows the latch.
+    private var switchProgress: Double {
+        guard item.animation?.isSupported == true else { return 0 }
+        if item.selfRetracting {
+            return isPressed ? 1 : 0
+        }
+        return switchOn ? 1 : 0
+    }
+
+    private var isSelectedArtworkState: Bool {
+        isPressed || switchOn
+    }
+
     private var displayedBaseImage: UIImage? {
-        if isPressed, let selectedImage { return selectedImage }
+        if isSelectedArtworkState, let selectedImage { return selectedImage }
         return baseImage
     }
 

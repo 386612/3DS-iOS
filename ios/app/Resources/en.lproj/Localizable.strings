@@ -954,6 +954,7 @@
 "Choose a .manicskin or .deltaskin package." = "Choose a .manicskin or .deltaskin package.";
 "Installed" = "Installed";
 "Use skin artwork" = "Use skin artwork";
+"Show skin hitboxes (debug)" = "Show skin hitboxes (debug)";
 "Storage used" = "Storage used";
 "Skin layout" = "Skin layout";
 "Behaviour" = "Behaviour";

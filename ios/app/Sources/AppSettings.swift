@@ -793,6 +793,10 @@ final class AppSettings: ObservableObject {
     /// still drawn by the app).
     @Published var skinArtworkEnabled: Bool = true
 
+    /// Draw the active skin's item hit frames as green rectangles (QA aid).
+    /// info.json debug=true also enables it for that skin.
+    @Published var skinDebugHitFrames: Bool = false
+
     @Published var frameCap: FrameRateCap
 
     /// Show the system Metal Performance HUD (FPS / GPU time / memory) over the
@@ -1456,6 +1460,7 @@ final class AppSettings: ObservableObject {
             ? storedSkinLandscape
             : nil
         skinArtworkEnabled = Self.bool(defaults, Keys.skinArtworkEnabled, fallback: true)
+        skinDebugHitFrames = Self.bool(defaults, Keys.skinDebugHitFrames, fallback: false)
     }
 
     /// Stores the current values. Called by the settings UI after a change.
@@ -1575,6 +1580,7 @@ final class AppSettings: ObservableObject {
             defaults.removeObject(forKey: Keys.skinLandscapeIdentifier)
         }
         defaults.set(skinArtworkEnabled, forKey: Keys.skinArtworkEnabled)
+        defaults.set(skinDebugHitFrames, forKey: Keys.skinDebugHitFrames)
         // In-game virtual-control options (per-direction hidden rows since
         // 0.1.6-beta2, global size scales).
         defaults.set(hiddenControlItemsPortrait.map(\.rawValue).sorted(),
@@ -2245,6 +2251,7 @@ final class AppSettings: ObservableObject {
         static let skinPortraitIdentifier = "UI.skinPortraitIdentifier"
         static let skinLandscapeIdentifier = "UI.skinLandscapeIdentifier"
         static let skinArtworkEnabled = "UI.skinArtworkEnabled"
+        static let skinDebugHitFrames = "UI.skinDebugHitFrames"
         static let skinHiddenDefaultsMigrated = "UI.skinHiddenDefaultsMigrated"
         // Keys already used by earlier builds; kept so existing installs keep
         // their preference.

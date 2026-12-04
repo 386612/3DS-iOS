@@ -956,6 +956,7 @@
 "Choose a .manicskin or .deltaskin package." = "选择 .manicskin 或 .deltaskin 皮肤包。";
 "Installed" = "已安装";
 "Use skin artwork" = "使用皮肤美术";
+"Show skin hitboxes (debug)" = "显示皮肤命中框（调试）";
 "Storage used" = "已用存储";
 "Skin layout" = "皮肤布局";
 "Behaviour" = "行为";
