@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/release-v0.5.2-brightgreen" alt="最新版本：v0.5.2"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.3"><img src="https://img.shields.io/badge/release-v0.5.3-brightgreen" alt="最新版本：v0.5.3"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.5.2</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.5.3</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -100,7 +100,7 @@
 
 所有预设排列都由 GPU presenter 绘制——走 Metal 路径，每帧零屏幕回读。**自定义布局**把两块屏幕放在任意矩形：可以在数值页按百分比编辑 X/Y/宽/高（下方实时预览），也可以拖动屏幕；自定义布局同样由 GPU presenter 绘制（任意矩形、旋转与上下屏交换），不再退回较慢的回读路径。自定义布局仍从下一次加载游戏起生效。
 
-**屏幕方向** 设置自动、纵向或横向，**顺时针旋转屏幕** 在画面内旋转画面；两者立即生效并与游戏内菜单同源。**内部分辨率** 位于设置 → 图形，为自动（屏幕大小）、原生（400×240）或 2x–10x；需重启游戏生效。**整数缩放** 仍是设置 → 图形里的选项（用于预设布局）；旧的 **画面比例**（适应 / 4:3 / 拉伸）设置已移除，渲染器仍自动选择。
+**屏幕方向** 设置自动、纵向或横向，**顺时针旋转屏幕** 在画面内旋转画面；两者立即生效并与游戏内菜单同源。**内部分辨率** 位于设置 → 图形，为自动（屏幕大小）、原生（400×240）或 2x–10x；在游戏内菜单修改后暂停时生效，无需重启游戏。**整数缩放** 仍是设置 → 图形里的选项（用于预设布局）；旧的 **画面比例**（适应 / 4:3 / 拉伸）设置已移除，渲染器仍自动选择。
 
 ## 渲染器优化（实验性）
 
@@ -167,7 +167,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 - **更新通道**——按 Stable 或 Beta 通道检查 GitHub 更新，可手动或后台检查（每 24 小时最多一次），有新版本时发送本地通知。
 - **系统**——模拟主机自身的资料：**区域**（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、**国家/地区**（可搜索的 3DS 国家列表；该行显示当前选择，未选时为**自动**）、12 种**语言**、主机报告的**生日**（月与日），以及**系统时钟类型**——设备时钟，或带固定日期时间的模拟时钟——和 **New 3DS 模式** 开关；这些在重新加载游戏后生效。**字体** 分组只有 **导入字体文件** 与（已安装后的）**卸载字体文件**：App 不随包提供字体文件；未导入 3DS `shared_font.bin` 时使用运行时自带的字符集，导入后覆盖它，卸载后回退。不提供字体选择项，项目不分发、不打包任何控制台字体文件。
 - **摄像头**——三路摄像头（内置、外置左、外置右）默认均为**空白**；每路还可选择从相册选择的**图片**或本设备的**摄像头**实时画面，并各自设置**图像翻转**（无、水平、垂直、双向）。选择实时画面时每路还可选**前置 / 后置**（内置默认前置，两路外置默认后置）。相机权限只在选择实时画面时请求，页面打开时没有常驻提示或权限状态行；被拒绝时该路保持空白并提供跳转设置的入口。实时摄像头在游戏运行时以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准。图片从下次加载游戏起生效。
-- **图形**——**内部分辨率**（自动 / 原生 400×240 / 2x–10x；需重启游戏生效）、**纹理采样**（由游戏控制，或强制最近邻/线性过滤）、**禁用右眼渲染**（3D 保持关闭）、**自定义纹理**（子菜单列出已安装替换纹理包的游戏，各带启用开关与空态提示）、**磁盘着色器缓存**及其清除操作、**整数缩放**，以及六个实验性渲染器开关。
+- **图形**——**内部分辨率**（自动 / 原生 400×240 / 2x–10x；暂停时生效，改完无需重启游戏）、**纹理采样**（由游戏控制，或强制最近邻/线性过滤）、**禁用右眼渲染**（3D 保持关闭）、**自定义纹理**（子菜单列出已安装替换纹理包的游戏，各带启用开关与空态提示）、**磁盘着色器缓存**及其清除操作、**整数缩放**，以及六个实验性渲染器开关。
 - **游戏手柄**——**自动映射手柄**应用标准布局；也可通过**绑定**面板逐项录制每个按键、方向摇杆与 C 摇杆方向、十字方向键方向与 L/R/ZL/ZR（按下或移动以进行输入，清除解除绑定），热键覆盖交换上下屏、关闭游戏、暂停/继续、快速保存、快速加载、Turbo（切换/按住）与**组合键**，组合键触发的按键在「配置组合键」中选择。
 - **布局**——**屏幕方向**（自动 / 纵向 / 横向）、**横向屏幕布局**、**顺时针旋转屏幕**（与游戏内菜单同一开关）、**纵向屏幕布局**、**小屏幕位置**、**横向自定义布局**与**纵向自定义布局**；皮肤管理是独立的顶层设置分类，不再是布局页的一行；**交换上下屏**已从该页移出，但仍保留在游戏内菜单、热键与按游戏覆盖中。
 - **调试**——AOT 状态、代码覆盖率与解释执行/回退计数，新增**每条消息都刷新日志输出**（每条会话日志即时落盘）；诊断导出包含同样的 AOT 数据，只能解释运行的游戏会以红色错误拒绝启动。
@@ -201,7 +201,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 - **导出对话框**——点 **导出** 会打开窗口内对话框：选择格式（**已完成构建包**（.32a）或 **可自签安装包**（未签名单游戏 IPA））与目标位置（.32a 选文件夹，IPA 选保存文件路径；默认分别为 `workspace/export/32a` 与 `workspace/export/ipa`），并显示警告（含用户自有游戏数据、仅本地保存；IPA 未签名，需要 Sideloadly 或 AltStore）。两种格式的文件名都是 `<TITLEID>-<SMDH 英文名><扩展名>`——不含版本号或 `unsigned` 后缀——导出成功的提示就是 `已导出：<路径>`。启动器不签名、不安装也不上传任何东西。
 - **已完成构建包（.32a）**——导出对话框的 **已完成构建包** 格式会把 `<TITLEID>-<SMDH 英文名>.32a` 写入 `<便携数据目录>/workspace/export/32a`（或所选文件夹），这个 ZIP 包含导出清单、GamePack、`GameInfo.json`、SMDH 图标，并默认包含用户自有的游戏数据（ROM）。在标题栏 **导入** 中选择 `.32a` 时会先完整校验整包（清单 schema、title ID、pack SHA-256 与 Mach-O、所有可选载荷的哈希）再安装到启动器工作区，因此构建结果可以换到另一台电脑上部署或再次导出。已有同名游戏只有在明确确认**替换**后才会覆盖。导入 `.32a` 后，游戏库条目的 ROM 路径就是导入的 `.32a` 文件本身；后续构建、部署与 IPA 导出会从它内部取出 ROM，因此原始 ROM 文件不必继续留在旁边。在 Windows 上，若包内 `manifest.json` 与当前构建方法（工具链、AOT 选项 O 级别/LTO/fast-math、GamePack ABI）匹配，导入时还会恢复构建记录：导入状态显示**已记录构建缓存**，之后部署会直接复用包内的 GamePack，不再重新编译。构建方法或工具链不同、未内嵌游戏数据、或旧版 CLI 没有 manifest 的包会安全地不记录缓存，导入状态会说明原因，下次部署会重新编译。**.32a 可能包含你自己的游戏数据：请只在本地保存，绝不上传或提交到仓库。**
 - **可自签安装包（未签名单游戏 IPA）**——导出对话框的 **可自签安装包** 格式会把 `<TITLEID>-<SMDH 英文名>.ipa` 写入 `<便携数据目录>/workspace/export/ipa`（或所选保存路径），即未签名、自包含的单游戏 IPA。它把壳模板与该游戏唯一的 GamePack 组合起来，写入单游戏的 `GameCatalog.json`，用游戏的 SMDH 图标替换 App 图标，并标记为游戏库就绪后直接进入该游戏；同时把用户自有的游戏数据（ROM）内嵌进 IPA，因此文件体积约等于 ROM + 代码。自行用 Sideloadly 或 AltStore 签名安装后，设备桌面上显示的是游戏自己的名字（启动器按 SMDH 的本地化名称改写 App 显示名，缺该语言时用英文名，不再显示 3ds2apple），打开 App 会直接进入该游戏——单游戏构建没有游戏库或主页。若内嵌数据校验失败，App 会显示带 **重试** 与 **导出日志** 的错误界面，而不会回落到游戏库。游戏内菜单与多游戏构建相同，只是没有 **关闭游戏** 与 **按游戏设置** 两项。不需要启动器再推送。IPA 内含你自己的游戏数据，请只在本地保存：**绝不上传或提交到仓库**。启动器不签名也不上传它。
-- **高级构建设置**——位于启动器 **设置** 页（部署页不再有）：AOT 优化级别（**O1 / O2 / O3 / Oz**，默认 **O2**）、链接时优化（默认**关**；构建/链接更慢）与 fast-math（默认**关**；会改变 guest 浮点结果，仅供测量/实验）。每项都有影响说明与**恢复默认值**；默认值即当前出厂构建；改动会用于下一次构建，并使受影响的 GamePack 缓存失效，因此这些游戏会重新构建，而不是复用旧包。
+- **高级构建设置**——位于启动器 **设置** 页（部署页不再有）：AOT 优化级别（**O1 · 快速构建**、**O2 · 推荐（默认）**、**O3 · 性能优先**、**Oz · 体积优先**；默认 **O2**；说明为 O1/O2/O3 数字越大越偏向速度（构建更慢、包通常更大），Oz 偏向最小体积（通常比 O2/O3 慢））、链接时优化（默认**关**；构建/链接更慢）与 fast-math（默认**关**；会改变 guest 浮点结果，仅供测量/实验）。每项都有影响说明与**恢复默认值**；默认值即当前出厂构建；改动会用于下一次构建，并使受影响的 GamePack 缓存失效，因此这些游戏会重新构建，而不是复用旧包。
 - **重复构建（Windows）**——启动器内置 `3ds2apple-cc` 帮助程序，为本地 AOT 构建复用生成 C 的对象：源文件、工具链与编译选项不变时只重新编译变化部分；缓存缺失或损坏时自动回退真实编译，GamePack 输出保持一致。
 - **重复构建（Linux）**——本地 AOT 缓存在启动器的 `workspace/cc-cache`，默认上限 2048 MB，构建成功后按 LRU 清理（`THREEDS2APPLE_CC_CACHE_MAX_MB` 可调，0 表示不限制，回收的对象与字节数会写入日志）；异常条目回退真实编译，目录可随时删除。
 - **重复构建（macOS）**——macOS 启动器把本地 AOT 对象缓存到 `build/aot-cache/<game>`：热构建从约 5 分钟降到约 45 秒（编译时间约减少 90%），冷构建只增加约 3–4%；设置 `THREEDS2APPLE_CC_CACHE=0` 可关闭，缓存异常时自动回退真实编译。
