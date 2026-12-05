@@ -55,8 +55,10 @@ final class InputState {
     /// Bits currently held on the on-screen controls.
     private var overlayButtons: UInt32 = 0
     /// Short presses that began and ended between two frame snapshots.
-    /// Kept until one frame has consumed them.
+    /// Kept for a few frames so very short taps reach the emulated HID.
     private var pendingOverlayButtons: UInt32 = 0
+    private var pendingOverlayButtonFrames = 0
+    private let shortPressFrameCount = 3
     /// Bits pressed on a connected hardware controller.
     private var controllerButtons: UInt32 = 0
     /// Left thumbstick, -1.0 ... 1.0.
@@ -87,6 +89,7 @@ final class InputState {
         if pressed {
             overlayButtons |= bit
             pendingOverlayButtons |= bit
+            pendingOverlayButtonFrames = shortPressFrameCount
         } else {
             overlayButtons &= ~bit
             // Do not discard a press that began and ended before the frame
@@ -101,6 +104,7 @@ final class InputState {
         defer { lock.unlock() }
         overlayButtons = 0
         pendingOverlayButtons = 0
+        pendingOverlayButtonFrames = 0
         overlayStickX = 0
         overlayStickY = 0
         overlayCStickX = 0
@@ -185,6 +189,7 @@ final class InputState {
         defer { lock.unlock() }
         overlayButtons = 0
         pendingOverlayButtons = 0
+        pendingOverlayButtonFrames = 0
         controllerButtons = 0
         controllerStickX = 0
         controllerStickY = 0
@@ -208,7 +213,14 @@ final class InputState {
         defer { lock.unlock() }
         var snapshot = InputSnapshot()
         snapshot.buttons = overlayButtons | controllerButtons | pendingOverlayButtons
-        pendingOverlayButtons = 0
+        if pendingOverlayButtonFrames > 0 {
+            pendingOverlayButtonFrames -= 1
+            if pendingOverlayButtonFrames == 0 {
+                pendingOverlayButtons = 0
+            }
+        } else {
+            pendingOverlayButtons = 0
+        }
         // Analog sources add up and clamp: an on-screen stick and a hardware
         // stick pushing the same direction still report at most 1.0, and a
         // resting source contributes 0.
