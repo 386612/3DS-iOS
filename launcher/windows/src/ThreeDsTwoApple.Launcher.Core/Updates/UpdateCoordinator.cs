@@ -182,7 +182,7 @@ public sealed class UpdateCoordinator
         var files = PhysicalUpdateFileSystem.Instance;
         var root = UpdatePaths.Root(string.IsNullOrWhiteSpace(dataRoot) ? PortableLayout.Resolve().DataRoot : dataRoot);
         var settings = new UpdateSettingsStore(files, root);
-        var transport = new HttpUpdateTransport(LauncherInfo.ProductName + "/" + LauncherInfo.Version);
+        var transport = new HttpUpdateTransport(LauncherInfo.UserAgent);
         var checkService = new UpdateCheckService(transport, settings, releasesApiUrl);
         var downloadService = new UpdateDownloadService(transport, files);
         var installer = new UpdateInstaller(files, PhysicalUpdateProcessLauncher.Instance, platform);

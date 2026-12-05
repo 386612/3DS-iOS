@@ -188,7 +188,7 @@ public sealed class GameInfoWriterTests
         Assert.Equal("GameRom.cci", root.GetProperty("rom").GetProperty("file").GetString());
         Assert.Equal(5678, root.GetProperty("rom").GetProperty("size").GetInt64());
         Assert.Equal("2023-11-14T22:13:20Z", root.GetProperty("pushedAt").GetString());
-        Assert.StartsWith("3ds2apple-launcher-windows/", root.GetProperty("launcherVersion").GetString());
+        Assert.StartsWith(LauncherInfo.ProductName + "/", root.GetProperty("launcherVersion").GetString());
     }
 
     [Fact]
