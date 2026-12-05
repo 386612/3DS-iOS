@@ -25,10 +25,10 @@
 ## 功能候选（0.6 只选一个主功能）
 
 - [ ] **A. 本地多人（GitHub #12）**：maintainer 已承诺 0.6.0 研究；先做 UDS/本地无线协议与双设备可行性 spike + 最小握手原型，不承诺完整联机
-- [ ] **B. split-pack / 自定义 loader**：先定义需求/架构（大 pack 分片、内流式加载、IPA/pack 体积、自定义载入），再评估是否进 0.6
+- [ ] **B. DLC/update 随包**：可选把 decrypted update.cia / dlc/*.cia 随 .32a 和/或 self-contained IPA 携带，导入/部署时推送；需 manifest v2/兼容设计；DLC 仍 data-only，不能编译进 GamePack
 - [ ] **C. SkiaSharp 4.x**：等 Avalonia 支持 SkiaSharp 4 native 后评估
 
 ## 0.7 / 后续
 
-- [ ] 未选中的主功能（本地多人或 split-pack）转 0.7
+- [ ] 未选中的主功能（本地多人或 DLC/update 随包）转 0.7
 - [ ] 10x 分辨率保持关闭；CPU JIT/解释器不做
