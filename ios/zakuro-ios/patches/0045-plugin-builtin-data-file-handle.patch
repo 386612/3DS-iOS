@@ -1,7 +1,7 @@
 diff --git a/crates/zakuro-core/src/services/fs.rs b/crates/zakuro-core/src/services/fs.rs
 --- a/crates/zakuro-core/src/services/fs.rs
 +++ b/crates/zakuro-core/src/services/fs.rs
-@@ -951,14 +951,32 @@
+@@ -951,15 +951,33 @@
  /// makes the session object a file or dir is reached thru
  fn make_session(system: &mut System, service: &str, id: u32) -> u32 {
      let object = system
