@@ -12,6 +12,7 @@ index 0000000..0000000 100644
 @@ -82,3 +82,4 @@
      pub uds: uds::UdsState,
      pub dlp: dlp::DlpState,
++    #[serde(default)]
 +    pub plg_ldr: plg_ldr::PlgLdrState,
      /// commands we logged as unimplemented, so the log stays readable and the diagnostics overlay can show what a
 @@ -119,2 +119,3 @@
