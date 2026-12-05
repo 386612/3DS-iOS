@@ -234,8 +234,14 @@ struct LauncherStrings {
     var exportCancel: String
     // Unsigned single-game IPA export (result/log strings)
     var ipaExportedFormat: String
+    var ipaExportedWithPayloadFormat: String
     var ipaExportFailedFormat: String
     var ipaNeedsRom: String
+    // 0.6 single-game IPA: >4 GiB explicit confirmation and update/DLC data.
+    var ipaSizeConfirmTitle: String
+    var ipaSizeConfirmBodyFormat: String
+    var ipaSizeConfirmContinue: String
+    var ipaSizeConfirmCancel: String
     var emptyLibraryTitle: String
     var emptyLibraryMessage: String
     var importGame: String
@@ -611,7 +617,15 @@ struct LauncherStrings {
         exportConfirm = t("Export", "导出")
         exportCancel = t("Cancel", "取消")
         ipaExportedFormat = t("Exported: %@", "已导出：%@")
+        ipaExportedWithPayloadFormat = t("Exported with update/DLC data: %@", "已导出（含 update/DLC 数据）：%@")
         ipaExportFailedFormat = t("IPA export failed: %@", "IPA 导出失败：%@")
+        ipaSizeConfirmTitle = t("Large single-game IPA", "单游戏 IPA 体积较大")
+        ipaSizeConfirmBodyFormat = t(
+            "The IPA is estimated at %@ (over 4 GiB). Signing and installing will take much longer. Export it anyway?",
+            "预计 IPA 约 %@（超过 4 GiB）。签名和安装会明显更慢。仍要导出吗？"
+        )
+        ipaSizeConfirmContinue = t("Export anyway", "仍要导出")
+        ipaSizeConfirmCancel = t("Cancel", "取消")
         ipaNeedsRom = t(
             "The game's ROM is required: the single-game IPA embeds the game data. Re-import the ROM (or restore its file) and export again.",
             "需要该游戏的 ROM：单游戏 IPA 会内嵌游戏数据。请重新导入 ROM（或恢复原文件）后再导出。"
@@ -978,6 +992,14 @@ struct LauncherStrings {
 
     func ipaExported(_ path: String) -> String {
         String(format: ipaExportedFormat, path)
+    }
+
+    func ipaExportedWithPayload(_ path: String) -> String {
+        String(format: ipaExportedWithPayloadFormat, path)
+    }
+
+    func ipaSizeConfirmBody(_ bytes: String) -> String {
+        String(format: ipaSizeConfirmBodyFormat, bytes)
     }
 
     func ipaExportFailed(_ message: String) -> String {

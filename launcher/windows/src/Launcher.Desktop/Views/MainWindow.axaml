@@ -69,6 +69,8 @@
                          Foreground="{DynamicResource AppAccentBrush}" IsVisible="{Binding !IsBuildPackageWarning}" />
               <Button Content="{Binding L.LibraryConfirmImportReplace}" Command="{Binding ConfirmImportReplaceCommand}"
                       Classes="ghost" HorizontalAlignment="Left" IsVisible="{Binding CanConfirmImportReplace}" />
+              <Button Content="{Binding ConfirmLargeIpaLabel}" Command="{Binding ConfirmLargeIpaExportCommand}"
+                      Classes="ghost" HorizontalAlignment="Left" IsVisible="{Binding CanConfirmLargeIpaExport}" />
             </StackPanel>
           </Border>
 
@@ -516,6 +518,14 @@
                     IsEnabled="{Binding CanCarryBuildPackagePayload}" />
           <TextBlock Text="{Binding ExportPayloadSummary}"
                      IsVisible="{Binding IsExportFormatBuildPackage}"
+                     FontSize="11" Foreground="{DynamicResource AppWarningBrush}" TextWrapping="Wrap" />
+          <!-- 0.6 single-game IPA: carry the game's decrypted update/DLC data. -->
+          <CheckBox Content="{Binding IpaCarryPayloadLabel}"
+                    IsChecked="{Binding CarryIpaPayload, Mode=TwoWay}"
+                    IsVisible="{Binding IsExportFormatIpa}"
+                    IsEnabled="{Binding CanCarryIpaPayload}" />
+          <TextBlock Text="{Binding IpaPayloadSummary}"
+                     IsVisible="{Binding IsExportFormatIpa}"
                      FontSize="11" Foreground="{DynamicResource AppWarningBrush}" TextWrapping="Wrap" />
           <StackPanel Spacing="4">
             <TextBlock Text="{Binding ExportDestinationLabel}" Classes="caption" />

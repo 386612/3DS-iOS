@@ -699,6 +699,9 @@ public sealed partial class MainViewModel : ObservableObject
     private string _exportDestination = string.Empty;
     private bool _carryBuildPackagePayload;
     private BuildPackagePayloadEstimate? _buildPackagePayloadEstimate;
+    private bool _carryIpaPayload;
+    private string? _pendingLargeIpaTitleId;
+    private string? _pendingLargeIpaSavePath;
     private string _refreshSigningStatus = string.Empty;
     private readonly List<AotOptLevelOption> _aotOptLevelOptions = new();
 
@@ -737,6 +740,7 @@ public sealed partial class MainViewModel : ObservableObject
         ToggleDiagnosticsCommand = new RelayCommand(ToggleDiagnostics);
         ToggleDeployLogCommand = new RelayCommand(ToggleDeployLog);
         ConfirmImportReplaceCommand = new AsyncRelayCommand(ConfirmImportReplaceAsync, () => CanConfirmImportReplace);
+        ConfirmLargeIpaExportCommand = new AsyncRelayCommand(ConfirmLargeIpaExportAsync, () => CanConfirmLargeIpaExport);
         ResetAdvancedBuildCommand = new RelayCommand(() => UpdateBuildOptions(AdvancedBuildOptions.Default), () => !IsBusy);
         BrowseExportDestinationCommand = new RelayCommand(
             () => BrowseExportDestinationRequested?.Invoke(_exportFormatIpa),
@@ -828,6 +832,7 @@ public sealed partial class MainViewModel : ObservableObject
     public RelayCommand ResetAdvancedBuildCommand { get; }
     public RelayCommand BrowseExportDestinationCommand { get; }
     public AsyncRelayCommand ConfirmExportCommand { get; }
+    public AsyncRelayCommand ConfirmLargeIpaExportCommand { get; }
     public RelayCommand CancelExportCommand { get; }
     public AsyncRelayCommand RefreshSigningCommand { get; }
 
@@ -1054,6 +1059,67 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Checkbox label: carry the game's update/DLC data inside the single-game IPA.</summary>
+    public string IpaCarryPayloadLabel => Loc.T("library.export.carryIpaPayload");
+
+    /// <summary>
+    /// Whether the single-game IPA should embed the game's decrypted update/DLC
+    /// data. Only an update the current GamePack was built from is eligible; DLC
+    /// is data-only and independent. Defaults to checked when payload exists.
+    /// </summary>
+    public bool CarryIpaPayload
+    {
+        get => _carryIpaPayload;
+        set
+        {
+            if (SetProperty(ref _carryIpaPayload, value))
+            {
+                OnPropertyChanged(nameof(IpaPayloadSummary));
+            }
+        }
+    }
+
+    /// <summary>True when the game has update/DLC data the IPA could embed.</summary>
+    public bool CanCarryIpaPayload =>
+        IsExportFormatIpa && BuildPackageService.EstimatePayload(_exportRow?.Entry).HasPayload;
+
+    /// <summary>One-line payload/size preview for the single-game IPA format.</summary>
+    public string IpaPayloadSummary
+    {
+        get
+        {
+            if (!IsExportFormatIpa || _exportRow is not { } row)
+            {
+                return string.Empty;
+            }
+            var estimate = BuildPackageService.EstimatePayload(row.Entry);
+            if (!estimate.HasPayload)
+            {
+                return Loc.T(estimate.UpdateImported
+                    ? "library.export.ipaPayloadNotBuilt"
+                    : "library.export.ipaPayloadNone");
+            }
+            if (!_carryIpaPayload)
+            {
+                return Loc.T("library.export.ipaPayloadNotCarried");
+            }
+            var packBytes = row.Entry.Pack?.Bytes ?? 0;
+            var romBytes = row.Entry.Build?.RomBytes ?? 0;
+            var totalBytes = SingleGameIpaExporter.EstimateIpaBytes(0, packBytes, romBytes, estimate.PayloadBytes);
+            return Loc.T("library.export.ipaPayloadEstimate",
+                FormatBytes(totalBytes),
+                FormatBytes(packBytes),
+                FormatBytes(romBytes),
+                FormatBytes(estimate.PayloadBytes));
+        }
+    }
+
+    /// <summary>True while a large-IPA export waits for the user's explicit confirmation.</summary>
+    public bool CanConfirmLargeIpaExport => _pendingLargeIpaTitleId is not null && !IsBusy;
+
+    /// <summary>Label of the library header confirm button for a >4 GiB IPA.</summary>
+    public string ConfirmLargeIpaLabel => Loc.T("library.export.confirmLargeIpa");
+
     public bool CanConfirmExport => _exportDialogVisible && !IsBusy && !string.IsNullOrWhiteSpace(_exportDestination);
 
     /// <summary>Library card "Export": open the format/location dialog for one built game.</summary>
@@ -1068,6 +1134,9 @@ public sealed partial class MainViewModel : ObservableObject
         _exportDestination = DefaultBuildPackageDestination();
         _buildPackagePayloadEstimate = BuildPackageService.EstimatePayload(row.Entry);
         _carryBuildPackagePayload = _buildPackagePayloadEstimate.HasPayload;
+        _carryIpaPayload = _buildPackagePayloadEstimate.HasPayload;
+        _pendingLargeIpaTitleId = null;
+        _pendingLargeIpaSavePath = null;
         _exportDialogVisible = true;
         RaiseExportDialogProperties();
     }
@@ -1095,6 +1164,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _exportDestination = ipa ? DefaultIpaDestination(row) : DefaultBuildPackageDestination();
         }
+        OnPropertyChanged(nameof(CanCarryIpaPayload));
+        OnPropertyChanged(nameof(IpaPayloadSummary));
         RaiseExportDialogProperties();
     }
 
@@ -1118,6 +1189,12 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CanCarryBuildPackagePayload));
         OnPropertyChanged(nameof(CarryBuildPackagePayload));
         OnPropertyChanged(nameof(ExportPayloadSummary));
+        OnPropertyChanged(nameof(IpaCarryPayloadLabel));
+        OnPropertyChanged(nameof(CanCarryIpaPayload));
+        OnPropertyChanged(nameof(CarryIpaPayload));
+        OnPropertyChanged(nameof(IpaPayloadSummary));
+        OnPropertyChanged(nameof(CanConfirmLargeIpaExport));
+        OnPropertyChanged(nameof(ConfirmLargeIpaLabel));
         OnPropertyChanged(nameof(CanConfirmExport));
         RaiseCommandStates();
     }
@@ -2406,7 +2483,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Export one game as a single-game IPA (default workspace/export/ipa).</summary>
-    public async Task ExportIpaAsync(GameRow row, string? savePath = null)
+    public async Task ExportIpaAsync(GameRow row, string? savePath = null, bool allowLargeIpa = false)
     {
         if (IsBusy)
         {
@@ -2436,6 +2513,24 @@ public sealed partial class MainViewModel : ObservableObject
             Log("single-game IPA: " + (romError ?? "the game's ROM could not be resolved"));
             return;
         }
+        // 0.6 bundle data: embed the game's decrypted update/DLC (checked below);
+        // a >4 GiB IPA is only written after an explicit confirmation.
+        var bundlePayload = ResolveIpaBundlePayload(row);
+        var templateForEstimate = Path.Combine(_services.ShellDirectory, shell.FileName);
+        var estimatedBytes = SingleGameIpaExporter.EstimateIpaBytes(
+            File.Exists(templateForEstimate) ? new FileInfo(templateForEstimate).Length : 0,
+            new FileInfo(packPath).Length,
+            new FileInfo(romPath).Length,
+            bundlePayload.PayloadBytes);
+        if (estimatedBytes > SingleGameIpaExporter.ConfirmIpaBytes && !allowLargeIpa)
+        {
+            SetPendingLargeIpa(row.TitleID, savePath);
+            SetBuildPackageStatus(Loc.T("library.ipaNeedsConfirm", FormatBytes(estimatedBytes)), warning: true);
+            Log("single-game IPA needs confirmation: estimated " + estimatedBytes
+                + " bytes (over " + SingleGameIpaExporter.ConfirmIpaBytes + "); confirm the export to continue");
+            return;
+        }
+        SetPendingLargeIpa(null, null);
         SetBusy(true, Loc.T("status.exportIpa"));
         try
         {
@@ -2459,21 +2554,35 @@ public sealed partial class MainViewModel : ObservableObject
                 outputDirectory,
                 outputFileName,
                 displayNames: row.Entry.DisplayNames,
+                bundlePayload: bundlePayload,
+                allowLargeIpa: allowLargeIpa || estimatedBytes > SingleGameIpaExporter.ConfirmIpaBytes,
                 log: line => Log("[ipa] " + line)).ConfigureAwait(true);
             if (!result.Ok)
             {
+                if (result.RequiresConfirmation)
+                {
+                    SetPendingLargeIpa(row.TitleID, savePath);
+                    SetBuildPackageStatus(Loc.T("library.ipaNeedsConfirm", FormatBytes(result.EstimatedBytes)), warning: true);
+                    Log("single-game IPA needs confirmation: " + (result.Error ?? "over 4 GiB"));
+                    return;
+                }
                 SetBuildPackageStatus(Loc.T("library.ipaExportFailed", result.Error ?? "unknown error"), warning: true);
                 Log("single-game IPA export failed (" + row.TitleID + "): " + (result.Error ?? "unknown error"));
                 StatusText = Loc.T("status.ipaExportFailed");
                 return;
             }
-            SetBuildPackageStatus(Loc.T("library.ipaExported", result.IpaPath!), warning: false);
+            var payloadCarried = result.UpdateIncluded || result.DlcCount > 0;
+            SetBuildPackageStatus(
+                Loc.T(payloadCarried ? "library.ipaExportedWithPayload" : "library.ipaExported", result.IpaPath!),
+                warning: false);
             SigningRefreshService.RecordInstallableIpa(_services.Workspace, result.IpaPath);
             OnPropertyChanged(nameof(CanRefreshSigning));
             RaiseCommandStates();
             Log("exported unsigned single-game IPA " + result.IpaPath + " (" + result.Bytes + " bytes, sha256 " + result.Sha256
                 + ", icons replaced " + result.ReplacedIconCount + ", embedded game data " + result.RomRelativePath
-                + " " + result.RomBytes + " bytes) - contains the user's own game data; sign it yourself (Sideloadly/AltStore), keep it local, never upload it");
+                + " " + result.RomBytes + " bytes, update " + (result.UpdateIncluded ? "included" : "none")
+                + ", dlc " + result.DlcCount + " file(s) " + result.BundleDataBytes + " bytes"
+                + ", estimated " + result.EstimatedBytes + " bytes) - contains the user's own game data; sign it yourself (Sideloadly/AltStore), keep it local, never upload it");
             foreach (var warning in result.Warnings)
             {
                 Log("IPA export: " + warning);
@@ -2504,6 +2613,69 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var resolved = GameRomResolver.Resolve(row.Entry, RomCacheDirectory, out error);
         return resolved?.Path;
+    }
+
+    /// <summary>
+    /// Build the bundle payload for a single-game IPA from the library entry: the
+    /// update only when it is the current GamePack's source, DLC independently.
+    /// The exporter re-hashes the files against these recorded SHA-256/size values.
+    /// </summary>
+    private SingleGameIpaBundlePayload ResolveIpaBundlePayload(GameRow row)
+    {
+        if (!_carryIpaPayload)
+        {
+            return SingleGameIpaBundlePayload.None;
+        }
+        var entry = row.Entry;
+        var estimate = BuildPackageService.EstimatePayload(entry);
+        SingleGameIpaUpdateFile? update = null;
+        if (entry.Update is { } updateInfo && estimate.UpdateEligible)
+        {
+            update = new SingleGameIpaUpdateFile(
+                _services.Workspace.UpdateCiaPath(entry.TitleID),
+                updateInfo.UpdateTitleID,
+                (int)Math.Min(int.MaxValue, updateInfo.Version),
+                updateInfo.CiaBytes,
+                updateInfo.CiaSha256);
+        }
+        var dlc = new List<SingleGameIpaDlcFile>();
+        foreach (var item in entry.Dlc)
+        {
+            dlc.Add(new SingleGameIpaDlcFile(
+                _services.Workspace.DlcCiaPath(entry.TitleID, item.DlcTitleID),
+                item.DlcTitleID,
+                (int)Math.Min(int.MaxValue, item.Version),
+                item.CiaBytes,
+                item.CiaSha256));
+        }
+        return new SingleGameIpaBundlePayload(update, dlc);
+    }
+
+    /// <summary>Remember/clear the pending "confirm the >4 GiB IPA export" state.</summary>
+    private void SetPendingLargeIpa(string? titleId, string? savePath)
+    {
+        _pendingLargeIpaTitleId = titleId;
+        _pendingLargeIpaSavePath = savePath;
+        OnPropertyChanged(nameof(CanConfirmLargeIpaExport));
+        RaiseCommandStates();
+    }
+
+    /// <summary>Library header confirm button: retry the pending large-IPA export.</summary>
+    private async Task ConfirmLargeIpaExportAsync()
+    {
+        if (IsBusy || _pendingLargeIpaTitleId is not { } titleId)
+        {
+            return;
+        }
+        var row = Games.FirstOrDefault(game => string.Equals(game.TitleID, titleId, StringComparison.OrdinalIgnoreCase));
+        var savePath = _pendingLargeIpaSavePath;
+        SetPendingLargeIpa(null, null);
+        if (row is null)
+        {
+            SetBuildPackageStatus(Loc.T("library.ipaExportFailed", "the game is no longer in the library"), warning: true);
+            return;
+        }
+        await ExportIpaAsync(row, savePath, allowLargeIpa: true).ConfigureAwait(true);
     }
 
     /// <summary>Developer-only (`--ui-smoke`): deterministic Library rows for UI screenshots.</summary>
@@ -3917,7 +4089,7 @@ public sealed partial class MainViewModel : ObservableObject
                      DeployCommand, ConfirmOrphanedDeployCommand, StopDeployCommand, BuildAllCommand, RefreshDevicesCommand, RefreshPrerequisitesCommand,
                      RefreshStatusCommand, RefreshReadinessCommand, OpenImpactorCommand,
                      PlumesignLoginCommand, RefreshPlumesignAccountCommand,
-                     ConfirmImportReplaceCommand, ResetAdvancedBuildCommand,
+                     ConfirmImportReplaceCommand, ConfirmLargeIpaExportCommand, ResetAdvancedBuildCommand,
                      BrowseExportDestinationCommand, ConfirmExportCommand, CancelExportCommand, RefreshSigningCommand,
                  })
         {
