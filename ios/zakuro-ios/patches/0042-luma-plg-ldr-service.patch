@@ -22,7 +22,7 @@ diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/plg_ldr.rs
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,316 @@
 +//! HLE for the Luma3DS plugin-loader IPC contract.
 +//!
 +//! This implements the guest-visible control and registration commands. UI
@@ -107,6 +107,11 @@ new file mode 100644
 +    state.plugin_memory = Some(memory);
 +    state.builtin_data_handle = builtin_data_handle;
 +    state.builtin_data_file_id = builtin_data_file_id;
++}
++
++/// Whether a plugin block is already installed for this emulated title.
++pub fn plugin_already_loaded(system: &System) -> bool {
++    system.services.plg_ldr.plugin_memory.is_some()
 +}
 +
 +/// Select the same FCRAM region Luma uses for the plugin block.
