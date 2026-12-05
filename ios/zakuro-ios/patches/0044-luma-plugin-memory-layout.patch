@@ -92,7 +92,7 @@ new file mode 100644
 +    put_u32(&mut bytes, 0x08, heap_address);
 +    put_u32(&mut bytes, 0x0C, heap_size);
 +    put_u32(&mut bytes, 0x10, executable_size);
-+    put_u32(&mut bytes, 0x14, u32::from(config.is_default_plugin));
++    put_u32(&mut bytes, 0x14, if config.is_default_plugin { 1 } else { 0 });
 +    put_u32(&mut bytes, 0x18, event_address);
 +    put_u32(&mut bytes, 0x1C, event_address + 4);
 +    // notifyHomeEvent + seven bytes of padding are zero.
