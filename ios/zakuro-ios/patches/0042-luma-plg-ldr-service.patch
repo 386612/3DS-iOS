@@ -9,7 +9,7 @@ index 0000000..0000000 100644
  pub mod shared_font;
  pub mod host_archive;
  pub mod srv;
-@@ -82,4 +82,5 @@
+@@ -82,3 +82,4 @@
      pub uds: uds::UdsState,
      pub dlp: dlp::DlpState,
 +    pub plg_ldr: plg_ldr::PlgLdrState,
