@@ -37,12 +37,12 @@ targets:
         PRODUCT_NAME: "3ds2apple"
         EXECUTABLE_NAME: "3ds2apple"
         PRODUCT_BUNDLE_IDENTIFIER: "com.kratos.3ds2apple"
-        MARKETING_VERSION: "0.5.5"
+        MARKETING_VERSION: "0.6.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple"
         INFOPLIST_KEY_MetalHudEnabled: "YES"
-        INFOPLIST_KEY_CFBundleShortVersionString: "0.5.5"
+        INFOPLIST_KEY_CFBundleShortVersionString: "0.6.0"
         INFOPLIST_KEY_CFBundleVersion: "1"
         # Let iTunes/Finder and the Files app see Documents/ (ROM transfer).
         INFOPLIST_KEY_UIFileSharingEnabled: "YES"
@@ -97,7 +97,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # Package label for diagnostics: Apple's short version stays numeric,
         # this key carries the beta label so an exported log names the build.
-        ThreeDS2ApplePackageVersion: "0.5.5"
+        ThreeDS2ApplePackageVersion: "0.6.0"
         # Controller skins (0.3.3): route user-supplied .deltaskin / .manicskin
         # files to the app from the Files app ("Open with 3ds2apple") or AirDrop.
         # The declaration only rules the file into the app; SkinArchiveReader
