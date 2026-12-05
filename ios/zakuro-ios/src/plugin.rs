@@ -153,6 +153,7 @@ pub enum ParseError {
     HomebrewNotAllowed,
     IncompatibleTitle,
     PluginTooLarge,
+    ExecutableLoadChecksumMismatch,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -241,6 +242,71 @@ pub fn build_staging_image(plugin: &PreparedPlugin) -> Result<PluginStagingImage
         embedded_exe_load_function: plugin.embedded_exe_load_function,
         external_exe_load_required: plugin.requires_external_exe_load_function,
     })
+}
+
+/// Inputs needed to invoke Luma's embedded executable-load routine.
+///
+/// Luma calls the routine as loadExeFunc(image_start, image_end, args_ptr).
+/// The routine's r0 return value is compared directly with the header's
+/// exe_load_checksum; this is not a generic CRC computed by the emulator.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EmbeddedExecutableLoadCall {
+    pub routine_address: u32,
+    pub routine_words: [u32; EMBEDDED_FUNCTION_WORDS],
+    pub args_address: u32,
+    pub args: [u32; 4],
+    pub call_registers: [u32; 4],
+    pub expected_checksum: u32,
+}
+
+/// Build the exact guest-call parameters for an embedded Luma loader routine.
+///
+/// The caller must map the 32-word routine at routine_address, write args to
+/// args_address, and map the staging image at its conventional guest address
+/// before calling Zakuro's bounded ARM executor.
+pub fn build_embedded_executable_load_call(
+    plugin: &PreparedPlugin,
+    staging: &PluginStagingImage,
+    routine_address: u32,
+    args_address: u32,
+) -> Result<EmbeddedExecutableLoadCall, ParseError> {
+    let routine_words = staging
+        .embedded_exe_load_function
+        .ok_or(ParseError::InvalidEmbeddedFunction)?;
+    if routine_address == 0 || routine_address & 3 != 0
+        || args_address == 0 || args_address & 3 != 0
+    {
+        return Err(ParseError::InvalidEmbeddedFunctionOffset);
+    }
+    let file_size = plugin.header.executable.file_size()?;
+    let image_end = staging.executable_address
+        .checked_add(file_size)
+        .ok_or(ParseError::RangeOverflow)?;
+    Ok(EmbeddedExecutableLoadCall {
+        routine_address,
+        routine_words,
+        args_address,
+        args: plugin.header.info.built_in_load_exe_args,
+        call_registers: [
+            staging.executable_address,
+            image_end,
+            args_address,
+            0,
+        ],
+        expected_checksum: plugin.header.info.exe_load_checksum,
+    })
+}
+
+/// Validate the checksum returned in r0 by the guest executable-load routine.
+pub fn verify_executable_load_checksum(
+    call: &EmbeddedExecutableLoadCall,
+    returned_checksum: u32,
+) -> Result<(), ParseError> {
+    if returned_checksum == call.expected_checksum {
+        Ok(())
+    } else {
+        Err(ParseError::ExecutableLoadChecksumMismatch)
+    }
 }
 
 fn u16_at(bytes: &[u8], offset: usize) -> Result<u16, ParseError> {
