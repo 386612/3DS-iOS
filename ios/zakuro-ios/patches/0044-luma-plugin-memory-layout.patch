@@ -1,7 +1,7 @@
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
-@@ -1,7 +1,8 @@
+@@ -1,8 +1,9 @@
  //! the emulated console, cpu, memory, HLE kernel and services, GPU, and the loop driving them all
  
  pub mod plugin_exec;
@@ -14,7 +14,7 @@ diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/pl
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/plugin_memory.rs
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,311 @@
 +//! Luma-compatible guest memory layout for a 3GX plugin.
 +//!
 +//! The executable image is mapped at 0x07000000, the heap is mapped at the
@@ -263,12 +263,14 @@ new file mode 100644
 +        0xE92D_5FFF, // stmfd sp!, {r0-r12, lr}; preserve the game's entry LR
 +        0xE10F_0000, // mrs r0, cpsr
 +        0xE92D_0001, // stmfd sp!, {r0}
-+        0xE59F_0038, // ldr r0, [pc, #56] -> saved instruction pair
-+        0xE59F_1038, // ldr r1, [pc, #56] -> game entry
++        0xE59F_0040, // ldr r0, [pc, #64] -> saved instruction pair
++        0xE59F_1040, // ldr r1, [pc, #64] -> game entry
 +        0xE590_2000, // ldr r2, [r0]
 +        0xE581_2000, // str r2, [r1]
 +        0xE590_2004, // ldr r2, [r0, #4]
 +        0xE581_2004, // str r2, [r1, #4]
++        0xEF00_0092, // svcFlushEntireDataCache
++        0xEF00_0094, // svcInvalidateEntireInstructionCache
 +        0xE59F_0020, // ldr r0, [pc, #32] -> saved instruction pair
 +        0xE92D_0001, // push {r0}
 +        0xE59F_5020, // ldr r5, [pc, #32] -> plugin entry
@@ -279,14 +281,14 @@ new file mode 100644
 +        0xE8BD_5FFF, // ldmfd sp!, {r0-r12, lr}
 +        0xE59F_E00C, // ldr lr, [pc, #12] -> game entry
 +        0xE1A0_F00E, // mov pc, lr
-+        plugin.trampoline_address + 92,
++        plugin.trampoline_address + 100,
 +        GAME_ENTRY_ADDRESS,
 +        PLUGIN_ENTRY_ADDRESS,
 +        GAME_ENTRY_ADDRESS,
 +        saved[0],
 +        saved[1],
 +    ];
-+    let mut trampoline_bytes = [0u8; 100];
++    let mut trampoline_bytes = [0u8; 108];
 +    for (index, word) in words.iter().enumerate() {
 +        trampoline_bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
 +    }
