@@ -127,9 +127,9 @@ impl Executable {
     pub fn required_memory_bytes(&self) -> Result<u32, ParseError> {
         LUMA_PLUGIN_HEADER_SIZE
             .checked_add(self.image_size()?)
+            // Match Luma exactly: add one page, then mask down. This advances
+            // to the next page boundary even when the image ends on a boundary.
             .and_then(|n| n.checked_add(LUMA_PLUGIN_PAGE_RESERVE))
-            // Align up, not down: a partial final page must be fully mapped.
-            .and_then(|n| n.checked_add(LUMA_PLUGIN_PAGE_RESERVE - 1))
             .map(|n| n & !(LUMA_PLUGIN_PAGE_RESERVE - 1))
             .ok_or(ParseError::RangeOverflow)
     }
@@ -801,9 +801,10 @@ mod tests {
             swap_save_func_offset: 0,
             swap_load_func_offset: 0,
         };
-        assert_eq!(executable(0).required_memory_bytes().unwrap(), 0x2000);
+        assert_eq!(executable(0).required_memory_bytes().unwrap(), 0x1000);
         assert_eq!(executable(0xF00).required_memory_bytes().unwrap(), 0x2000);
-        assert_eq!(executable(0xF01).required_memory_bytes().unwrap(), 0x3000);
+        assert_eq!(executable(0xF01).required_memory_bytes().unwrap(), 0x2000);
+        assert_eq!(executable(0x1F00).required_memory_bytes().unwrap(), 0x3000);
     }
 
     #[test]
