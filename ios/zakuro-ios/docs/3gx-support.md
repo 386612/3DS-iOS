@@ -5,12 +5,14 @@ partial Luma-compatible loader, not a claim that every existing plugin works.
 
 ## How the app finds a plugin
 
-Place one plugin at:
+Place a title-specific plugin at:
 
 `Documents/Plugins/<TITLEID>.3gx`
 
-The app creates the `Plugins` directory on lookup and attempts to load that
-file after `zk_create` succeeds and before the first emulated frame. A plugin
+If that file is absent, the app falls back to `Documents/Plugins/default.3gx`,
+matching Luma's default-plugin behavior. The app creates the `Plugins`
+directory on lookup and attempts to load the selected file after `zk_create`
+succeeds and before the first emulated frame. A plugin
 failure is logged and the game continues without the plugin. The app currently
 passes `is_homebrew = false`.
 
