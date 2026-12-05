@@ -1,0 +1,36 @@
+diff --git a/crates/zakuro-core/src/services/fs.rs b/crates/zakuro-core/src/services/fs.rs
+--- a/crates/zakuro-core/src/services/fs.rs
++++ b/crates/zakuro-core/src/services/fs.rs
+@@ -951,6 +951,27 @@
+ /// makes the session object a file or dir is reached thru
+ fn make_session(system: &mut System, service: &str, id: u32) -> u32 {
+     let object = system
+         .kernel
+         .objects
+         .insert(KObject::ClientSession(ClientSession {
+             service: service.into(),
+             subhandle: id,
+         }));
+     system
+         .kernel
+         .handles
+         .create(&mut system.kernel.objects, object, service)
+ }
++
++/// Give a guest plugin a read-only FSFile handle backed by in-memory bytes.
++/// This is used for the 3GX built-in-data subfile, which Luma exposes as a
++/// copied file handle in PluginHeader rather than mapping into plugin RAM.
++pub fn create_memory_file_handle(system: &mut System, path: String, bytes: Vec<u8>) -> (u32, u32) {
++    let file_id = system.services.fs.add_file(OpenFile {
++        path,
++        backing: FileBacking::Memory(bytes),
++    });
++    let handle = make_session(system, "FSFile", file_id);
++    (handle, file_id)
++}
++
++/// Undo create_memory_file_handle when plugin initialization fails.
++pub fn close_memory_file_handle(system: &mut System, handle: u32, file_id: u32) {
++    system.services.fs.files.remove(&file_id);
++    system.kernel.handles.close(&mut system.kernel.objects, handle);
++}
