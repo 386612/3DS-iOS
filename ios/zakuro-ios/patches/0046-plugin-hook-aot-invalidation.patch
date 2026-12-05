@@ -1,13 +1,6 @@
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
-@@ -422,7 +422,9 @@
-     pub fn step(&mut self, deadline: Option<u64>) -> StepOutcome {
-         if self.exited {
-             return StepOutcome::Exited;
-         }
-         if self.broke {
-             return StepOutcome::Faulted;
-         }
+@@ -428,0 +429,2 @@
 +        let pc = self.cpu.regs[15];
 +        services::plg_ldr::note_guest_pc(self, pc);
