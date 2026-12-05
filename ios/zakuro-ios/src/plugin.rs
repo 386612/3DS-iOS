@@ -1,7 +1,8 @@
-//! Bounded 3GX v2/v3 parsing and load-plan preparation.
+//! Bounded 3GX v1/v2/v3 parsing and load-plan preparation.
 //!
-//! This module parses 3GX v2/v3 files and connects the validated load plan to
-//! Zakuro's bounded guest executor, Luma-shaped memory layout, and startup hook.
+//! This module converts the recognized legacy v1 ABI to a v2 container, then
+//! connects validated v1/v2/v3 load plans to Zakuro's bounded guest executor,
+//! Luma-shaped memory layout, and startup hook.
 //! 3GX uses its own ARM executable-load routine, not generic ELF relocations.
 
 use std::ffi::{c_char, c_void, CStr};
@@ -159,6 +160,11 @@ pub enum ParseError {
     InvalidHeaderSize,
     /// V1 can be parsed, but its legacy game-entry ABI is not wired to the current runtime.
     LegacyV1ExecutionUnsupported,
+    LegacyV1PatternNotFound,
+    LegacyV1PatternAmbiguous,
+    LegacyV1InvalidKernelBranch,
+    LegacyV1BranchOutOfRange,
+    LegacyV1PatchRangeInvalid,
     RangeOverflow,
     RangeOutOfBounds,
     InvalidSegmentLayout,
@@ -430,6 +436,277 @@ fn parse_v1_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
     })
 }
 
+
+/// Convert the legacy Nanquitas 3GX v1 ABI into the v2 container and startup
+/// glue expected by the current Luma-shaped runtime. This is deliberately
+/// signature-gated: unknown v1 binaries are rejected rather than patched
+/// using guessed offsets.
+fn convert_legacy_v1(bytes: &[u8]) -> Result<Vec<u8>, ParseError> {
+    const PLG_LDR_FETCH_EVENT: [u32; 9] = [
+        0xE59F3018, 0xE5932008, 0xE1920F9F, 0xE1823F90, 0xE6EF3073,
+        0xE3530000, 0x1AFFFFFA, 0xE12FFF1E, 0,
+    ];
+    const PLG_LDR_REPLY: [u32; 46] = [
+        0xE92D40F7, 0xE3A03000, 0xE1A04000, 0xE59F50A0, 0xE595100C,
+        0xE1912F9F, 0xE1812F93, 0xE6EF2072, 0xE3520000, 0x1AFFFFFA,
+        0xE3540002, 0xCA000007, 0xE5951008, 0xE1913F9F, 0xE1813F92,
+        0xE6EF3073, 0xE3530000, 0x1AFFFFFA, 0xE28DD00C, 0xE8BD80F0,
+        0xE3A06000, 0xE3A07000, 0xE3A03001, 0xE1CD60F0, 0xE5950004,
+        0, 0xE3540003, 0x1A00000D, 0xE3E02000, 0xE5951008,
+        0xE1913F9F, 0xE1813F92, 0xE6EF3073, 0xE3530000, 0x1AFFFFFA,
+        0xE3A06000, 0xE3A07000, 0xE3A02001, 0xE1CD60F0, 0xE5950004,
+        0, 0xEAFFFFE7, 0xE3540004, 0x1AFFFFE5, 0xEF000009, 0,
+    ];
+    const PLG_LDR_INIT: [u32; 23] = [
+        0xE92D4070, 0xEE1D5F70, 0xE59F403C, 0xE28F103C, 0xE1A00004,
+        0, 0xE3A03809, 0xE5940000, 0xE5853080, 0xEF000032, 0xE3500000,
+        0xA595308C, 0xA5843004, 0xE3A03407, 0xE5932018, 0xE5842008,
+        0xE593301C, 0xE584300C, 0xE8BD8070, 0, 0x3A676C70, 0x0072646C,
+        0,
+    ];
+    const INIT_EX: [u32; 5] = [0xE52DE004, 0, 0, 0, 0xE49DF004];
+    const CONVERT_HEADER: [u32; 4] = [0xE3A03407, 0xE5932014, 0xE5832018, 0xE12FFF1E];
+    const DATA_WORDS: [u32; 4] = [0; 4];
+    const LEGACY_CODE_VA: u32 = 0x0700_0100;
+
+    const LOOP_PATTERN: [(u32, u32); 16] = [
+        (0xE59D3014, 0), (0xE1CD80F0, 0), (0xE58D3038, 0), (0xE59D3018, 0),
+        (0xE3A02002, 0), (0xE58D303C, 0), (0xE1A01004, 0), (0xE3A03000, 0),
+        (0xE28D0020, 0), (0xE58D5020, 0), (0xEB000000, 0x00FF_FFFF),
+        (0xE59D3020, 0), (0xE3530000, 0), (0x1A00000B, 0),
+        (0xEB000000, 0x00FF_FFFF), (0xEAFFFFEF, 0),
+    ];
+    const ARBITRATE_PATTERN: [(u32, u32); 6] = [
+        (0xE92D0030, 0), (0xE59D4008, 0), (0xE59D500C, 0),
+        (0xEF000022, 0), (0xE8BD0030, 0), (0xE12FFF1E, 0),
+    ];
+    const CONNECT_PATTERN: [(u32, u32); 5] = [
+        (0xE52D0004, 0), (0xEF00002D, 0), (0xE49D3004, 0),
+        (0xE5831000, 0), (0xE12FFF1E, 0),
+    ];
+
+    fn put_u32(out: &mut [u8], offset: usize, value: u32) -> Result<(), ParseError> {
+        let end = offset.checked_add(4).ok_or(ParseError::RangeOverflow)?;
+        let dst = out.get_mut(offset..end).ok_or(ParseError::RangeOutOfBounds)?;
+        dst.copy_from_slice(&value.to_le_bytes());
+        Ok(())
+    }
+    fn append_words(out: &mut Vec<u8>, words: &[u32]) {
+        for word in words {
+            out.extend_from_slice(&word.to_le_bytes());
+        }
+    }
+    fn append_range(
+        out: &mut Vec<u8>,
+        source: &[u8],
+        range: &FileRange,
+    ) -> Result<(u32, u32), ParseError> {
+        let bytes_range = range.checked(source.len())?;
+        let offset = u32::try_from(out.len()).map_err(|_| ParseError::RangeOverflow)?;
+        out.extend_from_slice(&source[bytes_range]);
+        Ok((range.size, offset))
+    }
+    fn find_unique_pattern(
+        bytes: &[u8],
+        code: &Range<usize>,
+        pattern: &[(u32, u32)],
+    ) -> Result<usize, ParseError> {
+        let pattern_bytes = pattern.len().checked_mul(4).ok_or(ParseError::RangeOverflow)?;
+        let last = code.end.checked_sub(pattern_bytes).ok_or(ParseError::LegacyV1PatternNotFound)?;
+        let mut found = None;
+        for offset in (code.start..=last).step_by(4) {
+            let mut matches = true;
+            for (index, (expected, mask)) in pattern.iter().enumerate() {
+                let actual = u32_at(bytes, offset + index * 4)?;
+                if (actual & !mask) != (expected & !mask) {
+                    matches = false;
+                    break;
+                }
+            }
+            if matches {
+                if found.is_some() {
+                    return Err(ParseError::LegacyV1PatternAmbiguous);
+                }
+                found = Some(offset);
+            }
+        }
+        found.ok_or(ParseError::LegacyV1PatternNotFound)
+    }
+    fn offset_to_va(code_offset: usize, offset: usize) -> Result<u32, ParseError> {
+        let relative = offset.checked_sub(code_offset).ok_or(ParseError::LegacyV1PatchRangeInvalid)?;
+        LEGACY_CODE_VA.checked_add(u32::try_from(relative).map_err(|_| ParseError::RangeOverflow)?)
+            .ok_or(ParseError::RangeOverflow)
+    }
+    fn branch_arm(from: u32, to: u32) -> Result<u32, ParseError> {
+        let delta = to as i64 - (from as i64 + 8);
+        if delta & 3 != 0 || delta < -0x0200_0000 || delta > 0x01FF_FFFC {
+            return Err(ParseError::LegacyV1BranchOutOfRange);
+        }
+        Ok(0xEB00_0000 | (((delta >> 2) as u32) & 0x00FF_FFFF))
+    }
+    fn decode_branch(from: u32, instruction: u32) -> Result<u32, ParseError> {
+        if ((instruction >> 26) & 3) != 2 || (instruction & (1 << 25)) == 0 {
+            return Err(ParseError::LegacyV1InvalidKernelBranch);
+        }
+        let imm24 = ((instruction & 0x00FF_FFFF) as i32) << 8 >> 8;
+        let target = from as i64 + 8 + ((imm24 as i64) << 2);
+        u32::try_from(target).map_err(|_| ParseError::LegacyV1InvalidKernelBranch)
+    }
+
+    let header = parse_v1_header(bytes)?;
+    if header.executable.code.size == 0 || header.executable.code.offset & 3 != 0 {
+        return Err(ParseError::LegacyV1PatchRangeInvalid);
+    }
+    let original_code = header.executable.code.checked(bytes.len())?;
+    let code_len = original_code.len();
+    let code_end = original_code.end;
+    let mut out = vec![0u8; HEADER_V2_SIZE];
+
+    // The legacy converter wrote title, author, summary, description, then TIDs.
+    let title = append_range(&mut out, bytes, &header.info.title)?;
+    let author = append_range(&mut out, bytes, &header.info.author)?;
+    let summary = append_range(&mut out, bytes, &header.info.summary)?;
+    let description = append_range(&mut out, bytes, &header.info.description)?;
+    let target_range = header.target_title_ids.checked_counted_u32(bytes.len())?;
+    let targets_offset = u32::try_from(out.len()).map_err(|_| ParseError::RangeOverflow)?;
+    out.extend_from_slice(&bytes[target_range]);
+
+    // Legacy v1 has no executable-load or swap callbacks. Supply the old
+    // converter's zero-checksum loader and no-op swap routines.
+    let loader_offset = u32::try_from(out.len()).map_err(|_| ParseError::RangeOverflow)?;
+    append_words(&mut out, &[0xE3A00000, ARM_NOP]);
+    let padding = 16 - (out.len() & 15);
+    out.resize(out.len().checked_add(padding).ok_or(ParseError::RangeOverflow)?, 0);
+    let code_offset = out.len();
+    out.extend_from_slice(&bytes[original_code.clone()]);
+
+    let data_offset = out.len();
+    append_words(&mut out, &DATA_WORDS);
+    let fetch_offset = out.len();
+    append_words(&mut out, &PLG_LDR_FETCH_EVENT);
+    let reply_offset = out.len();
+    append_words(&mut out, &PLG_LDR_REPLY);
+    let init_offset = out.len();
+    append_words(&mut out, &PLG_LDR_INIT);
+    let init_ex_offset = out.len();
+    append_words(&mut out, &INIT_EX);
+    let convert_header_offset = out.len();
+    append_words(&mut out, &CONVERT_HEADER);
+
+    let added_code_bytes = out.len().checked_sub(code_offset + code_len)
+        .ok_or(ParseError::RangeOverflow)?;
+    let converted_code_size = code_len.checked_add(added_code_bytes)
+        .ok_or(ParseError::RangeOverflow)?;
+    let code_offset_u32 = u32::try_from(code_offset).map_err(|_| ParseError::RangeOverflow)?;
+    let code_size_u32 = u32::try_from(converted_code_size).map_err(|_| ParseError::RangeOverflow)?;
+    let rodata_offset = code_offset.checked_add(converted_code_size)
+        .ok_or(ParseError::RangeOverflow)?;
+    let rodata_offset_u32 = u32::try_from(rodata_offset).map_err(|_| ParseError::RangeOverflow)?;
+    let loader_offset_u32 = loader_offset;
+
+    // Build a v2 header. Compatibility=2 means console + emulator; v1 had no
+    // compatibility bit and must not become console-only by default.
+    put_u32(&mut out, 8, header.api_version)?;
+    put_u32(&mut out, 0x10, author.0)?;
+    put_u32(&mut out, 0x14, author.1)?;
+    put_u32(&mut out, 0x18, title.0)?;
+    put_u32(&mut out, 0x1C, title.1)?;
+    put_u32(&mut out, 0x20, summary.0)?;
+    put_u32(&mut out, 0x24, summary.1)?;
+    put_u32(&mut out, 0x28, description.0)?;
+    put_u32(&mut out, 0x2C, description.1)?;
+    put_u32(&mut out, 0x30, 0x03 | (2 << 4))?;
+    put_u32(&mut out, 0x34, 0)?;
+    put_u32(&mut out, 0x58, code_offset_u32)?;
+    put_u32(&mut out, 0x5C, rodata_offset_u32)?;
+    put_u32(&mut out, 0x60, rodata_offset_u32)?;
+    put_u32(&mut out, 0x64, code_size_u32)?;
+    put_u32(&mut out, 0x68, 0)?;
+    put_u32(&mut out, 0x6C, 0)?;
+    put_u32(&mut out, 0x70, 0)?;
+    put_u32(&mut out, 0x74, loader_offset_u32)?;
+    put_u32(&mut out, 0x78, loader_offset_u32)?;
+    put_u32(&mut out, 0x7C, loader_offset_u32)?;
+    put_u32(&mut out, 0x80, header.target_title_ids.size)?;
+    put_u32(&mut out, 0x84, targets_offset)?;
+
+    let code_range = code_offset..code_offset + code_len;
+    let loop_offset = find_unique_pattern(&out, &code_range, &LOOP_PATTERN)?;
+    let arbitrate_offset = find_unique_pattern(&out, &code_range, &ARBITRATE_PATTERN)?;
+    let connect_offset = find_unique_pattern(&out, &code_range, &CONNECT_PATTERN)?;
+    let kernel_init_offset = loop_offset.checked_sub(181 * 4)
+        .ok_or(ParseError::LegacyV1PatchRangeInvalid)?;
+    let exit_offset = loop_offset.checked_add(44 * 4).ok_or(ParseError::RangeOverflow)?;
+    for start in [kernel_init_offset, loop_offset, exit_offset] {
+        let end = start.checked_add(4096).ok_or(ParseError::RangeOverflow)?;
+        if start < code_range.start || end > code_range.end {
+            return Err(ParseError::LegacyV1PatchRangeInvalid);
+        }
+    }
+
+    let kernel_init_va = offset_to_va(code_offset, kernel_init_offset)?;
+    let original_kernel_init = u32_at(&out, kernel_init_offset)?;
+    let kernel_init_target = decode_branch(kernel_init_va, original_kernel_init)?;
+    let code_start_va = LEGACY_CODE_VA;
+    let code_end_va = code_start_va.checked_add(u32::try_from(code_len).map_err(|_| ParseError::RangeOverflow)?)
+        .ok_or(ParseError::RangeOverflow)?;
+    if kernel_init_target < code_start_va || kernel_init_target >= code_end_va {
+        return Err(ParseError::LegacyV1InvalidKernelBranch);
+    }
+
+    let data_va = offset_to_va(code_offset, data_offset)?;
+    let fetch_va = offset_to_va(code_offset, fetch_offset)?;
+    let reply_va = offset_to_va(code_offset, reply_offset)?;
+    let init_va = offset_to_va(code_offset, init_offset)?;
+    let init_ex_va = offset_to_va(code_offset, init_ex_offset)?;
+    let convert_header_va = offset_to_va(code_offset, convert_header_offset)?;
+    let arbitrate_va = offset_to_va(code_offset, arbitrate_offset)?;
+    let connect_va = offset_to_va(code_offset, connect_offset)?;
+
+    put_u32(&mut out, init_offset + 5 * 4,
+        branch_arm(offset_to_va(code_offset, init_offset + 5 * 4)?, connect_va)?)?;
+    put_u32(&mut out, init_offset + 19 * 4, data_va)?;
+    put_u32(&mut out, fetch_offset + 8 * 4, data_va)?;
+    put_u32(&mut out, reply_offset + 25 * 4,
+        branch_arm(offset_to_va(code_offset, reply_offset + 25 * 4)?, arbitrate_va)?)?;
+    put_u32(&mut out, reply_offset + 40 * 4,
+        branch_arm(offset_to_va(code_offset, reply_offset + 40 * 4)?, arbitrate_va)?)?;
+    put_u32(&mut out, reply_offset + 45 * 4, data_va)?;
+
+    put_u32(&mut out, kernel_init_offset, branch_arm(kernel_init_va, init_ex_va)?)?;
+    put_u32(&mut out, init_ex_offset + 1 * 4,
+        branch_arm(init_ex_va + 4, kernel_init_target)?)?;
+    put_u32(&mut out, init_ex_offset + 2 * 4,
+        branch_arm(init_ex_va + 8, init_va)?)?;
+    put_u32(&mut out, init_ex_offset + 3 * 4,
+        branch_arm(init_ex_va + 12, convert_header_va)?)?;
+
+    let loop_va = offset_to_va(code_offset, loop_offset)?;
+    let loop_words = [
+        0xE59D0014, 0xE59F20AC, 0xE3A03000, 0xEF000024,
+        0xE59F50A4, 0xE1500005, 0x1A000006,
+        branch_arm(loop_va + 7 * 4, fetch_va)?,
+        0xE3500004, 0x0A00000F,
+        branch_arm(loop_va + 10 * 4, reply_va)?,
+        0xEAFFFFF3, 0xE320F000, 0xE320F000,
+    ];
+    for (index, word) in loop_words.iter().enumerate() {
+        put_u32(&mut out, loop_offset + index * 4, *word)?;
+    }
+    let exit_va = offset_to_va(code_offset, exit_offset)?;
+    let exit_words = [
+        0xE3A00004,
+        branch_arm(exit_va + 4, reply_va)?,
+        0x05F5E100,
+        0x09401BFE,
+    ];
+    for (index, word) in exit_words.iter().enumerate() {
+        put_u32(&mut out, exit_offset + index * 4, *word)?;
+    }
+
+    Ok(out)
+}
+
 /// Parse a 3GX v1/v2/v3 header and validate every known file-backed range.
 ///
 /// V1 has a packed 0x3c-byte header with a single code range. V2 uses a
@@ -597,19 +874,20 @@ pub fn prepare_plugin(
     title_id: u32,
     is_homebrew: bool,
 ) -> Result<PreparedPlugin, ParseError> {
+    let converted_v1 = if parse_header(bytes)?.version == FormatVersion::V1 {
+        Some(convert_legacy_v1(bytes)?)
+    } else {
+        None
+    };
+    let bytes = converted_v1.as_deref().unwrap_or(bytes);
     let header = parse_header(bytes)?;
-    let legacy_v1 = header.version == FormatVersion::V1;
-    // V1 predates the compatibility/homebrew flags. Its legacy loader accepted
-    // the target-title list directly and copied the single code blob as-is.
-    if !legacy_v1 {
-        match header.info.compatibility() {
-            1 | 2 => {}
-            0 => return Err(ParseError::ConsoleOnlyPlugin),
-            _ => return Err(ParseError::UnsupportedCompatibility),
-        }
-        if is_homebrew && !header.info.allow_homebrew_load() {
-            return Err(ParseError::HomebrewNotAllowed);
-        }
+    match header.info.compatibility() {
+        1 | 2 => {}
+        0 => return Err(ParseError::ConsoleOnlyPlugin),
+        _ => return Err(ParseError::UnsupportedCompatibility),
+    }
+    if is_homebrew && !header.info.allow_homebrew_load() {
+        return Err(ParseError::HomebrewNotAllowed);
     }
 
     let target_range = header.target_title_ids.checked_counted_u32(bytes.len())?;
@@ -651,10 +929,7 @@ pub fn prepare_plugin(
             (None, None)
         };
 
-    // Legacy v1 code is already in its final image layout; the original
-    // loader copied it directly and did not invoke an executable-load callback.
-    let requires_external_exe_load_function =
-        !legacy_v1 && embedded_exe_load_function.is_none();
+    let requires_external_exe_load_function = embedded_exe_load_function.is_none();
     Ok(PreparedPlugin {
         author: file_string(bytes, &header.info.author)?,
         title: file_string(bytes, &header.info.title)?,
@@ -961,10 +1236,10 @@ mod tests {
     }
 
     #[test]
-    fn v1_is_not_sent_through_the_v2_v3_execution_path() {
+    fn v1_without_legacy_runtime_signatures_is_rejected_safely() {
         assert_eq!(
             prepare_plugin(&minimal_v1(), 1, false),
-            Err(ParseError::LegacyV1ExecutionUnsupported)
+            Err(ParseError::LegacyV1PatternNotFound)
         );
     }
 
