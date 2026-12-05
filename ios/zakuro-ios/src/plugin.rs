@@ -7,6 +7,7 @@
 use std::ffi::{c_char, c_void, CStr};
 use std::ops::Range;
 
+use zakuro_core::memory::MemoryRegion;
 use zakuro_core::plugin_exec::run_embedded_exe_loader;
 use zakuro_core::plugin_memory::{
     find_free_guest_region, install_game_entry_hook, map_plugin_image,
@@ -711,7 +712,7 @@ pub unsafe extern "C" fn zk_plugin_load(
     };
     let execution = run_embedded_exe_loader(
         &mut system.memory,
-        region,
+        MemoryRegion::Base,
         scratch_base,
         call.call_registers[0],
         call.call_registers[1],
