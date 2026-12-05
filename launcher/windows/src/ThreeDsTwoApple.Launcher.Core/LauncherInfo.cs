@@ -1,11 +1,27 @@
 using System.Reflection;
+using ThreeDsTwoApple.Launcher.Core.Platform;
 
 namespace ThreeDsTwoApple.Launcher.Core;
 
 /// <summary>Identity of the launcher, used in logs, GameInfo.json and --version.</summary>
 public static class LauncherInfo
 {
-    public const string ProductName = "3ds2apple-launcher-windows";
+    /// <summary>
+    /// Product string for the running platform ("3ds2apple-launcher-&lt;platform&gt;").
+    /// Windows keeps the historical `3ds2apple-launcher-windows` value (release
+    /// gates, self-test and update User-Agent depend on it); Linux reports
+    /// `3ds2apple-launcher-linux` and macOS `3ds2apple-launcher-macos`.
+    /// </summary>
+    public static string ProductName => ProductNameFor(LauncherPlatform.PlatformTag);
+
+    /// <summary>Map a platform tag (windows/linux/macos) to the launcher product string.</summary>
+    internal static string ProductNameFor(string? platformTag) => platformTag switch
+    {
+        "windows" => "3ds2apple-launcher-windows",
+        "linux" => "3ds2apple-launcher-linux",
+        "macos" => "3ds2apple-launcher-macos",
+        _ => "3ds2apple-launcher",
+    };
 
     /// <summary>Version recorded in pushed GameInfo.json (<c>launcherVersion</c>).</summary>
     public static string Version
@@ -23,6 +39,9 @@ public static class LauncherInfo
     }
 
     public static string VersionLine => $"{ProductName}/{Version}";
+
+    /// <summary>HTTP User-Agent the update checker sends ("product/version").</summary>
+    public static string UserAgent => VersionLine;
 
     public static string GameInfoLauncherVersion => VersionLine;
 
