@@ -598,18 +598,18 @@ pub fn prepare_plugin(
     is_homebrew: bool,
 ) -> Result<PreparedPlugin, ParseError> {
     let header = parse_header(bytes)?;
-    if header.version == FormatVersion::V1 {
-        // V1's original loader uses a different PluginHeader, heap mapping,
-        // and game-entry trampoline. Do not execute it through the v2/v3 path.
-        return Err(ParseError::LegacyV1ExecutionUnsupported);
-    }
-    match header.info.compatibility() {
-        1 | 2 => {}
-        0 => return Err(ParseError::ConsoleOnlyPlugin),
-        _ => return Err(ParseError::UnsupportedCompatibility),
-    }
-    if is_homebrew && !header.info.allow_homebrew_load() {
-        return Err(ParseError::HomebrewNotAllowed);
+    let legacy_v1 = header.version == FormatVersion::V1;
+    // V1 predates the compatibility/homebrew flags. Its legacy loader accepted
+    // the target-title list directly and copied the single code blob as-is.
+    if !legacy_v1 {
+        match header.info.compatibility() {
+            1 | 2 => {}
+            0 => return Err(ParseError::ConsoleOnlyPlugin),
+            _ => return Err(ParseError::UnsupportedCompatibility),
+        }
+        if is_homebrew && !header.info.allow_homebrew_load() {
+            return Err(ParseError::HomebrewNotAllowed);
+        }
     }
 
     let target_range = header.target_title_ids.checked_counted_u32(bytes.len())?;
@@ -651,7 +651,10 @@ pub fn prepare_plugin(
             (None, None)
         };
 
-    let requires_external_exe_load_function = embedded_exe_load_function.is_none();
+    // Legacy v1 code is already in its final image layout; the original
+    // loader copied it directly and did not invoke an executable-load callback.
+    let requires_external_exe_load_function =
+        !legacy_v1 && embedded_exe_load_function.is_none();
     Ok(PreparedPlugin {
         author: file_string(bytes, &header.info.author)?,
         title: file_string(bytes, &header.info.title)?,
@@ -726,7 +729,11 @@ pub unsafe extern "C" fn zk_plugin_load(
             return -2;
         }
     };
-    if prepared.requires_external_exe_load_function || prepared.embedded_exe_load_function.is_none() {
+    let legacy_v1 = prepared.header.version == FormatVersion::V1;
+    if !legacy_v1
+        && (prepared.requires_external_exe_load_function
+            || prepared.embedded_exe_load_function.is_none())
+    {
         super::set_last_error(
             "This 3GX requires an external executable-load callback; only embedded Luma loaders are supported yet",
         );
@@ -774,58 +781,65 @@ pub unsafe extern "C" fn zk_plugin_load(
         }
     };
 
-    let Some(scratch_base) = find_free_guest_region(&system.memory, 0x2000) else {
-        unmap_plugin_image(&mut system.memory, plugin_memory);
-        if builtin_data.0 != 0 {
-            fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
-        }
-        super::set_last_error("No free guest address range for the 3GX loader context");
-        return -5;
-    };
-    let call = match build_embedded_executable_load_call(
-        &prepared,
-        &staging,
-        scratch_base,
-        scratch_base + 0x1000,
-    ) {
-        Ok(call) => call,
-        Err(error) => {
+    // V1 has no embedded executable loader. Its code blob is copied into
+    // the conventional 0x07000100 entry location and invoked by the same
+    // game-entry hook used for later 3GX versions.
+    if !legacy_v1 {
+        let Some(scratch_base) = find_free_guest_region(&system.memory, 0x2000) else {
             unmap_plugin_image(&mut system.memory, plugin_memory);
             if builtin_data.0 != 0 {
                 fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
             }
-            super::set_last_error(format!("3GX loader call setup failed: {error:?}"));
-            return -6;
-        }
-    };
-    let execution = run_embedded_exe_loader(
-        &mut system.memory,
-        MemoryRegion::Base,
-        scratch_base,
-        call.call_registers[0],
-        call.call_registers[1],
-        call.args,
-        call.routine_words,
-        2_000_000,
-    );
-    let result = match execution {
-        Ok(result) => result,
-        Err(error) => {
+            super::set_last_error("No free guest address range for the 3GX loader context");
+            return -5;
+        };
+        let call = match build_embedded_executable_load_call(
+            &prepared,
+            &staging,
+            scratch_base,
+            scratch_base + 0x1000,
+        ) {
+            Ok(call) => call,
+            Err(error) => {
+                unmap_plugin_image(&mut system.memory, plugin_memory);
+                if builtin_data.0 != 0 {
+                    fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+                }
+                super::set_last_error(format!("3GX loader call setup failed: {error:?}"));
+                return -6;
+            }
+        };
+        let execution = run_embedded_exe_loader(
+            &mut system.memory,
+            MemoryRegion::Base,
+            scratch_base,
+            call.call_registers[0],
+            call.call_registers[1],
+            call.args,
+            call.routine_words,
+            2_000_000,
+        );
+        let result = match execution {
+            Ok(result) => result,
+            Err(error) => {
+                unmap_plugin_image(&mut system.memory, plugin_memory);
+                if builtin_data.0 != 0 {
+                    fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+                }
+                super::set_last_error(format!("3GX ARM loader failed: {error:?}"));
+                return -6;
+            }
+        };
+        if let Err(error) = verify_executable_load_checksum(&call, result.r0) {
             unmap_plugin_image(&mut system.memory, plugin_memory);
             if builtin_data.0 != 0 {
                 fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
             }
-            super::set_last_error(format!("3GX ARM loader failed: {error:?}"));
-            return -6;
+            super::set_last_error(format!("3GX executable-load checksum mismatch: {error:?}"));
+            return -7;
         }
-    };
-    if let Err(error) = verify_executable_load_checksum(&call, result.r0) {
-        unmap_plugin_image(&mut system.memory, plugin_memory);
-        if builtin_data.0 != 0 {
-            fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
-        }
-        super::set_last_error(format!("3GX executable-load checksum mismatch: {error:?}"));
-        return -7;
+    
+    
     }
 
     if let Err(error) = install_game_entry_hook(&mut system.memory, plugin_memory) {
