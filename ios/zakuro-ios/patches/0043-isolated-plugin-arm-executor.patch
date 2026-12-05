@@ -32,6 +32,7 @@ new file mode 100644
 +pub enum PluginExecError {
 +    InvalidEntry,
 +    InvalidStack,
++    InvalidEmbeddedRoutine,
 +    InvalidScratchAddress,
 +    ScratchAddressMapped,
 +    ScratchAllocationFailed,
@@ -139,8 +140,20 @@ new file mode 100644
 +
 +    let block = memory.phys.allocate(MemoryRegion::Application, SCRATCH_SIZE)
 +        .ok_or(PluginExecError::ScratchAllocationFailed)?;
++    // Match Luma's Set_3gx_LoadParams/Reset_3gx_LoadParams behavior:
++    // the first NOP terminates the supplied routine, and the untouched slot
++    // is BX LR followed by NOPs.
++    const ARM_NOP: u32 = 0xE320_F000;
++    const BX_LR: u32 = 0xE12F_FF1E;
++    let Some(terminator) = routine.iter().position(|word| *word == ARM_NOP) else {
++        memory.phys.free(block);
++        return Err(PluginExecError::InvalidEmbeddedRoutine);
++    };
++    let mut installed_words = [ARM_NOP; 32];
++    installed_words[0] = BX_LR;
++    installed_words[..terminator].copy_from_slice(&routine[..terminator]);
 +    let mut routine_bytes = [0u8; 128];
-+    for (index, word) in routine.iter().enumerate() {
++    for (index, word) in installed_words.iter().enumerate() {
 +        routine_bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
 +    }
 +    let mut args_bytes = [0u8; 16];
