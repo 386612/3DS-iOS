@@ -1,0 +1,210 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1,5 +1,6 @@
+ //! the emulated console, cpu, HLE kernel and services, GPU, and the loop driving them all
+ pub mod plugin_exec;
++pub mod plugin_memory;
+ 
+ pub mod camera;
+ pub mod cheats;
+diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/plugin_memory.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/zakuro-core/src/plugin_memory.rs
+@@ -0,0 +1,238 @@
+//! Luma-compatible guest memory layout for a 3GX plugin.
+//!
+//! The executable image is mapped at 0x07000000, the plugin heap is mapped
+//! below it at a PA/VA-congruent address, and a private synchronization page
+//! backs the event/reply pointers in PluginHeader. The physical block is
+//! 64 KiB aligned, matching current Luma3DS memory-block requirements.
+
+use crate::memory::{Memory, MemoryRegion, MemoryState, Permission, PhysicalBlock};
+
+pub const PLUGIN_HEADER_ADDRESS: u32 = 0x0700_0000;
+pub const PLUGIN_ENTRY_ADDRESS: u32 = 0x0700_0100;
+pub const PLUGIN_HEADER_SIZE: u32 = 0x100;
+pub const PLUGIN_BLOCK_ALIGNMENT: u32 = 0x1_0000;
+const PAGE_SIZE: u32 = 0x1000;
+const PLUGIN_HEADER_MAGIC: u32 = 0x2458_4733;
+const PLG_WAIT: u32 = u32::MAX;
+const PLG_OK: u32 = 0;
+const WAIT_FOR_REPLY_TIMEOUT: u64 = 10_000_000_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginMemoryError {
+    InvalidImageSize,
+    InvalidBlockSize,
+    AddressOverflow,
+    AllocationFailed,
+    GuestAddressOccupied,
+    PhysicalWriteFailed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PluginHeaderConfig {
+    pub version: u32,
+    pub is_default_plugin: bool,
+    /// A guest-visible file handle for the 3GX built-in-data subfile, or 0.
+    pub builtin_data_file_handle: u32,
+    pub config: [u32; 32],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PluginMemoryBlock {
+    block: PhysicalBlock,
+    pub executable_size: u32,
+    pub heap_address: u32,
+    pub heap_size: u32,
+    pub event_address: u32,
+}
+
+fn range_is_free(memory: &Memory, base: u32, size: u32) -> bool {
+    let mut offset = 0;
+    while offset < size {
+        let Some(address) = base.checked_add(offset) else { return false; };
+        if memory.mapping_at(address).is_some() { return false; }
+        offset += PAGE_SIZE;
+    }
+    true
+}
+
+fn put_u32(bytes: &mut [u8; PLUGIN_HEADER_SIZE as usize], offset: usize, value: u32) {
+    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn encode_plugin_header(
+    config: PluginHeaderConfig,
+    heap_address: u32,
+    heap_size: u32,
+    executable_size: u32,
+    event_address: u32,
+) -> [u8; PLUGIN_HEADER_SIZE as usize] {
+    let mut bytes = [0u8; PLUGIN_HEADER_SIZE as usize];
+    put_u32(&mut bytes, 0x00, PLUGIN_HEADER_MAGIC);
+    put_u32(&mut bytes, 0x04, config.version);
+    put_u32(&mut bytes, 0x08, heap_address);
+    put_u32(&mut bytes, 0x0C, heap_size);
+    put_u32(&mut bytes, 0x10, executable_size);
+    put_u32(&mut bytes, 0x14, u32::from(config.is_default_plugin));
+    put_u32(&mut bytes, 0x18, event_address);
+    put_u32(&mut bytes, 0x1C, event_address + 4);
+    // notifyHomeEvent + seven bytes of padding are zero.
+    bytes[0x28..0x30].copy_from_slice(&WAIT_FOR_REPLY_TIMEOUT.to_le_bytes());
+    put_u32(&mut bytes, 0x30, config.builtin_data_file_handle);
+    for (index, word) in config.config.iter().enumerate() {
+        put_u32(&mut bytes, 0x80 + index * 4, *word);
+    }
+    bytes
+}
+
+/// Allocate and map one Luma-shaped plugin block.
+///
+/// `block_size` is the selected Luma memory region size (2, 5, or 10 MiB).
+/// `staging_image` must already contain the 0x100-byte header hole followed
+/// by CODE/RODATA/DATA/BSS, and its length must equal Luma's page-rounded
+/// executable size. One final page is reserved for plg:ldr event/reply words;
+/// the remaining pages are exposed as the plugin heap.
+pub fn map_plugin_image(
+    memory: &mut Memory,
+    region: MemoryRegion,
+    block_size: u32,
+    staging_image: &[u8],
+    config: PluginHeaderConfig,
+) -> Result<PluginMemoryBlock, PluginMemoryError> {
+    let executable_size = u32::try_from(staging_image.len())
+        .map_err(|_| PluginMemoryError::InvalidImageSize)?;
+    if executable_size < PAGE_SIZE || executable_size & (PAGE_SIZE - 1) != 0 {
+        return Err(PluginMemoryError::InvalidImageSize);
+    }
+    if block_size & (PLUGIN_BLOCK_ALIGNMENT - 1) != 0
+        || block_size <= executable_size + PAGE_SIZE
+    {
+        return Err(PluginMemoryError::InvalidBlockSize);
+    }
+
+    // Over-allocate by the maximum 64 KiB alignment slop.
+    let allocation_size = block_size
+        .checked_add(PLUGIN_BLOCK_ALIGNMENT - PAGE_SIZE)
+        .ok_or(PluginMemoryError::AddressOverflow)?;
+    let allocation = memory.phys.allocate(region, allocation_size)
+        .ok_or(PluginMemoryError::AllocationFailed)?;
+    let aligned_address = allocation.addr
+        .checked_add(PLUGIN_BLOCK_ALIGNMENT - 1)
+        .ok_or(PluginMemoryError::AddressOverflow)?
+        & !(PLUGIN_BLOCK_ALIGNMENT - 1);
+    let allocation_end = allocation.addr.checked_add(allocation.size)
+        .ok_or(PluginMemoryError::AddressOverflow)?;
+    let block_end = aligned_address.checked_add(block_size)
+        .ok_or(PluginMemoryError::AddressOverflow)?;
+    if aligned_address < allocation.addr || block_end > allocation_end {
+        memory.phys.free(allocation);
+        return Err(PluginMemoryError::AllocationFailed);
+    }
+
+    let prefix_size = aligned_address - allocation.addr;
+    let suffix_size = allocation_end - block_end;
+    let heap_physical = aligned_address + executable_size;
+    let heap_address = 0x0600_0000 | (heap_physical & 0x000F_FFFF);
+    let heap_size = block_size - executable_size - PAGE_SIZE;
+    let event_address = heap_address.checked_add(heap_size)
+        .ok_or(PluginMemoryError::AddressOverflow)?;
+    let event_end = event_address.checked_add(PAGE_SIZE)
+        .ok_or(PluginMemoryError::AddressOverflow)?;
+    if heap_address & (PAGE_SIZE - 1) != 0 || event_end > PLUGIN_HEADER_ADDRESS {
+        memory.phys.free(allocation);
+        return Err(PluginMemoryError::InvalidBlockSize);
+    }
+
+    if !range_is_free(memory, PLUGIN_HEADER_ADDRESS, executable_size)
+        || !range_is_free(memory, heap_address, heap_size)
+        || !range_is_free(memory, event_address, PAGE_SIZE)
+    {
+        memory.phys.free(allocation);
+        return Err(PluginMemoryError::GuestAddressOccupied);
+    }
+
+    let block = PhysicalBlock { addr: aligned_address, size: block_size };
+    if prefix_size != 0 {
+        memory.phys.free(PhysicalBlock { addr: allocation.addr, size: prefix_size });
+    }
+    if suffix_size != 0 {
+        memory.phys.free(PhysicalBlock { addr: block_end, size: suffix_size });
+    }
+
+    let header = encode_plugin_header(config, heap_address, heap_size, executable_size, event_address);
+    if !memory.write_physical(aligned_address, &header)
+        || !memory.write_physical(aligned_address, staging_image)
+    {
+        memory.phys.free(block);
+        return Err(PluginMemoryError::PhysicalWriteFailed);
+    }
+    // The staging image's first 0x100 bytes are the PluginHeader hole.
+    if !memory.zero_physical(aligned_address + executable_size, heap_size + PAGE_SIZE) {
+        memory.phys.free(block);
+        return Err(PluginMemoryError::PhysicalWriteFailed);
+    }
+    let mut event_words = [0u8; 8];
+    event_words[0..4].copy_from_slice(&PLG_WAIT.to_le_bytes());
+    event_words[4..8].copy_from_slice(&PLG_OK.to_le_bytes());
+    if !memory.write_physical(aligned_address + block_size - PAGE_SIZE, &event_words) {
+        memory.phys.free(block);
+        return Err(PluginMemoryError::PhysicalWriteFailed);
+    }
+
+    let executable_permission = Permission::READ | Permission::WRITE | Permission::EXECUTE;
+    memory.map(PLUGIN_HEADER_ADDRESS, aligned_address, executable_size, executable_permission, MemoryState::Code);
+    memory.map(heap_address, heap_physical, heap_size, executable_permission, MemoryState::Private);
+    memory.map(event_address, aligned_address + block_size - PAGE_SIZE, PAGE_SIZE, Permission::RW, MemoryState::Shared);
+
+    Ok(PluginMemoryBlock { block, executable_size, heap_address, heap_size, event_address })
+}
+
+/// Unmap and release a plugin block after the guest process has stopped using it.
+pub fn unmap_plugin_image(memory: &mut Memory, plugin: PluginMemoryBlock) {
+    memory.unmap(PLUGIN_HEADER_ADDRESS, plugin.executable_size);
+    memory.unmap(plugin.heap_address, plugin.heap_size);
+    memory.unmap(plugin.event_address, PAGE_SIZE);
+    memory.phys.free(plugin.block);
+}
