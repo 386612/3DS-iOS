@@ -606,3 +606,4 @@
 "%.2f%%" = "%.2f%%";
 "%ld skin(s)" = "%ld個のスキン";
 "%ldx is %ld×%ld." = "%ldxは%ld×%ldです。";
+"A newer release is available on GitHub." = "GitHubで新しいリリースが公開されています。";
