@@ -1586,6 +1586,7 @@ private struct SkinEdgeToEdgeStageModifier: ViewModifier {
 
 /// Receives touch-down immediately through UIKit instead of SwiftUI's gesture
 /// recognizer, while continuing to report every move and a definitive release.
+/// Keep touch delivery independent of SwiftUI gesture recognition.
 private struct TouchInputSurface: UIViewRepresentable {
     let onTouch: (CGPoint) -> Void
     let onEnd: () -> Void
