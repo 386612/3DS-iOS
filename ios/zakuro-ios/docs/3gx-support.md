@@ -21,8 +21,9 @@ passes `is_homebrew = false`.
 - 3GX v2/v3 header parsing (including preservation of the exact 32-bit API
   version field), bounds validation, title compatibility checks,
   target-title IDs, metadata, CODE/RODATA/DATA/BSS and built-in data extraction.
-- Luma memory-region sizes (2, 5 and 10 MiB), correctly rounded-up executable
-  allocation size at page boundaries, and 64 KiB physical block alignment.
+- Luma memory-region sizes (2, 5 and 10 MiB), executable allocation sizing
+  matching Luma's exact `(header + segments + BSS + 0x1000) & ~0xFFF` formula,
+  and 64 KiB physical block alignment.
 - Guest mapping for the Luma plugin header at `0x07000000`, plugin entry at
   `0x07000100`, exact `heapVA`/`heapSize` layout, and guest event/reply words.
   The heap begins immediately after Luma's page-rounded executable block;
