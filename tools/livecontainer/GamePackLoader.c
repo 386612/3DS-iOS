@@ -191,7 +191,7 @@ void *lc_gamepack_activate_title(const char *title_id) {
     }
 
     dlerror();
-    void *handle = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
+    void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     const char *load_error = dlerror();
     if (!handle) {
         snprintf(g_last_error, sizeof(g_last_error), "dlopen failed: %s",
