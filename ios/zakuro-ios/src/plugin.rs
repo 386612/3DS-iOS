@@ -787,6 +787,7 @@ mod tests {
     fn parses_minimal_v3_header() {
         let parsed = parse_header(&minimal_v3()).unwrap();
         assert_eq!(parsed.version, FormatVersion::V3);
+        assert_eq!(parsed.api_version, 3);
         assert_eq!(parsed.header_size as usize, HEADER_V3_SIZE);
     }
 
@@ -798,6 +799,7 @@ mod tests {
         bytes.extend_from_slice(b"abc");
         let parsed = parse_header(&bytes).unwrap();
         assert_eq!(parsed.version, FormatVersion::V2);
+        assert_eq!(parsed.api_version, 2);
         assert_eq!(parsed.info.author, FileRange {
             offset: HEADER_V2_SIZE as u32,
             size: 3,
