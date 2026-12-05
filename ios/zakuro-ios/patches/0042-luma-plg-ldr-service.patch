@@ -22,7 +22,7 @@ diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/plg_ldr.rs
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,323 @@
 +//! HLE for the Luma3DS plugin-loader IPC contract.
 +//!
 +//! This implements the guest-visible control and registration commands. UI
@@ -107,6 +107,11 @@ new file mode 100644
 +    state.plugin_memory = Some(memory);
 +    state.builtin_data_handle = builtin_data_handle;
 +    state.builtin_data_file_id = builtin_data_file_id;
++}
++
++/// Whether the plugin loader is currently enabled by the guest.
++pub fn plugin_loader_enabled(system: &System) -> bool {
++    system.services.plg_ldr.enabled
 +}
 +
 +/// Whether a plugin block is already installed for this emulated title.
@@ -232,9 +237,11 @@ new file mode 100644
 +            }
 +            buffer.reply(&mut system.memory, command, &[]);
 +        }
-+        // DisplayMenu, DisplayMessage and DisplayErrMessage need an app UI bridge.
++        // Acknowledge menu/message requests with the default selection/no-op.
++        // The app UI bridge is not wired yet, but plugins can continue instead
++        // of receiving an IPC error or waiting forever.
 +        5 | 6 | 7 => {
-+            reply_error(system, buffer, command, zakuro_common::result::errors::UNIMPLEMENTED.0);
++            buffer.reply(&mut system.memory, command, &[]);
 +        }
 +        // GetVersion
 +        8 if header.normal_params() == 0 && header.translate_params() == 0 => {
