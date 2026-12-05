@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/release-v0.5.2-brightgreen" alt="最新リリース: v0.5.2"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.3"><img src="https://img.shields.io/badge/release-v0.5.3-brightgreen" alt="最新リリース: v0.5.3"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.2/3ds2apple-0.5.2-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.5.2</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.5.3</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -103,7 +103,7 @@
 
 プリセットの配置はすべて GPU プレゼンターが描画します。Metal 経路で毎フレームの画面リードバックはありません。**カスタムレイアウト**は 2 つの画面を任意の矩形に配置します。X/Y/幅/高さをパーセントで編集でき（フィールドの下にライブプレビュー）、画面をドラッグして編集することもできます。カスタムレイアウトも GPU プレゼンターが描画し（任意の矩形、回転、上下画面の入れ替え）、低速なリードバック経路には戻りません。カスタムレイアウトは引き続き次回のゲーム読み込みから適用されます。
 
-**画面の向き** は自動・縦・横を設定し、**画面を時計回りに回転** は画面内で絵を回転します。どちらも即時反映され、ゲーム内メニューと共有されます。**内部解像度** は設定 → グラフィックスにあり、自動（画面サイズ）、ネイティブ（400×240）、2x–10x から選べます。5× 以上は GPU とメモリに非常に重く、変更はゲーム再読み込み後に反映されます。**整数スケーリング** はプリセット用の設定 → グラフィックス オプションとして残り、旧 **画面アスペクト**（Fit / 4:3 / Stretch）設定は廃止されました。レンダラーは引き続き自動選択です。
+**画面の向き** は自動・縦・横を設定し、**画面を時計回りに回転** は画面内で絵を回転します。どちらも即時反映され、ゲーム内メニューと共有されます。**内部解像度** は設定 → グラフィックスにあり、自動（画面サイズ）、ネイティブ（400×240）、2x–10x から選べます。5× 以上は GPU とメモリに非常に重くなりますが、変更はゲーム内設定で一時停止中に反映され、ゲームの再起動は不要です。**整数スケーリング** はプリセット用の設定 → グラフィックス オプションとして残り、旧 **画面アスペクト**（Fit / 4:3 / Stretch）設定は廃止されました。レンダラーは引き続き自動選択です。
 
 ## レンダラー最適化（実験的）
 
@@ -170,7 +170,7 @@
 - **アップデートチャンネル** — Stable / Beta チャンネルで GitHub を確認。手動またはバックグラウンド（24 時間に最大 1 回）で確認し、新リリースがあればローカル通知を出します。
 - **システム** — エミュレートされた本体自身のプロファイル：**リージョン**（ゲームの SMDH 製品コードから自動、または JPN / USA / EUR / AUS / CHN / KOR / TWN）、検索できる **国・地域** リスト（行には現在の選択、未選択時は**自動**を表示）、12 種類の **言語**、本体が報告する **誕生日**（月と日）、**システム時計の種類**——デバイスクロック、または固定日時を設定できる模擬時計——に加えて **New 3DS モード** スイッチがあり、これらはゲーム再読み込み後に反映されます。**フォント** セクションには **Import font file** と、インストール済みの場合の **Uninstall font file** だけがあります：アプリはフォントを同梱せず、3DS の `shared_font.bin` をインポートしていないときはランタイム内蔵の文字セットを使います。インポートするとそれを上書きし、アンインストールで内蔵文字セットに戻ります。言語別フォントの設定はなく、コンソールフォントは同梱・配布しません。
 - **カメラ** — 3 つのカメラ（内側・外側左・外側右）はすべて**空白**から始まり、それぞれ写真ライブラリの**画像**またはこのデバイスの**カメラ**のライブ映像も選べ、**画像の反転**（なし、左右、上下、両方）を設定できます。ライブ映像では **前面 / 背面** も選べます（内側は前面、外側 2 つは背面が既定）。カメラ権限はライブ映像を選んだときだけ要求され、ページを開いた時や常駐のプロンプトでは要求されません。拒否された場合はそのカメラが空白のまま設定へのリンクが表示されます。ライブカメラはゲーム実行中に約 12fps でフレームを送り、ゲーム終了またはアプリがバックグラウンドへ移ると停止します。このデバイスは同時に 1 つの実カメラしかキャプチャできないため、内側と外側の両方がライブカメラを使う場合は背面が優先されます。画像は次回ゲーム読み込みから反映されます。
-- **グラフィックス** — **内部解像度**（自動 / ネイティブ 400×240 / 2x–10x。ゲームの再起動が必要）、**テクスチャサンプリング**（ゲーム制御、または最近傍/リニア強制）、**右目レンダリングの無効化**（3D はオフ）、**カスタムテクスチャ**（置換パックを入れたゲームを一覧し、各ゲームの有効スイッチと空状態を表示するサブメニュー）、**ディスクシェーダーキャッシュ** の状態とクリア、**整数スケーリング**、6 つの実験的レンダラースイッチ。
+- **グラフィックス** — **内部解像度**（自動 / ネイティブ 400×240 / 2x–10x。一時停止中に反映、ゲームの再起動は不要）、**テクスチャサンプリング**（ゲーム制御、または最近傍/リニア強制）、**右目レンダリングの無効化**（3D はオフ）、**カスタムテクスチャ**（置換パックを入れたゲームを一覧し、各ゲームの有効スイッチと空状態を表示するサブメニュー）、**ディスクシェーダーキャッシュ** の状態とクリア、**整数スケーリング**、6 つの実験的レンダラースイッチ。
 - **ゲームパッド** — **自動マップコントローラー** で標準レイアウトを適用するか、各ボタン、サークルパッドと C スティックの方向、十字キーの方向、L/R/ZL/ZR を **バインド** シートで個別に記録（押すか動かして入力、クリアで解除）できます。ホットキーは画面入れ替え、ゲーム終了、一時停止/再開、クイックセーブ、クイックロード、Turbo（トグル/ホールド）、**コンボボタン** に対応し、コンボボタンが押すボタンは「コンボボタンを設定」で選びます。
 - **レイアウト** — **画面の向き**（自動 / 縦 / 横）、**横画面レイアウト**、**画面を時計回りに回転**（ゲーム内メニューと同じスイッチ）、**縦画面レイアウト**、**小画面の位置**、**横画面カスタムレイアウト**と**縦画面カスタムレイアウト**。スキン管理は独立した最上位の設定カテゴリで、レイアウトページの行ではありません。**画面入れ替え** はこのページから外れましたが、ゲーム内メニュー・ホットキー・アプリ別上書きには残ります。
 - **デバッグ** — AOT の状態、コードカバレッジ、インタープリタ/フォールバック回数に加え、**各メッセージでログをフラッシュ**（セッションログを 1 行ごとに即座に書き出します）。診断エクスポートにも同じ AOT データが入り、インタープリタでしか動かないタイトルは赤いエラーで起動を拒否します。
@@ -205,7 +205,7 @@
 - **エクスポートダイアログ** — **エクスポート** を押すとウィンドウ内ダイアログが開き、形式（**完成済みビルドパッケージ**（.32a）か **署名可能パッケージ**（未署名の単体ゲーム IPA））と保存先（.32a はフォルダー、IPA は保存ファイルのパス。既定はそれぞれ `workspace/export/32a` と `workspace/export/ipa`）を選びます。警告（ユーザー自身のゲームデータを含む場合がありローカル保管のみ、IPA は未署名で Sideloadly か AltStore が必要）も表示します。どちらの形式もファイル名は `<TITLEID>-<SMDH の英語名><拡張子>`（バージョン番号や `unsigned` の接尾辞なし）で、書き出し成功時のメッセージは `Exported: <path>` です。署名・インストール・アップロードは何も行いません。
 - **完成済みビルドパッケージ（.32a）** — エクスポートダイアログの **完成済みビルドパッケージ** 形式が、`<TITLEID>-<SMDH の英語名>.32a` を `<ポータブルデータフォルダー>/workspace/export/32a`（または選択したフォルダー）に書き出します。ZIP にはエクスポートマニフェスト、GamePack、`GameInfo.json`、SMDH カバー、そして既定ではユーザー自身のゲームデータ（ROM）が入ります。ヘッダーの **インポート** で `.32a` を選ぶと、まずパッケージ全体（マニフェストの schema、タイトル ID、pack の SHA-256 と Mach-O、すべての任意ペイロードのハッシュ）を検証してからランチャーのワークスペースへインストールするため、ビルドを別のパソコンへ移してデプロイしたり再エクスポートしたりできます。同名タイトルが既にある場合、明示的な**置換**の確認があるまで上書きされません。`.32a` をインポートすると、ライブラリ項目の ROM パスはインポートした `.32a` ファイル自体になり、以降のビルド・デプロイ・IPA エクスポートではその中に含まれる ROM が使われるため、元の ROM ファイルを隣に置いておく必要はありません。Windows では、パッケージ内の `manifest.json` が現在のビルド方法（ツールチェーン、AOT オプションの O レベル/LTO/fast-math、GamePack ABI）と一致する場合、インポート時にビルド記録も復元されます。インポート状態に**ビルドキャッシュを記録**と表示され、次のデプロイではパッケージ内の GamePack をそのまま再利用するため再コンパイルは不要です。ビルド方法/ツールチェーンが異なる場合、ゲームデータ未内包、または manifest の無い旧 CLI のパッケージは安全に記録されず、理由が表示されて次のデプロイで再コンパイルされます。**.32a には自分のゲームデータが含まれることがあります。ローカルに保管し、決してアップロードしたりリポジトリへコミットしたりしないでください。**
 - **署名可能パッケージ（未署名の単体ゲーム IPA）** — エクスポートダイアログの **署名可能パッケージ** 形式が、`<TITLEID>-<SMDH の英語名>.ipa` を `<ポータブルデータフォルダー>/workspace/export/ipa`（または選択した保存先）に書き出します（未署名で自己完結した単体ゲーム IPA）。シェルテンプレートにその 1 つの GamePack と単体ゲーム用の `GameCatalog.json` を組み合わせ、アプリアイコンをゲームの SMDH カバーに置き換え、ライブラリの準備ができ次第そのゲームを開くようカタログに指定し、さらにユーザー自身のゲームデータ（ROM）を IPA に内包するため、ファイルサイズはおよそ ROM + コードになります。Sideloadly または AltStore で自分で署名してインストールすると、ホーム画面にはゲーム自身の名前（ランチャーが SMDH のローカライズ名でアプリ表示名を書き換え、該当言語がなければ英語名。3ds2apple ではない）が表示され、アプリを開くと直接そのゲームが始まります——単体ゲームビルドにはライブラリもホームページもありません。内蔵データの検証に失敗した場合は、ライブラリに戻らず **再試行** と **ログを書き出す** を備えた専用のエラー画面を表示します。ゲーム内メニューは通常と同じですが、単体ゲームビルドには **ゲームを閉じる** と **アプリ別設定** の行がありません（ランチャーからのプッシュは不要です）。IPA には自分のゲームデータが含まれるため、ローカルに保管してください。**決してアップロードしたりリポジトリへコミットしたりしないでください。** ランチャーは署名もアップロードも行いません。
-- **詳細ビルド設定** — ランチャーの **設定** ページにあります（デプロイページにはもうありません）：AOT 最適化レベル（**O1 / O2 / O3 / Oz**、既定は **O2**）、リンク時最適化（既定は**オフ**。ビルド/リンクが遅くなります）、fast-math（既定は**オフ**。guest の浮動小数点結果が変わるため測定・実験用のみ）を設定できます。各項目に影響の説明と**既定値に戻す**があり、既定値は出荷時のビルドと同じで、変更は次回のビルドに適用され、影響を受ける GamePack のキャッシュが無効になるため、古い pack を再利用せず再ビルドされます。
+- **詳細ビルド設定** — ランチャーの **設定** ページにあります（デプロイページにはもうありません）：AOT 最適化レベル（**O1 · Fast build**、**O2 · Recommended（既定）**、**O3 · Speed first**、**Oz · Size first**。既定は **O2**。ヒント: O1/O2/O3 は数字が大きいほど速度優先（ビルドは遅く、パックは通常大きい）、Oz は最小パック優先（通常 O2/O3 より遅い））、リンク時最適化（既定は**オフ**。ビルド/リンクが遅くなります）、fast-math（既定は**オフ**。guest の浮動小数点結果が変わるため測定・実験用のみ）を設定できます。各項目に影響の説明と**既定値に戻す**があり、既定値は出荷時のビルドと同じで、変更は次回のビルドに適用され、影響を受ける GamePack のキャッシュが無効になるため、古い pack を再利用せず再ビルドされます。
 - **繰り返しビルド（Windows）** — ローカル AOT ビルドは、ランチャーが同梱する `3ds2apple-cc` ヘルパー経由で生成 C のオブジェクトを再利用します。ソース・ツールチェーン・コンパイルフラグが同じなら変更分だけを再コンパイルし、キャッシュが無い/壊れている場合は実コンパイルにフォールバックして GamePack の出力は変わりません。
 - **繰り返しビルド（Linux）** — ローカル AOT キャッシュはランチャーの `workspace/cc-cache` にあり、既定で 2048 MB 上限の LRU 整理を行います（`THREEDS2APPLE_CC_CACHE_MAX_MB` で調整、0 で上限なし、回収した件数とバイト数をログ出力）。異常なエントリは実コンパイルにフォールバックし、フォルダーはいつ削除しても安全です。
 - **繰り返しビルド（macOS）** — macOS ランチャーはローカル AOT オブジェクトを `build/aot-cache/<game>` にキャッシュします。ウォームビルドは約 5 分から約 45 秒になり（コンパイル時間が約 90% 減）、コールドビルドは約 3–4% 増えるだけです。`THREEDS2APPLE_CC_CACHE=0` で無効化でき、キャッシュ異常時は実コンパイルにフォールバックします。

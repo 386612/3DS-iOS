@@ -55,8 +55,9 @@ enum ScreenGeometry {
         renderScale: CGFloat
     ) -> CGSize {
         let native = nativePixelSize(layout: layout, rotation: rotation)
-        // 0.5.0-beta1: the internal resolution can now be 1x...10x.
-        let factor = min(max(renderScale.rounded(), 1), 10)
+        // 0.5.0-beta1: the internal resolution can now be 1x...10x; the product
+        // caps at 8x (10x can trip the system watchdog).
+        let factor = min(max(renderScale.rounded(), 1), CGFloat(RenderResolution.maximumScale))
         return CGSize(width: native.width * factor, height: native.height * factor)
     }
 

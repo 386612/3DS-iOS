@@ -1081,7 +1081,7 @@
 "Auto (screen size)" = "Auto (screen size)";
 "Native (400×240)" = "Native (400×240)";
 "%ld× (%ld×%ld)" = "%ld× (%ld×%ld)";
-"Very heavy on performance and memory. Expect a much lower frame rate." = "Very heavy on performance and memory. Expect a much lower frame rate.";
+"Very heavy on performance and memory; 8× is the highest. Expect a much lower frame rate." = "Very heavy on performance and memory; 8× is the highest. Expect a much lower frame rate.";
 "Internal resolution" = "Internal resolution";
 "Whole-pixel scaling for the picture; presets only." = "Whole-pixel scaling for the picture; presets only.";
 "Disable right eye rendering" = "Disable right eye rendering";
@@ -1232,7 +1232,7 @@
 "Controls toggled off are not drawn or touchable; the D-pad toggles as one group." = "Controls toggled off are not drawn or touchable; the D-pad toggles as one group.";
 "Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art." = "Nearest-neighbour filtering: sharp, blocky texels. Good for pixel art.";
 "Linear filtering: smoother texels. Helps harsh-looking textures." = "Linear filtering: smoother texels. Helps harsh-looking textures.";
-"Fits the 3DS picture at the largest whole scale the screen can show." = "Fits the 3DS picture at the largest whole scale the screen can show.";
+"Fits the 3DS picture at the largest whole scale the screen can show (up to 8×)." = "Fits the 3DS picture at the largest whole scale the screen can show (up to 8×).";
 "Sharper but costs GPU time; applies after reloading the game." = "Sharper but costs GPU time; applies after reloading the game.";
 "The shipped arrangement: small screen at the lower right." = "The shipped arrangement: small screen at the lower right.";
 "The cameras see the chosen picture; applies after reloading the game." = "The cameras see the chosen picture; applies after reloading the game.";
