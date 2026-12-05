@@ -34,7 +34,7 @@ diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memor
 +    last_cpu_thumb: bool,
  
      /// while a loop's watched for changing nothing, what each byte the cpu wrote held b4 its first write, see crate::idle
-@@ -209,6 +213,9 @@
+@@ -209,5 +213,8 @@
              faults: BTreeMap::new(),
              faulted: 0,
 +            last_cpu_pc: 0,
@@ -56,7 +56,7 @@ diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memor
 +            );
          }
      }
-@@ -865,3 +877,8 @@
+@@ -865,3 +877,10 @@
  impl Bus for Memory {
 +    #[inline(always)]
 +    fn set_cpu_context(&mut self, pc: u32, opcode: u32, thumb: bool) {
