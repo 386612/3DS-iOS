@@ -7,7 +7,7 @@
 use std::ffi::{c_char, c_void, CStr};
 use std::ops::Range;
 
-use zakuro_core::memory::MemoryRegion;
+use zakuro_core::memory::{Memory, MemoryRegion, Permission};
 use zakuro_core::plugin_exec::run_embedded_exe_loader;
 use zakuro_core::plugin_memory::{
     find_free_guest_region, install_game_entry_hook, map_plugin_image,
@@ -676,6 +676,33 @@ pub fn prepare_plugin(
     })
 }
 
+/// Match Luma's PROCESSOP_SET_MMU_TO_RWX before the game-entry hook runs.
+/// 3GX plugins commonly patch the game's executable pages; without write
+/// permission those guest stores fault even though the hook itself was written
+/// through the physical-memory path.
+fn make_plugin_target_code_writable(memory: &mut Memory) -> usize {
+    let mappings: Vec<_> = memory
+        .mappings()
+        .copied()
+        .filter(|mapping| {
+            mapping.permission.contains(Permission::EXECUTE)
+                && !mapping.permission.contains(Permission::WRITE)
+        })
+        .collect();
+
+    let changed = mappings.len();
+    for mapping in mappings {
+        memory.map(
+            mapping.base,
+            mapping.paddr,
+            mapping.size,
+            mapping.permission | Permission::WRITE,
+            mapping.state,
+        );
+    }
+    changed
+}
+
 /// Load one validated 3GX plugin into an already-created title.
 ///
 /// The caller must run this on the same serial queue as zk_run_frame and
@@ -841,6 +868,14 @@ pub unsafe extern "C" fn zk_plugin_load(
     
     
     }
+
+    // Luma sets the target process MMU to RWX before installing its hook.
+    // The emulator has one guest address space, so apply the equivalent
+    // permission change to executable mappings before the plugin starts.
+    let writable_code_mappings = make_plugin_target_code_writable(&mut system.memory);
+    log::info!(
+        "3GX: enabled writes on {writable_code_mappings} executable mappings (Luma RWX mode)"
+    );
 
     if let Err(error) = install_game_entry_hook(&mut system.memory, plugin_memory) {
         unmap_plugin_image(&mut system.memory, plugin_memory);
