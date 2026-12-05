@@ -453,10 +453,12 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
 
     let api_version = u32_at(bytes, 8)?;
     let declared_header_size = match version {
+        FormatVersion::V1 => return parse_v1_header(bytes),
         FormatVersion::V2 => HEADER_V2_SIZE as u16,
         FormatVersion::V3 => u16_at(bytes, 12)?,
     };
     let minimum_header_size = match version {
+        FormatVersion::V1 => 0x3c,
         FormatVersion::V2 => HEADER_V2_SIZE,
         FormatVersion::V3 => HEADER_V3_SIZE,
     };
@@ -468,6 +470,7 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
 
     let mut normalized = [0u8; HEADER_V3_SIZE];
     match version {
+        FormatVersion::V1 => return parse_v1_header(bytes),
         FormatVersion::V2 => {
             // V2 keeps PluginInfo and executable metadata at the same absolute
             // offsets as V3. Its word at 0x0c is reserved (not headerSize), and
