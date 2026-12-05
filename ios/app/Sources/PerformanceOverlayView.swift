@@ -58,8 +58,9 @@ struct PerformanceOverlayView: View {
             primary.append("CPU: \(percent)%")
         }
         if settings.performanceOverlayShowGPU,
+           model.frameStats.timing.runGPU.isAvailable,
            let percent = PerformanceMetrics.emulatedGPUWorkloadPercent(
-                commandMilliseconds: isPreview ? 0 : model.frameStats.timing.runGPU.average
+                commandMilliseconds: model.frameStats.timing.runGPU.average
            ) {
             primary.append("GPU*: \(percent)%")
         }
