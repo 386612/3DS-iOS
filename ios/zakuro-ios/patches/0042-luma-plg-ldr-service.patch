@@ -363,7 +363,7 @@ new file mode 100644
 +            state.config = [0; CONFIG_WORDS];
 +            buffer.reply(&mut system.memory, command, &[]);
 +        }
-++        _ => {
++        _ => {
 +            reply_error(system, buffer, command, zakuro_common::result::errors::UNIMPLEMENTED.0);
 +        }
 +    }
