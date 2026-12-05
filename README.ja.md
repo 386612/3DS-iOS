@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.4"><img src="https://img.shields.io/badge/release-v0.5.4-brightgreen" alt="最新リリース: v0.5.4"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.5"><img src="https://img.shields.io/badge/release-v0.5.5-brightgreen" alt="最新リリース: v0.5.5"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.5.4</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.5.5</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.7 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -48,7 +48,7 @@
 
 ## 30秒でわかる3ds2apple
 
-3ds2apple は、自分で所有する Nintendo 3DS ゲームのためのネイティブ移植パイプラインであり、エミュレーターアプリではありません。自分で吸い出した復号済み ROM を Windows、macOS、Linux のランチャーにインポートすると、3dsrecomp が 3DS のコードを C に変換し、ローカルの LLVM または Apple clang ツールチェーン（Linux ランチャーは同梱の 3dsrecomp + LLVM/LLD 23.1.6）がタイトルごとに 1 つの ARM64 `GamePack` をビルドします。ランチャーは ROM を含まないベース IPA を構成し、あなた自身の Apple ID で署名・インストールしたうえで、ゲームデータ（`GameRom.cci` + `GameInfo.json`）だけをアプリの Documents フォルダーへプッシュします。スマートフォン側では Zakuro HLE ランタイムがそのネイティブコードを直接実行し、MoltenVK が PICA200 GPU の呼び出しを Metal に変換します。1 つのアプリにライブラリ全体が収まり、設定メニューで本体プロファイル、グラフィックス、カメラ、ゲームパッドのマッピングを、ポーズメニューで画面レイアウト、コントロール、セーブステート、診断を扱えます。ゲーム、キー、BIOS は含まれません。ゲームは自分で用意してください。
+3ds2apple は、自分で所有する Nintendo 3DS ゲームのためのネイティブ移植パイプラインであり、エミュレーターアプリではありません。自分で吸い出した復号済み ROM を Windows、macOS、Linux のランチャーにインポートすると、3dsrecomp が 3DS のコードを C に変換し、ローカルの LLVM または Apple clang ツールチェーン（Linux ランチャーは同梱の 3dsrecomp + LLVM/LLD 23.1.7）がタイトルごとに 1 つの ARM64 `GamePack` をビルドします。ランチャーは ROM を含まないベース IPA を構成し、あなた自身の Apple ID で署名・インストールしたうえで、ゲームデータ（`GameRom.cci` + `GameInfo.json`）だけをアプリの Documents フォルダーへプッシュします。スマートフォン側では Zakuro HLE ランタイムがそのネイティブコードを直接実行し、MoltenVK が PICA200 GPU の呼び出しを Metal に変換します。1 つのアプリにライブラリ全体が収まり、設定メニューで本体プロファイル、グラフィックス、カメラ、ゲームパッドのマッピングを、ポーズメニューで画面レイアウト、コントロール、セーブステート、診断を扱えます。ゲーム、キー、BIOS は含まれません。ゲームは自分で用意してください。
 
 ## デモ
 
@@ -72,7 +72,7 @@
     <td align="center" width="25%">✏️<br><b>ゲーム内でコントロールを編集</b><br><sub>ポーズして画面の上でコントロールをドラッグし「完了」をタップ。ボタンごとの表示、10%〜200% のサイズ、透明度に対応。</sub></td>
     <td align="center" width="25%">💾<br><b>セーブとセーブステート</b><br><sub>バッテリーセーブはアプリのコンテナに保存、ゲームごとに 3 つのセーブステートスロット、セーブマネージャーでエクスポートとインポート、そしてコードごとに切り替えられる自分用の Citra/Azahar チートファイル。</sub></td>
     <td align="center" width="25%">⏩<br><b>早送り、パフォーマンスオーバーレイ、HUD</b><br><sub>2x 早送りトグル、編集可能なクイックセーブとクイックロード、任意のパフォーマンスオーバーレイ（画面の最上端に表示。FPS、フレーム時間、速度、アプリメモリ、空きメモリ。6 つの位置、行の切り替え、任意の背景）、システム Metal HUD（デフォルトはオフ）、ワンタップの診断エクスポート。</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows、macOS、Linux のランチャー</b><br><sub>1 つのウィンドウでインポート → ビルド → 署名 → インストール → プッシュ。Windows と Linux のランチャーが検証済みの経路です：Windows はゲームデータを保つ増分デプロイに対応し、Linux ランチャーは同じ UI を共有し、同梱の plumesign-linux で署名・インストールします（Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をローカルビルドでき、.32a のインポートも可）。ビルド済みゲームのエクスポートダイアログ 1 つで、完成済みビルドパッケージ（.32a）か署名可能パッケージ（未署名の自己完結型単体ゲーム IPA）を書き出せ、インポートで ROM を取り込み、.32a パッケージも取り込み直せます。インポートでは復号 CIA、復号ゲーム更新 CIA、復号 DLC CIA、ゲームごとの PNG テクスチャパックも受け付け、.32a パッケージも取り込み直せます。高度な AOT ビルド設定は設定ページにあります。</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows、macOS、Linux のランチャー</b><br><sub>1 つのウィンドウでインポート → ビルド → 署名 → インストール → プッシュ。Windows と Linux のランチャーが検証済みの経路です：Windows はゲームデータを保つ増分デプロイに対応し、Linux ランチャーは同じ UI を共有し、同梱の plumesign-linux で署名・インストールします（Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.7 で GamePack をローカルビルドでき、.32a のインポートも可）。ビルド済みゲームのエクスポートダイアログ 1 つで、完成済みビルドパッケージ（.32a）か署名可能パッケージ（未署名の自己完結型単体ゲーム IPA）を書き出せ、インポートで ROM を取り込み、.32a パッケージも取り込み直せます。インポートでは復号 CIA、復号ゲーム更新 CIA、復号 DLC CIA、ゲームごとの PNG テクスチャパックも受け付け、.32a パッケージも取り込み直せます。高度な AOT ビルド設定は設定ページにあります。</sub></td>
   </tr>
   <tr>
     <td align="center" width="25%">🛡️<br><b>安全なランチャー更新</b><br><sub>3 つのランチャーは Stable / Prerelease チャンネルで GitHub Releases を確認し、バージョンを比較して任意のバージョンをスキップできます。プラットフォームパッケージをダウンロードして宣言されたサイズと SHA-256 を検証し、独立した再起動ヘルパーで更新を適用します——実行中のバイナリは置き換えず、前のバージョンをロールバック用に保持します。オフライン、レート制限、チェックサム失敗でも明確なメッセージを表示し、ランチャーをブロックしません。</sub></td>
@@ -282,11 +282,11 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 ### Mac は必要ですか？
 
-不要です。Windows と Linux のランチャーはどちらも GamePack をローカルビルドし（Windows は同梱の LLVM/LLD、Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.6）、それぞれ同梱の Impactor / plumesign で署名・インストールするため、どちらの検証済み経路にも Mac は不要です。macOS ランチャーは**開発者プレビュー**です。macOS 13+、Apple ID でサインインした Xcode 15+、`xcodegen`、リポジトリのチェックアウト、ビルド済みツールが必要で、実機へのインストールはまだメンテナーによって検証されていません（issue [#1](https://github.com/HFYKratos/3ds2apple/issues/1)）。
+不要です。Windows と Linux のランチャーはどちらも GamePack をローカルビルドし（Windows は同梱の LLVM/LLD、Linux は同梱の 3dsrecomp + LLVM/LLD 23.1.7）、それぞれ同梱の Impactor / plumesign で署名・インストールするため、どちらの検証済み経路にも Mac は不要です。macOS ランチャーは**開発者プレビュー**です。macOS 13+、Apple ID でサインインした Xcode 15+、`xcodegen`、リポジトリのチェックアウト、ビルド済みツールが必要で、実機へのインストールはまだメンテナーによって検証されていません（issue [#1](https://github.com/HFYKratos/3ds2apple/issues/1)）。
 
 ### Linux ランチャーはありますか？
 
-はい。Linux x86_64 の GUI ランチャーで、Windows ランチャーの Avalonia UI とエンジンを共有します。ROM と `.32a` パッケージのインポート、一致するパッケージのビルドキャッシュ再利用、同梱の公式 `plumesign-linux` による署名・上書きインストール（Apple ID と 2FA は端末と plumesign 自身のストアにのみ残ります）、同梱の Linux `devpush` と `usbmuxd` によるゲームデータのプッシュ、**署名の更新** による 7 日署名の更新に対応します。ローカル AOT にも対応：同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をビルドし、そのまま署名・インストールできます。**完成済みビルドパッケージ**（`.32a`）をインポートして GamePack とビルドキャッシュを再利用することもできます。詳細は [launcher/linux/README.md](launcher/linux/README.md)。
+はい。Linux x86_64 の GUI ランチャーで、Windows ランチャーの Avalonia UI とエンジンを共有します。ROM と `.32a` パッケージのインポート、一致するパッケージのビルドキャッシュ再利用、同梱の公式 `plumesign-linux` による署名・上書きインストール（Apple ID と 2FA は端末と plumesign 自身のストアにのみ残ります）、同梱の Linux `devpush` と `usbmuxd` によるゲームデータのプッシュ、**署名の更新** による 7 日署名の更新に対応します。ローカル AOT にも対応：同梱の 3dsrecomp + LLVM/LLD 23.1.7 で GamePack をビルドし、そのまま署名・インストールできます。**完成済みビルドパッケージ**（`.32a`）をインポートして GamePack とビルドキャッシュを再利用することもできます。詳細は [launcher/linux/README.md](launcher/linux/README.md)。
 
 ### App Store で配信されていますか？
 
@@ -386,8 +386,8 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 | **iPhone / iPad** | iOS 16 以降。1 つのアプリにライブラリ、刷新されたゲーム内メニュー（ネイティブ push/pop サブページ付き）、ゲーム内レイアウト編集とフルゲームパッドマッピング付きの New 3DS フルコントロール、横 6 種/縦 3 種の画面レイアウト（8 か所の小画面位置を含む）、拡張された設定ページ（本体のリージョン / 国 / 言語 / 時計 / 誕生日、New 3DS モード、画像と実カメラを使えるカメラ、自分で用意した復号ダンプで使う amiibo、最大 8x の内部解像度、テクスチャサンプリングとカスタムテクスチャのオン/オフページ）、セーブステート、パフォーマンスオーバーレイ、アプリ別設定、自分用のチートファイル、6 つの実験的なレンダラー最適化が入ります。 |
 | **Windows** | Windows 10/11 x64。自己完結の単一ファイルランチャー。Mac なしでビルド、署名、インストール、プッシュができ、ポータブル `.32a` ビルドと、ゲームデータを内包した未署名の自己完結型単体ゲーム IPA のエクスポート、設定ページに高度な AOT ビルド設定があります。**検証済みの経路。** |
 | **macOS** | macOS 13+（Intel + Apple シリコン）。Xcode 署名を使う SwiftUI ランチャー。パッケージはまだ自己完結しておらず、実機へのインストールはメンテナーによって検証されていません。**開発者プレビュー。** |
-| **Linux** | Linux x86_64 デスクトップ（X11 または Wayland）。Windows と Avalonia UI・エンジンを共有する GUI ランチャー：ROM と `.32a` パッケージのインポート、一致するパッケージのビルドキャッシュ再利用、同梱の公式 plumesign-linux による署名・上書きインストール、同梱 devpush と usbmuxd によるゲームデータのプッシュに対応。**ローカル AOT 対応**：同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をビルドでき、`.32a` のインポートとビルドキャッシュ再利用にも対応します。メンテナーの CachyOS x86_64 マシンでエンドツーエンド検証済み。**検証済みの経路。** |
-| **ビルドホスト** | Windows（同梱の LLVM/LLD）、macOS（Apple clang + Xcode）、または Linux（同梱の 3dsrecomp + LLVM/LLD 23.1.6）。 |
+| **Linux** | Linux x86_64 デスクトップ（X11 または Wayland）。Windows と Avalonia UI・エンジンを共有する GUI ランチャー：ROM と `.32a` パッケージのインポート、一致するパッケージのビルドキャッシュ再利用、同梱の公式 plumesign-linux による署名・上書きインストール、同梱 devpush と usbmuxd によるゲームデータのプッシュに対応。**ローカル AOT 対応**：同梱の 3dsrecomp + LLVM/LLD 23.1.7 で GamePack をビルドでき、`.32a` のインポートとビルドキャッシュ再利用にも対応します。メンテナーの CachyOS x86_64 マシンでエンドツーエンド検証済み。**検証済みの経路。** |
+| **ビルドホスト** | Windows（同梱の LLVM/LLD）、macOS（Apple clang + Xcode）、または Linux（同梱の 3dsrecomp + LLVM/LLD 23.1.7）。 |
 
 ## セットアップ
 
@@ -409,9 +409,9 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 ### Linux ランチャー
 
-1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) から `3ds2apple-<version>-linux-x86_64.tar.gz` をダウンロードし、書き込み可能なフォルダーに展開します。パッケージは自己完結（ランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux/devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.6）、3 つのライセンス文）で、X11 または Wayland のある x86_64 Linux デスクトップが必要です。
+1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) から `3ds2apple-<version>-linux-x86_64.tar.gz` をダウンロードし、書き込み可能なフォルダーに展開します。パッケージは自己完結（ランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux/devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.7）、3 つのライセンス文）で、X11 または Wayland のある x86_64 Linux デスクトップが必要です。
 2. `usbmuxd` をインストールして起動し、iPhone/iPad を USB で接続してロック解除し「信頼」をタップします。ランチャーは同梱の `devpush` 経由でデバイスに接続します（読み取り専用の `usbmuxd` ソケットは `THREEDS2APPLE_USBMUXD_SOCKET` で上書き可能）。
-3. 自分で吸い出した復号済み ROM を **インポート** してローカルで GamePack をビルドします——同梱の 3dsrecomp + LLVM/LLD 23.1.6 ツールチェーンが Linux 上で動作します。Windows/macOS でビルドした**完成済みビルドパッケージ**（`.32a`）をインポートし、その GamePack とビルドキャッシュを再利用することもできます。
+3. 自分で吸い出した復号済み ROM を **インポート** してローカルで GamePack をビルドします——同梱の 3dsrecomp + LLVM/LLD 23.1.7 ツールチェーンが Linux 上で動作します。Windows/macOS でビルドした**完成済みビルドパッケージ**（`.32a`）をインポートし、その GamePack とビルドキャッシュを再利用することもできます。
 4. **設定 → Sign in with plumesign** を開き、表示される端末で Apple ID にサインインします（パスワードと 2FA はその端末と plumesign 自身のストアにのみ残り、ランチャーは見ることもログに残すこともありません）。ゲームを選んで **デプロイ** を押すと、ランチャーが GamePack をコンパイルし、ROM なし IPA を構成し、同梱の plumesign で署名・上書きインストールしてから、`devpush` でゲームデータをプッシュします。
 5. 無料 Apple ID の署名は約 7 日で期限切れになります。同じ **署名の更新** ボタンで、再ビルドせずに直近の IPA を再署名・上書きインストールできます（データとセーブは保持）。ランチャーの `--self-test` はペイロード、ツール、ライセンスを検査します。ヘッドレス機では `xvfb-run -a` で実行できます。
 
@@ -429,7 +429,7 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 - `3ds2apple-<version>-windows-x64.zip` —— Windows 10/11 ランチャー：自己完結の `3ds2apple-launcher.exe` と `LICENSE`、`NOTICE`、`THIRD_PARTY.md`。
 - `3ds2apple-<version>-macos-universal.zip` —— macOS 13+ ランチャー：`3ds2apple-launcher.app`（Intel + Apple シリコン）と同じ 3 つのライセンス文。
-- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 ランチャー：自己完結のランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux、devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.6）、ランチャーフォルダー内の 3 つのライセンス文。
+- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 ランチャー：自己完結のランチャー、固定の ROM なしシェルテンプレート、同梱の plumesign-linux、devpush、ローカル AOT ツールチェーン（3dsrecomp + clang/LLD 23.1.7）、ランチャーフォルダー内の 3 つのライセンス文。
 
 0.1.1 以降、Windows/macOS の zip にはこれらのライセンス文書がルートに、Linux の tar にはランチャーフォルダー内に、リポジトリ内のコピーとバイト単位で一致する形で含まれるため、ダウンロードしたパッケージは自己完結しています。これらは個別のリリースアセットとしては公開されず、[THIRD_PARTY.md](THIRD_PARTY.md) に記載された GPL プロジェクトは読み取り専用の参照のままで、GPL のコードや文書は一切パッケージされません。0.1.0 のパッケージはこれより前のもので、リポジトリ内のコピーに依存します。ROM を含まないシェルテンプレートはすべてのランチャーに埋め込まれており、個別のダウンロードにはなりません。GitHub は各リリースアセットの SHA-256 ダイジェストを表示します。ゲームデータが添付されることはありません。
 
@@ -439,7 +439,7 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 |---|---|
 | Windows ランチャー | `cd launcher/windows && dotnet build Launcher.slnx -c Release` / `dotnet test Launcher.slnx -c Debug` —— [launcher/windows/README.md](launcher/windows/README.md) を参照 |
 | macOS ランチャー | macOS で XcodeGen + `xcodebuild` —— [launcher/macos/README.md](launcher/macos/README.md) を参照 |
-| Linux ランチャー | `./launcher/linux/build-linux.sh`（開発者ビルド）。リリースペイロードには `--payload --tar --local-aot`（3dsrecomp + LLVM/LLD 23.1.6 を同梱）— [launcher/linux/README.md](launcher/linux/README.md) を参照 |
+| Linux ランチャー | `./launcher/linux/build-linux.sh`（開発者ビルド）。リリースペイロードには `--payload --tar --local-aot`（3dsrecomp + LLVM/LLD 23.1.7 を同梱）— [launcher/linux/README.md](launcher/linux/README.md) を参照 |
 | iOS アプリ / シェル | `scripts/build-zakuro-ios.sh` → `scripts/build-ios-app.sh` → `scripts/package-ipa.sh` —— [scripts/README.md](scripts/README.md) を参照 |
 | Pack CLI（`3ds2apple-pack`） | `cd builder && cargo build --workspace` / `cargo test --workspace` —— [builder/README.md](builder/README.md) を参照 |
 | デバイスブリッジ（`devpush`） | `cargo build --release --manifest-path tools/devpush/Cargo.toml` —— [tools/devpush/README.md](tools/devpush/README.md) を参照 |
@@ -469,7 +469,7 @@ bash scripts/tests/desktop-aot-selfcheck.sh
 
 ### ほぼ設定不要のグラフィカルランチャー
 
-Windows、macOS、Linux 用のランチャーがあります。Windows と macOS では、自分で吸い出した復号済みの `.3ds`/`.cci` をインポートし、ゲームを選んで唯一のデプロイボタンを押します。ランチャーは GamePack をコンパイルし、ROM を含まないベース IPA を構成し、あなた自身の Apple ID で署名・インストールし（Windows は同梱の公式 Impactor/plumesign、macOS は Xcode の自動署名）、`GameRom.cci` + `GameInfo.json` だけをアプリの Documents フォルダーへプッシュします。Linux ランチャーは同じ Avalonia UI、エンジン、ポータブル状態、ビルドパッケージ形式を共有し、同梱の plumesign-linux で署名・上書きインストールし（Apple ID/2FA は端末内）、同梱の Linux devpush と usbmuxd でプッシュしますが、同梱の 3dsrecomp + LLVM/LLD 23.1.6 ツールチェーンで GamePack をローカルビルドでき、インポートした `.32a` パッケージの GamePack とビルドキャッシュも再利用します。
+Windows、macOS、Linux 用のランチャーがあります。Windows と macOS では、自分で吸い出した復号済みの `.3ds`/`.cci` をインポートし、ゲームを選んで唯一のデプロイボタンを押します。ランチャーは GamePack をコンパイルし、ROM を含まないベース IPA を構成し、あなた自身の Apple ID で署名・インストールし（Windows は同梱の公式 Impactor/plumesign、macOS は Xcode の自動署名）、`GameRom.cci` + `GameInfo.json` だけをアプリの Documents フォルダーへプッシュします。Linux ランチャーは同じ Avalonia UI、エンジン、ポータブル状態、ビルドパッケージ形式を共有し、同梱の plumesign-linux で署名・上書きインストールし（Apple ID/2FA は端末内）、同梱の Linux devpush と usbmuxd でプッシュしますが、同梱の 3dsrecomp + LLVM/LLD 23.1.7 ツールチェーンで GamePack をローカルビルドでき、インポートした `.32a` パッケージの GamePack とビルドキャッシュも再利用します。
 
 ランチャーは実行ファイル/.app（または展開した Linux フォルダー）の隣にポータブルなデータフォルダーを保持し、ROM の SMDH メタデータ（アイコン、ローカライズされた名前、パブリッシャー）を読み取り、ビルド用ハードウェアを検出して 3dsrecomp を自動的に並列化します。さらに起動時のレディネスランプとセルフテストを表示するため、ツールの不足がデプロイ中に静かに失敗することはありません。Windows のデプロイはデバイスを認識します。インストール済みのアプリとゲームを先に読み取り、最新ならスキップし、上書き更新ではゲームデータとセーブを保持します。ローカルライブラリにないゲームがスマートフォンにある場合は一覧を示して更新前に確認し、そのデータを削除することはありません。ビルド済みの各ゲームはライブラリの 1 つの **エクスポート** ダイアログから、ポータブルな `.32a` パッケージ（ユーザー自身のゲームデータを含められる）またはサイドロード用の、ゲームデータを内包した未署名の自己完結型単体ゲーム IPA としてエクスポートでき、`.32a` はヘッダーの **インポート** で取り込み直せます。次回ビルドの AOT 最適化レベル、リンク時最適化、fast-math は設定ページの **詳細ビルド設定** で調整できます。
 

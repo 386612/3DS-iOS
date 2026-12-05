@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="라이선스: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.4"><img src="https://img.shields.io/badge/release-v0.5.4-brightgreen" alt="최신 릴리스: v0.5.4"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.5"><img src="https://img.shields.io/badge/release-v0.5.5-brightgreen" alt="최신 릴리스: v0.5.5"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드 수"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 상태"></a>
@@ -31,13 +31,13 @@
 ## 다운로드
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub에서 모든 릴리스 보기"></a>
 </p>
 
-<p align="center"><sub><b>최신 안정 버전: v0.5.4</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 버전: v0.5.5</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.7 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -48,7 +48,7 @@
 
 ## 30초 요약
 
-3ds2apple은 직접 소유한 Nintendo 3DS 게임을 위한 네이티브 이식 파이프라인이며 에뮬레이터 앱이 아닙니다. 직접 덤프한 복호화 ROM을 Windows, macOS, Linux 런처로 가져오면 3dsrecomp가 3DS 코드를 C로 변환하고, 로컬 LLVM 또는 Apple clang 툴체인(Linux 런처는 내장 3dsrecomp + LLVM/LLD 23.1.6)이 타이틀마다 ARM64 `GamePack` 하나를 빌드합니다. 런처는 ROM이 없는 베이스 IPA를 구성하고 사용자의 Apple ID로 서명·설치한 뒤 게임 데이터(`GameRom.cci` + `GameInfo.json`)만 앱의 Documents 폴더로 푸시합니다. 휴대폰에서는 Zakuro HLE 런타임이 이 네이티브 코드를 직접 실행하고 MoltenVK가 PICA200 GPU 호출을 Metal로 변환합니다. 앱 하나에 라이브러리 전체가 들어가고, 설정 메뉴에서 본체 프로필, 그래픽, 카메라, 게임패드 매핑을, 일시정지 메뉴에서 화면 레이아웃, 컨트롤, 세이브 스테이트, 진단을 다룰 수 있습니다. 게임, 키, BIOS는 포함되지 않습니다. 게임은 직접 준비하세요.
+3ds2apple은 직접 소유한 Nintendo 3DS 게임을 위한 네이티브 이식 파이프라인이며 에뮬레이터 앱이 아닙니다. 직접 덤프한 복호화 ROM을 Windows, macOS, Linux 런처로 가져오면 3dsrecomp가 3DS 코드를 C로 변환하고, 로컬 LLVM 또는 Apple clang 툴체인(Linux 런처는 내장 3dsrecomp + LLVM/LLD 23.1.7)이 타이틀마다 ARM64 `GamePack` 하나를 빌드합니다. 런처는 ROM이 없는 베이스 IPA를 구성하고 사용자의 Apple ID로 서명·설치한 뒤 게임 데이터(`GameRom.cci` + `GameInfo.json`)만 앱의 Documents 폴더로 푸시합니다. 휴대폰에서는 Zakuro HLE 런타임이 이 네이티브 코드를 직접 실행하고 MoltenVK가 PICA200 GPU 호출을 Metal로 변환합니다. 앱 하나에 라이브러리 전체가 들어가고, 설정 메뉴에서 본체 프로필, 그래픽, 카메라, 게임패드 매핑을, 일시정지 메뉴에서 화면 레이아웃, 컨트롤, 세이브 스테이트, 진단을 다룰 수 있습니다. 게임, 키, BIOS는 포함되지 않습니다. 게임은 직접 준비하세요.
 
 ## 데모
 
@@ -72,7 +72,7 @@
     <td align="center" width="25%">✏️<br><b>게임 내에서 컨트롤 편집</b><br><sub>일시정지한 화면 위에서 컨트롤을 드래그하고 '완료'를 탭하세요. 버튼별 표시, 10%–200% 크기, 불투명도를 지원합니다.</sub></td>
     <td align="center" width="25%">💾<br><b>세이브와 세이브 스테이트</b><br><sub>배터리 세이브는 앱 컨테이너에 저장되고, 게임마다 세이브 스테이트 슬롯 3개가 있으며, 세이브 관리자에서 내보내기와 가져오기, 그리고 코드별로 켜고 끌 수 있는 자신의 Citra/Azahar 치트 파일을 지원합니다.</sub></td>
     <td align="center" width="25%">⏩<br><b>빨리 감기, 성능 오버레이, HUD</b><br><sub>2x 빨리 감기 토글, 편집 가능한 빠른 저장과 빠른 불러오기, 선택형 성능 오버레이(화면 맨 위 가장자리에 표시. FPS, 프레임 시간, 속도, 앱 메모리, 사용 가능 메모리. 6개 위치, 줄 전환, 선택형 배경), 시스템 Metal HUD(기본 꺼짐), 원탭 진단 내보내기.</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows, macOS, Linux 런처</b><br><sub>한 창에서 가져오기 → 빌드 → 서명 → 설치 → 푸시. Windows와 Linux 런처가 검증된 경로입니다: Windows는 게임 데이터를 보존하는 증분 배포를 지원하고, Linux 런처는 같은 UI를 공유하고 내장 plumesign-linux로 서명·설치하며, Linux는 내장 3dsrecomp + LLVM/LLD 23.1.6으로 GamePack을 로컬 빌드할 수 있으며 .32a 패키지 가져오기도 지원합니다. 빌드된 게임의 내보내기 대화상자 하나에서 빌드 완료 패키지(.32a) 또는 서명 가능한 패키지(서명되지 않은 자체 완결형 단일 게임 IPA)를 선택한 형식과 대상으로 내보낼 수 있고, 가져오기로 ROM을 추가하고 .32a 패키지도 다시 가져올 수 있으며, 가져오기에서는 복호화 CIA, 복호화 게임 업데이트 CIA, 복호화 DLC CIA, 게임별 PNG 텍스처 팩도 받아들이며 .32a 패키지도 다시 가져올 수 있습니다. 고급 AOT 빌드 설정은 설정 페이지에 있습니다.</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows, macOS, Linux 런처</b><br><sub>한 창에서 가져오기 → 빌드 → 서명 → 설치 → 푸시. Windows와 Linux 런처가 검증된 경로입니다: Windows는 게임 데이터를 보존하는 증분 배포를 지원하고, Linux 런처는 같은 UI를 공유하고 내장 plumesign-linux로 서명·설치하며, Linux는 내장 3dsrecomp + LLVM/LLD 23.1.7으로 GamePack을 로컬 빌드할 수 있으며 .32a 패키지 가져오기도 지원합니다. 빌드된 게임의 내보내기 대화상자 하나에서 빌드 완료 패키지(.32a) 또는 서명 가능한 패키지(서명되지 않은 자체 완결형 단일 게임 IPA)를 선택한 형식과 대상으로 내보낼 수 있고, 가져오기로 ROM을 추가하고 .32a 패키지도 다시 가져올 수 있으며, 가져오기에서는 복호화 CIA, 복호화 게임 업데이트 CIA, 복호화 DLC CIA, 게임별 PNG 텍스처 팩도 받아들이며 .32a 패키지도 다시 가져올 수 있습니다. 고급 AOT 빌드 설정은 설정 페이지에 있습니다.</sub></td>
   </tr>
   <tr>
     <td align="center" width="25%">🛡️<br><b>안전한 런처 업데이트</b><br><sub>세 런처 모두 Stable 또는 Prerelease 채널로 GitHub Releases를 확인하고 버전을 비교하며 원하는 버전을 건너뛸 수 있습니다. 플랫폼 패키지를 내려받아 선언된 크기와 SHA-256을 검증한 뒤 독립된 재시작 도우미로 업데이트를 적용합니다. 실행 중인 바이너리는 교체하지 않고 이전 버전을 롤백용으로 보관합니다. 오프라인, 레이트 리밋, 체크섬 실패 시에도 명확한 메시지를 표시하고 런처를 막지 않습니다.</sub></td>
@@ -282,11 +282,11 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 ### Mac이 필요한가요?
 
-아니요. Windows와 Linux 런처 모두 GamePack을 로컬 빌드하고(Windows는 내장 LLVM/LLD, Linux는 내장 3dsrecomp + LLVM/LLD 23.1.6) 각각 내장 Impactor/plumesign으로 서명·설치하므로, 두 검증된 경로 모두 Mac이 필요 없습니다. macOS 런처는 **개발자 프리뷰**입니다. macOS 13+, Apple ID로 로그인한 Xcode 15+, `xcodegen`, 저장소 체크아웃, 빌드된 도구가 필요하고, 실제 기기 설치가 아직 메인테이너에 의해 검증되지 않았습니다(이슈 [#1](https://github.com/HFYKratos/3ds2apple/issues/1)).
+아니요. Windows와 Linux 런처 모두 GamePack을 로컬 빌드하고(Windows는 내장 LLVM/LLD, Linux는 내장 3dsrecomp + LLVM/LLD 23.1.7) 각각 내장 Impactor/plumesign으로 서명·설치하므로, 두 검증된 경로 모두 Mac이 필요 없습니다. macOS 런처는 **개발자 프리뷰**입니다. macOS 13+, Apple ID로 로그인한 Xcode 15+, `xcodegen`, 저장소 체크아웃, 빌드된 도구가 필요하고, 실제 기기 설치가 아직 메인테이너에 의해 검증되지 않았습니다(이슈 [#1](https://github.com/HFYKratos/3ds2apple/issues/1)).
 
 ### Linux 런처가 있나요?
 
-예. Linux x86_64 GUI 런처로 Windows 런처의 Avalonia UI와 엔진을 공유합니다. ROM과 `.32a` 패키지 가져오기, 일치하는 패키지의 빌드 캐시 재사용, 내장 공식 `plumesign-linux`로 서명·덮어 설치(Apple ID와 2FA는 터미널과 plumesign 자체 저장소에만 남음), 내장 Linux `devpush`와 `usbmuxd`로 게임 데이터 푸시, **서명 갱신**으로 7일 서명 갱신을 지원합니다. 로컬 AOT도 지원합니다: 내장 3dsrecomp + LLVM/LLD 23.1.6으로 GamePack을 빌드해 그대로 서명·설치할 수 있으며, **빌드 완료 패키지**(`.32a`)를 가져와 GamePack과 빌드 캐시를 재사용할 수도 있습니다. 자세한 내용은 [launcher/linux/README.md](launcher/linux/README.md)를 참고하세요.
+예. Linux x86_64 GUI 런처로 Windows 런처의 Avalonia UI와 엔진을 공유합니다. ROM과 `.32a` 패키지 가져오기, 일치하는 패키지의 빌드 캐시 재사용, 내장 공식 `plumesign-linux`로 서명·덮어 설치(Apple ID와 2FA는 터미널과 plumesign 자체 저장소에만 남음), 내장 Linux `devpush`와 `usbmuxd`로 게임 데이터 푸시, **서명 갱신**으로 7일 서명 갱신을 지원합니다. 로컬 AOT도 지원합니다: 내장 3dsrecomp + LLVM/LLD 23.1.7으로 GamePack을 빌드해 그대로 서명·설치할 수 있으며, **빌드 완료 패키지**(`.32a`)를 가져와 GamePack과 빌드 캐시를 재사용할 수도 있습니다. 자세한 내용은 [launcher/linux/README.md](launcher/linux/README.md)를 참고하세요.
 
 ### App Store에서 받을 수 있나요?
 
@@ -386,8 +386,8 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 | **iPhone / iPad** | iOS 16 이상. 앱 하나에 라이브러리, 새로워진 인게임 메뉴(네이티브 push/pop 하위 페이지 포함), 게임 내 레이아웃 편집과 전체 게임패드 매핑이 가능한 New 3DS 전체 컨트롤, 가로 6종/세로 3종 화면 레이아웃(8가지 작은 화면 위치 포함), 확장된 설정 페이지(본체 지역 / 국가 / 언어 / 시계 / 생일, New 3DS 모드, 사진과 실제 카메라를 쓰는 카메라, 직접 준비한 복호화 덤프로 쓰는 amiibo, 최대 8x 내부 해상도, 텍스처 샘플링과 사용자 지정 텍스처 켜기/끄기 페이지), 세이브 스테이트, 성능 오버레이, 앱별 설정, 자신의 치트 파일, 실험적 렌더러 최적화 6종이 들어갑니다. |
 | **Windows** | Windows 10/11 x64. 자체 완결형 단일 파일 런처. Mac 없이 빌드, 서명, 설치, 푸시가 가능하고 휴대용 `.32a` 빌드와 게임 데이터를 내장한 서명되지 않은 자체 완결형 단일 게임 IPA 내보내기, 설정 페이지에 고급 AOT 빌드 설정이 있습니다. **검증된 경로.** |
 | **macOS** | macOS 13+(Intel + Apple 실리콘). Xcode 서명을 쓰는 SwiftUI 런처. 패키지가 아직 자체 완결적이지 않고 실제 기기 설치가 메인테이너에 의해 검증되지 않았습니다. **개발자 프리뷰.** |
-| **Linux** | Linux x86_64 데스크톱(X11 또는 Wayland). Windows와 Avalonia UI·엔진을 공유하는 GUI 런처: ROM과 `.32a` 패키지 가져오기, 일치하는 패키지의 빌드 캐시 재사용, 내장 공식 plumesign-linux로 서명·덮어 설치, 내장 devpush와 usbmuxd로 게임 데이터 푸시를 지원합니다. **로컬 AOT 지원**: 내장 3dsrecomp + LLVM/LLD 23.1.6으로 GamePack을 빌드할 수 있고 `.32a` 가져오기와 빌드 캐시 재사용도 지원합니다. 메인테이너의 CachyOS x86_64 머신에서 종단 간 검증 완료. **검증된 경로.** |
-| **빌드 호스트** | Windows(내장 LLVM/LLD), macOS(Apple clang + Xcode) 또는 Linux(내장 3dsrecomp + LLVM/LLD 23.1.6). |
+| **Linux** | Linux x86_64 데스크톱(X11 또는 Wayland). Windows와 Avalonia UI·엔진을 공유하는 GUI 런처: ROM과 `.32a` 패키지 가져오기, 일치하는 패키지의 빌드 캐시 재사용, 내장 공식 plumesign-linux로 서명·덮어 설치, 내장 devpush와 usbmuxd로 게임 데이터 푸시를 지원합니다. **로컬 AOT 지원**: 내장 3dsrecomp + LLVM/LLD 23.1.7으로 GamePack을 빌드할 수 있고 `.32a` 가져오기와 빌드 캐시 재사용도 지원합니다. 메인테이너의 CachyOS x86_64 머신에서 종단 간 검증 완료. **검증된 경로.** |
+| **빌드 호스트** | Windows(내장 LLVM/LLD), macOS(Apple clang + Xcode) 또는 Linux(내장 3dsrecomp + LLVM/LLD 23.1.7). |
 
 ## 시작하기
 
@@ -409,9 +409,9 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 ### Linux 런처
 
-1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest)에서 `3ds2apple-<version>-linux-x86_64.tar.gz`를 내려받아 쓰기 가능한 폴더에 압축을 풉니다. 패키지는 자체 완결형(런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux/devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.6), 라이선스 문서 3종)이며 X11 또는 Wayland가 있는 x86_64 Linux 데스크톱이 필요합니다.
+1. [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest)에서 `3ds2apple-<version>-linux-x86_64.tar.gz`를 내려받아 쓰기 가능한 폴더에 압축을 풉니다. 패키지는 자체 완결형(런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux/devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.7), 라이선스 문서 3종)이며 X11 또는 Wayland가 있는 x86_64 Linux 데스크톱이 필요합니다.
 2. `usbmuxd`를 설치·실행하고 iPhone/iPad를 USB로 연결해 잠금 해제 후 '신뢰'를 탭합니다. 런처는 내장 `devpush`로 기기에 접속합니다(읽기 전용 `usbmuxd` 소켓은 `THREEDS2APPLE_USBMUXD_SOCKET`로 재정의 가능).
-3. 직접 덤프한 복호화 ROM을 **가져오기**하고 로컬에서 GamePack을 빌드합니다——내장 3dsrecomp + LLVM/LLD 23.1.6 툴체인이 Linux에서 동작합니다. Windows/macOS에서 빌드한 **빌드 완료 패키지**(`.32a`)를 가져와 그 GamePack과 빌드 캐시를 재사용할 수도 있습니다.
+3. 직접 덤프한 복호화 ROM을 **가져오기**하고 로컬에서 GamePack을 빌드합니다——내장 3dsrecomp + LLVM/LLD 23.1.7 툴체인이 Linux에서 동작합니다. Windows/macOS에서 빌드한 **빌드 완료 패키지**(`.32a`)를 가져와 그 GamePack과 빌드 캐시를 재사용할 수도 있습니다.
 4. **설정 → Sign in with plumesign**을 열고 표시되는 터미널에서 Apple ID로 로그인합니다(비밀번호와 2FA는 그 터미널과 plumesign 자체 저장소에만 남고 런처는 보거나 기록하지 않습니다). 게임을 선택해 **배포**를 누르면 런처가 GamePack을 컴파일하고 ROM 없는 IPA를 구성하며 내장 plumesign으로 서명·덮어 설치한 뒤 `devpush`로 게임 데이터를 푸시합니다.
 5. 무료 Apple ID 서명은 약 7일 후 만료됩니다. 같은 **서명 갱신** 버튼으로 다시 빌드하지 않고 최근 IPA를 재서명·덮어 설치할 수 있습니다(데이터와 세이브 유지). 런처의 `--self-test`는 페이로드, 도구, 라이선스를 검사하며 헤드리스 머신에서는 `xvfb-run -a`로 실행할 수 있습니다.
 
@@ -429,7 +429,7 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 - `3ds2apple-<version>-windows-x64.zip` — Windows 10/11 런처: 자체 완결형 `3ds2apple-launcher.exe`와 `LICENSE`, `NOTICE`, `THIRD_PARTY.md`.
 - `3ds2apple-<version>-macos-universal.zip` — macOS 13+ 런처: `3ds2apple-launcher.app`(Intel + Apple 실리콘)와 세 라이선스 문서.
-- `3ds2apple-<version>-linux-x86_64.tar.gz` — Linux x86_64 런처: 자체 완결형 런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux, devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.6), 런처 폴더 안의 세 라이선스 문서.
+- `3ds2apple-<version>-linux-x86_64.tar.gz` — Linux x86_64 런처: 자체 완결형 런처, 고정된 ROM 없는 셸 템플릿, 내장 plumesign-linux, devpush, 로컬 AOT 툴체인(3dsrecomp + clang/LLD 23.1.7), 런처 폴더 안의 세 라이선스 문서.
 
 0.1.1부터 Windows/macOS zip은 루트에, Linux tar는 런처 폴더 안에 이 세 라이선스 문서를 저장소의 사본과 바이트 단위로 동일하게 포함하므로 다운로드한 패키지가 자체 완결적입니다. 이들은 별도 릴리스 자산으로 게시되지 않으며, [THIRD_PARTY.md](THIRD_PARTY.md)에 나열된 GPL 프로젝트는 계속 읽기 전용 참조입니다. GPL 코드나 텍스트는 패키징되지 않습니다. 0.1.0 패키지는 이보다 앞선 것으로 저장소 사본에 의존합니다. ROM이 없는 셸 템플릿은 모든 런처에 내장되어 있으며 별도 다운로드가 아닙니다. GitHub는 모든 릴리스 자산의 SHA-256 다이제스트를 표시하며, 게임 데이터는 절대 첨부되지 않습니다.
 
@@ -439,7 +439,7 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 |---|---|
 | Windows 런처 | `cd launcher/windows && dotnet build Launcher.slnx -c Release` / `dotnet test Launcher.slnx -c Debug` — [launcher/windows/README.md](launcher/windows/README.md) 참고 |
 | macOS 런처 | macOS에서 XcodeGen + `xcodebuild` — [launcher/macos/README.md](launcher/macos/README.md) 참고 |
-| Linux 런처 | `./launcher/linux/build-linux.sh`(개발자 빌드). 릴리스 페이로드는 `--payload --tar --local-aot`(3dsrecomp + LLVM/LLD 23.1.6 포함) — [launcher/linux/README.md](launcher/linux/README.md) 참고 |
+| Linux 런처 | `./launcher/linux/build-linux.sh`(개발자 빌드). 릴리스 페이로드는 `--payload --tar --local-aot`(3dsrecomp + LLVM/LLD 23.1.7 포함) — [launcher/linux/README.md](launcher/linux/README.md) 참고 |
 | iOS 앱 / 셸 | `scripts/build-zakuro-ios.sh` → `scripts/build-ios-app.sh` → `scripts/package-ipa.sh` — [scripts/README.md](scripts/README.md) 참고 |
 | Pack CLI(`3ds2apple-pack`) | `cd builder && cargo build --workspace` / `cargo test --workspace` — [builder/README.md](builder/README.md) 참고 |
 | 기기 브리지(`devpush`) | `cargo build --release --manifest-path tools/devpush/Cargo.toml` — [tools/devpush/README.md](tools/devpush/README.md) 참고 |
@@ -469,7 +469,7 @@ bash scripts/tests/desktop-aot-selfcheck.sh
 
 ### 거의 설정이 필요 없는 그래픽 런처
 
-Windows, macOS, Linux용 런처가 있습니다. Windows와 macOS에서는 직접 덤프한 복호화 `.3ds`/`.cci`를 가져와 게임을 고르고 유일한 배포 버튼을 누르면 됩니다. 런처가 GamePack을 컴파일하고 ROM이 없는 베이스 IPA를 구성하고 본인의 Apple ID로 서명·설치하며(Windows는 내장 공식 Impactor/plumesign, macOS는 Xcode 자동 서명), `GameRom.cci` + `GameInfo.json`만 앱의 Documents 폴더로 푸시합니다. Linux 런처는 같은 Avalonia UI, 엔진, 휴대용 상태, 빌드 패키지 형식을 공유하며 내장 plumesign-linux로 서명·덮어 설치하고(Apple ID/2FA는 터미널 안에서) 내장 Linux devpush와 usbmuxd로 푸시하지만, 내장 3dsrecomp + LLVM/LLD 23.1.6 툴체인으로 GamePack을 로컬 빌드할 수 있고 가져온 `.32a` 패키지의 GamePack과 빌드 캐시도 재사용합니다.
+Windows, macOS, Linux용 런처가 있습니다. Windows와 macOS에서는 직접 덤프한 복호화 `.3ds`/`.cci`를 가져와 게임을 고르고 유일한 배포 버튼을 누르면 됩니다. 런처가 GamePack을 컴파일하고 ROM이 없는 베이스 IPA를 구성하고 본인의 Apple ID로 서명·설치하며(Windows는 내장 공식 Impactor/plumesign, macOS는 Xcode 자동 서명), `GameRom.cci` + `GameInfo.json`만 앱의 Documents 폴더로 푸시합니다. Linux 런처는 같은 Avalonia UI, 엔진, 휴대용 상태, 빌드 패키지 형식을 공유하며 내장 plumesign-linux로 서명·덮어 설치하고(Apple ID/2FA는 터미널 안에서) 내장 Linux devpush와 usbmuxd로 푸시하지만, 내장 3dsrecomp + LLVM/LLD 23.1.7 툴체인으로 GamePack을 로컬 빌드할 수 있고 가져온 `.32a` 패키지의 GamePack과 빌드 캐시도 재사용합니다.
 
 런처는 실행 파일/.app(또는 압축을 푼 Linux 폴더) 옆에 휴대용 데이터 폴더를 유지하고, ROM의 SMDH 메타데이터(아이콘, 현지화된 이름, 퍼블리셔)를 읽고, 컴파일 하드웨어를 감지해 3dsrecomp를 자동으로 병렬화하며, 시작 시 준비 상태 표시등과 자체 테스트를 보여 주므로 도구 누락이 배포 도중 조용히 실패하지 않습니다. Windows의 배포는 기기를 인식합니다. 설치된 앱과 게임을 먼저 읽어 최신이면 건너뛰고, 덮어쓰기 업데이트 시 게임 데이터와 세이브를 보존하며, 로컬 라이브러리에 없는 게임이 휴대폰에 있으면 목록을 보여 주고 업데이트 전에 확인합니다. 해당 데이터는 절대 삭제되지 않습니다. 빌드된 각 게임은 라이브러리의 **내보내기** 대화상자 하나에서 휴대용 `.32a` 패키지(사용자 자신의 게임 데이터 포함 가능) 또는 사이드로드용, 게임 데이터를 내장한 서명되지 않은 자체 완결형 단일 게임 IPA로 내보낼 수 있고, `.32a`는 헤더의 **가져오기**로 다시 가져올 수 있습니다. 다음 빌드의 AOT 최적화 수준, 링크 타임 최적화, fast-math는 설정 페이지의 **고급 빌드 설정**에서 조정합니다.
 

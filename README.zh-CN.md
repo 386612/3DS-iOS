@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.4"><img src="https://img.shields.io/badge/release-v0.5.4-brightgreen" alt="最新版本：v0.5.4"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.5"><img src="https://img.shields.io/badge/release-v0.5.5-brightgreen" alt="最新版本：v0.5.5"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.5.4</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.5.5</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.7） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -45,7 +45,7 @@
 
 ## 30 秒说明
 
-3ds2apple 是面向自有 Nintendo 3DS 游戏的原生移植流水线，而不是模拟器 App。把你自行导出的已解密 ROM 导入 Windows、macOS 或 Linux 启动器：3dsrecomp 把 3DS 代码翻译成 C，本机的 LLVM、Apple clang 或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.6 工具链为每款游戏编译出一个 ARM64 `GamePack`，启动器再合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装，最后只把游戏数据（`GameRom.cci` + `GameInfo.json`）推送到 App 的 Documents 目录。手机端由 Zakuro HLE 运行时直接执行这些原生代码，PICA200 GPU 调用经 MoltenVK 转成 Metal。一个 App 装下整个游戏库：设置菜单覆盖模拟主机的资料、图形、摄像头与手柄映射，暂停菜单里就能处理屏幕布局、虚拟按键、即时存档与诊断。不包含任何游戏、密钥或 BIOS——请自备游戏。
+3ds2apple 是面向自有 Nintendo 3DS 游戏的原生移植流水线，而不是模拟器 App。把你自行导出的已解密 ROM 导入 Windows、macOS 或 Linux 启动器：3dsrecomp 把 3DS 代码翻译成 C，本机的 LLVM、Apple clang 或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.7 工具链为每款游戏编译出一个 ARM64 `GamePack`，启动器再合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装，最后只把游戏数据（`GameRom.cci` + `GameInfo.json`）推送到 App 的 Documents 目录。手机端由 Zakuro HLE 运行时直接执行这些原生代码，PICA200 GPU 调用经 MoltenVK 转成 Metal。一个 App 装下整个游戏库：设置菜单覆盖模拟主机的资料、图形、摄像头与手柄映射，暂停菜单里就能处理屏幕布局、虚拟按键、即时存档与诊断。不包含任何游戏、密钥或 BIOS——请自备游戏。
 
 ## 演示
 
@@ -69,7 +69,7 @@
     <td align="center" width="25%">✏️<br><b>游戏内编辑按键布局</b><br><sub>暂停后在画面上拖动按键，点中央「完成」保存；支持逐键显隐、10%–200% 大小与透明度。</sub></td>
     <td align="center" width="25%">💾<br><b>存档与即时存档</b><br><sub>电池存档保存在 App 容器内，每款游戏三个即时存档槽，存档管理器可导出与导入存档，以及按代码逐条开关的自备 Citra/Azahar 金手指文件。</sub></td>
     <td align="center" width="25%">⏩<br><b>快进、性能覆盖与 HUD</b><br><sub>2x 快进切换按钮、可编辑的快速保存与快速加载、可选的性能参数覆盖（位于画面顶端，显示帧率、帧生成时间、速度、应用内存与可用内存，六种位置、可开关的行与可选背景）、系统 Metal HUD（默认关闭），以及一键导出诊断。</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.6 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；高级 AOT 构建选项位于设置页。</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.7 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；高级 AOT 构建选项位于设置页。</sub></td>
   </tr>
   <tr>
     <td align="center" width="25%">🛡️<br><b>安全的启动器更新</b><br><sub>三个启动器都可从 Stable 或 Prerelease 通道检查 GitHub Releases、比较版本并按需跳过某个版本；确认更新后会下载对应平台的包，先校验声明的大小与 SHA-256，再交给独立的助手在重启时应用——从不覆盖正在运行的二进制，并保留上一版本用于回滚。离线、被限流或校验失败都会给出明确提示，不会阻塞启动器。</sub></td>
@@ -278,11 +278,11 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### 需要 Mac 吗？
 
-不需要。Windows 与 Linux 启动器都在本地构建 GamePack（Windows 内置 LLVM/LLD，Linux 内置 3dsrecomp + LLVM/LLD 23.1.6），并分别用内置 Impactor/plumesign 签名安装，因此这两个已验证路径都不需要 Mac。macOS 启动器是**开发者预览**：需要 macOS 13+、已登录 Apple ID 的 Xcode 15+、`xcodegen`、仓库 checkout 以及构建好的工具，而且真机安装尚未由维护者验证（issue [#1](https://github.com/HFYKratos/3ds2apple/issues/1)）。
+不需要。Windows 与 Linux 启动器都在本地构建 GamePack（Windows 内置 LLVM/LLD，Linux 内置 3dsrecomp + LLVM/LLD 23.1.7），并分别用内置 Impactor/plumesign 签名安装，因此这两个已验证路径都不需要 Mac。macOS 启动器是**开发者预览**：需要 macOS 13+、已登录 Apple ID 的 Xcode 15+、`xcodegen`、仓库 checkout 以及构建好的工具，而且真机安装尚未由维护者验证（issue [#1](https://github.com/HFYKratos/3ds2apple/issues/1)）。
 
 ### 有 Linux 启动器吗？
 
-有。Linux x86_64 图形启动器复用 Windows 启动器的 Avalonia 界面与引擎：可导入 ROM 与 `.32a` 构建包、复用匹配包的构建缓存、用内置官方 `plumesign-linux` 签名并覆盖安装（Apple ID 与 2FA 只留在终端和 plumesign 自己的存储中），通过内置的 Linux `devpush` 与 `usbmuxd` 推送游戏数据，并用 **续签** 续 7 天签名。Linux 也能本地构建：载荷内置 3dsrecomp 与 clang/LLD 23.1.6，可直接完成编译 → 合成 → 签名 → 安装；也可导入**已完成构建包**（`.32a`）并复用其 GamePack 与构建缓存。详见 [launcher/linux/README.md](launcher/linux/README.md)。
+有。Linux x86_64 图形启动器复用 Windows 启动器的 Avalonia 界面与引擎：可导入 ROM 与 `.32a` 构建包、复用匹配包的构建缓存、用内置官方 `plumesign-linux` 签名并覆盖安装（Apple ID 与 2FA 只留在终端和 plumesign 自己的存储中），通过内置的 Linux `devpush` 与 `usbmuxd` 推送游戏数据，并用 **续签** 续 7 天签名。Linux 也能本地构建：载荷内置 3dsrecomp 与 clang/LLD 23.1.7，可直接完成编译 → 合成 → 签名 → 安装；也可导入**已完成构建包**（`.32a`）并复用其 GamePack 与构建缓存。详见 [launcher/linux/README.md](launcher/linux/README.md)。
 
 ### App 上架 App Store 了吗？
 
@@ -384,8 +384,8 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 | **iPhone / iPad** | iOS 16 及以上。一个 App 承载游戏库、重做的游戏内菜单（含原生 push/pop 子页）、完整 New 3DS 虚拟按键与游戏内布局编辑和完整手柄映射、横屏 6 种/竖屏 3 种屏幕布局（含 8 档小屏幕位置）、扩充后的设置页（主机区域 / 国家 / 语言 / 时钟 / 生日、New 3DS 模式、摄像头图片与实体摄像头、自备解密转储的 amiibo、最高 8 倍内部分辨率、纹理采样与自定义纹理开关页）、即时存档、性能参数覆盖、按游戏设置、自备金手指文件与六项实验性渲染器优化。 |
 | **Windows** | Windows 10/11 x64。单文件自包含启动器；无需 Mac 即可编译、签名、安装、推送，支持导出便携 `.32a` 构建包与未签名、自包含的单游戏 IPA，并在设置页提供高级 AOT 构建设置。**已验证路径。** |
 | **macOS** | macOS 13+（Intel + Apple 芯片）。SwiftUI 启动器，使用 Xcode 签名；分发包尚不自包含，真机安装尚未由维护者验证。**开发者预览。** |
-| **Linux** | Linux x86_64 桌面（X11 或 Wayland）。与 Windows 共用 Avalonia 界面与引擎的图形启动器：可导入 ROM 与 `.32a` 构建包、复用匹配包的构建缓存、用内置官方 plumesign-linux 签名并覆盖安装，通过内置 devpush 与 usbmuxd 推送游戏数据。**内置本地 AOT 工具链**（3dsrecomp + LLVM/LLD 23.1.6），可直接编译 GamePack，也可导入 `.32a` 包并复用其构建缓存。已在维护者的 CachyOS x86_64 机器上完成端到端验证。**已验证路径。** |
-| **构建主机** | Windows（内置 LLVM/LLD）、macOS（Apple clang + Xcode）或 Linux（内置 3dsrecomp + LLVM/LLD 23.1.6）。 |
+| **Linux** | Linux x86_64 桌面（X11 或 Wayland）。与 Windows 共用 Avalonia 界面与引擎的图形启动器：可导入 ROM 与 `.32a` 构建包、复用匹配包的构建缓存、用内置官方 plumesign-linux 签名并覆盖安装，通过内置 devpush 与 usbmuxd 推送游戏数据。**内置本地 AOT 工具链**（3dsrecomp + LLVM/LLD 23.1.7），可直接编译 GamePack，也可导入 `.32a` 包并复用其构建缓存。已在维护者的 CachyOS x86_64 机器上完成端到端验证。**已验证路径。** |
+| **构建主机** | Windows（内置 LLVM/LLD）、macOS（Apple clang + Xcode）或 Linux（内置 3dsrecomp + LLVM/LLD 23.1.7）。 |
 
 ## 安装与上手
 
@@ -407,9 +407,9 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### Linux 启动器
 
-1. 从 [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) 下载 `3ds2apple-<version>-linux-x86_64.tar.gz`，解压到可写目录。包是自包含的（启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux/devpush、本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.6）与三份许可证文本），需要带 X11 或 Wayland 的 x86_64 Linux 桌面。
+1. 从 [GitHub Releases](https://github.com/HFYKratos/3ds2apple/releases/latest) 下载 `3ds2apple-<version>-linux-x86_64.tar.gz`，解压到可写目录。包是自包含的（启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux/devpush、本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7）与三份许可证文本），需要带 X11 或 Wayland 的 x86_64 Linux 桌面。
 2. 安装并启动 `usbmuxd`，用 USB 连接 iPhone/iPad，解锁并点「信任」。启动器通过内置的 `devpush` 访问设备（只读的 `usbmuxd` socket 可用 `THREEDS2APPLE_USBMUXD_SOCKET` 覆盖）。
-3. **导入**你自有的已解密 ROM 并在本地构建 GamePack——载荷内置的 3dsrecomp + LLVM/LLD 23.1.6 工具链可在 Linux 上直接编译。也可导入在 Windows/macOS 上构建的**已完成构建包**（`.32a`）：匹配包的 GamePack 与构建缓存会被直接复用，不会重新编译。
+3. **导入**你自有的已解密 ROM 并在本地构建 GamePack——载荷内置的 3dsrecomp + LLVM/LLD 23.1.7 工具链可在 Linux 上直接编译。也可导入在 Windows/macOS 上构建的**已完成构建包**（`.32a`）：匹配包的 GamePack 与构建缓存会被直接复用，不会重新编译。
 4. 打开 **设置 → Sign in with plumesign**，在它打开的终端里登录你的 Apple ID（密码与 2FA 只留在该终端和 plumesign 自己的存储中，启动器不会看到也不会记录）。选中游戏并点 **部署**：启动器编译 GamePack、合成不含 ROM 的 IPA，用内置 plumesign 签名并覆盖安装，再通过 `devpush` 推送游戏数据。
 5. 免费 Apple ID 签名约 7 天后过期；同一个 **续签** 按钮会重签并覆盖安装最近的 IPA，无需重新构建（数据与存档保留）。启动器的 `--self-test` 会检查载荷、工具与许可证；无头机器上可用 `xvfb-run -a` 运行。
 
@@ -427,7 +427,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 - `3ds2apple-<version>-windows-x64.zip` —— Windows 10/11 启动器：自包含的 `3ds2apple-launcher.exe`，外加 `LICENSE`、`NOTICE` 和 `THIRD_PARTY.md`。
 - `3ds2apple-<version>-macos-universal.zip` —— macOS 13+ 启动器：`3ds2apple-launcher.app`（Intel + Apple 芯片），外加 `LICENSE`、`NOTICE` 和 `THIRD_PARTY.md`。
-- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 启动器：自包含启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux、devpush 与本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.6），以及放在启动器目录内的三份许可证文本。
+- `3ds2apple-<version>-linux-x86_64.tar.gz` —— Linux x86_64 启动器：自包含启动器、固定且不含 ROM 的壳模板、内置 plumesign-linux、devpush 与本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7），以及放在启动器目录内的三份许可证文本。
 
 从 0.1.1 起，Windows/macOS 的 zip 在根级带有这三份许可文本，Linux tar 则放在启动器目录内，均与仓库根文件逐字节一致，下载的包因此自包含；它们不作为单独的 Release 资产发布。[THIRD_PARTY.md](THIRD_PARTY.md) 里列出的 GPL 项目仍然只是只读参考——不打包任何 GPL 代码或文本。0.1.0 的包早于此项，依赖仓库内的副本。不含 ROM 的壳模板已内嵌在所有启动器中，无需单独下载。GitHub 会显示每个发布资产的 SHA-256 digest；发布中不含任何游戏数据。
 
@@ -437,7 +437,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 |---|---|
 | Windows 启动器 | `cd launcher/windows && dotnet build Launcher.slnx -c Release` / `dotnet test Launcher.slnx -c Debug` —— 见 [launcher/windows/README.md](launcher/windows/README.md) |
 | macOS 启动器 | 在 macOS 上用 XcodeGen + `xcodebuild` —— 见 [launcher/macos/README.md](launcher/macos/README.md) |
-| Linux 启动器 | `./launcher/linux/build-linux.sh`（开发者构建）；发布载荷加 `--payload --tar --local-aot`（打包 3dsrecomp + LLVM/LLD 23.1.6）—— 见 [launcher/linux/README.md](launcher/linux/README.md) |
+| Linux 启动器 | `./launcher/linux/build-linux.sh`（开发者构建）；发布载荷加 `--payload --tar --local-aot`（打包 3dsrecomp + LLVM/LLD 23.1.7）—— 见 [launcher/linux/README.md](launcher/linux/README.md) |
 | iOS App / 壳 | `scripts/build-zakuro-ios.sh` → `scripts/build-ios-app.sh` → `scripts/package-ipa.sh` —— 见 [scripts/README.md](scripts/README.md) |
 | Pack CLI（`3ds2apple-pack`） | `cd builder && cargo build --workspace` / `cargo test --workspace` —— 见 [builder/README.md](builder/README.md) |
 | 设备桥（`devpush`） | `cargo build --release --manifest-path tools/devpush/Cargo.toml` —— 见 [tools/devpush/README.md](tools/devpush/README.md) |
@@ -467,7 +467,7 @@ bash scripts/tests/desktop-aot-selfcheck.sh
 
 ### 图形化启动器，几乎零配置
 
-Windows、macOS 与 Linux 都有启动器。在 Windows 与 macOS 上，导入你自有的已解密 `.3ds`/`.cci`，勾选游戏，按唯一的一键部署按钮：启动器编译 GamePack、合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装（Windows 用内置官方 Impactor/plumesign，macOS 用 Xcode 自动签名），然后只把 `GameRom.cci` + `GameInfo.json` 推送到 App 的 Documents 目录。Linux 启动器共用同一套 Avalonia 界面、引擎、便携状态与构建包格式：它用内置 plumesign-linux 签名并覆盖安装（Apple ID/2FA 在终端中），通过内置的 Linux devpush 与 usbmuxd 推送，并且内置 3dsrecomp + LLVM/LLD 23.1.6 工具链，可在本地编译 GamePack；导入匹配的 `.32a` 包时也会复用其 GamePack 与构建缓存。
+Windows、macOS 与 Linux 都有启动器。在 Windows 与 macOS 上，导入你自有的已解密 `.3ds`/`.cci`，勾选游戏，按唯一的一键部署按钮：启动器编译 GamePack、合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装（Windows 用内置官方 Impactor/plumesign，macOS 用 Xcode 自动签名），然后只把 `GameRom.cci` + `GameInfo.json` 推送到 App 的 Documents 目录。Linux 启动器共用同一套 Avalonia 界面、引擎、便携状态与构建包格式：它用内置 plumesign-linux 签名并覆盖安装（Apple ID/2FA 在终端中），通过内置的 Linux devpush 与 usbmuxd 推送，并且内置 3dsrecomp + LLVM/LLD 23.1.7 工具链，可在本地编译 GamePack；导入匹配的 `.32a` 包时也会复用其 GamePack 与构建缓存。
 
 启动器会把数据放在 exe/.app（或解压出的 Linux 目录）旁的便携目录，读取 ROM 的 SMDH 元数据（图标、本地化名称、发行商），检测编译硬件并自动并行 3dsrecomp，还会显示启动就绪灯与自检——缺工具时不会在部署中途静默失败。Windows 的部署是设备感知的：先读取手机已安装的 App 与游戏，已是最新则跳过；覆盖更新会保留游戏数据与存档；手机上有本机库缺失的游戏时会列出并在更新前询问——这些数据绝不会被删除。每款已构建的游戏还可以在游戏库中通过一个 **导出** 对话框导出为便携 `.32a` 构建包（可包含用户自有的游戏数据），或导出为未签名、自包含的单游戏 IPA（游戏数据内嵌在 IPA 中）以便自签安装；`.32a` 可通过标题栏的 **导入** 导回，设置页的**高级构建设置**可为下一次构建调整 AOT 优化级别、链接时优化与 fast-math。
 
