@@ -21,9 +21,11 @@ enum PluginBridge {
         }
         let directory = documents.appendingPathComponent("Plugins", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent(titleID.uppercased() + ".3gx", isDirectory: false)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        return url
+        let candidates = [
+            directory.appendingPathComponent(titleID.uppercased() + ".3gx", isDirectory: false),
+            directory.appendingPathComponent("default.3gx", isDirectory: false)
+        ]
+        return candidates.first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// Loads the title's optional plugin on the runtime serial queue.
