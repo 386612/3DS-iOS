@@ -90,15 +90,15 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +    handle == CURRENT_PROCESS || is_process_handle(system, handle)
 +}
 +
-+/// Luma3DS svcMapProcessMemoryEx:
-+/// r0 = destination process, r1 = destination VA,
-+/// r2 = source process, r3 = source VA, r4 = size, r5 = flags.
++/// Luma's svcMapProcessMemoryEx wrapper moves the destination handle to r6,
++/// places the ABI marker 0xFFFFFFF2 in r0, and loads size/flags from the caller
++/// stack into r4/r5. r1-r3 carry destination VA, source handle, and source VA.
 +///
 +/// The emulator has one process address space. The Luma current-process
 +/// pseudo-handle and real handles for that process are both accepted.
 +/// MAPEXFLAGS_PRIVATE (bit 0) selects PRIVATE; otherwise the mapping is SHARED.
 +fn map_process_memory_ex(system: &mut System) {
-+    let destination_process = system.cpu.regs[0];
++    let destination_process = system.cpu.regs[6];
 +    let destination = system.cpu.regs[1];
 +    let source_process = system.cpu.regs[2];
 +    let source = system.cpu.regs[3];
@@ -114,7 +114,7 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +        return;
 +    }
 +    if flags & !1 != 0 {
-+        log::warn!("svcMapProcessMemoryEx: unsupported flags 0x{flags:X}");
++        log::warn!("svcMapProcessMemoryEx: unsupported flags 0x{flags:X} (r0=0x{:08X}, r1=0x{:08X}, r2=0x{:08X}, r3=0x{:08X}, r4=0x{:08X}, r5=0x{:08X}, r6=0x{:08X})", system.cpu.regs[0], system.cpu.regs[1], system.cpu.regs[2], system.cpu.regs[3], system.cpu.regs[4], system.cpu.regs[5], system.cpu.regs[6]);
 +        system.cpu.regs[0] = errors::UNIMPLEMENTED.0;
 +        return;
 +    }
