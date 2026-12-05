@@ -8,14 +8,14 @@ diff --git a/crates/zakuro-cpu/src/lib.rs b/crates/zakuro-cpu/src/lib.rs
      fn read8(&mut self, addr: u32) -> u8;
      fn read16(&mut self, addr: u32) -> u16;
      fn read32(&mut self, addr: u32) -> u32;
-@@ -307,4 +309,5 @@
+@@ -307,5 +309,6 @@
          if self.cpsr.thumb {
              let addr = self.regs[PC];
              let opcode = bus.fetch16(addr) as u32;
 +            bus.set_cpu_context(addr, opcode, true);
              self.regs[PC] = addr.wrapping_add(4);
              let exit = thumb::execute(self, bus, opcode);
-@@ -318,4 +321,5 @@
+@@ -318,5 +321,6 @@
          } else {
              let addr = self.regs[PC];
              let opcode = bus.fetch32(addr);
