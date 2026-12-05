@@ -162,6 +162,29 @@ final class AOTPackageLoader {
                     return .unavailable(.packageGameDataMissing(romFile))
                 }
             }
+            // Single-game IPA 0.6: the catalog can say its AOT pack was built
+            // from a bundled update. Without that exact update the runtime's
+            // AOT check cannot match (there is no interpreter fallback), so
+            // refuse here with the update-specific reason instead of starting
+            // the runtime and failing afterwards.
+            if game.updateAOT {
+                guard let bundledUpdate = game.bundledData?.update else {
+                    let expectedPath = BundledDataContract.gameFolder(catalogTitleID: game.titleID)
+                        + "/" + BundledDataContract.updateFileName
+                    return .unavailable(.bundledUpdateMissing(expectedPath))
+                }
+                guard bundledUpdate.url != nil, bundledUpdate.isUsable else {
+                    return .unavailable(.bundledUpdateInvalid(bundledUpdate.problemSummary))
+                }
+                if case .mismatch(let expected, let actual) = bundledUpdate.hashValidation {
+                    let detail = L10n.format(
+                        "its SHA-256 is %@ but the catalog records %@",
+                        actual.isEmpty ? L10n.tr("unreadable") : actual,
+                        expected
+                    )
+                    return .unavailable(.bundledUpdateInvalid(detail))
+                }
+            }
             return .available(.bundlePackage(packFile))
         }
         let linked = staticallyLinkedTitleIDs()
@@ -257,6 +280,43 @@ final class AOTPackageLoader {
             return pushed.romURL
         }
         return bundleROMURL(for: game)
+    }
+
+    /// Absolute URL of a catalog game's bundled update CIA (single-game IPA
+    /// 0.6), nil when the catalog lists none or the cheap identity check failed.
+    /// The file is read in place from the signed app bundle.
+    static func bundleUpdateURL(for game: GameEntry) -> URL? {
+        guard let update = game.bundledData?.update, update.isUsable else { return nil }
+        return update.url
+    }
+
+    /// The bundled DLC CIAs of a catalog game (single-game IPA 0.6), read in
+    /// place from the signed app bundle. Empty when the catalog lists none.
+    static func bundleDLCFiles(for game: GameEntry) -> [InstalledDLC] {
+        game.bundledData?.dlc.map { $0.file } ?? []
+    }
+
+    /// The update CIA a launch hands to the runtime: the launcher-pushed
+    /// Documents/Games/<TITLEID>/update.cia first (the 0.4.1 push model), the
+    /// bundled update as the single-game IPA fallback. A bundled update is only
+    /// used when the catalog says the AOT pack was built from it ("updateAOT"):
+    /// loading an unrelated update would make the runtime's AOT check fail.
+    static func launchUpdateURL(for game: GameEntry) -> URL? {
+        if let pushed = game.pushedData?.updateURL {
+            return pushed
+        }
+        guard game.updateAOT else { return nil }
+        return bundleUpdateURL(for: game)
+    }
+
+    /// Decrypted DLC CIAs a launch hands to the runtime: the pushed
+    /// Documents/Games/<TITLEID>/dlc/ files first, the bundled ones as the
+    /// single-game IPA fallback (DLC is data only either way).
+    static func launchDLCFiles(for game: GameEntry) -> [InstalledDLC] {
+        if let pushed = game.pushedData?.dlc, !pushed.isEmpty {
+            return pushed
+        }
+        return bundleDLCFiles(for: game)
     }
 
     // MARK: - Static link

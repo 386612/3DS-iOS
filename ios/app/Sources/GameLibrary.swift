@@ -51,6 +51,14 @@ struct GameEntry: Identifiable, Hashable {
     /// Bundle-relative game data of the previous self-contained build (legacy
     /// fallback only; the launcher-first build leaves this empty).
     let romFile: String?
+    /// Whether the catalog says the AOT pack was built from the bundled update
+    /// (single-game IPA 0.6). Then the update must be present and loaded or the
+    /// runtime's AOT check cannot match; the launch gate refuses the game.
+    let updateAOT: Bool
+    /// The catalog's in-app update/DLC data (single-game IPA 0.6), nil when the
+    /// build carries none. Read in place from the signed app bundle, never
+    /// mistaken for pushedData (deleteGame only ever deletes Documents data).
+    var bundledData: BundledGameData?
     /// GamePack ABI version recorded by the build (informational).
     let packABIVersion: Int?
     /// Optional registration symbol override for the GamePack loader.
@@ -87,11 +95,29 @@ struct GameEntry: Identifiable, Hashable {
     /// Whether the launcher-pushed game data is present.
     var hasPushedData: Bool { pushedData != nil }
 
-    /// Decrypted DLC CIAs the launcher pushed for this game (Documents/Games/
-    /// <TITLEID>/dlc/*.cia), empty when the game has none. Every DLC surface is
-    /// hidden while this is empty, so a game without DLC looks exactly like
-    /// before 0.4.1.
-    var dlcFiles: [InstalledDLC] { pushedData?.dlc ?? [] }
+    /// Decrypted DLC CIAs of this game: the ones the launcher pushed
+    /// (Documents/Games/<TITLEID>/dlc/*.cia) first, else the ones bundled inside
+    /// the signed app (single-game IPA 0.6). Every DLC surface is hidden while
+    /// this is empty, so a game without DLC looks exactly like before 0.4.1.
+    var dlcFiles: [InstalledDLC] {
+        if let pushed = pushedData?.dlc, !pushed.isEmpty { return pushed }
+        return bundledData?.dlc.map { $0.file } ?? []
+    }
+
+    /// The launcher-pushed DLC files only. The "Pushed data" group of the Game
+    /// data page shows these; the "Bundled data" group shows the in-app ones.
+    var pushedDLC: [InstalledDLC] { pushedData?.dlc ?? [] }
+
+    /// The catalog's in-app update data (single-game IPA 0.6), nil when the
+    /// build carries none.
+    var bundledUpdate: BundledUpdate? { bundledData?.update }
+
+    /// Whether this build carries game data inside the signed app bundle.
+    var hasBundledData: Bool { bundledData?.isPresent ?? false }
+
+    /// Total bytes of the in-app update/DLC data.
+    var bundledBytes: UInt64 { bundledData?.totalBytes ?? 0 }
+
     var hasDLC: Bool { !dlcFiles.isEmpty }
     var dlcCount: Int { dlcFiles.count }
     var dlcBytes: UInt64 { dlcFiles.reduce(0) { $0 + $1.bytes } }
@@ -102,6 +128,7 @@ struct GameEntry: Identifiable, Hashable {
     /// Where this game's two halves live, for diagnostics.
     var sourceDescription: String {
         if hasPushedData { return "app bundle pack + Documents/Games/\(titleID)" }
+        if hasBundledData { return "app bundle (bundled update/DLC data)" }
         if isLegacyBundled { return "app bundle (previous build)" }
         if packFile != nil { return "app bundle pack (game data missing)" }
         return "preview"
@@ -117,6 +144,8 @@ struct GameEntry: Identifiable, Hashable {
          aotVersion: Int? = nil,
          packFile: String? = nil,
          romFile: String? = nil,
+         updateAOT: Bool = false,
+         bundledData: BundledGameData? = nil,
          packABIVersion: Int? = nil,
          registrationSymbol: String? = nil,
          coverFile: String? = nil,
@@ -135,6 +164,8 @@ struct GameEntry: Identifiable, Hashable {
         self.aotVersion = aotVersion
         self.packFile = packFile
         self.romFile = romFile
+        self.updateAOT = updateAOT
+        self.bundledData = bundledData
         self.packABIVersion = packABIVersion
         self.registrationSymbol = registrationSymbol
         self.coverFile = coverFile
@@ -145,8 +176,12 @@ struct GameEntry: Identifiable, Hashable {
         self.lastPlayedAt = lastPlayedAt
     }
 
-    /// Joins one bundle catalog entry with its pushed Documents game data.
-    init(game: GameCatalogGame, pushedData: InstalledGame?, lastPlayedAt: Date?) {
+    /// Joins one bundle catalog entry with its pushed Documents game data and
+    /// its in-app bundled update/DLC data (single-game IPA 0.6).
+    init(game: GameCatalogGame,
+         pushedData: InstalledGame?,
+         bundledData: BundledGameData?,
+         lastPlayedAt: Date?) {
         let manifest = pushedData?.manifest
         let validation: GameValidationState
         if let pushedData {
@@ -178,6 +213,8 @@ struct GameEntry: Identifiable, Hashable {
             aotVersion: game.aotVersion,
             packFile: game.packFile,
             romFile: game.romFile,
+            updateAOT: game.updateAOT,
+            bundledData: bundledData,
             packABIVersion: game.packABIVersion,
             registrationSymbol: game.registrationSymbol,
             coverFile: game.coverFile,
@@ -314,6 +351,15 @@ final class GameLibrary: ObservableObject {
     private var verificationInFlight: Set<String> = []
     /// Callers waiting for one game's hash check (the launch path).
     private var verificationWaiters: [String: [(GameValidationState) -> Void]] = [:]
+    /// Persisted full-file SHA-256 results for in-app bundled update/DLC data
+    /// (Documents/Library/bundledDataValidation.json). The checks run once per
+    /// title + expected hash/size + app version, in the background.
+    private var bundledValidationStore: BundledDataValidationStore?
+    /// Bundled-data checks running right now, keyed by
+    /// BundledDataVerificationTarget.key.
+    private var bundledValidationInFlight: Set<String> = []
+    /// Bundled-data results computed during this app run, keyed by target key.
+    private var bundledValidationCache: [String: BundledDataValidationState] = [:]
 
     private init() {
         load()
@@ -594,6 +640,8 @@ final class GameLibrary: ObservableObject {
                       aotVersion: game.aotVersion,
                       packFile: game.packFile,
                       romFile: game.romFile,
+                      updateAOT: game.updateAOT,
+                      bundledData: nil,
                       packABIVersion: game.packABIVersion,
                       registrationSymbol: game.registrationSymbol,
                       coverFile: game.coverFile,
@@ -624,6 +672,7 @@ final class GameLibrary: ObservableObject {
             }
         }
         history = loadedHistory ?? PlayHistory()
+        bundledValidationStore = BundledDataValidationStore(libraryDirectory: Self.libraryDirectory)
         reloadEntries()
     }
 
@@ -689,9 +738,11 @@ final class GameLibrary: ObservableObject {
             }
         } else {
             entries = visibleGames.map { game in
-                GameEntry(game: game,
-                          pushedData: dataByTitle[game.titleID],
-                          lastPlayedAt: history.lastPlayed[game.titleID])
+                let bundled = Self.loadBundledData(for: game)
+                return GameEntry(game: game,
+                                 pushedData: dataByTitle[game.titleID],
+                                 bundledData: bundled,
+                                 lastPlayedAt: history.lastPlayed[game.titleID])
             }
             let known = Set(visibleGames.map { $0.titleID })
             for titleID in dataByTitle.keys where !known.contains(titleID) {
@@ -714,6 +765,7 @@ final class GameLibrary: ObservableObject {
 
         sortEntries()
         startVerification()
+        startBundledVerification()
         AppLog.log(
             "[3ds2apple] library: %ld catalog game(s); %ld with pushed game data, %ld missing data, %ld checking, %ld invalid",
             entries.count,
@@ -780,6 +832,158 @@ final class GameLibrary: ObservableObject {
     private func notifyWaiters(titleID: String, state: GameValidationState) {
         guard let waiters = verificationWaiters.removeValue(forKey: titleID) else { return }
         for waiter in waiters { waiter(state) }
+    }
+
+    // MARK: - Bundled data (single-game IPA 0.6)
+
+    /// Resolves one catalog game's in-app update/DLC data. The bundle catalog
+    /// is the manifest; the files are inside the signed app bundle and are only
+    /// read, never copied or modified. Cheap identity checks run here; the full
+    /// SHA-256 checks run in the background (startBundledVerification).
+    private static func loadBundledData(for game: GameCatalogGame) -> BundledGameData? {
+        guard game.hasBundledData else { return nil }
+        guard let bundled = BundledGameDataReader.load(game: game,
+                                                       bundleRoot: Bundle.main.bundleURL) else {
+            AppLog.log(
+                "[3ds2apple] library: %@ lists bundled game data the app bundle does not contain",
+                game.titleID
+            )
+            return nil
+        }
+        if let update = bundled.update {
+            AppLog.log(
+                "[3ds2apple] library: %@ bundles %@%@",
+                game.titleID,
+                update.logDescription,
+                update.aot ? " · the AOT pack needs it (updateAOT)" : ""
+            )
+            if update.aot && !update.isUsable {
+                AppLog.log(
+                    "[3ds2apple] library: %@ cannot use its bundled update: %@",
+                    game.titleID,
+                    update.problemSummary
+                )
+            }
+        }
+        if !bundled.dlc.isEmpty {
+            AppLog.log(
+                "[3ds2apple] library: %@ bundles %ld DLC file(s), %llu B",
+                game.titleID,
+                bundled.dlc.count,
+                bundled.dlcBytes
+            )
+            for dlc in bundled.dlc where !dlc.file.problems.isEmpty {
+                AppLog.log(
+                    "[3ds2apple] library: bundled DLC %@ of %@: %@",
+                    dlc.file.fileName,
+                    game.titleID,
+                    dlc.problemSummary
+                )
+            }
+        }
+        return bundled
+    }
+
+    // MARK: - Bundled data verification
+
+    /// Starts (or re-applies) the background SHA-256 checks of the in-app
+    /// update/DLC data. A stored result is reused only for the same title id,
+    /// expected SHA-256/size and app version; a new catalog record or a new app
+    /// version re-checks the (replaced) files. Only files the catalog recorded a
+    /// SHA-256 for are checked.
+    private func startBundledVerification() {
+        guard let store = bundledValidationStore else { return }
+        for index in entries.indices {
+            let titleID = entries[index].titleID
+            guard let bundled = entries[index].bundledData else { continue }
+            for target in bundled.verificationTargets {
+                if let cached = bundledValidationCache[target.key] {
+                    applyBundledValidation(target: target, state: cached)
+                    continue
+                }
+                let stored = store.state(for: target)
+                if stored != .unverified {
+                    bundledValidationCache[target.key] = stored
+                    applyBundledValidation(target: target, state: stored)
+                    continue
+                }
+                if bundledValidationInFlight.contains(target.key) {
+                    applyBundledValidation(target: target, state: .checking)
+                    continue
+                }
+                bundledValidationInFlight.insert(target.key)
+                applyBundledValidation(target: target, state: .checking)
+                AppLog.log(
+                    "[3ds2apple] library: checking the bundled %@ data of %@ (SHA-256, %llu B)",
+                    target.kind.rawValue,
+                    titleID,
+                    target.expectedBytes ?? 0
+                )
+                let appVersion = store.appVersion
+                DispatchQueue.global(qos: .utility).async { [weak self] in
+                    let record = BundledDataValidator.verify(target, appVersion: appVersion)
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        self.bundledValidationInFlight.remove(target.key)
+                        self.bundledValidationCache[target.key] = record.state
+                        store.insert(record)
+                        if let problem = store.save() {
+                            AppLog.log(
+                                "[3ds2apple] library: could not save bundledDataValidation.json: %@",
+                                problem
+                            )
+                        }
+                        self.applyBundledValidation(target: target, state: record.state)
+                        self.logBundledValidation(target: target, state: record.state)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Applies one check result to the entry the launch gate reads.
+    private func applyBundledValidation(target: BundledDataVerificationTarget,
+                                        state: BundledDataValidationState) {
+        guard let index = entries.firstIndex(where: { $0.titleID == target.titleID }),
+              var bundled = entries[index].bundledData else { return }
+        if target.kind == .update {
+            bundled.update?.hashValidation = state
+        } else if let dlcIndex = bundled.dlc.firstIndex(where: {
+            $0.catalogPath == target.catalogPath
+        }) {
+            bundled.dlc[dlcIndex].hashValidation = state
+        }
+        entries[index].bundledData = bundled
+    }
+
+    private func logBundledValidation(target: BundledDataVerificationTarget,
+                                      state: BundledDataValidationState) {
+        switch state {
+        case .verified:
+            AppLog.log(
+                "[3ds2apple] library: bundled %@ data of %@ verified (%@)",
+                target.kind.rawValue,
+                target.titleID,
+                target.catalogPath
+            )
+        case .mismatch(let expected, let actual):
+            AppLog.log(
+                "[3ds2apple] library: bundled %@ data of %@ MISMATCH (expected SHA-256 %@, got %@)",
+                target.kind.rawValue,
+                target.titleID,
+                expected,
+                actual
+            )
+        case .failed(let detail):
+            AppLog.log(
+                "[3ds2apple] library: bundled %@ data of %@ could not be checked: %@",
+                target.kind.rawValue,
+                target.titleID,
+                detail
+            )
+        case .unverified, .checking:
+            break
+        }
     }
 
     // MARK: - Removed-game persistence

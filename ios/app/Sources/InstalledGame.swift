@@ -18,10 +18,20 @@
 //     a title ID, the manifest parses and names the same title, and the game
 //     data exists as a non-empty regular file inside the game folder with the
 //     recorded size.
-//  2. verifyHashes() streams the game data through SHA-256 in the background
-//     when the manifest recorded a hash. Until that finishes the card says
-//     "Checking"; the launch path waits for the result and refuses a mismatch.
-//     Hashing a 1.4 GB ROM would block the UI, hence the split.
+//  2. When the manifest carries an "update" record (0.6) the pushed update CIA
+//     is preflighted too: recorded file name, update title id (0004000E + the
+//     base game's low half), raw TMD version, size and a cheap CIA/TMD/NCCH
+//     read must all match. A mismatch keeps update.cia unattached and turns the
+//     game's card into a per-game error with an actionable reason; the record
+//     is never silently ignored. A push from an older launcher has no record:
+//     update.cia is still attached (0.5.x compatibility) and a warning is
+//     logged. DLC records are checked low-cost as well, but DLC is data only: a
+//     disagreeing record is a warning and never stops the base game.
+//  3. verifyHashes() streams the game data and the pushed update through
+//     SHA-256 in the background when the manifest recorded a hash. Until that
+//     finishes the card says "Checking"; the launch path waits for the result
+//     and refuses a mismatch. Hashing a 1.4 GB ROM would block the UI, hence
+//     the split.
 //
 //  A catalog game with no Documents data shows "Data missing" (the launcher
 //  rebuild/reinstall carries the AOT pack; the ROM push is the second step).
@@ -58,6 +68,20 @@ enum GameValidationIssue: Hashable {
     case gameDataMissing(String)
     /// The game folder disappeared between scans.
     case folderMissing(String)
+    /// GameInfo.json's "update" record cannot be trusted (bad file name, update
+    /// title id, version or size/SHA-256). The detail is the localized clause
+    /// list; update.cia is not attached until the data is pushed again.
+    case updateRecordInvalid(String)
+    /// GameInfo.json records an update CIA, but the file is missing.
+    case updateFileMissing(String)
+    /// The pushed update CIA failed the cheap identity check (truncated,
+    /// encrypted, another title, no executable content...). The detail is
+    /// technical; update.cia is not attached.
+    case updateNotUsable(String)
+    /// The pushed update's size does not match GameInfo.json.
+    case updateSizeMismatch(expected: UInt64, actual: UInt64)
+    /// The pushed update's SHA-256 does not match GameInfo.json.
+    case updateHashMismatch(expected: String, actual: String)
 
     /// One localized sentence the UI can show.
     var localizedMessage: String {
@@ -110,6 +134,26 @@ enum GameValidationIssue: Hashable {
         case .folderMissing(let folder):
             return L10n.format(
                 "The game data folder “%@” is no longer in Documents/Games. Pull down on the library to refresh it.", folder)
+        case .updateRecordInvalid(let detail):
+            return L10n.format(
+                "GameInfo.json's update record cannot be trusted: %@. Push the game data again with the desktop launcher.",
+                detail)
+        case .updateFileMissing(let file):
+            return L10n.format(
+                "“%@” is missing from this game's data folder. Push the game data with the desktop launcher.",
+                file)
+        case .updateNotUsable(let detail):
+            return L10n.format(
+                "The pushed update data cannot be used: %@. Push a decrypted update with the desktop launcher.",
+                detail)
+        case .updateSizeMismatch(let expected, let actual):
+            return L10n.format(
+                "The pushed update is %ld bytes but GameInfo.json records %ld. Push the game data again with the launcher.",
+                actual, expected)
+        case .updateHashMismatch(let expected, let actual):
+            return L10n.format(
+                "The pushed update's SHA-256 does not match GameInfo.json (expected %@, got %@). Push the game data again with the launcher.",
+                expected, actual)
         }
     }
 }
@@ -156,11 +200,26 @@ struct InstalledGame: Hashable {
     let declaredROMSHA256: String?
     /// The decoded manifest, nil when it was missing or unreadable.
     let manifest: GameInfo?
+    /// The launcher's rolled-in update record (GameInfo.json "update", 0.6),
+    /// nil for an older launcher or a base-only push. When present, updateURL is
+    /// only set after the record and the file matched (see scanUpdate).
+    let updateRecord: GameUpdateInfo?
+    /// Non-fatal scan warnings: an update.cia attached without a record from an
+    /// older launcher, DLC records that disagree with their files. Logged; they
+    /// never block the base game.
+    let warnings: [String]
     /// Scan issues plus the hash-check result.
     var validation: GameValidationState
 
     var issues: [GameValidationIssue] { validation.issues }
-    var hasDeclaredHashes: Bool { declaredROMSHA256 != nil }
+    /// The pushed update's hash to verify in the background: only recorded for
+    /// an attached file (an invalid record keeps updateURL nil, and the game
+    /// does not reach the hash check at all).
+    var declaredUpdateSHA256: String? {
+        guard updateURL != nil, let record = updateRecord else { return nil }
+        return record.normalizedSHA256
+    }
+    var hasDeclaredHashes: Bool { declaredROMSHA256 != nil || declaredUpdateSHA256 != nil }
 
     /// Launcher-written title for the app's language: the SMDH `displayNames`
     /// map first, then the manifest's `displayName`. nil when the manifest is
@@ -186,12 +245,28 @@ struct InstalledGame: Hashable {
 
     /// Stable key for the background-verification cache: any push that
     /// replaces the data (new path, size or recorded hash) gets a new key.
+    /// The pushed update's path/record is part of it, so a re-push with a new
+    /// update re-runs the SHA-256 check.
     var verificationFingerprint: String {
-        [
-            titleID, folderName, directoryURL.path, romURL?.path ?? "-",
-            String(romBytes), declaredROMSHA256 ?? "-", declaredROMSize.map(String.init) ?? "-",
-        ].joined(separator: "|")
+        var parts: [String] = [
+            titleID,
+            folderName,
+            directoryURL.path,
+            romURL?.path ?? "-",
+            String(romBytes),
+            declaredROMSHA256 ?? "-",
+            declaredROMSize.map(String.init) ?? "-",
+        ]
+        parts.append(updateURL?.path ?? "-")
+        parts.append(updateRecord?.normalizedSHA256 ?? "-")
+        parts.append(updateRecord?.bytesValue.map(String.init) ?? "-")
+        parts.append(updateRecord?.normalizedTitleID ?? "-")
+        parts.append(updateRecord?.versionValue.map(String.init) ?? "-")
+        return parts.joined(separator: "|")
     }
+
+    /// One line for the log: the non-fatal scan warnings, nil when clean.
+    var warningSummary: String? { warnings.isEmpty ? nil : warnings.joined(separator: " ") }
 }
 
 /// Scans and validates Documents/Games; the only code that reads that folder.
@@ -240,26 +315,48 @@ enum DocumentsGames {
         return ScanResult(games: games, directoryProblem: nil)
     }
 
-    /// Streams one game's data through SHA-256 and compares it with the
-    /// manifest. Runs on a background queue; calls completion on the main
-    /// queue. Empty issues means the recorded hash matches (or none recorded).
+    /// Streams one game's data (and its pushed update, when the manifest
+    /// recorded that hash) through SHA-256 and compares it with the manifest.
+    /// Runs on a background queue; calls completion on the main queue. Empty
+    /// issues means the recorded hashes match (or none were recorded).
     static func verifyHashes(of game: InstalledGame,
                             completion: @escaping ([GameValidationIssue]) -> Void) {
-        guard game.hasDeclaredHashes, let expected = game.declaredROMSHA256, let url = game.romURL else {
+        let romCheck: (url: URL, expected: String)? = {
+            guard let expected = game.declaredROMSHA256, let url = game.romURL else { return nil }
+            return (url, expected)
+        }()
+        let updateCheck: (url: URL, expected: String)? = {
+            guard let expected = game.declaredUpdateSHA256, let url = game.updateURL else { return nil }
+            return (url, expected)
+        }()
+        guard romCheck != nil || updateCheck != nil else {
             DispatchQueue.main.async { completion([]) }
             return
         }
         DispatchQueue.global(qos: .utility).async {
             var issues: [GameValidationIssue] = []
-            do {
-                let actual = try sha256(of: url)
-                if actual != expected {
-                    issues.append(.romHashMismatch(expected: expected, actual: actual))
+            if let check = romCheck {
+                do {
+                    let actual = try sha256(of: check.url)
+                    if actual != check.expected {
+                        issues.append(.romHashMismatch(expected: check.expected, actual: actual))
+                    }
+                } catch {
+                    issues.append(.hashUnreadable(check.url.lastPathComponent, error.localizedDescription))
                 }
-            } catch {
-                issues.append(.hashUnreadable(url.lastPathComponent, error.localizedDescription))
             }
-            DispatchQueue.main.async { completion(issues) }
+            if let check = updateCheck {
+                do {
+                    let actual = try sha256(of: check.url)
+                    if actual != check.expected {
+                        issues.append(.updateHashMismatch(expected: check.expected, actual: actual))
+                    }
+                } catch {
+                    issues.append(.hashUnreadable(check.url.lastPathComponent, error.localizedDescription))
+                }
+            }
+            let result = issues
+            DispatchQueue.main.async { completion(result) }
         }
     }
 
@@ -276,6 +373,7 @@ enum DocumentsGames {
     private static func scanGame(folderName: String, directory: URL) -> InstalledGame {
         let fileManager = FileManager.default
         var issues: [GameValidationIssue] = []
+        var warnings: [String] = []
 
         let normalizedFolder = GameCatalog.normalizedTitleID(folderName)
         if normalizedFolder == nil {
@@ -327,24 +425,30 @@ enum DocumentsGames {
         issues.append(contentsOf: rom.issues)
 
         // --- optional update CIA (a decrypted base-game patch) ---------------
-        var updateURL: URL?
-        let updateName = "update.cia"
-        let updateBase = directory.resolvingSymlinksInPath().standardizedFileURL
-        let updateCandidate = updateBase.appendingPathComponent(updateName, isDirectory: false)
-            .resolvingSymlinksInPath()
-            .standardizedFileURL
-        if updateCandidate.path.hasPrefix(updateBase.path + "/"),
-           fileManager.fileExists(atPath: updateCandidate.path),
-           (try? updateCandidate.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
-            updateURL = updateCandidate
-        }
+        // The launcher records the update's identity/size/hash in GameInfo.json
+        // (0.6). A present record must match the file exactly: a mismatch keeps
+        // update.cia unattached and turns the card into an actionable error. A
+        // push from an older launcher has no record: keep the 0.5.x compatible
+        // attach and log a warning (Lead decision #4).
+        let updateScan = scanUpdate(directory: directory,
+                                    titleID: titleID,
+                                    record: manifest?.update)
+        issues.append(contentsOf: updateScan.issues)
+        warnings.append(contentsOf: updateScan.warnings)
+        let updateURL = updateScan.url
 
         // --- decrypted DLC CIAs (optional, 0.4.1) --------------------------
         // Documents/Games/<TITLEID>/dlc/*.cia; the launcher may also have
-        // recorded them in GameInfo.json. The files are authoritative.
+        // recorded them in GameInfo.json. The files are authoritative; a
+        // disagreeing record is a warning (DLC is data only) and never fails
+        // the base game.
         let dlc = DLCDiscovery.scan(gameDirectory: directory,
                                     baseTitleID: titleID,
                                     records: manifest?.dlc)
+        warnings.append(contentsOf: dlcRecordWarnings(for: dlc, manifest: manifest))
+        for warning in warnings {
+            AppLog.log("[3ds2apple] game scan: %@: %@", titleID, warning)
+        }
 
         // --- cover (optional, display only) --------------------------------
         var coverURL: URL?
@@ -364,10 +468,11 @@ enum DocumentsGames {
 
         let declaredROMSize = rom.declaredSize
         let declaredROMSHA256 = rom.declaredSHA256
+        let declaredUpdateSHA256 = updateURL.flatMap { _ in manifest?.update?.normalizedSHA256 }
         let validation: GameValidationState
         if !issues.isEmpty {
             validation = .invalid(issues)
-        } else if declaredROMSHA256 != nil {
+        } else if declaredROMSHA256 != nil || declaredUpdateSHA256 != nil {
             validation = .checking
         } else {
             validation = .valid
@@ -386,8 +491,132 @@ enum DocumentsGames {
             declaredROMSize: declaredROMSize,
             declaredROMSHA256: declaredROMSHA256,
             manifest: manifest,
+            updateRecord: manifest?.update,
+            warnings: warnings,
             validation: validation
         )
+    }
+
+    /// What the scan found for the pushed update CIA: the file to attach (nil
+    /// when absent/rejected), launch-blocking issues and non-fatal warnings.
+    private struct UpdateScan {
+        var url: URL?
+        var issues: [GameValidationIssue] = []
+        var warnings: [String] = []
+    }
+
+    /// Validates the pushed update CIA against GameInfo.json's record (0.6).
+    ///
+    /// - Record present: the launcher promised a specific decrypted update. Its
+    ///   file name, update title id (0004000E + the base game's low half), raw
+    ///   TMD version and size are checked immediately, then the file is read
+    ///   cheaply (CIA/TMD/NCCH). Any mismatch keeps update.cia unattached and
+    ///   adds an issue, so the launch gate explains what to re-push instead of
+    ///   letting the runtime fail its AOT check. The SHA-256 is verified later
+    ///   by verifyHashes(), on the same checking -> invalid path as the ROM.
+    /// - No record and no file: nothing to attach.
+    /// - No record but update.cia exists: 0.5.x compatibility (Lead decision
+    ///   #4): attach the file as before and record a warning (logged).
+    private static func scanUpdate(directory: URL,
+                                   titleID: String,
+                                   record: GameUpdateInfo?) -> UpdateScan {
+        var result = UpdateScan()
+        let fileManager = FileManager.default
+        let base = directory.resolvingSymlinksInPath().standardizedFileURL
+        let candidate = base.appendingPathComponent("update.cia", isDirectory: false)
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+        // A symlink inside the game folder may point elsewhere on the device;
+        // only a file that resolves inside the game's own folder is trusted. A
+        // recorded update whose path escapes counts as missing (actionable),
+        // never as a silently ignored record.
+        let isInside = candidate.path.hasPrefix(base.path + "/")
+        let values = isInside
+            ? try? candidate.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            : nil
+        let exists = isInside
+            && fileManager.fileExists(atPath: candidate.path)
+            && values?.isRegularFile == true
+        let fileBytes = exists ? UInt64(max(values?.fileSize ?? 0, 0)) : nil
+
+        guard let record else {
+            if exists {
+                result.url = candidate
+                result.warnings.append(
+                    "update.cia is attached without a GameInfo.json update record (push from an older launcher); it is passed to the runtime unverified")
+            }
+            return result
+        }
+
+        // A record is a promise: never silently fall back to an unverified attach.
+        let problems = record.recordProblems(baseTitleID: titleID)
+        guard problems.isEmpty,
+              let recordBytes = record.bytesValue,
+              let recordVersion = record.versionValue else {
+            let detail = problems.isEmpty
+                ? "its update record is incomplete"
+                : problems.map { $0.localizedMessage }.joined(separator: " ")
+            result.issues.append(.updateRecordInvalid(detail))
+            return result
+        }
+        guard exists, let fileBytes else {
+            result.issues.append(.updateFileMissing(record.normalizedFile ?? "update.cia"))
+            return result
+        }
+        guard fileBytes == recordBytes else {
+            result.issues.append(.updateSizeMismatch(expected: recordBytes, actual: fileBytes))
+            return result
+        }
+        // Cheap CIA/TMD/NCCH read: title, version, decryption (NCCH NoCrypto)
+        // and content 0 must all describe this game's update.
+        let inspection = BundledUpdateReader.inspect(url: candidate,
+                                                     baseTitleID: titleID,
+                                                     expectedVersion: recordVersion)
+        if let metadata = inspection.metadata,
+           let recordedTitle = record.normalizedTitleID,
+           metadata.titleIDText != recordedTitle {
+            result.issues.append(.updateNotUsable(
+                "the CIA's TMD title is \(metadata.titleIDText), GameInfo.json records \(recordedTitle)"))
+            return result
+        }
+        guard inspection.problems.isEmpty else {
+            result.issues.append(.updateNotUsable(
+                inspection.problems.map { $0.logDescription }.joined(separator: "; ")))
+            return result
+        }
+        result.url = candidate
+        return result
+    }
+
+    /// Low-cost checks of the launcher's DLC records against the files on disk.
+    /// DLC is data only: a disagreement is a warning and never fails the base
+    /// game (the files stay authoritative, exactly like 0.4.1).
+    private static func dlcRecordWarnings(for files: [InstalledDLC],
+                                          manifest: GameInfo?) -> [String] {
+        guard let records = manifest?.dlc, !records.isEmpty else { return [] }
+        var warnings: [String] = []
+        for file in files {
+            guard let record = file.record else { continue }
+            if let recordedSize = record.size, recordedSize > 0, recordedSize != file.bytes {
+                warnings.append(
+                    "GameInfo.json records \(recordedSize) bytes for DLC \(file.fileName), the file is \(file.bytes) bytes; push the game data again")
+            }
+            if let recordedTitle = DLCTitleID.canonical(record.titleID),
+               let actualTitle = file.metadata?.titleIDText,
+               recordedTitle != actualTitle {
+                warnings.append(
+                    "GameInfo.json records DLC \(recordedTitle) for \(file.fileName), the CIA is \(actualTitle); push the game data again")
+            }
+            if let rawHash = record.sha256?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !rawHash.isEmpty {
+                let validHash = rawHash.count == 64 && rawHash.allSatisfy({ $0.isHexDigit })
+                if !validHash {
+                    warnings.append(
+                        "GameInfo.json records an invalid SHA-256 for DLC \(file.fileName)")
+                }
+            }
+        }
+        return warnings
     }
 
     /// Validates the pushed game data file and returns its facts.
