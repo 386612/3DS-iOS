@@ -14,7 +14,7 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +        0x80 => custom_backdoor(system),
 +        0xA0 => map_process_memory_ex(system),
          _ => {
-@@ -258,4 +261,227 @@
+@@ -258,4 +261,223 @@
  }
  
 +/// svcQueryProcessMemory: r0 = MemoryInfo*, r1 = PageInfo*, r2 = process handle, r3 = address.
@@ -162,7 +162,7 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +    }
 +
 +    log::debug!(
-+        "svcMapProcessMemoryEx: 0x{source:08X} -> 0x{destination:08X} (0x{size:X}, flags=0x{flags:X})"
++        "svcMapProcessMemoryEx: 0x{source:08X} -> 0x{destination:08X} (0x{size:X})"
 +    );
 +    system.cpu.regs[0] = 0;
 +}
