@@ -18,6 +18,10 @@ passes `is_homebrew = false`.
 
 ## Implemented
 
+- Signature-gated conversion of the recognized Nanquitas 3GX v1 ABI into a v2
+  container. The converter requires unique legacy startup-loop, SVC and kernel
+  initialization signatures, injects the legacy `plg:ldr` glue, and rejects
+  unknown or ambiguous binaries without modifying their code.
 - 3GX v2/v3 header parsing (including preservation of the exact 32-bit API
   version field), bounds validation, title compatibility checks,
   target-title IDs, metadata, CODE/RODATA/DATA/BSS and built-in data extraction.
@@ -53,6 +57,10 @@ passes `is_homebrew = false`.
 
 ## Known limitations
 
+- V1 conversion currently covers the recognized Nanquitas/CTRPF legacy ABI
+  signature set only; other V1 compiler/runtime variants are rejected safely.
+  The supplied CTRPF Blank Template sample matches the three required code
+  signatures, but its runtime behavior has not yet been verified on-device.
 - Plugins that require an external executable-load callback are rejected.
 - Registered swap save/load callbacks are stored but are not invoked yet.
 - Menu/message IPC is acknowledged with a default/no-op response; no app UI is
