@@ -23,7 +23,9 @@ passes `is_homebrew = false`.
 - Luma memory-region sizes (2, 5 and 10 MiB), page-rounded executable size and
   64 KiB physical block alignment.
 - Guest mapping for the Luma plugin header at `0x07000000`, plugin entry at
-  `0x07000100`, heap mapping, and guest event/reply words.
+  `0x07000100`, exact `heapVA`/`heapSize` layout, and guest event/reply words.
+  The heap begins immediately after Luma's page-rounded executable block;
+  the entry trampoline uses a separate 4 KiB allocation.
 - Embedded executable-load routine setup matching Luma's first-NOP terminator
   and default `BX LR` slot behavior.
 - Bounded ARM/Thumb execution in a separate CPU instance, with a two-page
@@ -33,15 +35,16 @@ passes `is_homebrew = false`.
   header's `exeLoadChecksum`.
 - A read-only guest `FSFile` handle for the 3GX built-in-data subfile, passed
   through `PluginHeader.builtinDataFileHandle`.
-- A guest startup trampoline at the plugin block's reserved page. It restores
+- A guest startup trampoline in a separate mapped page. It restores
   the original first two game instructions, calls `0x07000100` with their
   address on the stack, then returns to the original game entry at
   `0x00100000`.
 - AOT invalidation after installing the hook and again after the plugin entry
   returns, so changed game functions fall back to Zakuro's interpreter.
-- Initial `plg:ldr` HLE commands, including loader state, load parameters,
+- `plg:ldr` HLE commands 2–14, including loader state, load parameters,
   version, arbiter handle, plugin path, swap/executable callback registration
-  storage and clearing of load parameters.
+  storage and the official ClearPluginLoadParameters command. Menu/message
+  commands return valid IPC shapes but do not display app UI.
 
 ## Known limitations
 
