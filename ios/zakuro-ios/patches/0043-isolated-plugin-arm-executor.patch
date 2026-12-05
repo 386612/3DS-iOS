@@ -172,7 +172,7 @@ new file mode 100644
 +    }
 +}
 +
-++/// Stage and execute Luma's embedded executable-load routine in a temporary
++/// Stage and execute Luma's embedded executable-load routine in a temporary
 +/// two-page mapping. The first page is RX; the second is RW for its four-word
 +/// argument block and downward-growing stack. The mapping/allocation is
 +/// removed on every normal return path, including guest execution errors.
