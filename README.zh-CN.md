@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.3"><img src="https://img.shields.io/badge/release-v0.5.3-brightgreen" alt="最新版本：v0.5.3"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.4"><img src="https://img.shields.io/badge/release-v0.5.4-brightgreen" alt="最新版本：v0.5.4"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.5.3</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.5.4</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.6） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -79,7 +79,7 @@
   </tr>
   <tr>
     <td align="center" width="25%">🎛️<br><b>主机资料与摄像头</b><br><sub>系统页设置游戏看到的区域（自动取产品代码，或 JPN/USA/EUR/AUS/CHN/KOR/TWN）、可搜索的国家/地区列表、12 种语言、主机报告的生日，以及设备时钟或模拟时钟。三路摄像头可各自显示自己的图片、本设备摄像头的实时画面或空白画面；系统页还提供 New 3DS 模式，日志也可设为每条消息都刷新。</sub></td>
-    <td align="center" width="25%">🖼️<br><b>图形由你掌控</b><br><sub>内部分辨率从自动（屏幕大小）、原生 400×240 到 10x（5x–10x 非常耗性能），纹理采样可由游戏控制、最近邻或线性过滤，可禁用右眼渲染，自定义纹理开关页提供按游戏的启用/停用与空态提示，并显示磁盘着色器缓存。</sub></td>
+    <td align="center" width="25%">🖼️<br><b>图形由你掌控</b><br><sub>内部分辨率从自动（屏幕大小）、原生 400×240 到 8x（5x–8x 非常耗性能），纹理采样可由游戏控制、最近邻或线性过滤，可禁用右眼渲染，自定义纹理开关页提供按游戏的启用/停用与空态提示，并显示磁盘着色器缓存。</sub></td>
     <td align="center" width="25%">🧭<br><b>布局与游戏内菜单</b><br><sub>横屏「大屏幕」布局可把小屏幕放到 8 个位置，纵向屏幕布局在游戏内菜单里一键直达，顺时针旋转改成开关；设置 → 布局 首行为屏幕方向，游戏内横向屏幕布局页与设置页是同款六选一 radio。画面比例设置已移除，整数缩放保留。</sub></td>
     <td align="center" width="25%">🎮<br><b>每个输入都可映射</b><br><sub>自动映射会应用标准手柄布局，也可以逐项绑定每个按键、方向摇杆、C 摇杆与十字方向键方向；可录制交换上下屏、关闭游戏、暂停/继续、快速保存/加载与 Turbo 热键，并选择组合键触发的按键。</sub></td>
   </tr>
@@ -100,7 +100,7 @@
 
 所有预设排列都由 GPU presenter 绘制——走 Metal 路径，每帧零屏幕回读。**自定义布局**把两块屏幕放在任意矩形：可以在数值页按百分比编辑 X/Y/宽/高（下方实时预览），也可以拖动屏幕；自定义布局同样由 GPU presenter 绘制（任意矩形、旋转与上下屏交换），不再退回较慢的回读路径。自定义布局仍从下一次加载游戏起生效。
 
-**屏幕方向** 设置自动、纵向或横向，**顺时针旋转屏幕** 在画面内旋转画面；两者立即生效并与游戏内菜单同源。**内部分辨率** 位于设置 → 图形，为自动（屏幕大小）、原生（400×240）或 2x–10x；在游戏内菜单修改后暂停时生效，无需重启游戏。**整数缩放** 仍是设置 → 图形里的选项（用于预设布局）；旧的 **画面比例**（适应 / 4:3 / 拉伸）设置已移除，渲染器仍自动选择。
+**屏幕方向** 设置自动、纵向或横向，**顺时针旋转屏幕** 在画面内旋转画面；两者立即生效并与游戏内菜单同源。**内部分辨率** 位于设置 → 图形，为自动（屏幕大小）、原生（400×240）或 2x–8x；在游戏内菜单修改后暂停时生效，无需重启游戏。**整数缩放** 仍是设置 → 图形里的选项（用于预设布局）；旧的 **画面比例**（适应 / 4:3 / 拉伸）设置已移除，渲染器仍自动选择。
 
 ## 渲染器优化（实验性）
 
@@ -167,7 +167,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 - **更新通道**——按 Stable 或 Beta 通道检查 GitHub 更新，可手动或后台检查（每 24 小时最多一次），有新版本时发送本地通知。
 - **系统**——模拟主机自身的资料：**区域**（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、**国家/地区**（可搜索的 3DS 国家列表；该行显示当前选择，未选时为**自动**）、12 种**语言**、主机报告的**生日**（月与日），以及**系统时钟类型**——设备时钟，或带固定日期时间的模拟时钟——和 **New 3DS 模式** 开关；这些在重新加载游戏后生效。**字体** 分组只有 **导入字体文件** 与（已安装后的）**卸载字体文件**：App 不随包提供字体文件；未导入 3DS `shared_font.bin` 时使用运行时自带的字符集，导入后覆盖它，卸载后回退。不提供字体选择项，项目不分发、不打包任何控制台字体文件。
 - **摄像头**——三路摄像头（内置、外置左、外置右）默认均为**空白**；每路还可选择从相册选择的**图片**或本设备的**摄像头**实时画面，并各自设置**图像翻转**（无、水平、垂直、双向）。选择实时画面时每路还可选**前置 / 后置**（内置默认前置，两路外置默认后置）。相机权限只在选择实时画面时请求，页面打开时没有常驻提示或权限状态行；被拒绝时该路保持空白并提供跳转设置的入口。实时摄像头在游戏运行时以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准。图片从下次加载游戏起生效。
-- **图形**——**内部分辨率**（自动 / 原生 400×240 / 2x–10x；暂停时生效，改完无需重启游戏）、**纹理采样**（由游戏控制，或强制最近邻/线性过滤）、**禁用右眼渲染**（3D 保持关闭）、**自定义纹理**（子菜单列出已安装替换纹理包的游戏，各带启用开关与空态提示）、**磁盘着色器缓存**及其清除操作、**整数缩放**，以及六个实验性渲染器开关。
+- **图形**——**内部分辨率**（自动 / 原生 400×240 / 2x–8x；暂停时生效，改完无需重启游戏）、**纹理采样**（由游戏控制，或强制最近邻/线性过滤）、**禁用右眼渲染**（3D 保持关闭）、**自定义纹理**（子菜单列出已安装替换纹理包的游戏，各带启用开关与空态提示）、**磁盘着色器缓存**及其清除操作、**整数缩放**，以及六个实验性渲染器开关；不再提供 9x/10x，已保存的 9x/10x 会自动迁移到 8x（稳定性考虑）。
 - **游戏手柄**——**自动映射手柄**应用标准布局；也可通过**绑定**面板逐项录制每个按键、方向摇杆与 C 摇杆方向、十字方向键方向与 L/R/ZL/ZR（按下或移动以进行输入，清除解除绑定），热键覆盖交换上下屏、关闭游戏、暂停/继续、快速保存、快速加载、Turbo（切换/按住）与**组合键**，组合键触发的按键在「配置组合键」中选择。
 - **布局**——**屏幕方向**（自动 / 纵向 / 横向）、**横向屏幕布局**、**顺时针旋转屏幕**（与游戏内菜单同一开关）、**纵向屏幕布局**、**小屏幕位置**、**横向自定义布局**与**纵向自定义布局**；皮肤管理是独立的顶层设置分类，不再是布局页的一行；**交换上下屏**已从该页移出，但仍保留在游戏内菜单、热键与按游戏覆盖中。
 - **调试**——AOT 状态、代码覆盖率与解释执行/回退计数，新增**每条消息都刷新日志输出**（每条会话日志即时落盘）；诊断导出包含同样的 AOT 数据，只能解释运行的游戏会以红色错误拒绝启动。
@@ -381,7 +381,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 | 平台 | 支持情况 |
 |---|---|
-| **iPhone / iPad** | iOS 16 及以上。一个 App 承载游戏库、重做的游戏内菜单（含原生 push/pop 子页）、完整 New 3DS 虚拟按键与游戏内布局编辑和完整手柄映射、横屏 6 种/竖屏 3 种屏幕布局（含 8 档小屏幕位置）、扩充后的设置页（主机区域 / 国家 / 语言 / 时钟 / 生日、New 3DS 模式、摄像头图片与实体摄像头、自备解密转储的 amiibo、最高 10 倍内部分辨率、纹理采样与自定义纹理开关页）、即时存档、性能参数覆盖、按游戏设置、自备金手指文件与六项实验性渲染器优化。 |
+| **iPhone / iPad** | iOS 16 及以上。一个 App 承载游戏库、重做的游戏内菜单（含原生 push/pop 子页）、完整 New 3DS 虚拟按键与游戏内布局编辑和完整手柄映射、横屏 6 种/竖屏 3 种屏幕布局（含 8 档小屏幕位置）、扩充后的设置页（主机区域 / 国家 / 语言 / 时钟 / 生日、New 3DS 模式、摄像头图片与实体摄像头、自备解密转储的 amiibo、最高 8 倍内部分辨率、纹理采样与自定义纹理开关页）、即时存档、性能参数覆盖、按游戏设置、自备金手指文件与六项实验性渲染器优化。 |
 | **Windows** | Windows 10/11 x64。单文件自包含启动器；无需 Mac 即可编译、签名、安装、推送，支持导出便携 `.32a` 构建包与未签名、自包含的单游戏 IPA，并在设置页提供高级 AOT 构建设置。**已验证路径。** |
 | **macOS** | macOS 13+（Intel + Apple 芯片）。SwiftUI 启动器，使用 Xcode 签名；分发包尚不自包含，真机安装尚未由维护者验证。**开发者预览。** |
 | **Linux** | Linux x86_64 桌面（X11 或 Wayland）。与 Windows 共用 Avalonia 界面与引擎的图形启动器：可导入 ROM 与 `.32a` 构建包、复用匹配包的构建缓存、用内置官方 plumesign-linux 签名并覆盖安装，通过内置 devpush 与 usbmuxd 推送游戏数据。**内置本地 AOT 工具链**（3dsrecomp + LLVM/LLD 23.1.6），可直接编译 GamePack，也可导入 `.32a` 包并复用其构建缓存。已在维护者的 CachyOS x86_64 机器上完成端到端验证。**已验证路径。** |
