@@ -90,20 +90,21 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +    handle == CURRENT_PROCESS || is_process_handle(system, handle)
 +}
 +
-+/// Luma's svcMapProcessMemoryEx wrapper moves the destination handle to r6,
-+/// places the ABI marker 0xFFFFFFF2 in r0, and loads size/flags from the caller
-+/// stack into r4/r5. r1-r3 carry destination VA, source handle, and source VA.
++/// Luma3DS-3GX's legacy SVC 0xA0 ABI passes five arguments:
++/// r0=destination process handle, r1=destination VA, r2=source process
++/// handle, r3=source VA, r4=size. The kernel wrapper spills r4 to the
++/// stack only to call the C implementation; it is not a sixth flags argument.
 +///
 +/// The emulator has one process address space. The Luma current-process
 +/// pseudo-handle and real handles for that process are both accepted.
-+/// MAPEXFLAGS_PRIVATE (bit 0) selects PRIVATE; otherwise the mapping is SHARED.
++/// The legacy 3GX ABI has no private/shared flags parameter, so mappings
++/// use the shared mapping state expected by the original loader.
 +fn map_process_memory_ex(system: &mut System) {
-+    let destination_process = system.cpu.regs[6];
++    let destination_process = system.cpu.regs[0];
 +    let destination = system.cpu.regs[1];
 +    let source_process = system.cpu.regs[2];
 +    let source = system.cpu.regs[3];
 +    let size = system.cpu.regs[4] & !0xFFF;
-+    let flags = system.cpu.regs[5];
 +
 +    if !is_current_or_process_handle(system, destination_process) {
 +        system.cpu.regs[0] = invalid_handle(system, destination_process, "svcMapProcessMemoryEx");
@@ -111,11 +112,6 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +    }
 +    if !is_current_or_process_handle(system, source_process) {
 +        system.cpu.regs[0] = invalid_handle(system, source_process, "svcMapProcessMemoryEx");
-+        return;
-+    }
-+    if flags & !1 != 0 {
-+        log::warn!("svcMapProcessMemoryEx: unsupported flags 0x{flags:X} (r0=0x{:08X}, r1=0x{:08X}, r2=0x{:08X}, r3=0x{:08X}, r4=0x{:08X}, r5=0x{:08X}, r6=0x{:08X})", system.cpu.regs[0], system.cpu.regs[1], system.cpu.regs[2], system.cpu.regs[3], system.cpu.regs[4], system.cpu.regs[5], system.cpu.regs[6]);
-+        system.cpu.regs[0] = errors::UNIMPLEMENTED.0;
 +        return;
 +    }
 +    if size == 0
@@ -141,7 +137,7 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +        return;
 +    }
 +
-+    let state = if flags & 1 != 0 { MemoryState::Private } else { MemoryState::Shared };
++    let state = MemoryState::Shared;
 +    let mut mapped = 0;
 +    while mapped < size {
 +        let source_at = source + mapped;
