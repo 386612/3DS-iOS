@@ -15,9 +15,9 @@ new file mode 100644
 @@ -0,0 +1,309 @@
 +//! Luma-compatible guest memory layout for a 3GX plugin.
 +//!
-+//! The executable image is mapped at 0x07000000, the plugin heap is mapped
-+//! below it at a PA/VA-congruent address, and a private synchronization page
-+//! backs the event/reply pointers in PluginHeader. The physical block is
++//! The executable image is mapped at 0x07000000, the heap is mapped at the
++//! Luma-computed heapVA, and a separate page holds the startup trampoline
++//! plus event/reply words. The physical block is
 +//! 64 KiB aligned, matching current Luma3DS memory-block requirements.
 +
 +use crate::memory::{Memory, MemoryRegion, MemoryState, Permission, PhysicalBlock};
@@ -110,8 +110,8 @@ new file mode 100644
 +/// block_size is the selected Luma memory region size (2, 5, or 10 MiB).
 +/// staging_image must already contain the 0x100-byte header hole followed
 +/// by CODE/RODATA/DATA/BSS, and its length must equal Luma's page-rounded
-+/// executable size. One page immediately after the executable is reserved
-+/// for the entry trampoline and plg:ldr event/reply words; the rest is heap.
++/// executable size. The heap begins at physical block + executable_size;
++/// the entry trampoline and event/reply words use a separate guest page.
 +pub fn map_plugin_image(
 +    memory: &mut Memory,
 +    region: MemoryRegion,
