@@ -52,8 +52,11 @@ struct InputSnapshot {
 final class InputState {
     private let lock = NSLock()
 
-    /// Bits pressed on the on-screen controls.
+    /// Bits currently held on the on-screen controls.
     private var overlayButtons: UInt32 = 0
+    /// Short presses that began and ended between two frame snapshots.
+    /// Kept until one frame has consumed them.
+    private var pendingOverlayButtons: UInt32 = 0
     /// Bits pressed on a connected hardware controller.
     private var controllerButtons: UInt32 = 0
     /// Left thumbstick, -1.0 ... 1.0.
@@ -70,6 +73,10 @@ final class InputState {
     /// Touchscreen contact in lower-screen pixels; nil = not touching.
     private var touchX: UInt16?
     private var touchY: UInt16?
+    /// Last contact point awaiting at least one frame of delivery. This
+    /// preserves taps shorter than the interval between frame snapshots.
+    private var pendingTouchX: UInt16?
+    private var pendingTouchY: UInt16?
 
     // MARK: - Sources (any thread)
 
@@ -79,8 +86,11 @@ final class InputState {
         defer { lock.unlock() }
         if pressed {
             overlayButtons |= bit
+            pendingOverlayButtons |= bit
         } else {
             overlayButtons &= ~bit
+            // Do not discard a press that began and ended before the frame
+            // loop sampled it. snapshot() consumes this one-frame latch.
         }
     }
 
@@ -90,6 +100,7 @@ final class InputState {
         lock.lock()
         defer { lock.unlock() }
         overlayButtons = 0
+        pendingOverlayButtons = 0
         overlayStickX = 0
         overlayStickY = 0
         overlayCStickX = 0
@@ -153,8 +164,17 @@ final class InputState {
     func setTouch(x: UInt16?, y: UInt16?) {
         lock.lock()
         defer { lock.unlock() }
-        touchX = x
-        touchY = y
+        if let x, let y {
+            touchX = x
+            touchY = y
+            pendingTouchX = x
+            pendingTouchY = y
+        } else {
+            // If release arrives before snapshot(), retain the last point for
+            // one frame so a quick tap is still visible to the emulated HID.
+            touchX = nil
+            touchY = nil
+        }
     }
 
     /// Clears every source.
@@ -162,6 +182,7 @@ final class InputState {
         lock.lock()
         defer { lock.unlock() }
         overlayButtons = 0
+        pendingOverlayButtons = 0
         controllerButtons = 0
         controllerStickX = 0
         controllerStickY = 0
@@ -173,6 +194,8 @@ final class InputState {
         overlayCStickY = 0
         touchX = nil
         touchY = nil
+        pendingTouchX = nil
+        pendingTouchY = nil
     }
 
     // MARK: - Frame snapshot (runtime queue)
@@ -182,7 +205,8 @@ final class InputState {
         lock.lock()
         defer { lock.unlock() }
         var snapshot = InputSnapshot()
-        snapshot.buttons = overlayButtons | controllerButtons
+        snapshot.buttons = overlayButtons | controllerButtons | pendingOverlayButtons
+        pendingOverlayButtons = 0
         // Analog sources add up and clamp: an on-screen stick and a hardware
         // stick pushing the same direction still report at most 1.0, and a
         // resting source contributes 0.
@@ -194,7 +218,13 @@ final class InputState {
             snapshot.touch = true
             snapshot.touchX = touchX
             snapshot.touchY = touchY
+        } else if let pendingTouchX, let pendingTouchY {
+            snapshot.touch = true
+            snapshot.touchX = pendingTouchX
+            snapshot.touchY = pendingTouchY
         }
+        pendingTouchX = nil
+        pendingTouchY = nil
         return snapshot
     }
 
