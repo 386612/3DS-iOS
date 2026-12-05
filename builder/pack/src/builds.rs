@@ -1,25 +1,38 @@
-//! Portable .32a build packages: manifest v1, export, import and listing.
+//! Portable .32a build packages: manifest v1/v2, export, import and listing.
 //!
 //! A .32a file is a ZIP container (see builder/core/src/zip.rs) holding the AOT
 //! build of one game together with the game data the user chose to include.
 //! Root entries of the container:
 //!
-//! - manifest.json: schema v1, the single source of truth (first entry)
+//! - manifest.json: schema v1 or v2, the single source of truth (first entry)
 //! - GamePack-<TITLEID>.dylib: the real arm64 Mach-O GamePack
 //! - GameInfo.json: the package manifest as it was exported
 //! - cover.png: optional SMDH cover (present when exported)
 //! - GameRom.<ext>: optional user ROM copy (present when a ROM was found)
+//! - update.cia: optional decrypted update CIA (schema v2)
+//! - dlc/<DLC_TITLEID>.cia: optional decrypted DLC CIAs, data-only (schema v2)
+//!
+//! Schema v2 is a pure increment: it is written only when an update and/or DLC
+//! payload is carried, and a writer without payloads keeps writing v1 so older
+//! launchers/CLIs can still read that package. Readers accept v1 and v2.
+//! The update entry is bound to the AOT GamePack by `update.aotPackSha256`,
+//! which must equal `pack.sha256`: the update data is the update the GamePack
+//! was compiled from. DLC is data-only and is never compiled; it is only
+//! validated (title family, decryption, size/hash) and stored.
 //!
 //! The format is user data, not repository content: a .32a can contain a user's
-//! ROM, so it lives in the gitignored workspace builds directory and must never
-//! be committed or uploaded. This module is the single schema writer; the
-//! Windows and macOS launchers only orchestrate the CLI and show the paths.
+//! ROM and game data, so it lives in the gitignored workspace builds directory
+//! and must never be committed or uploaded. This module is the single schema
+//! writer; the Windows and macOS launchers only orchestrate the CLI and show the
+//! paths.
 //!
-//! Export is atomic (temporary file then rename), import validates the ZIP
-//! structure, manifest schema/version, title ID, pack SHA256 + Mach-O magic,
-//! GameInfo.json hash/shape and every optional payload hash before installing
-//! anything into packages/<TITLE_ID>/. An existing package is only replaced when
-//! the caller passes --replace; unrelated files are never deleted.
+//! Export is atomic (temporary file then rename) and refuses a package that
+//! cannot fit the ZIP32 container (4 GiB) before writing anything. Import
+//! validates the ZIP structure, manifest schema/version, title ID, pack SHA256 +
+//! Mach-O magic, GameInfo.json hash/shape and every optional payload hash before
+//! installing anything into packages/<TITLE_ID>/. An existing package is only
+//! replaced when the caller passes --replace; unrelated files are never deleted
+//! and a failed replacement restores the previous managed files.
 
 use std::collections::BTreeSet;
 use std::io::{BufReader, BufWriter, Write};
@@ -36,24 +49,37 @@ use crate::gameinfo::{
     self, GameInfo, PackFormat, COVER_FILE, GAME_INFO_FILE, GAME_PACK_FILE, GAME_ROM_EXTENSIONS,
 };
 use crate::queue::{Queue, QueueEntry, QueueState};
-use crate::{plan, rom, GAMEPACK_ABI_VERSION};
+use crate::rom::{self, DLC_TITLE_PREFIX, UPDATE_TITLE_PREFIX};
+use crate::{plan, GAMEPACK_ABI_VERSION};
 
-/// Compression policy for the optional bundled ROM entry inside a .32a.
+/// Compression policy for the game-data entries inside a .32a.
 ///
-/// A user ROM (a .cci/.3ds) is already compressed; level-1 deflate cuts the
-/// export CPU a lot while keeping the container smaller than a stored copy.
-/// Measured on 303/459/714 MB user ROMs: see
-/// /mnt/data/3ds2apple/perf-0.3.3/P0A-RESULTS.md.
-const ROM_ENTRY_COMPRESSION: ZipCompression = ZipCompression::Fast;
+/// A user ROM (a .cci/.3ds/.cia), a decrypted update CIA and a decrypted DLC CIA
+/// are already compressed; level-1 deflate cuts the export CPU a lot while
+/// keeping the container smaller than a stored copy. Measured on 303/459/714 MB
+/// user ROMs: see /mnt/data/3ds2apple/perf-0.3.3/P0A-RESULTS.md.
+const PAYLOAD_ENTRY_COMPRESSION: ZipCompression = ZipCompression::Fast;
 
 /// Manifest format identifier written to every .32a.
 pub const BUILD_FORMAT: &str = "3ds2apple-build";
-/// Manifest schema version written (and the highest one accepted).
-pub const BUILD_SCHEMA_VERSION: u32 = 1;
+/// Manifest schema version written when update/DLC payloads are carried.
+pub const BUILD_SCHEMA_VERSION: u32 = 2;
+/// Oldest manifest schema version still accepted (no update/DLC payloads).
+pub const MIN_BUILD_SCHEMA_VERSION: u32 = 1;
 /// File extension of a build package.
 pub const BUILD_PACKAGE_EXTENSION: &str = "32a";
 /// Manifest file name (first ZIP entry).
 pub const MANIFEST_FILE: &str = "manifest.json";
+/// Fixed entry name of the optional decrypted update CIA (schema v2).
+pub const UPDATE_ENTRY_FILE: &str = "update.cia";
+/// Directory of the optional decrypted DLC CIAs inside the package (schema v2).
+pub const DLC_DIRECTORY: &str = "dlc";
+/// Maximum number of DLC CIAs one package may carry (the runtime attaches at
+/// most 64 files for one load; see ios/ZakuroBridge.h).
+pub const MAX_DLC_FILES: usize = 64;
+/// The largest value a ZIP32 field can store: the .32a writer supports no ZIP64,
+/// so the whole archive and every entry must stay below 4 GiB.
+pub const ZIP32_MAX_BYTES: u64 = u32::MAX as u64;
 /// Directory below the pack CLI output root that holds exported .32a files.
 pub const BUILDS_DIRECTORY: &str = "builds";
 /// Maximum accepted manifest size (bytes) when reading a foreign archive.
@@ -164,6 +190,92 @@ pub struct BuildRomRef {
     pub sha256: Option<String>,
 }
 
+/// Identity of the decrypted update a GamePack was AOT-compiled from.
+///
+/// The launcher reads it from its library state (`UpdatePackageInfo`) and passes
+/// it to `builds export --aot-update`; the pack CLI cross-checks it against the
+/// update CIA it actually reads and refuses a mismatch. The manifest records the
+/// same identity so importers can never pair the update data with another pack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AotUpdateIdentity {
+    /// Full update title id (`0004000E` high word + base game low 32 bits).
+    pub title_id: String,
+    /// Raw TMD title version of the update (1..=u16::MAX).
+    pub version: u16,
+    /// Lower-case hex SHA-256 of the update CIA the pack was built from.
+    pub sha256: String,
+}
+
+impl AotUpdateIdentity {
+    /// Validate the shape before it is compared with a real update CIA.
+    pub fn validate(&self) -> Result<()> {
+        let title = parse_title_id("aot update titleID", &self.title_id)?;
+        if (title >> 32) & 0xFFFF_FFFF != UPDATE_TITLE_PREFIX {
+            return Err(PackError::invalid(format!(
+                "aot update titleID {} is not an update title (0004000E high word)",
+                self.title_id
+            )));
+        }
+        if self.version == 0 {
+            return Err(PackError::invalid(
+                "aot update version must be >= 1 (the GamePack was built from a real update)",
+            ));
+        }
+        require_sha256("aot update sha256", &self.sha256)?;
+        Ok(())
+    }
+}
+
+/// The optional decrypted update CIA carried by a schema-v2 package.
+///
+/// The update is data that the runtime attaches next to the base game; its code
+/// is not in this entry (the AOT GamePack already contains the compiled update
+/// code). `aot_pack_sha256` binds the pair: it must equal `pack.sha256`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildUpdateRef {
+    /// Always true; kept explicit for the manifest reader/launcher UI.
+    #[serde(default = "default_included")]
+    pub included: bool,
+    /// Fixed entry name, `update.cia`.
+    pub file: String,
+    #[serde(rename = "titleID")]
+    pub title_id: String,
+    /// Raw TMD title version (e.g. 4224).
+    pub version: u16,
+    /// How many contents the TMD lists.
+    pub content_count: u32,
+    /// Size of the executable content 0 (the code the GamePack compiled).
+    pub content_zero_bytes: u64,
+    /// Size of the whole decrypted CIA.
+    pub bytes: u64,
+    /// Lower-case hex SHA-256 of the whole decrypted CIA.
+    pub sha256: String,
+    #[serde(rename = "aotPackSha256")]
+    pub aot_pack_sha256: String,
+}
+
+fn default_included() -> bool {
+    true
+}
+
+/// One optional decrypted DLC CIA carried by a schema-v2 package (data-only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildDlcRef {
+    /// Entry name, strictly `dlc/<DLC_TITLE_ID>.cia`.
+    pub file: String,
+    #[serde(rename = "titleID")]
+    pub title_id: String,
+    /// Raw TMD title version (DLC often ships version 0).
+    pub version: u16,
+    /// How many contents the TMD lists.
+    pub content_count: u32,
+    pub bytes: u64,
+    /// Lower-case hex SHA-256 of the whole decrypted CIA.
+    pub sha256: String,
+}
+
 /// Which launcher/host produced the package.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -207,6 +319,12 @@ pub struct BuildManifest {
     pub cover_sha256: Option<String>,
     #[serde(default = "default_absent_rom")]
     pub rom: BuildRomRef,
+    /// Optional decrypted update CIA (schema v2 only), bound to the AOT pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<BuildUpdateRef>,
+    /// Optional decrypted DLC CIAs (schema v2 only), sorted by DLC title id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dlc: Vec<BuildDlcRef>,
     #[serde(rename = "sourceLauncher", default)]
     pub source_launcher: SourceLauncher,
 }
@@ -288,16 +406,16 @@ impl BuildManifest {
                 self.format
             )));
         }
-        if self.schema_version != BUILD_SCHEMA_VERSION {
-            if self.schema_version > BUILD_SCHEMA_VERSION {
-                return Err(PackError::invalid(format!(
-                    "unsupported build manifest schemaVersion {} (this launcher understands up to {}); update 3ds2apple",
-                    self.schema_version, BUILD_SCHEMA_VERSION
-                )));
-            }
+        if self.schema_version > BUILD_SCHEMA_VERSION {
             return Err(PackError::invalid(format!(
-                "unsupported build manifest schemaVersion {} (expected {})",
+                "unsupported build manifest schemaVersion {} (this launcher understands up to {}); update 3ds2apple",
                 self.schema_version, BUILD_SCHEMA_VERSION
+            )));
+        }
+        if self.schema_version < MIN_BUILD_SCHEMA_VERSION {
+            return Err(PackError::invalid(format!(
+                "unsupported build manifest schemaVersion {} (expected {MIN_BUILD_SCHEMA_VERSION} or {BUILD_SCHEMA_VERSION})",
+                self.schema_version
             )));
         }
         let canonical = rom::canonical_title_id(&self.title_id)?;
@@ -342,6 +460,34 @@ impl BuildManifest {
             require_sha256("coverSha256", cover)?;
         }
         self.rom.validate()?;
+        self.validate_payloads()?;
+        Ok(())
+    }
+
+    /// Validate the schema-v2 update/DLC payload block against the schema rules.
+    ///
+    /// A v1 manifest must not carry the v2 payload fields (that would silently
+    /// hide game data from an older reader), and a v2 manifest must actually
+    /// carry something, otherwise the version number would be meaningless.
+    fn validate_payloads(&self) -> Result<()> {
+        let carries_payload = self.update.is_some() || !self.dlc.is_empty();
+        if self.schema_version == MIN_BUILD_SCHEMA_VERSION {
+            if carries_payload {
+                return Err(PackError::invalid(
+                    "build manifest schemaVersion 1 must not carry an update or DLC payload; write schemaVersion 2 instead",
+                ));
+            }
+            return Ok(());
+        }
+        if !carries_payload {
+            return Err(PackError::invalid(
+                "build manifest schemaVersion 2 requires an update or DLC payload; a package without them stays schemaVersion 1",
+            ));
+        }
+        if let Some(update) = &self.update {
+            update.validate(&self.title_id, &self.pack.sha256)?;
+        }
+        validate_dlc_refs(&self.dlc, &self.title_id)?;
         Ok(())
     }
 
@@ -422,6 +568,152 @@ impl BuildRomRef {
         require_sha256("manifest rom.sha256", sha)?;
         Ok(())
     }
+}
+
+impl BuildUpdateRef {
+    /// Validate the manifest update block against the base title and AOT pack.
+    fn validate(&self, base_title_id: &str, pack_sha256: &str) -> Result<()> {
+        if !self.included {
+            return Err(PackError::invalid(
+                "manifest update.included must be true when the update block is present",
+            ));
+        }
+        if self.file != UPDATE_ENTRY_FILE {
+            return Err(PackError::invalid(format!(
+                "manifest update.file must be {UPDATE_ENTRY_FILE:?} (got {:?})",
+                self.file
+            )));
+        }
+        let update_title = parse_title_id("manifest update.titleID", &self.title_id)?;
+        if (update_title >> 32) & 0xFFFF_FFFF != UPDATE_TITLE_PREFIX {
+            return Err(PackError::invalid(format!(
+                "manifest update.titleID {} is not an update title (0004000E high word)",
+                self.title_id
+            )));
+        }
+        let base_title = parse_title_id("manifest titleID", base_title_id)?;
+        ensure_same_base_game("manifest update.titleID", update_title, base_title, base_title_id)?;
+        if self.version == 0 {
+            return Err(PackError::invalid(
+                "manifest update.version must be >= 1 (got 0)",
+            ));
+        }
+        if self.content_count == 0 {
+            return Err(PackError::invalid(
+                "manifest update.contentCount must be >= 1",
+            ));
+        }
+        if self.content_zero_bytes == 0 {
+            return Err(PackError::invalid(
+                "manifest update.contentZeroBytes must be > 0",
+            ));
+        }
+        if self.bytes == 0 {
+            return Err(PackError::invalid("manifest update.bytes must be > 0"));
+        }
+        require_sha256("manifest update.sha256", &self.sha256)?;
+        require_sha256("manifest update.aotPackSha256", &self.aot_pack_sha256)?;
+        if self.aot_pack_sha256 != pack_sha256 {
+            return Err(PackError::invalid(format!(
+                "manifest update.aotPackSha256 {} does not match pack.sha256 {}; the update data must be the update the GamePack was compiled from",
+                self.aot_pack_sha256, pack_sha256
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl BuildDlcRef {
+    /// Validate one DLC entry against the base title.
+    fn validate(&self, base_title_id: &str) -> Result<()> {
+        let dlc_title = parse_title_id("manifest dlc.titleID", &self.title_id)?;
+        if (dlc_title >> 32) & 0xFFFF_FFFF != DLC_TITLE_PREFIX {
+            return Err(PackError::invalid(format!(
+                "manifest dlc.titleID {} is not downloadable content (0004008C high word)",
+                self.title_id
+            )));
+        }
+        let base_title = parse_title_id("manifest titleID", base_title_id)?;
+        ensure_same_base_game("manifest dlc.titleID", dlc_title, base_title, base_title_id)?;
+        let expected_file = format!("{DLC_DIRECTORY}/{}.cia", self.title_id);
+        if self.file != expected_file {
+            return Err(PackError::invalid(format!(
+                "manifest dlc.file must be {expected_file:?} (got {:?})",
+                self.file
+            )));
+        }
+        if self.content_count == 0 {
+            return Err(PackError::invalid(
+                "manifest dlc.contentCount must be >= 1",
+            ));
+        }
+        if self.bytes == 0 {
+            return Err(PackError::invalid("manifest dlc.bytes must be > 0"));
+        }
+        require_sha256("manifest dlc.sha256", &self.sha256)?;
+        Ok(())
+    }
+}
+
+/// Validate the DLC list: count, uniqueness and deterministic (sorted) order.
+fn validate_dlc_refs(dlc: &[BuildDlcRef], base_title_id: &str) -> Result<()> {
+    if dlc.is_empty() {
+        return Ok(());
+    }
+    if dlc.len() > MAX_DLC_FILES {
+        return Err(PackError::invalid(format!(
+            "manifest lists {} DLC files; one package may carry at most {MAX_DLC_FILES}",
+            dlc.len()
+        )));
+    }
+    let mut previous: Option<&str> = None;
+    for entry in dlc {
+        entry.validate(base_title_id)?;
+        if let Some(previous) = previous {
+            if previous >= entry.title_id.as_str() {
+                return Err(PackError::invalid(
+                    "manifest dlc entries must be unique and sorted by titleID",
+                ));
+            }
+        }
+        previous = Some(entry.title_id.as_str());
+    }
+    Ok(())
+}
+
+/// Parse a canonical 16 upper-case hex title id.
+///
+/// Update (`0004000E…`) and DLC (`0004008C…`) title ids are not application
+/// titles, so this deliberately cannot use `rom::canonical_title_id` (which
+/// enforces the base-game `00040000` high word).
+fn parse_title_id(field: &str, value: &str) -> Result<u64> {
+    if value.len() != 16
+        || !value.chars().all(|character| character.is_ascii_hexdigit())
+        || value != value.to_uppercase()
+    {
+        return Err(PackError::invalid(format!(
+            "{field} {value} must be 16 upper-case hex digits"
+        )));
+    }
+    u64::from_str_radix(value, 16)
+        .map_err(|_| PackError::invalid(format!("{field} {value} is not hexadecimal")))
+}
+
+/// Reject an update/DLC title whose low 32 bits do not belong to the base game.
+fn ensure_same_base_game(
+    field: &str,
+    child_title: u64,
+    base_title: u64,
+    base_title_id: &str,
+) -> Result<()> {
+    if (child_title & 0xFFFF_FFFF) != (base_title & 0xFFFF_FFFF) {
+        return Err(PackError::invalid(format!(
+            "{field} {:016X} belongs to base title {:016X}, not {base_title_id}",
+            child_title,
+            (child_title & 0xFFFF_FFFF) | (base_title & 0xFFFF_FFFF_0000_0000)
+        )));
+    }
+    Ok(())
 }
 
 /// File name of the GamePack inside a .32a (and inside packages/).
@@ -512,6 +804,17 @@ pub fn now_iso8601_utc() -> String {
     format_iso8601_utc(seconds)
 }
 
+/// One schema-v2 update payload to carry in a .32a, with the identity of the
+/// update the exported GamePack was compiled from.
+#[derive(Debug, Clone)]
+pub struct ExportUpdate {
+    /// Decrypted update CIA to carry.
+    pub path: PathBuf,
+    /// Identity the launcher recorded for the update the AOT build used; the CLI
+    /// cross-checks it against the CIA it reads.
+    pub aot: AotUpdateIdentity,
+}
+
 /// Options for exporting build packages.
 #[derive(Debug, Clone)]
 pub struct ExportOptions {
@@ -528,6 +831,12 @@ pub struct ExportOptions {
     /// Extra directories searched for the user's ROM (beyond the package copy,
     /// the queue path and the default launcher-roms locations).
     pub rom_search_dirs: Vec<PathBuf>,
+    /// Optional decrypted update CIA to carry (schema v2). Only valid together
+    /// with the identity of the update the current GamePack was built from, and
+    /// only for a single explicitly requested title.
+    pub update: Option<ExportUpdate>,
+    /// Optional decrypted DLC CIAs to carry (schema v2), data-only.
+    pub dlc: Vec<PathBuf>,
     /// Fixed timestamp for tests.
     pub built_at: Option<String>,
 }
@@ -542,8 +851,17 @@ impl Default for ExportOptions {
             toolchain: BuildToolchain::default(),
             build_options: BuildOptions::default(),
             rom_search_dirs: Vec::new(),
+            update: None,
+            dlc: Vec::new(),
             built_at: None,
         }
+    }
+}
+
+impl ExportOptions {
+    /// Whether this export carries a schema-v2 payload.
+    fn has_payload(&self) -> bool {
+        self.update.is_some() || !self.dlc.is_empty()
     }
 }
 
@@ -558,6 +876,14 @@ pub struct ExportedBuild {
     pub bytes: u64,
     pub sha256: String,
     pub rom_included: bool,
+    /// Whether a decrypted update CIA is carried (schema v2).
+    pub update_included: bool,
+    /// Raw update TMD version when carried.
+    pub update_version: Option<u16>,
+    /// Number of decrypted DLC CIAs carried.
+    pub dlc_count: usize,
+    /// Sum of the carried DLC CIA sizes.
+    pub dlc_bytes: u64,
     pub pack_bytes: u64,
     pub pack_sha256: String,
     pub warnings: Vec<String>,
@@ -593,6 +919,12 @@ pub struct ImportedBuild {
     pub pack_bytes: u64,
     pub pack_sha256: String,
     pub rom_included: bool,
+    /// Carried update metadata (schema v2), nil for a v1 package.
+    pub update: Option<BuildUpdateRef>,
+    /// Carried DLC metadata (schema v2), sorted by DLC title id.
+    pub dlc: Vec<BuildDlcRef>,
+    /// Sum of the carried DLC CIA sizes.
+    pub dlc_bytes: u64,
     pub replaced: bool,
     pub warnings: Vec<String>,
 }
@@ -614,6 +946,14 @@ pub struct BuildSummary {
     pub platform: String,
     pub app_version: String,
     pub rom_included: bool,
+    /// Whether a decrypted update CIA is carried (schema v2).
+    pub update_included: bool,
+    /// Raw update TMD version when carried.
+    pub update_version: Option<u16>,
+    /// Number of decrypted DLC CIAs carried.
+    pub dlc_count: usize,
+    /// Sum of the carried DLC CIA sizes.
+    pub dlc_bytes: u64,
     pub pack_bytes: u64,
     pub pack_sha256: String,
 }
@@ -625,6 +965,20 @@ struct ResolvedRom {
     file_name: String,
     bytes: u64,
     sha256: String,
+}
+
+/// One decrypted update CIA resolved for export (schema v2).
+#[derive(Debug, Clone)]
+struct ResolvedUpdate {
+    source: PathBuf,
+    manifest: BuildUpdateRef,
+}
+
+/// One decrypted DLC CIA resolved for export (schema v2).
+#[derive(Debug, Clone)]
+struct ResolvedDlc {
+    source: PathBuf,
+    manifest: BuildDlcRef,
 }
 
 fn path_string(path: &Path) -> String {
@@ -689,6 +1043,12 @@ pub fn export(
             built
         }
     };
+
+    if options.has_payload() && titles.len() != 1 {
+        return Err(PackError::invalid(
+            "--update/--aot-update/--dlc carry one title's data; export exactly one explicit --title-id with them (not --all and not several titles)",
+        ));
+    }
 
     let mut builds = Vec::new();
     let mut errors = Vec::new();
@@ -781,6 +1141,16 @@ fn export_one(
         &options.rom_search_dirs,
         &mut warnings,
     )?;
+    // Schema-v2 payloads (decrypted update + data-only DLC). They are resolved
+    // and validated before the manifest is built, so the manifest's identity
+    // fields always describe files that were actually read and hashed.
+    let update = resolve_export_update(&title, &pack_ref.sha256, options)?;
+    let dlc = resolve_export_dlc(&title, options)?;
+    let schema_version = if update.is_some() || !dlc.is_empty() {
+        BUILD_SCHEMA_VERSION
+    } else {
+        MIN_BUILD_SCHEMA_VERSION
+    };
 
     // A .32a that bundles the ROM must carry a GameInfo.json whose ROM triplet
     // records it, otherwise the imported package would claim a bundled ROM the
@@ -818,7 +1188,7 @@ fn export_one(
         .unwrap_or_else(now_iso8601_utc);
     let manifest = BuildManifest {
         format: BUILD_FORMAT.to_string(),
-        schema_version: BUILD_SCHEMA_VERSION,
+        schema_version,
         title_id: title.clone(),
         display_name: info.display_name.clone(),
         product_code: info.product_code.clone(),
@@ -846,6 +1216,11 @@ fn export_one(
             },
             None => default_absent_rom(),
         },
+        update: update.as_ref().map(|resolved| resolved.manifest.clone()),
+        dlc: dlc
+            .iter()
+            .map(|resolved| resolved.manifest.clone())
+            .collect(),
         source_launcher: SourceLauncher {
             os: std::env::consts::OS.to_string(),
             version: options.launcher_version.trim().to_string(),
@@ -854,22 +1229,58 @@ fn export_one(
     manifest.validate()?;
     let manifest_json = manifest.to_json()?;
 
+    // Refuse an archive the ZIP32 writer cannot store before creating the
+    // temporary file: every entry and the estimated archive must stay <4 GiB.
+    let dlc_bytes: u64 = dlc.iter().map(|resolved| resolved.manifest.bytes).sum();
+    let update_bytes = update.as_ref().map_or(0, |resolved| resolved.manifest.bytes);
+    let mut planned_entries: Vec<(&str, u64)> = vec![
+        (MANIFEST_FILE, manifest_json.len() as u64),
+        (manifest.pack.file.as_str(), pack_ref.bytes),
+        (GAME_INFO_FILE, game_info_bytes.len() as u64),
+    ];
+    if let Some(bytes) = cover_bytes.as_ref() {
+        planned_entries.push((COVER_FILE, bytes.len() as u64));
+    }
+    if let Some(rom) = &rom {
+        planned_entries.push((rom.file_name.as_str(), rom.bytes));
+    }
+    if let Some(update) = &update {
+        planned_entries.push((update.manifest.file.as_str(), update.manifest.bytes));
+    }
+    for resolved in &dlc {
+        planned_entries.push((resolved.manifest.file.as_str(), resolved.manifest.bytes));
+    }
+    ensure_zip32_fits(&planned_entries)?;
+
     let file_name = build_package_file_name(&info.display_name, &title);
     let destination = output_dir.join(&file_name);
     let temporary = output_dir.join(format!(".{file_name}.tmp"));
     remove_if_exists(&temporary)?;
 
-    write_build_package(
-        &temporary,
-        &manifest_json,
-        &manifest,
-        &pack_path,
-        &game_info_bytes,
-        cover_bytes.as_deref(),
-        rom.as_ref(),
-    )?;
-    let package_hash = hash_file(&temporary)?;
-    replace_file(&temporary, &destination)?;
+    let write_result = (|| -> Result<_> {
+        write_build_package(
+            &temporary,
+            &manifest_json,
+            &manifest,
+            &pack_path,
+            &game_info_bytes,
+            cover_bytes.as_deref(),
+            rom.as_ref(),
+            update.as_ref(),
+            &dlc,
+        )?;
+        let package_hash = hash_file(&temporary)?;
+        replace_file(&temporary, &destination)?;
+        Ok(package_hash)
+    })();
+    let package_hash = match write_result {
+        Ok(package_hash) => package_hash,
+        Err(error) => {
+            // A failed export must not leave a half-written temporary file behind.
+            let _ = std::fs::remove_file(&temporary);
+            return Err(error);
+        }
+    };
 
     if rom.is_none() {
         warnings.push(
@@ -883,9 +1294,28 @@ fn export_one(
         bytes: package_hash.bytes,
         sha256: package_hash.sha256,
         rom_included: rom.is_some(),
+        update_included: update.is_some(),
+        update_version: update.as_ref().map(|resolved| resolved.manifest.version),
+        dlc_count: dlc.len(),
+        dlc_bytes,
         pack_bytes: pack_ref.bytes,
         pack_sha256: pack_ref.sha256,
-        warnings,
+        warnings: {
+            if update.is_some() && update_bytes > 0 {
+                warnings.push(format!(
+                    "the .32a carries the decrypted update CIA ({} bytes); deploying it pushes that update together with the update-built GamePack",
+                    update_bytes
+                ));
+            }
+            if dlc_bytes > 0 {
+                warnings.push(format!(
+                    "the .32a carries {} decrypted DLC file(s) ({} bytes, data-only, never compiled)",
+                    dlc.len(),
+                    dlc_bytes
+                ));
+            }
+            warnings
+        },
     })
 }
 
@@ -898,6 +1328,8 @@ fn write_build_package(
     game_info_bytes: &[u8],
     cover_bytes: Option<&[u8]>,
     rom: Option<&ResolvedRom>,
+    update: Option<&ResolvedUpdate>,
+    dlc: &[ResolvedDlc],
 ) -> Result<()> {
     let file =
         std::fs::File::create(destination).map_err(|error| PackError::io(destination, error))?;
@@ -934,7 +1366,40 @@ fn write_build_package(
         // .32a export CPU low at a small size cost (measured: P0A-RESULTS.md).
         // Pack/metadata entries keep the historical level-6 default.
         writer
-            .add_file_with(file_name, BufReader::new(source), ROM_ENTRY_COMPRESSION)
+            .add_file_with(file_name, BufReader::new(source), PAYLOAD_ENTRY_COMPRESSION)
+            .map_err(|error| PackError::io(destination, error))?;
+    }
+    // Schema-v2 payloads: decrypted update CIA then the sorted decrypted DLC
+    // CIAs. They are opaque data; DLC is never compiled and the update's code
+    // already lives in the AOT GamePack. The manifest hashed every byte before
+    // this point, so the entries are written from the same files that were
+    // validated.
+    if let Some(update) = update {
+        ensure_payload_unchanged(update.manifest.bytes, &update.source, &update.manifest.file)?;
+        let source = std::fs::File::open(&update.source)
+            .map_err(|error| PackError::io(&update.source, error))?;
+        writer
+            .add_file_with(
+                &update.manifest.file,
+                BufReader::new(source),
+                PAYLOAD_ENTRY_COMPRESSION,
+            )
+            .map_err(|error| PackError::io(destination, error))?;
+    }
+    for resolved in dlc {
+        ensure_payload_unchanged(
+            resolved.manifest.bytes,
+            &resolved.source,
+            &resolved.manifest.file,
+        )?;
+        let source = std::fs::File::open(&resolved.source)
+            .map_err(|error| PackError::io(&resolved.source, error))?;
+        writer
+            .add_file_with(
+                &resolved.manifest.file,
+                BufReader::new(source),
+                PAYLOAD_ENTRY_COMPRESSION,
+            )
             .map_err(|error| PackError::io(destination, error))?;
     }
     let buffered = writer
@@ -946,6 +1411,18 @@ fn write_build_package(
     inner
         .flush()
         .map_err(|error| PackError::io(destination, error))?;
+    Ok(())
+}
+
+/// Refuse a payload that changed size between the manifest hash pass and the
+/// write pass (a cheap guard; the bytes were already hashed once).
+fn ensure_payload_unchanged(expected_bytes: u64, source: &Path, entry: &str) -> Result<()> {
+    let actual = file_size(source)?;
+    if actual != expected_bytes {
+        return Err(PackError::invalid(format!(
+            "{entry}: the source file changed while the build package was being written ({actual} bytes, expected {expected_bytes}); retry the export"
+        )));
+    }
     Ok(())
 }
 
@@ -1050,6 +1527,164 @@ fn resolve_rom(
     Ok(None)
 }
 
+/// Resolve and validate the optional decrypted update payload for an export.
+///
+/// The launcher passes the identity it recorded for the update the current AOT
+/// GamePack was built from; every field is cross-checked against the CIA the CLI
+/// actually reads, so a package can never pair the update data with another
+/// pack. Encryption, a base/update title mismatch and a base-game mismatch are
+/// rejected by the shared inspectors before anything is written.
+fn resolve_export_update(
+    title_id: &str,
+    pack_sha256: &str,
+    options: &ExportOptions,
+) -> Result<Option<ResolvedUpdate>> {
+    let Some(export_update) = &options.update else {
+        return Ok(None);
+    };
+    export_update.aot.validate()?;
+    if !export_update.path.is_file() {
+        return Err(PackError::invalid(format!(
+            "the update CIA to carry does not exist: {}",
+            export_update.path.display()
+        )));
+    }
+    let info = crate::update::inspect(&export_update.path)?;
+    if info.base_title_id != title_id {
+        return Err(PackError::invalid(format!(
+            "{}: the update belongs to base title {}, not {title_id}",
+            export_update.path.display(),
+            info.base_title_id
+        )));
+    }
+    if info.update_title_id != export_update.aot.title_id {
+        return Err(PackError::invalid(format!(
+            "{}: the update titleID is {} but --aot-update records {}",
+            export_update.path.display(),
+            info.update_title_id,
+            export_update.aot.title_id
+        )));
+    }
+    if info.version != export_update.aot.version {
+        return Err(PackError::invalid(format!(
+            "{}: the update version is {} but --aot-update records {}",
+            export_update.path.display(),
+            info.version,
+            export_update.aot.version
+        )));
+    }
+    let hash = hash_file(&export_update.path)?;
+    if hash.sha256 != export_update.aot.sha256 {
+        return Err(PackError::invalid(format!(
+            "{}: the update SHA-256 is {} but --aot-update records {}; the GamePack must have been built from this exact update",
+            export_update.path.display(),
+            hash.sha256,
+            export_update.aot.sha256
+        )));
+    }
+    Ok(Some(ResolvedUpdate {
+        source: export_update.path.clone(),
+        manifest: BuildUpdateRef {
+            included: true,
+            file: UPDATE_ENTRY_FILE.to_string(),
+            title_id: info.update_title_id,
+            version: info.version,
+            content_count: info.contents.len() as u32,
+            content_zero_bytes: info.content_zero_bytes,
+            bytes: hash.bytes,
+            sha256: hash.sha256,
+            aot_pack_sha256: pack_sha256.to_string(),
+        },
+    }))
+}
+
+/// Resolve and validate the optional decrypted DLC payloads for an export.
+///
+/// DLC is data-only: it is inspected for the title family, decryption and
+/// content table, hashed and stored; it never enters the AOT build. Entries are
+/// sorted by DLC title id (the manifest is deterministic) and duplicates or more
+/// than [MAX_DLC_FILES] files are refused.
+fn resolve_export_dlc(title_id: &str, options: &ExportOptions) -> Result<Vec<ResolvedDlc>> {
+    if options.dlc.len() > MAX_DLC_FILES {
+        return Err(PackError::invalid(format!(
+            "{} DLC files were requested; one .32a may carry at most {MAX_DLC_FILES}",
+            options.dlc.len()
+        )));
+    }
+    let mut resolved = Vec::with_capacity(options.dlc.len());
+    for path in &options.dlc {
+        if !path.is_file() {
+            return Err(PackError::invalid(format!(
+                "the DLC CIA to carry does not exist: {}",
+                path.display()
+            )));
+        }
+        let info = crate::dlc::inspect(path)?;
+        if info.base_title_id != title_id {
+            return Err(PackError::invalid(format!(
+                "{}: the DLC belongs to base title {}, not {title_id}",
+                path.display(),
+                info.base_title_id
+            )));
+        }
+        let hash = hash_file(path)?;
+        resolved.push(ResolvedDlc {
+            source: path.clone(),
+            manifest: BuildDlcRef {
+                file: format!("{DLC_DIRECTORY}/{}.cia", info.dlc_title_id),
+                title_id: info.dlc_title_id,
+                version: info.version,
+                content_count: info.contents.len() as u32,
+                bytes: hash.bytes,
+                sha256: hash.sha256,
+            },
+        });
+    }
+    resolved.sort_by(|left, right| left.manifest.title_id.cmp(&right.manifest.title_id));
+    for pair in resolved.windows(2) {
+        if pair[0].manifest.title_id == pair[1].manifest.title_id {
+            return Err(PackError::invalid(format!(
+                "the DLC title {} was passed more than once",
+                pair[0].manifest.title_id
+            )));
+        }
+    }
+    Ok(resolved)
+}
+
+/// Refuse a package that could not fit the ZIP32 container.
+///
+/// The .32a writer deliberately supports no ZIP64 (builder/core/src/zip.rs):
+/// every entry and the whole archive must stay below 4 GiB. This runs before the
+/// temporary file is created so an oversized export fails with an actionable
+/// error instead of a late writer error. The estimate leaves a 0.1% + 1 MiB
+/// margin for deflate expansion of incompressible payloads.
+fn ensure_zip32_fits(entries: &[(&str, u64)]) -> Result<()> {
+    for (name, bytes) in entries {
+        if *bytes > ZIP32_MAX_BYTES {
+            return Err(PackError::invalid(format!(
+                "the .32a container is ZIP32 (no ZIP64 support): the entry {name} is {bytes} bytes and cannot be stored; export the package without update/DLC data or split the game data"
+            )));
+        }
+    }
+    let mut total: u64 = 0;
+    for (_, bytes) in entries {
+        total = total.checked_add(*bytes).ok_or_else(|| {
+            PackError::invalid("the .32a payload sizes overflow the ZIP32 size range")
+        })?;
+    }
+    let estimate = total
+        .saturating_add(total / 1_000)
+        .saturating_add(1024 * 1024);
+    if estimate > ZIP32_MAX_BYTES {
+        return Err(PackError::invalid(format!(
+            "the .32a container is ZIP32 (no ZIP64 support) and cannot exceed 4 GiB; this package would need about {} bytes (payloads plus overhead). Export it without update/DLC data, or use the single-game IPA for this title",
+            estimate
+        )));
+    }
+    Ok(())
+}
+
 /// Options for importing a .32a.
 #[derive(Debug, Clone, Default)]
 pub struct ImportOptions {
@@ -1123,6 +1758,12 @@ pub fn import(root: &Path, package_path: &Path, options: &ImportOptions) -> Resu
     if let Some(rom_file) = manifest.rom.file.as_deref() {
         allowed.insert(rom_file);
     }
+    if let Some(update) = &manifest.update {
+        allowed.insert(update.file.as_str());
+    }
+    for dlc in &manifest.dlc {
+        allowed.insert(dlc.file.as_str());
+    }
     let mut seen: BTreeSet<String> = BTreeSet::new();
     for entry in archive.entries() {
         if entry.is_directory() {
@@ -1143,7 +1784,14 @@ pub fn import(root: &Path, package_path: &Path, options: &ImportOptions) -> Resu
             )));
         }
     }
-    for required in [MANIFEST_FILE, pack_name.as_str(), GAME_INFO_FILE] {
+    let mut required: Vec<&str> = vec![MANIFEST_FILE, pack_name.as_str(), GAME_INFO_FILE];
+    if let Some(update) = &manifest.update {
+        required.push(update.file.as_str());
+    }
+    for dlc in &manifest.dlc {
+        required.push(dlc.file.as_str());
+    }
+    for required in required {
         if !seen.contains(required) {
             return Err(PackError::invalid(format!(
                 "{} is missing the required entry {required:?}",
@@ -1177,55 +1825,72 @@ pub fn import(root: &Path, package_path: &Path, options: &ImportOptions) -> Resu
         }
     };
 
-    // --- publish: create the package dir and move validated files in --------
-    let mut warnings = staged.warnings;
-    let publish = (|| -> Result<()> {
-        std::fs::create_dir_all(&package_dir).map_err(|error| PackError::io(&package_dir, error))?;
-        replace_file(&staging.join(GAME_PACK_FILE), &package_dir.join(GAME_PACK_FILE))?;
-        if let Some(cover) = &staged.cover_file {
-            replace_file(&staging.join(cover), &package_dir.join(cover))?;
+    // --- publish: transactional swap of the files this package manages ------
+    // The previous managed files (pack/GameInfo/cover/ROM plus update.cia and
+    // dlc/, which this importer owns) are moved aside first; the new files are
+    // moved in with GameInfo.json last. Any failure - including the queue save -
+    // restores the previous state, so an interrupted import never leaves a
+    // half-new package behind. Unrelated user files in the package directory are
+    // not touched.
+    let backup = packages_root.join(format!(".import-{title}.bak"));
+    let swap = match swap_in_staged_package(&staging, &package_dir, &backup, &staged) {
+        Ok(swap) => swap,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(error);
         }
-        if let Some(rom_file) = &staged.rom_file {
-            replace_file(&staging.join(rom_file), &package_dir.join(rom_file))?;
-        }
-        replace_file(&staging.join(GAME_INFO_FILE), &package_dir.join(GAME_INFO_FILE))?;
-        Ok(())
+    };
+    let mut warnings = staged.warnings.clone();
+
+    // --- queue/state: a built package the launchers can deploy --------------
+    let queue_result = (|| -> Result<()> {
+        let mut queue = Queue::load(root)?;
+        let existing_rom_path = queue
+            .get(&title)
+            .map(|entry| entry.rom_path.clone())
+            .filter(|path| !path.trim().is_empty());
+        let rom_path = match (&staged.rom_file, existing_rom_path) {
+            (Some(rom_file), _) => package_dir
+                .join(rom_file)
+                .display()
+                .to_string(),
+            (None, existing) => existing.unwrap_or_default(),
+        };
+        queue.upsert(QueueEntry {
+            title_id: title.clone(),
+            rom_path,
+            display_name: manifest.display_name.clone(),
+            product_code: manifest.product_code.clone(),
+            slug: plan::slug_for(&manifest.display_name, &title),
+            aot_version: manifest.aot_version,
+            state: QueueState::Built,
+            error: None,
+        });
+        queue.save(root)
     })();
-    if let Err(error) = publish {
+    if let Err(error) = queue_result {
+        rollback_package_swap(&swap);
         let _ = std::fs::remove_dir_all(&staging);
         return Err(error);
     }
+    commit_package_swap(&swap);
     let _ = std::fs::remove_dir_all(&staging);
-
-    // --- queue/state: a built package the launchers can deploy --------------
-    let mut queue = Queue::load(root)?;
-    let existing_rom_path = queue
-        .get(&title)
-        .map(|entry| entry.rom_path.clone())
-        .filter(|path| !path.trim().is_empty());
-    let rom_path = match (&staged.rom_file, existing_rom_path) {
-        (Some(rom_file), _) => package_dir
-            .join(rom_file)
-            .display()
-            .to_string(),
-        (None, existing) => existing.unwrap_or_default(),
-    };
-    queue.upsert(QueueEntry {
-        title_id: title.clone(),
-        rom_path,
-        display_name: manifest.display_name.clone(),
-        product_code: manifest.product_code.clone(),
-        slug: plan::slug_for(&manifest.display_name, &title),
-        aot_version: manifest.aot_version,
-        state: QueueState::Built,
-        error: None,
-    });
-    queue.save(root)?;
 
     if staged.rom_file.is_none() {
         warnings.push(
             "the imported build package does not contain game data; deploying it needs the original ROM".to_string(),
         );
+    }
+    if staged.update_file.is_some() {
+        warnings.push(
+            "the imported build package carries the decrypted update CIA; place it in the launcher workspace updates directory before deploying".to_string(),
+        );
+    }
+    if !staged.dlc_files.is_empty() {
+        warnings.push(format!(
+            "the imported build package carries {} decrypted DLC file(s), data-only; place them in the launcher workspace dlc directory before deploying",
+            staged.dlc_files.len()
+        ));
     }
     if replaced {
         warnings.push(format!(
@@ -1240,6 +1905,9 @@ pub fn import(root: &Path, package_path: &Path, options: &ImportOptions) -> Resu
         pack_bytes: manifest.pack.bytes,
         pack_sha256: manifest.pack.sha256.clone(),
         rom_included: staged.rom_file.is_some(),
+        update: manifest.update.clone(),
+        dlc: manifest.dlc.clone(),
+        dlc_bytes: manifest.dlc.iter().map(|dlc| dlc.bytes).sum(),
         replaced,
         warnings,
     })
@@ -1248,7 +1916,205 @@ pub fn import(root: &Path, package_path: &Path, options: &ImportOptions) -> Resu
 struct StagedImport {
     cover_file: Option<String>,
     rom_file: Option<String>,
+    update_file: Option<String>,
+    /// Entry names relative to the package directory, e.g. `dlc/<TITLE>.cia`.
+    dlc_files: Vec<String>,
     warnings: Vec<String>,
+}
+
+/// A package swap that is completed but not committed yet: the previous managed
+/// files live in `backup`, the new files are in the package directory.
+struct PackageSwap {
+    backup: PathBuf,
+    package_dir: PathBuf,
+    package_existed: bool,
+    placed: Vec<PathBuf>,
+    /// Relative names of the previous managed files/directories in `backup`.
+    backed_up: Vec<PathBuf>,
+    created_dirs: Vec<PathBuf>,
+}
+
+/// Move the staged files into the package directory, moving the previous managed
+/// files aside first. `GameInfo.json` is moved last (the manifest marks a
+/// complete push, the same rule as the launcher's device push). Returns the swap
+/// so the caller can commit it after the queue state is saved, or roll it back.
+fn swap_in_staged_package(
+    staging: &Path,
+    package_dir: &Path,
+    backup: &Path,
+    staged: &StagedImport,
+) -> Result<PackageSwap> {
+    let mut files: Vec<(String, PathBuf)> =
+        vec![(GAME_PACK_FILE.to_string(), staging.join(GAME_PACK_FILE))];
+    if let Some(cover) = &staged.cover_file {
+        files.push((cover.clone(), staging.join(cover)));
+    }
+    if let Some(rom) = &staged.rom_file {
+        files.push((rom.clone(), staging.join(rom)));
+    }
+    if let Some(update) = &staged.update_file {
+        files.push((update.clone(), staging.join(update)));
+    }
+    for dlc in &staged.dlc_files {
+        files.push((dlc.clone(), staging.join(dlc)));
+    }
+    // The manifest goes last: a package can never look complete while some of
+    // its payloads are still the previous ones.
+    files.push((GAME_INFO_FILE.to_string(), staging.join(GAME_INFO_FILE)));
+
+    // update.cia and dlc/ are managed by this importer even when the new package
+    // does not carry them, so a v2 package replaced by a v1 package does not keep
+    // stale schema-2 payloads in the package directory.
+    let mut destinations: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
+    for always in [UPDATE_ENTRY_FILE, DLC_DIRECTORY] {
+        if !destinations.iter().any(|name| name == always) {
+            destinations.push(always.to_string());
+        }
+    }
+    destinations.sort();
+    destinations.dedup();
+
+    // A previous import that crashed between "backup the old files" and
+    // "commit" leaves .import-<TITLE>.bak behind; restore it before starting a
+    // new swap so a crashed run can never wedge the package directory.
+    recover_interrupted_swap(package_dir, backup)?;
+    std::fs::create_dir_all(backup).map_err(|error| PackError::io(backup, error))?;
+
+    let package_existed = package_dir.exists();
+    if let Err(error) = std::fs::create_dir_all(package_dir) {
+        // Nothing was moved yet: drop the empty backup directory and report.
+        let _ = std::fs::remove_dir_all(backup);
+        return Err(PackError::io(package_dir, error));
+    }
+
+    let mut swap = PackageSwap {
+        backup: backup.to_path_buf(),
+        package_dir: package_dir.to_path_buf(),
+        package_existed,
+        placed: Vec::new(),
+        backed_up: Vec::new(),
+        created_dirs: Vec::new(),
+    };
+
+    // 1) Move every existing managed destination into the backup directory.
+    for destination in &destinations {
+        let path = package_dir.join(destination);
+        if !path.exists() {
+            continue;
+        }
+        let backup_target = backup.join(destination);
+        if let Some(parent) = backup_target.parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                rollback_package_swap(&swap);
+                return Err(PackError::io(parent, error));
+            }
+        }
+        if let Err(error) = std::fs::rename(&path, &backup_target) {
+            rollback_package_swap(&swap);
+            return Err(PackError::io(&path, error));
+        }
+        swap.backed_up.push(PathBuf::from(destination));
+    }
+
+    // 2) Move the validated new files in (GameInfo.json is last).
+    for (destination, source) in files {
+        let target = package_dir.join(&destination);
+        if let Some(parent) = target.parent() {
+            if !parent.exists() {
+                if let Err(error) = std::fs::create_dir_all(parent) {
+                    rollback_package_swap(&swap);
+                    return Err(PackError::io(parent, error));
+                }
+                swap.created_dirs.push(parent.to_path_buf());
+            }
+        }
+        if let Err(error) = std::fs::rename(&source, &target) {
+            rollback_package_swap(&swap);
+            return Err(PackError::io(&target, error));
+        }
+        swap.placed.push(target);
+    }
+    Ok(swap)
+}
+
+/// Restore the package directory to the state before [`swap_in_staged_package`].
+fn rollback_package_swap(swap: &PackageSwap) {
+    let package_dir = &swap.package_dir;
+    for placed in swap.placed.iter().rev() {
+        if placed.is_file() {
+            let _ = std::fs::remove_file(placed);
+        }
+    }
+    for directory in swap.created_dirs.iter().rev() {
+        // Only removes an empty directory; user files are never removed.
+        let _ = std::fs::remove_dir(directory);
+    }
+    for relative in swap.backed_up.iter().rev() {
+        let source = swap.backup.join(relative);
+        let target = package_dir.join(relative);
+        if let Some(parent) = target.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::rename(&source, &target);
+    }
+    if !swap.package_existed {
+        let _ = std::fs::remove_dir(package_dir);
+    }
+    let _ = std::fs::remove_dir_all(&swap.backup);
+}
+
+/// Drop the backup of a committed swap.
+fn commit_package_swap(swap: &PackageSwap) {
+    let _ = std::fs::remove_dir_all(&swap.backup);
+}
+
+/// Restore the files of a previous, interrupted package swap.
+///
+/// The swap moves the previous managed files into `.import-<TITLE>.bak` before
+/// moving the new ones in. A process crash in that window leaves the backup
+/// directory behind; this restores its files over the package directory (the new
+/// import then backs them up again normally) so an interrupted import can never
+/// leave a package without its GameInfo/pack.
+fn recover_interrupted_swap(package_dir: &Path, backup: &Path) -> Result<()> {
+    if !backup.exists() {
+        return Ok(());
+    }
+    restore_directory(backup, backup, package_dir)?;
+    let _ = std::fs::remove_dir_all(backup);
+    Ok(())
+}
+
+/// Move every file under `source` to `target_root` (relative paths preserved),
+/// replacing a file or managed directory that is already there.
+fn restore_directory(source: &Path, directory: &Path, target_root: &Path) -> Result<()> {
+    let entries = std::fs::read_dir(directory).map_err(|error| PackError::io(directory, error))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| PackError::io(directory, error))?;
+        let path = entry.path();
+        let relative = path
+            .strip_prefix(source)
+            .map_err(|_| PackError::invalid("backup path escapes the import backup directory"))?
+            .to_path_buf();
+        let target = target_root.join(&relative);
+        if path.is_dir() {
+            restore_directory(source, &path, target_root)?;
+            std::fs::remove_dir(&path).map_err(|error| PackError::io(&path, error))?;
+        } else {
+            if target.exists() {
+                if target.is_dir() {
+                    std::fs::remove_dir_all(&target)
+                        .map_err(|error| PackError::io(&target, error))?;
+                } else {
+                    std::fs::remove_file(&target).map_err(|error| PackError::io(&target, error))?;
+                }
+            }
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| PackError::io(parent, error))?;
+            }
+            std::fs::rename(&path, &target).map_err(|error| PackError::io(&target, error))?;
+        }
+    }
+    Ok(())
 }
 
 fn copy_archive_entry(
@@ -1428,14 +2294,160 @@ fn import_into_staging(
         }
     };
 
+    // --- optional decrypted update CIA (schema v2) --------------------------
+    let update_file = match &manifest.update {
+        Some(update) => {
+            let staged = staging.join(&update.file);
+            let hash = copy_archive_entry(archive, &update.file, &staged)?;
+            if hash.bytes != update.bytes || hash.sha256 != update.sha256 {
+                return Err(PackError::invalid(format!(
+                    "{title}: {} inside the build package does not match manifest.update ({} bytes / {}, expected {} bytes / {})",
+                    update.file, hash.bytes, hash.sha256, update.bytes, update.sha256
+                )));
+            }
+            let inspected = crate::update::inspect(&staged)?;
+            if inspected.base_title_id != *title {
+                return Err(PackError::invalid(format!(
+                    "{title}: the carried update belongs to base title {}",
+                    inspected.base_title_id
+                )));
+            }
+            if inspected.update_title_id != update.title_id
+                || inspected.version != update.version
+                || inspected.contents.len() as u32 != update.content_count
+                || inspected.content_zero_bytes != update.content_zero_bytes
+            {
+                return Err(PackError::invalid(format!(
+                    "{title}: the carried update CIA does not match manifest.update (titleID/version/content table)"
+                )));
+            }
+            if inspected.encrypted {
+                return Err(PackError::invalid(format!(
+                    "{title}: the carried update CIA is encrypted; only decrypted updates are accepted"
+                )));
+            }
+            Some(update.file.clone())
+        }
+        None => None,
+    };
+
+    // --- optional decrypted DLC CIAs (schema v2, data-only) -----------------
+    let mut dlc_files = Vec::with_capacity(manifest.dlc.len());
+    for dlc in &manifest.dlc {
+        let destination = staging.join(&dlc.file);
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| PackError::io(parent, error))?;
+        }
+        let hash = copy_archive_entry(archive, &dlc.file, &destination)?;
+        if hash.bytes != dlc.bytes || hash.sha256 != dlc.sha256 {
+            return Err(PackError::invalid(format!(
+                "{title}: {} inside the build package does not match manifest.dlc ({} bytes / {}, expected {} bytes / {})",
+                dlc.file, hash.bytes, hash.sha256, dlc.bytes, dlc.sha256
+            )));
+        }
+        let inspected = crate::dlc::inspect(&destination)?;
+        if inspected.base_title_id != *title || inspected.dlc_title_id != dlc.title_id {
+            return Err(PackError::invalid(format!(
+                "{title}: the carried DLC {} belongs to base title {} / DLC {}",
+                dlc.file, inspected.base_title_id, inspected.dlc_title_id
+            )));
+        }
+        if inspected.version != dlc.version
+            || inspected.contents.len() as u32 != dlc.content_count
+        {
+            return Err(PackError::invalid(format!(
+                "{title}: the carried DLC {} does not match manifest.dlc (version/content count)",
+                dlc.file
+            )));
+        }
+        if inspected.encrypted {
+            return Err(PackError::invalid(format!(
+                "{title}: the carried DLC {} is encrypted; only decrypted DLC is accepted",
+                dlc.file
+            )));
+        }
+        dlc_files.push(dlc.file.clone());
+    }
+
+    // The launcher may have written the update identity into the packaged
+    // GameInfo.json when it built the update GamePack; when that record exists it
+    // must agree with manifest.update, otherwise the package would contain two
+    // different update identities.
+    validate_game_info_update_record(&game_info_bytes, manifest)?;
+
     // --- GameInfo.json (staged last) ---------------------------------------
     std::fs::write(staging.join(GAME_INFO_FILE), &game_info_bytes)
         .map_err(|error| PackError::io(staging.join(GAME_INFO_FILE), error))?;
     Ok(StagedImport {
         cover_file,
         rom_file,
+        update_file,
+        dlc_files,
         warnings,
     })
+}
+
+/// Cross-check the optional `update` block the launcher wrote into the packaged
+/// GameInfo.json (kept at the JSON level so the Rust GameInfo schema stays v1).
+///
+/// A record that exists but disagrees with the manifest is refused: the manifest
+/// is the authoritative identity and two disagreeing sources must never be
+/// imported. A GameInfo.update record without a manifest update entry is also
+/// refused (the imported package would claim an update-built pack with no data).
+fn validate_game_info_update_record(game_info_bytes: &[u8], manifest: &BuildManifest) -> Result<()> {
+    let value: serde_json::Value = serde_json::from_slice(game_info_bytes).map_err(|error| {
+        PackError::invalid(format!("{GAME_INFO_FILE} is not valid JSON: {error}"))
+    })?;
+    let Some(record) = value.get("update") else {
+        return Ok(());
+    };
+    if record.is_null() {
+        return Ok(());
+    }
+    let record = record.as_object().ok_or_else(|| {
+        PackError::invalid(format!(
+            "{GAME_INFO_FILE} update record is not a JSON object"
+        ))
+    })?;
+    let Some(update) = &manifest.update else {
+        return Err(PackError::invalid(format!(
+            "{GAME_INFO_FILE} records an update but manifest.json has no update entry; the build package is inconsistent"
+        )));
+    };
+    let recorded_title = record.get("titleID").and_then(|value| value.as_str());
+    if let Some(recorded_title) = recorded_title {
+        if !recorded_title.eq_ignore_ascii_case(&update.title_id) {
+            return Err(PackError::invalid(format!(
+                "{GAME_INFO_FILE} update titleID {recorded_title} does not match manifest.update {}",
+                update.title_id
+            )));
+        }
+    }
+    if let Some(recorded_version) = record.get("version").and_then(|value| value.as_u64()) {
+        if recorded_version != u64::from(update.version) {
+            return Err(PackError::invalid(format!(
+                "{GAME_INFO_FILE} update version {recorded_version} does not match manifest.update {}",
+                update.version
+            )));
+        }
+    }
+    if let Some(recorded_bytes) = record.get("bytes").and_then(|value| value.as_u64()) {
+        if recorded_bytes != update.bytes {
+            return Err(PackError::invalid(format!(
+                "{GAME_INFO_FILE} update bytes {recorded_bytes} do not match manifest.update {}",
+                update.bytes
+            )));
+        }
+    }
+    if let Some(recorded_sha) = record.get("sha256").and_then(|value| value.as_str()) {
+        if !recorded_sha.eq_ignore_ascii_case(&update.sha256) {
+            return Err(PackError::invalid(format!(
+                "{GAME_INFO_FILE} update sha256 {recorded_sha} does not match manifest.update {}",
+                update.sha256
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// List every .32a in the builds directory with its manifest metadata.
@@ -1501,18 +2513,22 @@ fn summarize_build(path: &Path) -> Result<BuildSummary> {
         .map_err(|_| PackError::invalid(format!("{} has a non-UTF-8 manifest", path.display())))?;
     let manifest = BuildManifest::from_json(&text, path)?;
     Ok(BuildSummary {
-        title_id: manifest.title_id,
-        display_name: manifest.display_name,
+        title_id: manifest.title_id.clone(),
+        display_name: manifest.display_name.clone(),
         path: path_string(path),
         bytes,
         schema_version: manifest.schema_version,
         aot_version: manifest.aot_version,
-        built_at: manifest.built_at,
-        platform: manifest.platform,
-        app_version: manifest.app_version,
+        built_at: manifest.built_at.clone(),
+        platform: manifest.platform.clone(),
+        app_version: manifest.app_version.clone(),
         rom_included: manifest.rom.included,
+        update_included: manifest.update.is_some(),
+        update_version: manifest.update.as_ref().map(|update| update.version),
+        dlc_count: manifest.dlc.len(),
+        dlc_bytes: manifest.dlc.iter().map(|dlc| dlc.bytes).sum(),
         pack_bytes: manifest.pack.bytes,
-        pack_sha256: manifest.pack.sha256,
+        pack_sha256: manifest.pack.sha256.clone(),
     })
 }
 
@@ -1520,7 +2536,7 @@ fn summarize_build(path: &Path) -> Result<BuildSummary> {
 mod tests {
     use super::*;
     use crate::gameinfo::CoverSource;
-    use crate::rom::test_support::{synthetic_ncsd, write_rom};
+    use crate::rom::test_support::{synthetic_cia, synthetic_ncsd, write_rom};
     use tempfile::tempdir;
 
     const TITLE_ID: &str = "0004000000055E00";
@@ -1557,7 +2573,7 @@ mod tests {
         package_dir
     }
 
-    fn options() -> ExportOptions {
+    fn base_options() -> ExportOptions {
         ExportOptions {
             app_version: "0.2.2".to_string(),
             launcher_version: "test-launcher/0.2.2".to_string(),
@@ -1573,7 +2589,7 @@ mod tests {
     fn sample_manifest() -> BuildManifest {
         BuildManifest {
             format: BUILD_FORMAT.to_string(),
-            schema_version: BUILD_SCHEMA_VERSION,
+            schema_version: MIN_BUILD_SCHEMA_VERSION,
             title_id: TITLE_ID.to_string(),
             display_name: "Example Game".to_string(),
             product_code: "CTR-T-EXMP".to_string(),
@@ -1596,6 +2612,8 @@ mod tests {
             game_info_sha256: "b".repeat(64),
             cover_sha256: None,
             rom: default_absent_rom(),
+            update: None,
+            dlc: Vec::new(),
             source_launcher: SourceLauncher {
                 os: "windows".to_string(),
                 version: "0.2.2".to_string(),
@@ -1702,7 +2720,7 @@ mod tests {
         let temp = tempdir().unwrap();
         let root = temp.path().join("root1");
         make_package(&root, true, true);
-        let report = export(&root, Some(&[TITLE_ID.to_string()]), &options()).unwrap();
+        let report = export(&root, Some(&[TITLE_ID.to_string()]), &base_options()).unwrap();
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert_eq!(report.builds.len(), 1);
         let build = &report.builds[0];
@@ -1717,6 +2735,11 @@ mod tests {
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].title_id, TITLE_ID);
         assert!(summaries[0].rom_included);
+        // No payloads: the package stays schema v1 so older launchers can read it.
+        assert_eq!(summaries[0].schema_version, MIN_BUILD_SCHEMA_VERSION);
+        assert!(!summaries[0].update_included);
+        assert_eq!(summaries[0].update_version, None);
+        assert_eq!(summaries[0].dlc_count, 0);
         assert_eq!(summaries[0].built_at, "2026-01-02T03:04:05Z");
         assert_eq!(summaries[0].app_version, "0.2.2");
         assert_eq!(summaries[0].pack_bytes, build.pack_bytes);
@@ -1752,7 +2775,7 @@ mod tests {
         let temp = tempdir().unwrap();
         let root = temp.path().join("root");
         make_package(&root, false, false);
-        let report = export(&root, Some(&[TITLE_ID.to_string()]), &options()).unwrap();
+        let report = export(&root, Some(&[TITLE_ID.to_string()]), &base_options()).unwrap();
         assert!(report.errors.is_empty());
         let build = &report.builds[0];
         assert!(!build.rom_included);
@@ -1790,7 +2813,7 @@ mod tests {
             error: None,
         });
         queue.save(&root).unwrap();
-        let report = export(&root, Some(&[TITLE_ID.to_string()]), &options()).unwrap();
+        let report = export(&root, Some(&[TITLE_ID.to_string()]), &base_options()).unwrap();
         assert!(report.errors.is_empty());
         assert!(report.builds[0].rom_included);
     }
@@ -1800,7 +2823,7 @@ mod tests {
         let temp = tempdir().unwrap();
         let root = temp.path().join("root");
         make_package(&root, true, false);
-        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options())
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &base_options())
             .unwrap()
             .builds
             .remove(0);
@@ -1830,7 +2853,7 @@ mod tests {
         let temp = tempdir().unwrap();
         let root = temp.path().join("root");
         make_package(&root, true, false);
-        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options())
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &base_options())
             .unwrap()
             .builds
             .remove(0);
@@ -1858,7 +2881,7 @@ mod tests {
         let temp = tempdir().unwrap();
         let root = temp.path().join("root");
         make_package(&root, true, false);
-        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options())
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &base_options())
             .unwrap()
             .builds
             .remove(0);
@@ -1866,7 +2889,7 @@ mod tests {
         rewrite_zip(Path::new(&build.path), &newer, |name, bytes| {
             if name == MANIFEST_FILE {
                 let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-                value["schemaVersion"] = serde_json::Value::from(2);
+                value["schemaVersion"] = serde_json::Value::from(3);
                 return serde_json::to_vec_pretty(&value).unwrap();
             }
             bytes
@@ -1882,7 +2905,7 @@ mod tests {
         let temp = tempdir().unwrap();
         let root = temp.path().join("root");
         make_package(&root, true, false);
-        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options())
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &base_options())
             .unwrap()
             .builds
             .remove(0);
@@ -1923,5 +2946,558 @@ mod tests {
             .unwrap()
             .0
             .is_empty());
+    }
+
+    // --- schema v2 payload tests (P1-a) ------------------------------------
+
+    const UPDATE_TITLE: u64 = 0x0004_000E_0005_5E00;
+    const DLC_TITLE: u64 = 0x0004_008C_0005_5E00;
+    /// A DLC title that belongs to another base game (low 32 bits differ).
+    const OTHER_DLC_TITLE: u64 = 0x0004_008C_0011_C500;
+    /// A second update title that belongs to another base game.
+    const OTHER_UPDATE_TITLE: u64 = 0x0004_000E_0011_C500;
+
+    /// Synthetic decrypted update CIA with a chosen TMD version.
+    fn test_update_cia(title: u64, version: u16, encrypted: bool) -> Vec<u8> {
+        let mut bytes = synthetic_cia(
+            title,
+            "CTR-T-EXMP",
+            None,
+            if encrypted { 1 } else { 0 },
+            1,
+            title,
+        );
+        // synthetic_cia puts the TMD at align64(0x2020) and uses a 0x140-byte
+        // signature; the raw title version lives at signature + 0x9C.
+        let tmd_offset = {
+            let value = crate::rom::CIA_HEADER_SIZE as u64;
+            (value + 0x3F) & !0x3F
+        };
+        let version_offset = (tmd_offset + 0x140 + 0x9C) as usize;
+        bytes[version_offset..version_offset + 2].copy_from_slice(&version.to_be_bytes());
+        bytes
+    }
+
+    fn test_dlc_cia(title: u64, encrypted: bool) -> Vec<u8> {
+        synthetic_cia(
+            title,
+            "CTR-T-EXMP",
+            None,
+            if encrypted { 1 } else { 0 },
+            0,
+            title,
+        )
+    }
+
+    fn write_payload_files(directory: &Path) -> (PathBuf, PathBuf) {
+        let update = directory.join("update.cia");
+        write_rom(&update, &test_update_cia(UPDATE_TITLE, 4224, false));
+        let dlc = directory.join("dlc.cia");
+        write_rom(&dlc, &test_dlc_cia(DLC_TITLE, false));
+        (update, dlc)
+    }
+
+    fn options_with_payload(update: &Path, dlc: &[PathBuf]) -> ExportOptions {
+        let mut options = base_options();
+        let inspected = crate::update::inspect(update).unwrap();
+        let hash = hash_file(update).unwrap();
+        options.update = Some(ExportUpdate {
+            path: update.to_path_buf(),
+            aot: AotUpdateIdentity {
+                title_id: inspected.update_title_id,
+                version: inspected.version,
+                sha256: hash.sha256,
+            },
+        });
+        options.dlc = dlc.to_vec();
+        options
+    }
+
+    /// Run an export that must fail for its single title and return the error.
+    fn export_error(root: &Path, options: &ExportOptions) -> String {
+        let report = export(root, Some(&[TITLE_ID.to_string()]), options).unwrap();
+        assert!(report.builds.is_empty(), "{:?}", report.builds);
+        assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+        report.errors[0].error.clone()
+    }
+
+    fn package_manifest(path: &Path) -> BuildManifest {
+        let bytes = read_package_entry(path, MANIFEST_FILE);
+        let text = String::from_utf8(bytes).unwrap();
+        BuildManifest::from_json(&text, path).unwrap()
+    }
+
+    fn read_package_entry(path: &Path, name: &str) -> Vec<u8> {
+        let file = std::fs::File::open(path).unwrap();
+        let mut archive = ZipArchive::open(BufReader::new(file)).unwrap();
+        let index = archive
+            .find(name)
+            .unwrap_or_else(|| panic!("missing {name} in {}", path.display()));
+        archive.read_to_vec(index).unwrap()
+    }
+
+    fn valid_update_ref(pack_sha256: &str) -> BuildUpdateRef {
+        BuildUpdateRef {
+            included: true,
+            file: UPDATE_ENTRY_FILE.to_string(),
+            title_id: format!("{UPDATE_TITLE:016X}"),
+            version: 1,
+            content_count: 1,
+            content_zero_bytes: 512,
+            bytes: 1024,
+            sha256: "c".repeat(64),
+            aot_pack_sha256: pack_sha256.to_string(),
+        }
+    }
+
+    fn valid_dlc_ref(title: u64) -> BuildDlcRef {
+        BuildDlcRef {
+            file: format!("{DLC_DIRECTORY}/{title:016X}.cia"),
+            title_id: format!("{title:016X}"),
+            version: 0,
+            content_count: 1,
+            bytes: 1024,
+            sha256: "e".repeat(64),
+        }
+    }
+
+    #[test]
+    fn export_and_import_round_trip_with_update_and_dlc() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let (update_path, dlc_path) = write_payload_files(temp.path());
+        let options = options_with_payload(&update_path, std::slice::from_ref(&dlc_path));
+        let report = export(&root, Some(&[TITLE_ID.to_string()]), &options).unwrap();
+        assert!(report.errors.is_empty(), "{:?}", report.errors);
+        let build = &report.builds[0];
+        assert!(build.update_included);
+        assert_eq!(build.update_version, Some(4224));
+        assert_eq!(build.dlc_count, 1);
+        assert!(build.dlc_bytes > 0);
+        assert!(
+            build.warnings.iter().any(|warning| warning.contains("update CIA")),
+            "{:?}",
+            build.warnings
+        );
+
+        let manifest = package_manifest(Path::new(&build.path));
+        assert_eq!(manifest.schema_version, BUILD_SCHEMA_VERSION);
+        let update_ref = manifest.update.as_ref().expect("update block");
+        assert_eq!(update_ref.file, UPDATE_ENTRY_FILE);
+        assert_eq!(update_ref.title_id, format!("{UPDATE_TITLE:016X}"));
+        assert_eq!(update_ref.version, 4224);
+        assert_eq!(update_ref.aot_pack_sha256, manifest.pack.sha256);
+        assert_eq!(manifest.dlc.len(), 1);
+        assert_eq!(manifest.dlc[0].file, format!("dlc/{DLC_TITLE:016X}.cia"));
+        assert!(!read_package_entry(Path::new(&build.path), UPDATE_ENTRY_FILE).is_empty());
+        assert!(!read_package_entry(Path::new(&build.path), &manifest.dlc[0].file).is_empty());
+
+        let (summaries, errors) = list(&root).unwrap();
+        assert!(errors.is_empty());
+        assert_eq!(summaries[0].schema_version, BUILD_SCHEMA_VERSION);
+        assert!(summaries[0].update_included);
+        assert_eq!(summaries[0].update_version, Some(4224));
+        assert_eq!(summaries[0].dlc_count, 1);
+        assert!(summaries[0].dlc_bytes > 0);
+
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        let imported = import(&root2, Path::new(&build.path), &ImportOptions::default()).unwrap();
+        assert!(imported.update.is_some());
+        assert_eq!(imported.dlc.len(), 1);
+        assert!(imported.dlc_bytes > 0);
+        let package_dir = gameinfo::package_dir(&root2, TITLE_ID);
+        assert!(package_dir.join(UPDATE_ENTRY_FILE).is_file());
+        assert!(package_dir.join(&imported.dlc[0].file).is_file());
+        let verification = gameinfo::verify_package(&package_dir).unwrap();
+        assert!(verification.ok, "{:?}", verification.issues);
+
+        // Re-exporting the v1 form and re-importing with --replace removes the
+        // managed schema-2 payloads instead of leaving stale update/DLC files.
+        let v1 = export(&root, Some(&[TITLE_ID.to_string()]), &base_options()).unwrap();
+        assert_eq!(
+            package_manifest(Path::new(&v1.builds[0].path)).schema_version,
+            MIN_BUILD_SCHEMA_VERSION
+        );
+        import(
+            &root2,
+            Path::new(&v1.builds[0].path),
+            &ImportOptions { replace: true },
+        )
+        .unwrap();
+        assert!(!package_dir.join(UPDATE_ENTRY_FILE).exists());
+        assert!(!package_dir.join(DLC_DIRECTORY).exists());
+    }
+
+    #[test]
+    fn legacy_v1_manifest_without_payload_fields_is_accepted() {
+        // A v1 manifest written before schema 2 existed: no update/dlc fields,
+        // default toolchain/buildOptions/rom/sourceLauncher blocks. It must keep
+        // parsing and keep serializing as v1 (so old launchers stay compatible).
+        let legacy = r#"{
+  "format": "3ds2apple-build",
+  "schemaVersion": 1,
+  "titleID": "0004000000055E00",
+  "displayName": "Example Game",
+  "productCode": "CTR-T-EXMP",
+  "aotVersion": 1,
+  "appVersion": "0.6.0",
+  "builtAt": "2026-01-02T03:04:05Z",
+  "platform": "linux",
+  "pack": {
+    "file": "GamePack-0004000000055E00.dylib",
+    "bytes": 4096,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "format": "gamepack-macho",
+    "abiVersion": 1
+  },
+  "gameInfoSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}"#;
+        let manifest =
+            BuildManifest::from_json(legacy, Path::new("manifest.json")).expect("v1 manifest parses");
+        assert_eq!(manifest.schema_version, MIN_BUILD_SCHEMA_VERSION);
+        assert!(manifest.update.is_none());
+        assert!(manifest.dlc.is_empty());
+        assert_eq!(manifest.build_options, BuildOptions::default());
+        let json = manifest.to_json().unwrap();
+        assert!(!json.contains("\"update\""), "v1 must not gain an update block: {json}");
+        assert!(!json.contains("\"dlc\""), "v1 must not gain a dlc block: {json}");
+        assert!(json.contains("\"schemaVersion\": 1"), "{json}");
+    }
+
+    #[test]
+    fn export_rejects_payload_mismatches() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let (update_path, dlc_path) = write_payload_files(temp.path());
+
+        // Encrypted update: rejected by update::inspect before writing.
+        let encrypted_update = temp.path().join("encrypted-update.cia");
+        write_rom(&encrypted_update, &test_update_cia(UPDATE_TITLE, 4224, true));
+        let mut options = options_with_payload(&update_path, &[]);
+        options.update = Some(ExportUpdate {
+            path: encrypted_update,
+            aot: AotUpdateIdentity {
+                title_id: format!("{UPDATE_TITLE:016X}"),
+                version: 4224,
+                sha256: "c".repeat(64),
+            },
+        });
+        let error = export_error(&root, &options);
+        assert!(error.contains("encrypted"), "{error}");
+
+        // AOT identity SHA-256 mismatch.
+        let mut options = options_with_payload(&update_path, &[]);
+        options.update.as_mut().unwrap().aot.sha256 = "d".repeat(64);
+        let error = export_error(&root, &options);
+        assert!(error.contains("SHA-256"), "{error}");
+
+        // AOT identity version mismatch.
+        let mut options = options_with_payload(&update_path, &[]);
+        options.update.as_mut().unwrap().aot.version = 9999;
+        let error = export_error(&root, &options);
+        assert!(error.contains("version"), "{error}");
+
+        // Update belonging to another base game.
+        let other_update = temp.path().join("other-update.cia");
+        write_rom(&other_update, &test_update_cia(OTHER_UPDATE_TITLE, 4224, false));
+        let mut options = options_with_payload(&other_update, &[]);
+        options.update.as_mut().unwrap().aot.title_id = format!("{OTHER_UPDATE_TITLE:016X}");
+        let error = export_error(&root, &options);
+        assert!(error.contains("base title") || error.contains("not 0004000000"), "{error}");
+
+        // Encrypted DLC.
+        let encrypted_dlc = temp.path().join("encrypted-dlc.cia");
+        write_rom(&encrypted_dlc, &test_dlc_cia(DLC_TITLE, true));
+        let options = options_with_payload(&update_path, &[encrypted_dlc]);
+        let error = export_error(&root, &options);
+        assert!(error.contains("encrypted"), "{error}");
+
+        // DLC belonging to another base game.
+        let other_dlc = temp.path().join("other-dlc.cia");
+        write_rom(&other_dlc, &test_dlc_cia(OTHER_DLC_TITLE, false));
+        let options = options_with_payload(&update_path, &[other_dlc]);
+        let error = export_error(&root, &options);
+        assert!(error.contains("base title"), "{error}");
+
+        // A base/title CIA cannot be smuggled in through --dlc or --update.
+        let options = options_with_payload(&update_path, std::slice::from_ref(&update_path));
+        let error = export_error(&root, &options);
+        assert!(error.contains("not DLC"), "{error}");
+        let mut options = base_options();
+        options.update = Some(ExportUpdate {
+            path: dlc_path.clone(),
+            aot: AotUpdateIdentity {
+                title_id: format!("{UPDATE_TITLE:016X}"),
+                version: 1,
+                sha256: "c".repeat(64),
+            },
+        });
+        let error = export_error(&root, &options);
+        assert!(
+            error.contains("not a game update") || error.contains("not an update"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn schema_v2_manifest_payload_rules() {
+        let mut v2 = sample_manifest();
+        v2.schema_version = BUILD_SCHEMA_VERSION;
+        // A v2 manifest without payloads is invalid (the writer must stay v1).
+        assert!(v2.clone().validate().is_err());
+
+        v2.update = Some(valid_update_ref(&v2.pack.sha256));
+        v2.validate().unwrap();
+        let json = v2.to_json().unwrap();
+        assert!(json.contains("\"schemaVersion\": 2"));
+        assert!(json.contains("\"aotPackSha256\""));
+        assert!(json.contains("\"contentCount\""));
+        assert!(json.contains("\"contentZeroBytes\""));
+        assert!(!json.contains("content_count"), "{json}");
+        assert!(!json.contains("content_zero_bytes"), "{json}");
+
+        // A v1 manifest must not carry the schema-2 payload block.
+        let mut v1 = sample_manifest();
+        v1.update = Some(valid_update_ref(&v1.pack.sha256));
+        assert!(v1.validate().is_err());
+
+        // The update identity must be the pack the package carries.
+        let mut bad = v2.clone();
+        bad.update.as_mut().unwrap().aot_pack_sha256 = "d".repeat(64);
+        assert!(bad.validate().is_err());
+
+        // The update title must be an update title of the same base game.
+        let mut bad = v2.clone();
+        bad.update.as_mut().unwrap().title_id = TITLE_ID.to_string();
+        assert!(bad.validate().is_err());
+        let mut bad = v2.clone();
+        bad.update.as_mut().unwrap().title_id = format!("{OTHER_UPDATE_TITLE:016X}");
+        assert!(bad.validate().is_err());
+        let mut bad = v2.clone();
+        bad.update.as_mut().unwrap().version = 0;
+        assert!(bad.validate().is_err());
+
+        // DLC rules: file name, title family, base game, sorted uniqueness.
+        let mut with_dlc = v2.clone();
+        with_dlc.dlc = vec![valid_dlc_ref(DLC_TITLE)];
+        with_dlc.validate().unwrap();
+        let mut bad = v2.clone();
+        let mut wrong = valid_dlc_ref(DLC_TITLE);
+        wrong.file = format!("{DLC_DIRECTORY}/{OTHER_DLC_TITLE:016X}.cia");
+        bad.dlc = vec![wrong];
+        assert!(bad.validate().is_err());
+        let mut bad = v2.clone();
+        bad.dlc = vec![valid_dlc_ref(u64::from_str_radix(TITLE_ID, 16).unwrap())];
+        assert!(bad.validate().is_err());
+        let mut bad = v2.clone();
+        bad.dlc = vec![valid_dlc_ref(OTHER_DLC_TITLE)];
+        assert!(bad.validate().is_err());
+        let mut bad = v2.clone();
+        bad.dlc = vec![valid_dlc_ref(DLC_TITLE), valid_dlc_ref(DLC_TITLE)];
+        assert!(bad.validate().is_err());
+        let mut bad = v2.clone();
+        bad.dlc = (0..=MAX_DLC_FILES as u64)
+            .map(|index| valid_dlc_ref(0x0004_008C_0000_0000 + index))
+            .collect();
+        assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn zip32_preflight_rejects_oversized_packages() {
+        assert!(ensure_zip32_fits(&[("GamePack.dylib", 1024)]).is_ok());
+        let error = ensure_zip32_fits(&[("GameRom.cia", ZIP32_MAX_BYTES + 1)]).unwrap_err();
+        assert!(error.to_string().contains("ZIP32"), "{error}");
+        let error = ensure_zip32_fits(&[
+            ("GameRom.cia", ZIP32_MAX_BYTES / 2),
+            ("update.cia", ZIP32_MAX_BYTES / 2),
+        ])
+        .unwrap_err();
+        assert!(error.to_string().contains("4 GiB"), "{error}");
+    }
+
+    #[test]
+    fn import_rejects_tampered_payload_entries() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let (update_path, dlc_path) = write_payload_files(temp.path());
+        let options = options_with_payload(&update_path, std::slice::from_ref(&dlc_path));
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options)
+            .unwrap()
+            .builds
+            .remove(0);
+        let manifest = package_manifest(Path::new(&build.path));
+        let dlc_entry = manifest.dlc[0].file.clone();
+
+        let tampered_update = temp.path().join("tampered-update.32a");
+        rewrite_zip(Path::new(&build.path), &tampered_update, |name, mut bytes| {
+            if name == UPDATE_ENTRY_FILE {
+                let offset = descramble_offset(&bytes);
+                bytes[offset] ^= 0xFF;
+            }
+            bytes
+        });
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        let error = import(&root2, &tampered_update, &ImportOptions::default()).unwrap_err();
+        assert!(
+            error.to_string().contains("manifest.update"),
+            "{error}"
+        );
+        assert!(!gameinfo::package_dir(&root2, TITLE_ID).join(GAME_INFO_FILE).is_file());
+
+        let tampered_dlc = temp.path().join("tampered-dlc.32a");
+        rewrite_zip(Path::new(&build.path), &tampered_dlc, move |name, mut bytes| {
+            if name == dlc_entry {
+                let offset = descramble_offset(&bytes);
+                bytes[offset] ^= 0xFF;
+            }
+            bytes
+        });
+        let error = import(&root2, &tampered_dlc, &ImportOptions::default()).unwrap_err();
+        assert!(error.to_string().contains("manifest.dlc"), "{error}");
+    }
+
+    /// Pick an offset inside the read-and-hashed payload bytes of a CIA fixture:
+    /// the CIA header and the TMD/bitmap live before this offset, so flipping one
+    /// byte here changes the SHA-256 without invalidating the container/TMD.
+    fn descramble_offset(bytes: &[u8]) -> usize {
+        assert!(bytes.len() > 0x100, "synthetic CIA is too small");
+        bytes.len() - 8
+    }
+
+    #[test]
+    fn import_rejects_game_info_update_record_mismatch() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let (update_path, _dlc_path) = write_payload_files(temp.path());
+        let options = options_with_payload(&update_path, &[]);
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options)
+            .unwrap()
+            .builds
+            .remove(0);
+
+        // The launcher writes an update record into GameInfo.json after an update
+        // AOT build; a disagreeing record inside the .32a must be refused. The
+        // record is injected into the archive (an export re-serializes the Rust
+        // GameInfo, which is why the manifest is the authoritative identity).
+        let injected = |sha256: &str| -> PathBuf {
+            let current = read_package_entry(Path::new(&build.path), GAME_INFO_FILE);
+            let mut value: serde_json::Value = serde_json::from_slice(&current).unwrap();
+            value["update"] = serde_json::json!({
+                "file": "update.cia",
+                "titleID": format!("{UPDATE_TITLE:016X}"),
+                "version": 4224,
+                "bytes": std::fs::metadata(&update_path).unwrap().len(),
+                "sha256": sha256,
+            });
+            let game_info = serde_json::to_vec_pretty(&value).unwrap();
+            let game_info_sha = sha256_hex(&game_info);
+            let destination = temp.path().join(format!("injected-{sha256}.32a"));
+            rewrite_zip(Path::new(&build.path), &destination, move |name, bytes| {
+                if name == GAME_INFO_FILE {
+                    return game_info.clone();
+                }
+                if name == MANIFEST_FILE {
+                    let mut manifest: serde_json::Value =
+                        serde_json::from_slice(&bytes).unwrap();
+                    manifest["gameInfoSha256"] =
+                        serde_json::Value::from(game_info_sha.clone());
+                    return serde_json::to_vec_pretty(&manifest).unwrap();
+                }
+                bytes
+            });
+            destination
+        };
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        let mismatched = injected(&"f".repeat(64));
+        let error = import(&root2, &mismatched, &ImportOptions::default()).unwrap_err();
+        assert!(error.to_string().contains("GameInfo.json update"), "{error}");
+
+        // A matching record is accepted (the launcher's own write is valid).
+        let matching_sha = sha256_hex(&read_package_entry(Path::new(&build.path), UPDATE_ENTRY_FILE));
+        let matching = injected(&matching_sha);
+        import(&root2, &matching, &ImportOptions::default()).unwrap();
+    }
+
+    #[test]
+    fn interrupted_swap_backup_is_recovered_on_the_next_import() {
+        let temp = tempdir().unwrap();
+        // A valid package elsewhere to produce the .32a that will be imported.
+        let source_root = temp.path().join("source");
+        make_package(&source_root, true, false);
+        let build = export(&source_root, Some(&[TITLE_ID.to_string()]), &base_options())
+            .unwrap()
+            .builds
+            .remove(0);
+
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let package_dir = gameinfo::package_dir(&root, TITLE_ID);
+        let packages_root = gameinfo::packages_root(&root);
+        let backup = packages_root.join(format!(".import-{TITLE_ID}.bak"));
+        std::fs::create_dir_all(&backup).unwrap();
+        // Simulate a crash in the middle of the swap: the previous managed files
+        // (pack + GameInfo) already sit in the backup, the package has only a
+        // half-written new entry.
+        for name in [GAME_PACK_FILE, GAME_INFO_FILE] {
+            std::fs::rename(package_dir.join(name), backup.join(name)).unwrap();
+        }
+        std::fs::create_dir_all(package_dir.join(DLC_DIRECTORY)).unwrap();
+        std::fs::write(package_dir.join(DLC_DIRECTORY).join("stale.cia"), b"new").unwrap();
+        std::fs::create_dir_all(backup.join(DLC_DIRECTORY)).unwrap();
+        std::fs::write(backup.join(DLC_DIRECTORY).join("old.cia"), b"old").unwrap();
+        std::fs::write(package_dir.join("half-new.txt"), b"partial").unwrap();
+
+        let imported = import(&root, Path::new(&build.path), &ImportOptions { replace: true }).unwrap();
+        assert_eq!(imported.title_id, TITLE_ID);
+        assert!(!backup.exists(), "the recovered backup must be removed");
+        assert!(package_dir.join(GAME_INFO_FILE).is_file());
+        assert!(!package_dir.join(DLC_DIRECTORY).exists());
+        assert_eq!(std::fs::read(package_dir.join("half-new.txt")).unwrap(), b"partial");
+        let verification = gameinfo::verify_package(&package_dir).unwrap();
+        assert!(verification.ok, "{:?}", verification.issues);
+    }
+
+    #[test]
+    fn failed_replace_import_keeps_the_existing_package() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().join("root");
+        make_package(&root, true, false);
+        let (update_path, _) = write_payload_files(temp.path());
+        let options = options_with_payload(&update_path, &[]);
+        let build = export(&root, Some(&[TITLE_ID.to_string()]), &options)
+            .unwrap()
+            .builds
+            .remove(0);
+        let root2 = temp.path().join("root2");
+        std::fs::create_dir_all(&root2).unwrap();
+        import(&root2, Path::new(&build.path), &ImportOptions::default()).unwrap();
+        let package_dir = gameinfo::package_dir(&root2, TITLE_ID);
+        let update_before = std::fs::read(package_dir.join(UPDATE_ENTRY_FILE)).unwrap();
+        let info_before = std::fs::read(package_dir.join(GAME_INFO_FILE)).unwrap();
+        std::fs::write(package_dir.join("user-notes.txt"), b"keep me").unwrap();
+
+        let tampered = temp.path().join("tampered.32a");
+        rewrite_zip(Path::new(&build.path), &tampered, |name, mut bytes| {
+            if name == UPDATE_ENTRY_FILE {
+                let offset = descramble_offset(&bytes);
+                bytes[offset] ^= 0xFF;
+            }
+            bytes
+        });
+        let error = import(&root2, &tampered, &ImportOptions { replace: true }).unwrap_err();
+        assert!(error.to_string().contains("manifest.update"), "{error}");
+        assert_eq!(std::fs::read(package_dir.join(UPDATE_ENTRY_FILE)).unwrap(), update_before);
+        assert_eq!(std::fs::read(package_dir.join(GAME_INFO_FILE)).unwrap(), info_before);
+        assert_eq!(
+            std::fs::read(package_dir.join("user-notes.txt")).unwrap(),
+            b"keep me"
+        );
     }
 }

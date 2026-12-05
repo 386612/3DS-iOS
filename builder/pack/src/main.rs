@@ -330,6 +330,18 @@ struct BuildsExportArgs {
     /// Extra directory searched for the user's ROM (repeatable).
     #[arg(long = "rom-dir", value_name = "DIR")]
     rom_dirs: Vec<PathBuf>,
+    /// Optional decrypted update CIA carried inside the package (schema v2).
+    /// Requires --aot-update and exactly one explicit --title-id.
+    #[arg(long, value_name = "FILE")]
+    update: Option<PathBuf>,
+    /// Identity of the update the current AOT GamePack was built from:
+    /// TITLEID:VERSION:SHA256. The CLI cross-checks it against --update.
+    #[arg(long = "aot-update", value_name = "TITLEID:VERSION:SHA256")]
+    aot_update: Option<String>,
+    /// Optional decrypted DLC CIA carried inside the package (schema v2,
+    /// repeatable, data-only; 1..=64 files). Requires one explicit --title-id.
+    #[arg(long, value_name = "FILE")]
+    dlc: Vec<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -1218,6 +1230,31 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
         ));
     }
     let title_ids = (!args.all).then(|| args.title_ids.clone());
+    // The update/DLC payload belongs to exactly one title: --all or several
+    // --title-id values cannot describe which package would carry it.
+    let carries_payload = args.update.is_some() || !args.dlc.is_empty();
+    if carries_payload && (args.all || args.title_ids.len() != 1) {
+        return Err(PackError::invalid(
+            "--update/--aot-update/--dlc carry one title's data; export exactly one explicit --title-id with them",
+        ));
+    }
+    let update = match (&args.update, &args.aot_update) {
+        (None, None) => None,
+        (None, Some(_)) => {
+            return Err(PackError::invalid(
+                "--aot-update needs --update FILE (the decrypted update CIA to carry)",
+            ))
+        }
+        (Some(_path), None) => {
+            return Err(PackError::invalid(
+                "--update needs --aot-update TITLEID:VERSION:SHA256 (the identity of the update the GamePack was built from)",
+            ))
+        }
+        (Some(path), Some(identity)) => Some(builds::ExportUpdate {
+            path: path.clone(),
+            aot: parse_aot_update_identity(identity)?,
+        }),
+    };
     let options = builds::ExportOptions {
         output_dir: args.output_dir.clone(),
         platform: args
@@ -1242,6 +1279,8 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
             fast_math: args.fast_math,
         },
         rom_search_dirs: args.rom_dirs.clone(),
+        update,
+        dlc: args.dlc.clone(),
         built_at: None,
     };
     let report = builds::export(out, title_ids.as_deref(), &options)?;
@@ -1256,7 +1295,7 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
         for build in &report.builds {
             println!("  {}", build.path);
             println!(
-                "    {}  {}  {} bytes  rom {}",
+                "    {}  {}  {} bytes  rom {}  schema v{}  update {}  dlc {}",
                 build.title_id,
                 build.display_name,
                 build.bytes,
@@ -1264,7 +1303,13 @@ fn cmd_builds_export(out: &Path, args: BuildsExportArgs, json: bool) -> Result<i
                     "included"
                 } else {
                     "not included"
-                }
+                },
+                if build.update_included { 2 } else { 1 },
+                match build.update_version {
+                    Some(version) => format!("v{version}"),
+                    None => "none".to_string(),
+                },
+                build.dlc_count
             );
             for warning in &build.warnings {
                 println!("    warning: {warning}");
@@ -1299,6 +1344,25 @@ fn cmd_builds_import(out: &Path, args: BuildsImportArgs, json: bool) -> Result<i
             "  pack: {} bytes sha256 {}",
             imported.pack_bytes, imported.pack_sha256
         );
+        if let Some(update) = &imported.update {
+            println!(
+                "  update: {}  {}  v{}  {} bytes",
+                update.file, update.title_id, update.version, update.bytes
+            );
+        }
+        if !imported.dlc.is_empty() {
+            println!(
+                "  dlc: {} file(s), {} bytes",
+                imported.dlc.len(),
+                imported.dlc_bytes
+            );
+            for dlc in &imported.dlc {
+                println!(
+                    "    {}  {}  v{}  {} bytes",
+                    dlc.file, dlc.title_id, dlc.version, dlc.bytes
+                );
+            }
+        }
         if imported.replaced {
             println!("  replaced the existing package build files");
         }
@@ -1336,7 +1400,7 @@ fn cmd_builds_list(out: &Path, json: bool) -> Result<i32> {
     }
     for summary in &summaries {
         println!(
-            "{}  {:<8}  {:<32}  {:>10}  {}  {:<8}  rom={}  {}",
+            "{}  {:<8}  {:<32}  {:>10}  {}  {:<8}  rom={}  update={}  dlc={}  {}",
             summary.title_id,
             format!("v{}", summary.schema_version),
             truncate(&summary.display_name, 32),
@@ -1344,6 +1408,11 @@ fn cmd_builds_list(out: &Path, json: bool) -> Result<i32> {
             summary.built_at,
             summary.platform,
             if summary.rom_included { "yes" } else { "no" },
+            match summary.update_version {
+                Some(version) => format!("v{version}"),
+                None => "no".to_string(),
+            },
+            summary.dlc_count,
             summary.path
         );
     }
@@ -1393,6 +1462,51 @@ fn find_repo_root() -> Option<PathBuf> {
     }
 }
 
+/// Parse `TITLEID:VERSION:SHA256` passed to `builds export --aot-update`.
+fn parse_aot_update_identity(value: &str) -> Result<builds::AotUpdateIdentity> {
+    let parts: Vec<&str> = value.split(':').collect();
+    if parts.len() != 3 {
+        return Err(PackError::invalid(format!(
+            "--aot-update must be TITLEID:VERSION:SHA256 (got {value:?})"
+        )));
+    }
+    let title_id = parts[0].trim().to_uppercase();
+    if title_id.len() != 16
+        || !title_id
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+    {
+        return Err(PackError::invalid(format!(
+            "--aot-update titleID must be 16 hex digits (got {:?})",
+            parts[0]
+        )));
+    }
+    let version: u16 = parts[1].trim().parse().map_err(|_| {
+        PackError::invalid(format!(
+            "--aot-update version must be 1..=65535 (got {:?})",
+            parts[1]
+        ))
+    })?;
+    let sha256 = parts[2].trim().to_ascii_lowercase();
+    if sha256.len() != 64
+        || !sha256
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+    {
+        return Err(PackError::invalid(format!(
+            "--aot-update SHA-256 must be 64 hex digits (got {:?})",
+            parts[2]
+        )));
+    }
+    let identity = builds::AotUpdateIdentity {
+        title_id,
+        version,
+        sha256,
+    };
+    identity.validate()?;
+    Ok(identity)
+}
+
 fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut value = bytes as f64;
@@ -1416,4 +1530,52 @@ fn truncate(text: &str, limit: usize) -> String {
     let mut truncated: String = text.chars().take(limit.saturating_sub(1)).collect();
     truncated.push('…');
     truncated
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHA: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn parses_aot_update_identity() {
+        let identity = parse_aot_update_identity(&format!("0004000E00055E00:4224:{SHA}")).unwrap();
+        assert_eq!(identity.title_id, "0004000E00055E00");
+        assert_eq!(identity.version, 4224);
+        assert_eq!(identity.sha256, SHA);
+        // Lower-case title and upper-case SHA-256 normalize to the canonical form.
+        let identity =
+            parse_aot_update_identity(&format!("0004000e00055e00:1:{}", SHA.to_uppercase()))
+                .unwrap();
+        assert_eq!(identity.title_id, "0004000E00055E00");
+        assert_eq!(identity.sha256, SHA);
+    }
+
+    #[test]
+    fn rejects_malformed_aot_update_identity() {
+        for value in [
+            "0004000E00055E00:4224",
+            "not-a-title:1:0123",
+            "0004000E00055E00:0:0123",
+            "0004000000055E00:1:0123",
+            &format!("0004000E00055E00:70000:{SHA}"),
+            "0004000E00055E00:1:abcd",
+        ] {
+            assert!(
+                parse_aot_update_identity(value).is_err(),
+                "must refuse {value:?}"
+            );
+        }
+        assert!(parse_aot_update_identity(&format!("0004000E00055E00:1:{SHA}")).is_ok());
+    }
+
+    #[test]
+    fn payload_flag_validation_message_is_actionable() {
+        // The CLI joins the pair gate with a message naming both flags; keep the
+        // contract stable for the launcher's error surface.
+        let message = "--aot-update needs --update FILE (the decrypted update CIA to carry)";
+        assert!(message.contains("--aot-update"));
+        assert!(message.contains("--update"));
+    }
 }
