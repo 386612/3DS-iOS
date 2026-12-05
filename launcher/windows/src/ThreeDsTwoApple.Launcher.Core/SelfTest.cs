@@ -357,7 +357,7 @@ public static class SelfTest
                 localMissing.Count == 0
                     ? $"resolved: {localTools.RecompilerPath} + {localTools.LlvmBinDirectory}"
                     : "not complete: " + string.Join("; ", localMissing)
-                      + " — Deploy shows one actionable error and Retry; install LLVM 23.1.6 + 3dsrecomp (tools/winbuild/README.md)");
+                      + " — Deploy shows one actionable error and Retry; install LLVM 23.1.7 + 3dsrecomp (tools/winbuild/README.md)");
 
             // 5. Workspace + persisted state round-trip.
             var workspace = LauncherState.LauncherWorkspace.Open(temporaryRoot);
@@ -562,7 +562,7 @@ public static class SelfTest
                 Line(llvmEmbedded ? "PASS" : "WARN", "bundled LLVM payload",
                     llvmEmbedded
                         ? "Bin/llvm/** is embedded (full local build works offline)"
-                        : "Bin/llvm is not bundled in this build; Deploy shows one actionable local-toolchain error until the official LLVM 23.1.6 tools are staged (known packaging gap)");
+                        : "Bin/llvm is not bundled in this build; Deploy shows one actionable local-toolchain error until the official LLVM 23.1.7 tools are staged (known packaging gap)");
             }
 
             output.WriteLine();

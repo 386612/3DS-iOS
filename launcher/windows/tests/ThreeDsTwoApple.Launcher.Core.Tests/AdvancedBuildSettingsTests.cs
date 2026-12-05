@@ -88,8 +88,8 @@ public sealed class AdvancedBuildSettingsTests
     [Fact]
     public void BuildCompatibilityMarkerIncludesTheOptions()
     {
-        var defaults = BuildCompatibility.Create("rev", "23.1.6", "23.1.6", AdvancedBuildOptions.Default.CacheMarker);
-        var custom = BuildCompatibility.Create("rev", "23.1.6", "23.1.6", new AdvancedBuildOptions("O3", true, false).CacheMarker);
+        var defaults = BuildCompatibility.Create("rev", "23.1.7", "23.1.7", AdvancedBuildOptions.Default.CacheMarker);
+        var custom = BuildCompatibility.Create("rev", "23.1.7", "23.1.7", new AdvancedBuildOptions("O3", true, false).CacheMarker);
         Assert.Contains("opts=opt=O2;lto=0;fastmath=0", defaults.BuildCompatVersion, StringComparison.Ordinal);
         Assert.Contains("opts=opt=O3;lto=1;fastmath=0", custom.BuildCompatVersion, StringComparison.Ordinal);
         Assert.NotEqual(defaults.BuildCompatVersion, custom.BuildCompatVersion);
