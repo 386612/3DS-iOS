@@ -128,7 +128,9 @@ impl Executable {
         LUMA_PLUGIN_HEADER_SIZE
             .checked_add(self.image_size()?)
             .and_then(|n| n.checked_add(LUMA_PLUGIN_PAGE_RESERVE))
-            .map(|n| n & !0xFFF)
+            // Align up, not down: a partial final page must be fully mapped.
+            .and_then(|n| n.checked_add(LUMA_PLUGIN_PAGE_RESERVE - 1))
+            .map(|n| n & !(LUMA_PLUGIN_PAGE_RESERVE - 1))
             .ok_or(ParseError::RangeOverflow)
     }
 }
