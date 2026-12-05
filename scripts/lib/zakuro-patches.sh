@@ -113,6 +113,10 @@ apply_zakuro_patches() {
       fi
     else
       ZAKURO_PATCHES_FAILED+=("$name")
+      if [[ "${ZAKURO_STRICT_PATCHES:-0}" == "1" ]]; then
+        printf '[patches] apply diagnostics for %s:\n' "$name" >&2
+        git -C "$zakuro_dir" apply --check --verbose "$patch" || true
+      fi
       printf '[patches] warning: %s does not apply to this checkout; upstream main may have moved\n' \
         "$name" >&2
       printf '[patches]   the build continues without that local change; re-pin or update the patch\n' >&2

@@ -4,7 +4,7 @@ diff --git a/crates/zakuro-core/src/services/fs.rs b/crates/zakuro-core/src/serv
 @@ -235,1 +235,1 @@
 -    fn add_file(&mut self, file: OpenFile) -> u32 {
 +    pub(crate) fn add_file(&mut self, file: OpenFile) -> u32 {
-@@ -951,15 +951,33 @@
+@@ -951,14 +951,32 @@
  /// makes the session object a file or dir is reached thru
  fn make_session(system: &mut System, service: &str, id: u32) -> u32 {
      let object = system
