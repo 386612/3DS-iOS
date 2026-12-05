@@ -135,6 +135,8 @@ impl Executable {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PluginHeader {
     pub version: FormatVersion,
+    /// Exact 32-bit version field copied into Luma's guest PluginHeader.
+    pub api_version: u32,
     pub header_size: u16,
     pub info: PluginInfo,
     pub executable: Executable,
@@ -376,6 +378,7 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
         _ => return Err(ParseError::BadMagic),
     };
 
+    let api_version = u32_at(bytes, 8)?;
     let declared_header_size = match version {
         FormatVersion::V2 => HEADER_V2_SIZE as u16,
         FormatVersion::V3 => u16_at(bytes, 12)?,
@@ -491,6 +494,7 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
 
     Ok(PluginHeader {
         version,
+        api_version,
         header_size: declared_header_size,
         info,
         executable,
@@ -658,10 +662,7 @@ pub unsafe extern "C" fn zk_plugin_load(
         )
     };
     let header_config = PluginHeaderConfig {
-        version: match prepared.header.version {
-            FormatVersion::V2 => 2,
-            FormatVersion::V3 => 3,
-        },
+        version: prepared.header.api_version,
         is_default_plugin: plugin_path.rsplit('/').next().unwrap_or("").eq_ignore_ascii_case("default.3gx"),
         use_private_memory: prepared.header.info.use_private_memory(),
         builtin_data_file_handle: builtin_data.0,
