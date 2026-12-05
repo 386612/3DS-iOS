@@ -47,7 +47,7 @@ pushed by the user from their own machine to their own device; ROMs, IPAs and
 generated C code stay out of git.
 The Windows/Linux local-build path (tools/winbuild, the Windows launcher's only
 GamePack build path since 0.1.0) uses the official open-source LLVM/Clang/LLD
-23.1.6 release, licensed under the Apache License v2.0 WITH LLVM-exception
+23.1.7 release, licensed under the Apache License v2.0 WITH LLVM-exception
 (https://llvm.org/LICENSE.txt). No Apple
 SDK, iPhoneOS stub library or Xcode component is used, copied or redistributed by
 that path; it links the GamePack with -undefined dynamic_lookup so libSystem and

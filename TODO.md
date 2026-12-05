@@ -15,7 +15,7 @@
 
 ## 0.5.6（规划）
 
-- [ ] 全仓清理当前文案的 LLVM 23.1.6（iOS About/Localizable、NOTICE、builder/launcher README/tools）→ 23.1.7
+- [x] 当前文案 LLVM 23.1.6→23.1.7（iOS About/Localizable、NOTICE、builder/launcher README/tools）
 - [ ] 0.5.6 shell 重建 + 三资产；About/NOTICE/THIRD_PARTY 一致
 - [ ] 发布 preflight：旧 LLVM 版本/许可文本检查；tag CI 绿色
 - [ ] pymobiledevice3 11.65→11.69；WDA profile 2026-12-11 前重签
