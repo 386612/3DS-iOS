@@ -386,7 +386,11 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
         FormatVersion::V2 => HEADER_V2_SIZE as u16,
         FormatVersion::V3 => u16_at(bytes, 12)?,
     };
-    if (declared_header_size as usize) < HEADER_V2_SIZE
+    let minimum_header_size = match version {
+        FormatVersion::V2 => HEADER_V2_SIZE,
+        FormatVersion::V3 => HEADER_V3_SIZE,
+    };
+    if (declared_header_size as usize) < minimum_header_size
         || (declared_header_size as usize) > bytes.len()
     {
         return Err(ParseError::InvalidHeaderSize);
@@ -823,6 +827,13 @@ mod tests {
             offset: HEADER_V2_SIZE as u32,
             size: 3,
         });
+    }
+
+    #[test]
+    fn rejects_v3_header_missing_v3_fields() {
+        let mut bytes = minimal_v3();
+        bytes[12..14].copy_from_slice(&(HEADER_V2_SIZE as u16).to_le_bytes());
+        assert_eq!(parse_header(&bytes), Err(ParseError::InvalidHeaderSize));
     }
 
     #[test]
