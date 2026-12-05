@@ -3,7 +3,7 @@
 //  3ds2apple
 //
 //  One optional Luma 3GX plugin per title. Place it at
-//  Documents/Plugins/<TITLEID>.3gx; it is loaded after zk_create and before
+//  Documents/Plugins/<TITLEID>.3gx (or default.3gx); it is loaded after zk_create and before
 //  the first emulated frame.
 //
 
