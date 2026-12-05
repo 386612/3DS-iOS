@@ -9,53 +9,15 @@
 # checkout (which is gitignored and never committed), text except for the
 # precompiled SPIR-V of the fifth round's fragment shader builds:
 #
-#   0001-vulkan-on-ios.patch             MoltenVK lookup on iOS (A0/A1 builds)
-#   0002-pipeline-cache-save-every.patch keep the pipeline cache every 5 s
-#   0003-gpu-timing-and-render-options.patch
-#                                        the GPU's own timestamped execution
-#                                        times for the diagnostics, and the
-#                                        image-clear / narrower-barrier A/B
-#                                        switches (both default off)
-#   0004-gpu-pass-times-and-opaque-sort.patch
-#                                        per-render-target GPU time in the
-#                                        timings, and the opaque front-to-back
-#                                        draw sort A/B switch (default off)
-#   0005-gpu-sort-reasons-and-pass-merge.patch
-#                                        per-pass GPU time, draws and break
-#                                        reasons, the relaxed front-to-back
-#                                        sort with its reason counters, the
-#                                        render-pass merge and duplicate-capture
-#                                        switches (all default off)
-#   0006-gpu-draw-classes-and-safe-skips.patch
-#                                        the GPU's draw time split by draw
-#                                        state (blend, alpha test, texture
-#                                        units, writes, estimated coverage) at
-#                                        class-boundary timestamps, and the
-#                                        math-equivalent safe skips with their
-#                                        counter (default off)
-#   0007-gpu-fragment-builds.patch       the fragment shader's fast-math and
-#                                        specialized builds, and its texonly
-#                                        measurement build, each an
-#                                        independent environment switch
-#                                        (default off)
-#   0008-presenter-layouts.patch         the round-3 screen arrangements:
-#                                        large top with the small lower
-#                                        screen at its upper right, the
-#                                        hybrid's large upper screen with
-#                                        the two small screens stacked on
-#                                        the right (upper above lower), and
-#                                        the portrait top full width layout
-#   0009-presenter-custom-viewports.patch the custom screen layout: the app
-#                                        gives both screens' places in
-#                                        normalised layer pixels and the
-#                                        Vulkan presenter draws them (ABI 8)
-#   0010-presenter-rotation-and-swap.patch the custom layout's picture rotation
-#                                        inside the app's rectangles, and the
-#                                        screen swap for every layout (ABI 8)
-#   0011-remove-enhancements-data.patch compliance, not a feature: replace
-#                                        upstream's bundled community cheat-code
-#                                        table with "" so no title name or code
-#                                        line is compiled into the library
+#   0001-vulkan-presenter.patch           MoltenVK lookup, pipeline cache, presenter layouts/viewports/rotation (groups old 0001-0002, 0008-0010)
+#   0002-gpu-diagnostics-vertex.patch     GPU timing/pass/sort/draw classes/fragment builds, vertex fetch/probe/attribute/stall, texture copy/readback (old 0003-0007, 0013-0020)
+#   0003-rom-streaming.patch              ROM prefix streaming and window cache (old 0021-0022)
+#   0004-texture-pack.patch               texture pack memory/hash/HD streaming/coverage/flip (old 0023-0026, 0029)
+#   0005-linear-memory-dlc.patch          linear memory region + DLC probe/diagnostics (old 0027-0028)
+#   0006-settings-compliance.patch        enhancements LIST removal, camera/cfg/console settings, system profile (old 0011, 0030, 0032)
+#   0007-amiibo-nfc.patch                 amiibo/NFC live tag, decrypted dump, identity-only, decrypted-only (old 0031, 0033, 0037, 0038)
+#   0008-shared-font-home.patch          shared font path/CJK/user block, home symbol glyph (old 0034-0036, 0039)
+#   0009-runtime-kbr.patch                render-scale reload + AddressArbiter waiter cleanup (old 0040-0041)
 #
 # Application is idempotent: a patch already in the tree is reported and
 # skipped, so re-running a build script is safe even when the checkout was

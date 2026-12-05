@@ -1,3 +1,50 @@
+diff --git a/crates/zakuro-core/src/services/apt.rs b/crates/zakuro-core/src/services/apt.rs
+index 7f75c9d..385e214 100644
+--- a/crates/zakuro-core/src/services/apt.rs
++++ b/crates/zakuro-core/src/services/apt.rs
+@@ -71,22 +71,26 @@ fn shared_font(system: &mut System) -> Option<(u32, u32)> {
+         .chain(SHARED_FONT_PATHS.iter().filter_map(|path| Some(data_dir.as_ref()?.join(path))))
+         .find_map(|path| std::fs::read(path).ok());
+
+-    let data = match dump {
+-        Some(mut data) if data.len() > 0x84 && matches!(&data[0x80..0x84], b"CFNU" | b"CFNT") => {
+-            // a console dump may have been taken b4 the system finished loading it, make sure it reads as loaded
+-            data[0..4].copy_from_slice(&FONT_STATUS_LOADED.to_le_bytes());
+-            data
+-        }
+-        Some(_) => {
+-            log::warn!("the shared font dump does not contain a CFNT structure, ignoring it");
+-            return None;
+-        }
+-        None => {
+-            // a title doesn't just use the font, it parses it, an empty block fails that and the title never gets going
+-            // it gets rebuilt for its addr once there is one
+-            log::info!("no shared font file found; using the generated stand-in");
+-            Vec::new()
+-        }
++    let data = match crate::services::shared_font::external_block() {
++        // the app's own 3DS shared font block wins over the generated stand-in
++        Some(block) => block,
++        None => match dump {
++            Some(mut data) if data.len() > 0x84 && matches!(&data[0x80..0x84], b"CFNU" | b"CFNT") => {
++                // a console dump may have been taken b4 the system finished loading it, make sure it reads as loaded
++                data[0..4].copy_from_slice(&FONT_STATUS_LOADED.to_le_bytes());
++                data
++            }
++            Some(_) => {
++                log::warn!("the shared font dump does not contain a CFNT structure, ignoring it");
++                return None;
++            }
++            None => {
++                // a title doesn't just use the font, it parses it, an empty block fails that and the title never gets going
++                // it gets rebuilt for its addr once there is one
++                log::info!("no shared font file found; using the generated stand-in");
++                Vec::new()
++            }
++        },
+     };
+     let generated = data.is_empty();
+     let length = if generated { crate::services::shared_font::build(0).len() } else { data.len() };
 diff --git a/crates/zakuro-core/src/services/gb2312.txt b/crates/zakuro-core/src/services/gb2312.txt
 new file mode 100644
 index 0000000..e4bf7c7
@@ -102,13 +149,148 @@ index 0000000..e4bf7c7
 +鼓鼗鼙鼠鼢鼬鼯鼷鼹鼻鼽鼾齄齐齑齿龀龃龄龅龆龇龈龉龊龋龌龙龚龛龟龠！＂＃＄％＆＇（）＊＋，－．／０１２３４５６７８９：；＜＝＞？＠ＡＢＣＤＥＦＧＨＩＪＫＬＭＮ
 +ＯＰＱＲＳＴＵＶＷＸＹＺ［＼］＾＿｀ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ｛｜｝～￠￡￣￥
 diff --git a/crates/zakuro-core/src/services/shared_font.rs b/crates/zakuro-core/src/services/shared_font.rs
-index 40cee9a..b68e024 100644
+index 31f8fad..a7e996b 100644
 --- a/crates/zakuro-core/src/services/shared_font.rs
 +++ b/crates/zakuro-core/src/services/shared_font.rs
-@@ -272,10 +272,44 @@ fn bitmap_face() -> Face {
+@@ -27,6 +27,11 @@ const BLOCK_LIMIT: u32 = 0x33_2000;
+ /// chars in a row that get a map of their own instead of going in the list of the rest
+ const DIRECT_RUN: usize = 16;
+
++/// the 3DS shared font's HOME button icon, U+E073: a private-use glyph no
++/// ordinary host font has, so the generated font draws its own plain house
++/// (an original drawing, not the console's glyph)
++const HOME_CHAR: u16 = 0xE073;
++
+ /// the bitmap font blows each pixel up this much and moves on less than the cell, its glyphs leave a column or two of their eight blank
+ const GLYPH_SCALE: u16 = 3;
+ const CHARACTER_WIDTH: u8 = 21;
+@@ -55,6 +60,68 @@ struct Face {
+     advance: u8,
+ }
+
++/// a user's own 3DS shared font block, from ZAKURO_SHARED_FONT_BLOCK: the full
++/// console block (CFNU/CFNT with the status/format/size header) wins over the
++/// generated stand-in, so titles can use the console's own (much larger) glyph
++/// set; an unreadable or invalid file warns and lets the caller fall back
++pub fn external_block() -> Option<Vec<u8>> {
++    let path = std::env::var_os("ZAKURO_SHARED_FONT_BLOCK")?;
++    if path.is_empty() {
++        return None;
++    }
++    read_block(std::path::Path::new(&path))
++}
++
++/// reads a user's dumped block and validates it; any failure warns and reads as
++/// none, so the caller builds the generated stand-in instead
++fn read_block(path: &std::path::Path) -> Option<Vec<u8>> {
++    let data = match std::fs::read(path) {
++        Ok(data) => data,
++        Err(error) => {
++            log::warn!("ZAKURO_SHARED_FONT_BLOCK {} cannot be read: {error}; using the generated shared font", path.display());
++            return None;
++        }
++    };
++    match block_from_dump(&data) {
++        Some(block) => {
++            log::info!("the shared font is the user's own block from {} ({} bytes)", path.display(), block.len());
++            Some(block)
++        }
++        None => {
++            log::warn!("ZAKURO_SHARED_FONT_BLOCK {} is not a loaded 3DS shared font block; using the generated shared font", path.display());
++            None
++        }
++    }
++}
++
++/// validates a dumped 3DS shared font block: status 2 at 0, format 1 at 4, its
++/// size at 8 with the 0x80 status/header bytes inside the file, at most the
++/// console's 0x332000 block limit, and a CFNU/CFNT header at 0x80. Returns the
++/// block trimmed to its header size (the file may carry padding past it).
++fn block_from_dump(data: &[u8]) -> Option<Vec<u8>> {
++    const HEADER: usize = FONT_OFFSET as usize;
++    if data.len() < HEADER + 0x20 {
++        return None;
++    }
++    let status = u32::from_le_bytes(data[0..4].try_into().ok()?);
++    let format = u32::from_le_bytes(data[4..8].try_into().ok()?);
++    let size = u32::from_le_bytes(data[8..12].try_into().ok()?);
++    if status != 2 || format != 1 {
++        return None;
++    }
++    if size < 0x20 || size > BLOCK_LIMIT {
++        return None;
++    }
++    let total = size.checked_add(FONT_OFFSET)?;
++    if total as usize > data.len() {
++        return None;
++    }
++    if !matches!(&data[HEADER..HEADER + 4], b"CFNU" | b"CFNT") {
++        return None;
++    }
++    Some(data[..total as usize].to_vec())
++}
++
+ /// builds the font block, laid out to be mapped at base
+ pub fn build(base: u32) -> Vec<u8> {
+     match host_face() {
+@@ -247,6 +314,48 @@ fn draw_glyph(sheet: &mut [u8], cell: u16, glyph: &Glyph) {
+     }
+ }
+
++/// the generated font's own HOME (U+E073) glyph: a plain house drawn in this
++/// cell (roof, body and a door) for titles whose Chinese text draws the 3DS
++/// HOME icon. It is our own drawing, not any console's glyph bitmap.
++fn home_glyph() -> Glyph {
++    let mut alpha = vec![0u8; CELL_WIDTH as usize * CELL_HEIGHT as usize].into_boxed_slice();
++    fn set(alpha: &mut [u8], x: i32, y: i32, value: u8) {
++        if (0..CELL_WIDTH as i32).contains(&x) && (0..CELL_HEIGHT as i32).contains(&y) {
++            alpha[y as usize * CELL_WIDTH as usize + x as usize] = value;
++        }
++    }
++    // the roof, a triangle whose base is the top of the walls
++    for row in 0..7 {
++        let half = 2 + row * 2;
++        for x in (12 - half)..=(12 + half) {
++            set(&mut alpha, x, 2 + row, 15);
++        }
++    }
++    // the wall body
++    for y in 9..=20 {
++        for x in 3..=21 {
++            set(&mut alpha, x, y, 15);
++        }
++    }
++    // a door cut out of the body, on the baseline
++    for y in 14..=20 {
++        for x in 10..=14 {
++            set(&mut alpha, x, y, 0);
++        }
++    }
++    Glyph { code: HOME_CHAR, alpha, left: 0, width: CELL_WIDTH, advance: CELL_WIDTH }
++}
++
++/// adds the HOME glyph to a face when its host font (as expected) has no PUA
++/// glyph for it, keeping the glyphs in code order for the CMAP writer
++fn insert_home_glyph(glyphs: &mut Vec<Glyph>) {
++    if glyphs.iter().any(|glyph| glyph.code == HOME_CHAR) {
++        return;
++    }
++    glyphs.push(home_glyph());
++    glyphs.sort_unstable_by_key(|glyph| glyph.code);
++}
++
+ /// printable ASCII from the 8x8 bitmap font, each pixel blown up
+ fn bitmap_face() -> Face {
+     use crate::services::glyphs::GLYPHS;
+@@ -269,13 +378,49 @@ fn bitmap_face() -> Face {
+             Glyph { code: 0x20 + index as u16, alpha, left: 0, width: CELL_WIDTH, advance: CHARACTER_WIDTH }
+         })
+         .collect();
++    let mut glyphs = glyphs;
++    insert_home_glyph(&mut glyphs);
      Face { glyphs, baseline: CELL_HEIGHT - GLYPH_SCALE as u8, advance: CHARACTER_WIDTH }
  }
- 
+
 -/// the chars the console's font has, near enough
 -/// JIS X 0208's, w/ the NEC row of circled numbers, the Latin alphabets of European titles, and full and half width forms
 -fn characters() -> Vec<char> {
@@ -154,10 +336,10 @@ index 40cee9a..b68e024 100644
      let ranges = [
          0x20..=0x7E,
          0xA0..=0x17F,
-@@ -295,20 +329,34 @@ fn characters() -> Vec<char> {
+@@ -295,20 +440,34 @@ fn characters() -> Vec<char> {
      characters
  }
- 
+
 -/// the host's Japanese font made into glyphs the first time a title asks for the shared font, none when the host has no such font
 +/// the host font made into glyphs the first time a title asks for the shared
 +/// font, none when no usable font is found. The language picks the character
@@ -188,14 +370,14 @@ index 40cee9a..b68e024 100644
      })
      .as_ref()
  }
- 
+
  /// glyphs for the chars a font has, at EM pixels an em
 -fn rasterize(data: &[u8]) -> Option<Face> {
 +fn rasterize(data: &[u8], language: FontLanguage) -> Option<Face> {
      use ab_glyph::{point, Font, FontRef, PxScale};
      use rayon::prelude::*;
- 
-@@ -316,7 +364,7 @@ fn rasterize(data: &[u8]) -> Option<Face> {
+
+@@ -316,7 +475,7 @@ fn rasterize(data: &[u8]) -> Option<Face> {
      let per_unit = EM / font.units_per_em()?;
      let scale = PxScale::from(font.height_unscaled() * per_unit);
      let (width, height) = (CELL_WIDTH as usize, CELL_HEIGHT as usize);
@@ -204,7 +386,7 @@ index 40cee9a..b68e024 100644
          .par_iter()
          .filter_map(|&character| {
              let id = font.glyph_id(character);
-@@ -342,32 +390,47 @@ fn rasterize(data: &[u8]) -> Option<Face> {
+@@ -342,29 +501,61 @@ fn rasterize(data: &[u8]) -> Option<Face> {
              Some(Glyph { code: character as u16, alpha, left, width: drawn, advance })
          })
          .collect();
@@ -221,20 +403,14 @@ index 40cee9a..b68e024 100644
 -    let advance = (font.h_advance_unscaled(font.glyph_id('\u{3042}')) * per_unit).round().clamp(0.0, 255.0) as u8;
 +    let probe = char::from_u32(probe as u32)?;
 +    let advance = (font.h_advance_unscaled(font.glyph_id(probe)) * per_unit).round().clamp(0.0, 255.0) as u8;
++    let mut glyphs = glyphs;
++    insert_home_glyph(&mut glyphs);
      Some(Face { glyphs, baseline: HOST_BASELINE, advance })
  }
- 
+
 -/// the first Japanese font the host has, and where it is
 -fn host_font() -> Option<(std::path::PathBuf, Vec<u8>)> {
 -    font_candidates().into_iter().find_map(|path| Some((path.clone(), std::fs::read(&path).ok()?)))
--}
--
--/// where to look for the host's Japanese font, in order: the app's own font
--/// (ZAKURO_SHARED_FONT, the path the iOS app uses for the OFL Japanese font it
--/// bundles since the device has no readable system font file), then the
--/// platform's usual places
--fn font_candidates() -> Vec<std::path::PathBuf> {
--    let mut paths = Vec::new();
 +/// the host font paths to try for a language, in order: the app's own Chinese
 +/// font (ZAKURO_SHARED_FONT_CJK, only for sc), the app's Japanese font
 +/// (ZAKURO_SHARED_FONT), then the platform's usual Japanese places (also the
@@ -248,14 +424,11 @@ index 40cee9a..b68e024 100644
 +            }
 +        }
 +    }
-     if let Some(font) = std::env::var_os("ZAKURO_SHARED_FONT") {
-         if !font.is_empty() {
--            paths.push(font.into());
++    if let Some(font) = std::env::var_os("ZAKURO_SHARED_FONT") {
++        if !font.is_empty() {
 +            candidates.push((font.into(), FontLanguage::Jp));
-         }
-     }
--    paths.extend(platform_font_candidates());
--    paths
++        }
++    }
 +    candidates.extend(platform_font_candidates().into_iter().map(|path| (path, FontLanguage::Jp)));
 +    candidates
 +}
@@ -267,9 +440,80 @@ index 40cee9a..b68e024 100644
 +        FontLanguage::Sc => "SC",
 +    }
  }
- 
+
  /// where Windows keeps its Japanese fonts
-@@ -656,4 +719,65 @@ mod tests {
+ #[cfg(windows)]
+-fn font_candidates() -> Vec<std::path::PathBuf> {
++fn platform_font_candidates() -> Vec<std::path::PathBuf> {
+     let folder = std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+     ["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc"].iter().map(|name| folder.join(name)).collect()
+ }
+
+ /// where macOS keeps its Japanese fonts
+ #[cfg(target_os = "macos")]
+-fn font_candidates() -> Vec<std::path::PathBuf> {
++fn platform_font_candidates() -> Vec<std::path::PathBuf> {
+     ["/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc", "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc"]
+         .iter()
+         .map(std::path::PathBuf::from)
+@@ -373,7 +564,7 @@ fn font_candidates() -> Vec<std::path::PathBuf> {
+
+ /// where Linux distros put Noto's Japanese fonts, the medium weight closest to the console's, or else whatever fontconfig picks
+ #[cfg(all(unix, not(target_os = "macos")))]
+-fn font_candidates() -> Vec<std::path::PathBuf> {
++fn platform_font_candidates() -> Vec<std::path::PathBuf> {
+     let folders = ["/usr/share/fonts/noto-cjk", "/usr/share/fonts/opentype/noto", "/usr/share/fonts/google-noto-cjk", "/usr/share/fonts/noto"];
+     let mut paths: Vec<std::path::PathBuf> = ["NotoSansCJK-Medium.ttc", "NotoSansCJK-Regular.ttc", "NotoSansCJK-Bold.ttc"]
+         .iter()
+@@ -553,7 +744,7 @@ mod tests {
+
+         assert_eq!(read32(&font, 0), 2, "the status word should say loaded");
+         assert_eq!(&font[0x80..0x84], b"CFNU");
+-        assert_eq!(read32(&font, FONT_OFFSET + 16), 4, "four sections");
++        assert!(read32(&font, FONT_OFFSET + 16) > 4, "FINF, TGLP, CWDH and the CMAPs (ASCII run plus the HOME glyph)");
+         assert_eq!(
+             read32(&font, FONT_OFFSET + 12) as usize,
+             font.len() - FONT_OFFSET as usize,
+@@ -624,6 +815,38 @@ mod tests {
+         }
+     }
+
++    /// the generated font always carries the 3DS HOME icon (U+E073), even
++    /// though no host font covers the private-use block: the runtime draws its
++    /// own plain house, and the other PUA icons stay absent
++    #[test]
++    fn the_home_icon_is_drawn_for_generated_fonts() {
++        assert!(!characters(FontLanguage::Sc).contains(&char::from_u32(HOME_CHAR as u32).unwrap()), "U+E073 is not in the ordinary character set");
++        let font = write(BASE, &bitmap_face());
++        let glyph = glyph_of(&font, HOME_CHAR).expect("the generated font has the HOME glyph");
++        let lit = (0..CELL_HEIGHT as u16).flat_map(|y| (0..CELL_WIDTH as u16).map(move |x| (x, y))).filter(|&(x, y)| pixel(&font, glyph, x, y) != 0).count();
++        assert!(lit > 60, "the HOME icon has only {lit} pixels drawn");
++        assert_ne!(pixel(&font, glyph, 12, 3), 0, "the roof apex is drawn");
++        assert_ne!(pixel(&font, glyph, 4, 10), 0, "the wall is drawn");
++        assert_eq!(pixel(&font, glyph, 12, 17), 0, "the door is open");
++        assert!(font.len() as u32 <= BLOCK_LIMIT, "0x{:X} bytes", font.len());
++        assert_eq!(glyph_of(&font, 0xE070), None, "the other PUA icons are not invented");
++    }
++
++    /// the host font face gets the same HOME icon appended (host fonts do not
++    /// map private-use codepoints), and it is drawn into the block
++    #[test]
++    fn the_host_font_face_gets_the_home_icon() {
++        let Some(face) = host_face() else {
++            eprintln!("no font for Japanese on this host");
++            return;
++        };
++        assert!(face.glyphs.iter().any(|glyph| glyph.code == HOME_CHAR), "the host face has the HOME glyph");
++        let font = write(BASE, face);
++        let glyph = glyph_of(&font, HOME_CHAR).expect("the host font block has the HOME glyph");
++        let lit = (0..CELL_HEIGHT as u16).flat_map(|y| (0..CELL_WIDTH as u16).map(move |x| (x, y))).filter(|&(x, y)| pixel(&font, glyph, x, y) != 0).count();
++        assert!(lit > 60, "the HOME icon has only {lit} pixels drawn");
++    }
++
+     /// w/ a Japanese font on the host, kana, kanji and the alphabet all have glyphs w/ something drawn,
+     /// and the block stays as small as the console's
+     #[test]
+@@ -641,4 +864,161 @@ mod tests {
          }
          assert!(glyph_of(&font, ' ' as u16).is_some());
      }
@@ -333,5 +577,101 @@ index 40cee9a..b68e024 100644
 +            let lit = glyph.alpha.iter().filter(|&&alpha| alpha != 0).count();
 +            assert!(lit > 4, "{character} has {lit} pixels drawn");
 +        }
++    }
++
++    /// a synthetic loaded 3DS shared font block, optionally with padding after it
++    fn synthetic_block(size: u32, trailing: usize) -> Vec<u8> {
++        let mut data = vec![0u8; 0x80 + size as usize + trailing];
++        data[0..4].copy_from_slice(&2u32.to_le_bytes());
++        data[4..8].copy_from_slice(&1u32.to_le_bytes());
++        data[8..12].copy_from_slice(&size.to_le_bytes());
++        data[0x80..0x84].copy_from_slice(b"CFNU");
++        data
++    }
++
++    /// writes bytes to a fresh temp file and returns the folder + path
++    fn temp_block(name: &str, data: &[u8]) -> (std::path::PathBuf, std::path::PathBuf) {
++        let dir = std::env::temp_dir().join(format!("zk-fontblock-{name}-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(&dir).expect("temp folder");
++        let path = dir.join("shared_font.bin");
++        std::fs::write(&path, data).expect("temp block");
++        (dir, path)
++    }
++
++    /// a user's block with the loaded header is accepted and trimmed to its
++    /// header size, both through the validator and through the file reader
++    #[test]
++    fn a_valid_shared_font_block_is_accepted_and_trimmed() {
++        let data = synthetic_block(0x400, 0x100);
++        let block = block_from_dump(&data).expect("a loaded block is accepted");
++        assert_eq!(block.len(), 0x80 + 0x400, "the trailing padding is cut off");
++        assert_eq!(&block[0x80..0x84], b"CFNU");
++        assert_eq!(u32::from_le_bytes(block[8..12].try_into().unwrap()), 0x400);
++
++        let (dir, path) = temp_block("valid", &data);
++        let read = read_block(&path).expect("the file reader accepts the block");
++        assert_eq!(read, block);
++        let _ = std::fs::remove_dir_all(dir);
++    }
++
++    /// bad status, format, size, length or magic are all refused, so the caller
++    /// keeps the generated stand-in instead of mapping a broken block
++    #[test]
++    fn invalid_shared_font_blocks_are_refused() {
++        let mut status = synthetic_block(0x400, 0);
++        status[0] = 1;
++        assert!(block_from_dump(&status).is_none(), "status != 2");
++
++        let mut format = synthetic_block(0x400, 0);
++        format[4] = 0;
++        assert!(block_from_dump(&format).is_none(), "format != 1");
++
++        let mut too_big = synthetic_block(0x400, 0);
++        too_big[8..12].copy_from_slice(&(BLOCK_LIMIT + 1).to_le_bytes());
++        assert!(block_from_dump(&too_big).is_none(), "size over the 0x332000 limit");
++
++        let short = synthetic_block(0x400, 0)[..0x80 + 0x300].to_vec();
++        assert!(block_from_dump(&short).is_none(), "file shorter than 0x80 + size");
++
++        let mut magic = synthetic_block(0x400, 0);
++        magic[0x80..0x84].copy_from_slice(b"CFNZ");
++        assert!(block_from_dump(&magic).is_none(), "no CFNU/CFNT header");
++
++        assert!(block_from_dump(&[]).is_none(), "empty");
++        assert!(block_from_dump(&vec![0u8; 0x40]).is_none(), "too short for a header");
++    }
++
++    /// a missing or invalid block file reads as none (the warning path), and the
++    /// generated stand-in is still a valid loaded block
++    #[test]
++    fn a_missing_block_falls_back_to_the_generated_font() {
++        let dir = std::env::temp_dir().join(format!("zk-fontblock-missing-{}", std::process::id()));
++        let missing = dir.join("nope.bin");
++        assert!(read_block(&missing).is_none(), "a missing file falls back");
++
++        let invalid = vec![0u8; 0x200];
++        let (invalid_dir, invalid_path) = temp_block("invalid", &invalid);
++        assert!(read_block(&invalid_path).is_none(), "an invalid file falls back");
++        let _ = std::fs::remove_dir_all(invalid_dir);
++
++        let generated = build(0);
++        assert!(!generated.is_empty());
++        let parsed = block_from_dump(&generated).expect("the generated block has the loaded header");
++        assert_eq!(parsed.len(), generated.len(), "the generated block is already exactly its header size");
++    }
++
++    /// with the user's own block in ZAKURO_SHARED_FONT_BLOCK it validates
++    /// through the real reader; skipped when the environment has none
++    #[test]
++    fn the_users_own_block_validates_when_set() {
++        let Ok(path) = std::env::var("ZAKURO_SHARED_FONT_BLOCK") else {
++            eprintln!("no ZAKURO_SHARED_FONT_BLOCK, skipping the user block check");
++            return;
++        };
++        let block = read_block(std::path::Path::new(&path)).expect("the user block is a loaded shared font block");
++        assert!(block.len() > 0x80);
++        assert_eq!(&block[0x80..0x84], b"CFNU");
++        assert!(block.len() <= BLOCK_LIMIT as usize + 0x80);
 +    }
  }

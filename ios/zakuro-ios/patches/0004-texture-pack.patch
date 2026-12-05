@@ -1,0 +1,1341 @@
+diff --git a/crates/zakuro-gpu/src/pack.rs b/crates/zakuro-gpu/src/pack.rs
+index d454dc0..2ec5de6 100644
+--- a/crates/zakuro-gpu/src/pack.rs
++++ b/crates/zakuro-gpu/src/pack.rs
+@@ -6,8 +6,10 @@
+ //! only textures read from memory get replaced, never one the GPU drew, and only on the host's GPU
+
+ use std::collections::{HashMap, HashSet};
++use std::io::Read;
+ use std::path::{Path, PathBuf};
+ use std::sync::{Arc, Mutex, OnceLock};
++use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+
+ use crate::format::morton_interleave;
+ use crate::texture::TextureFormat;
+@@ -22,10 +24,128 @@ pub enum Hashing {
+     Rows,
+ }
+
++/// why a texture lookup found no picture of the pack, for the coverage report
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum MissReason {
++    /// the hash matched a picture whose name says another size
++    Shape,
++    /// the hash matched a picture whose name says another format
++    Format,
++    /// the hash matched an HD A4/font atlas, which keeps the game's own texture (the 0025 policy)
++    HdFontAtlas,
++    /// the texture is bigger than a pack picture may be (past MAX_SIZE or the picture budget)
++    TooBig,
++    /// no picture's hash is the texture's, in either hashing mode or over all its bytes
++    NoPicture,
++}
++
++impl MissReason {
++    /// every reason, in the order the report lists them
++    pub const ALL: [MissReason; 5] = [
++        MissReason::Shape,
++        MissReason::Format,
++        MissReason::HdFontAtlas,
++        MissReason::TooBig,
++        MissReason::NoPicture,
++    ];
++
++    /// the name the coverage log and report use
++    pub fn name(self) -> &'static str {
++        match self {
++            MissReason::Shape => "shape",
++            MissReason::Format => "format",
++            MissReason::HdFontAtlas => "hd-a4-font-atlas",
++            MissReason::TooBig => "too-big",
++            MissReason::NoPicture => "no-picture",
++        }
++    }
++
++    /// the report field this reason is counted in
++    pub fn field(self) -> &'static str {
++        match self {
++            MissReason::Shape => "missed_shape",
++            MissReason::Format => "missed_format",
++            MissReason::HdFontAtlas => "missed_hd_a4_font_atlas",
++            MissReason::TooBig => "missed_too_big",
++            MissReason::NoPicture => "missed_no_picture",
++        }
++    }
++
++    fn index(self) -> usize {
++        match self {
++            MissReason::Shape => 0,
++            MissReason::Format => 1,
++            MissReason::HdFontAtlas => 2,
++            MissReason::TooBig => 3,
++            MissReason::NoPicture => 4,
++        }
++    }
++}
++
++/// a pack's coverage bookkeeping: why lookups missed, the sample lines it has
++/// logged, and the facts about the pack itself that the report needs.
++///
++/// The reason counters are kept on every miss (a texture decode, not a frame,
++/// and the hash work dominates it), so the numbers answer the app's
++/// diagnostics whenever they are asked for; only the sample lines and the
++/// report file wait for `ZAKURO_TEXTURE_COVERAGE`.
++struct Coverage {
++    /// the pack folder, for the report
++    dir: PathBuf,
++    /// lookups that found no usable picture, by reason
++    miss_reasons: [AtomicU64; 5],
++    /// sample lines logged so far, by reason
++    miss_samples: [AtomicU64; 5],
++    /// pack.json's picture files left out for another of the same hash
++    duplicate_files: usize,
++    /// DDS/KTX files left out at open (Zakuro reads PNG only)
++    other_format_files: usize,
++    /// pictures whose name says a size over MAX_SIZE
++    oversize_pictures: usize,
++    /// pictures stored bottom-up (pack.json flip_png_files true)
++    flipped_pictures: usize,
++}
++
++impl Default for Coverage {
++    fn default() -> Coverage {
++        Coverage {
++            dir: PathBuf::new(),
++            miss_reasons: std::array::from_fn(|_| AtomicU64::new(0)),
++            miss_samples: std::array::from_fn(|_| AtomicU64::new(0)),
++            duplicate_files: 0,
++            other_format_files: 0,
++            oversize_pictures: 0,
++            flipped_pictures: 0,
++        }
++    }
++}
++
++impl Coverage {
++    /// counts a lookup that found no usable picture; returns the miss's sample
++    /// number for that reason, past the sample limit meaning it is not logged
++    fn miss(&self, reason: MissReason, sample_limit: u64) -> Option<u64> {
++        self.miss_reasons[reason.index()].fetch_add(1, Ordering::Relaxed);
++        let sample = self.miss_samples[reason.index()].fetch_add(1, Ordering::Relaxed);
++        (sample < sample_limit).then_some(sample)
++    }
++}
++
+ /// a texture pack, its pictures by the hash of the texture each replaces
+ pub struct Pack {
+     hashing: Hashing,
+     materials: HashMap<u64, Arc<Material>>,
++    /// how many lookups matched a picture, and how many found none
++    hits: AtomicU64,
++    misses: AtomicU64,
++    /// the distinct pictures drawn from, for the coverage log
++    used: Mutex<HashSet<u64>>,
++    /// the distinct pictures whose hash matched a requested texture, even if
++    /// its name size/format was wrong
++    requested: Mutex<HashSet<u64>>,
++    /// the distinct HD A4/font atlases left as the game's own texture
++    skipped: Mutex<HashSet<u64>>,
++    /// the coverage diagnostics' bookkeeping
++    coverage: Coverage,
+ }
+
+ /// one picture of a pack, read from disk once a texture it replaces gets drawn w/, and dropped once the GPU has it
+@@ -34,6 +154,19 @@ pub struct Material {
+     path: PathBuf,
+     /// are the rows stored bottom up, so they get flipped on reading
+     flipped: bool,
++    /// the decoded bytes this picture is expected to take, reserved while reading
++    estimated: usize,
++    /// what the name says it replaces: the texture's width, height and raw format
++    width: Option<u32>,
++    height: Option<u32>,
++    format: Option<u32>,
++    /// HD A4/font atlas: the lower screen is drawn cleanly with the game's
++    /// own texture rather than with an HD upscale of an alpha-only atlas
++    skip: bool,
++    /// whether the decision for this picture was logged once
++    logged: AtomicBool,
++    /// decoded budget bytes this picture holds now, 0 when it holds none
++    reserved: AtomicUsize,
+     state: Mutex<State>,
+ }
+
+@@ -65,6 +198,45 @@ pub struct Level {
+ /// the largest picture read, as big as any pack's
+ const MAX_SIZE: u32 = 8192;
+
++/// the most decoded picture bytes kept while the GPU catches up. A whole pack
++/// read at once (430 pictures of a 325 MiB pack estimate to 117 MiB of RGBA)
++/// can make an iOS process running an AOT pack and a streamed ROM hit its
++/// memory limit and abort in the Rust allocator; this bounds it.
++const DECODED_BUDGET: usize = 32 * 1024 * 1024;
++
++/// the most a single picture may decode to, past which the texture stays as is
++const MAX_PICTURE_BYTES: usize = 16 * 1024 * 1024;
++
++/// what to reserve for a picture whose name does not say its size
++const UNKNOWN_PICTURE_BYTES: usize = 4 * 1024 * 1024;
++
++/// decoded picture bytes reserved but not given back yet, across all packs
++static DECODED_BYTES: AtomicUsize = AtomicUsize::new(0);
++
++/// how many bytes a width x height picture may take while it is read: its base,
++/// its smaller sizes and a decoder buffer, with some slack
++fn decoded_estimate(width: u32, height: u32) -> usize {
++    let texels = (width as usize).saturating_mul(height as usize).saturating_mul(4);
++    texels.saturating_mul(3).saturating_add(64 * 1024).min(MAX_PICTURE_BYTES)
++}
++
++/// reserves bytes of the decoded picture budget, false when it would go over
++fn reserve_decoded(bytes: usize) -> bool {
++    DECODED_BYTES
++        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| {
++            let next = used.checked_add(bytes)?;
++            (next <= DECODED_BUDGET).then_some(next)
++        })
++        .is_ok()
++}
++
++/// gives bytes back to the decoded picture budget
++fn release_decoded(bytes: usize) {
++    if bytes > 0 {
++        DECODED_BYTES.fetch_sub(bytes, Ordering::AcqRel);
++    }
++}
++
+
+ impl Pack {
+     /// the pack in dir, none when it holds no picture
+@@ -87,18 +259,42 @@ impl Pack {
+         };
+         let mut materials: HashMap<u64, Arc<Material>> = HashMap::new();
+         let (mut duplicates, mut other_formats) = (0, 0);
++        // the coverage report's facts about the pack itself
++        let (mut oversize_pictures, mut flipped_pictures) = (0, 0);
+         for path in files {
+             let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
+             let Some(hashes) = config.hashes(name, &mut other_formats) else { continue };
++            let shape = name_shape(name);
++            let estimated = shape.map_or(UNKNOWN_PICTURE_BYTES, |(width, height, _)| decoded_estimate(width, height));
++            let actual = png_size(&path);
++            let hd = shape.is_some_and(|(width, height, _)| actual.is_some_and(|(actual_width, actual_height)| actual_width > width || actual_height > height));
++            // alpha-only A4 textures are font/UI atlases; replacing an HD
++            // upscale of one makes the lower screen show glyph tiles, so keep
++            // the game's original for those (other formats keep the HD picture)
++            let skip = hd && shape.is_some_and(|(_, _, format)| format == 11);
++            let oversize = shape.is_some_and(|(width, height, _)| width > MAX_SIZE || height > MAX_SIZE);
+             for hash in hashes {
+                 // the first file in the order Windows lists them wins, like in Citra, and packs do hold the same picture twice
+                 match materials.entry(hash) {
+                     std::collections::hash_map::Entry::Occupied(_) => duplicates += 1,
+                     std::collections::hash_map::Entry::Vacant(entry) => {
++                        if oversize {
++                            oversize_pictures += 1;
++                        }
++                        if !config.upright {
++                            flipped_pictures += 1;
++                        }
+                         entry.insert(Arc::new(Material {
+                             hash,
+                             path: path.clone(),
+                             flipped: !config.upright,
++                            estimated,
++                            width: shape.map(|(width, _, _)| width),
++                            height: shape.map(|(_, height, _)| height),
++                            format: shape.map(|(_, _, format)| format),
++                            skip,
++                            logged: AtomicBool::new(false),
++                            reserved: AtomicUsize::new(0),
+                             state: Mutex::new(State::OnDisk),
+                         }));
+                     }
+@@ -116,23 +312,305 @@ impl Pack {
+             Hashing::Rows => "as Citra uploaded them",
+         };
+         log::info!(
+-            "texture pack in {}, {} pictures, textures hashed {hashing}{}",
++            "texture pack in {}, {} pictures, textures hashed {hashing}, PNG rows {},{}",
+             dir.display(),
+             materials.len(),
+-            if duplicates > 0 { format!(", {duplicates} files left out for another of the same hash") } else { String::new() }
++            if config.upright { "top-first (no flip)" } else { "flipped on load" },
++            if duplicates > 0 { format!(" {duplicates} files left out for another of the same hash") } else { String::new() }
+         );
+-        Some(Pack { hashing: config.hashing, materials })
++        Some(Pack {
++            hashing: config.hashing,
++            materials,
++            hits: AtomicU64::new(0),
++            misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
++            skipped: Mutex::new(HashSet::new()),
++            coverage: Coverage {
++                dir: dir.to_path_buf(),
++                duplicate_files: duplicates,
++                other_format_files: other_formats,
++                oversize_pictures,
++                flipped_pictures,
++                ..Coverage::default()
++            },
++        })
+     }
+
+     /// the picture replacing a texture of these bytes, format and size,
+     /// w/ rows where the texture is laid out for the hash when the pack hashes them like Citra did
+     /// the hash pack.json doesn't ask for gets tried too, packs carry Citra's pack.json made for the other one, or pictures of both
++    /// and a hash of all the texture's bytes, since some packs hash the mip levels too
+     pub fn find(&self, data: &[u8], format: TextureFormat, width: u32, height: u32, rows: &mut Vec<u8>) -> Option<Arc<Material>> {
++        let base_len = (width as usize).saturating_mul(height as usize).saturating_mul(format.bits_per_pixel() as usize) / 8;
++        let base = &data[..base_len.min(data.len())];
+         let other = match self.hashing {
+             Hashing::Bytes => Hashing::Rows,
+             Hashing::Rows => Hashing::Bytes,
+         };
+-        [self.hashing, other].into_iter().find_map(|hashing| self.materials.get(&hash(hashing, data, format, width, height, rows)?).cloned())
++        let mut candidates: Vec<u64> = Vec::with_capacity(4);
++        let mut add = |hashing: Hashing, bytes: &[u8], candidates: &mut Vec<u64>| {
++            if let Some(hash) = hash(hashing, bytes, format, width, height, rows) {
++                if !candidates.contains(&hash) {
++                    candidates.push(hash);
++                }
++            }
++        };
++        add(self.hashing, base, &mut candidates);
++        add(other, base, &mut candidates);
++        if data.len() > base.len() {
++            add(Hashing::Bytes, data, &mut candidates);
++        }
++        let format_number = raw_format(format);
++        // why a picture the hash matched was not used, for the coverage
++        // report's classification; only set when a candidate hash found one
++        let mut rejected: Option<MissReason> = None;
++        let mut found = None;
++        for hash in &candidates {
++            let Some(material) = self.materials.get(hash) else { continue };
++            self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(*hash);
++            if material.skip {
++                self.skipped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(*hash);
++                rejected.get_or_insert(MissReason::HdFontAtlas);
++                if !material.logged.swap(true, Ordering::Relaxed) {
++                    log::info!(
++                        "texture pack: keeping the game's {}x{} {:?} texture, {} is an HD A4/font atlas (lower-screen safe policy)",
++                        width,
++                        height,
++                        format,
++                        material.path.display()
++                    );
++                }
++                continue;
++            }
++            // the name also says which texture this replaces; don't let a wrong
++            // hash match put, say, a font sheet over an unrelated UI texture
++            let shape_matches = material.width.is_none_or(|expected| expected == width)
++                && material.height.is_none_or(|expected| expected == height);
++            let format_matches = material.format.is_none() || material.format == format_number;
++            if shape_matches && format_matches {
++                if !material.logged.swap(true, Ordering::Relaxed) {
++                    log::info!(
++                        "texture pack: replacing a {}x{} {:?} texture with {}",
++                        width,
++                        height,
++                        format,
++                        material.path.display()
++                    );
++                }
++                found = Some(material.clone());
++                break;
++            }
++            // a hash match with the wrong size or format is its own coverage
++            // reason: the pack has the picture, its name puts it on another texture
++            rejected.get_or_insert(if !shape_matches { MissReason::Shape } else { MissReason::Format });
++            if !material.logged.swap(true, Ordering::Relaxed) {
++                log::debug!(
++                    "texture pack: not using {} for a {}x{} {:?} texture, its name says {}x{}",
++                    material.path.display(),
++                    width,
++                    height,
++                    format,
++                    material.width.unwrap_or(0),
++                    material.height.unwrap_or(0)
++                );
++            }
++        }
++        let hit = found.is_some();
++        let hits = self.hits.fetch_add(u64::from(hit), Ordering::Relaxed) + u64::from(hit);
++        let misses = self.misses.fetch_add(u64::from(!hit), Ordering::Relaxed) + u64::from(!hit);
++        if !hit {
++            // the coverage report's classification. A hash match whose name put
++            // the picture on another texture keeps that reason; otherwise the
++            // texture either is too big for a pack picture or has no picture.
++            let reason = rejected.unwrap_or_else(|| {
++                let base_bytes = (width as usize)
++                    .saturating_mul(height as usize)
++                    .saturating_mul(format.bits_per_pixel() as usize)
++                    / 8;
++                if width > MAX_SIZE || height > MAX_SIZE || base_bytes > MAX_PICTURE_BYTES {
++                    MissReason::TooBig
++                } else {
++                    MissReason::NoPicture
++                }
++            });
++            let sample_limit = if coverage_enabled() { coverage_sample_limit() } else { 0 };
++            if self.coverage.miss(reason, sample_limit).is_some() {
++                log::info!(
++                    "texture pack coverage: miss ({}) for a {width}x{height} {format:?} texture, candidate hashes {candidates:?}",
++                    reason.name()
++                );
++            }
++        }
++        let (used, requested, skipped) = if let Some(material) = &found {
++            let mut used = self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++            used.insert(material.hash);
++            (
++                used.len(),
++                self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++                self.skipped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++            )
++        } else {
++            (
++                self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++                self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++                self.skipped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++            )
++        };
++        if !hit && misses <= 8 {
++            log::debug!("texture pack: no picture for a {width}x{height} {format:?} texture, hashes {candidates:?}");
++        }
++        if (hits + misses) % 256 == 0 {
++            log::info!(
++                "texture pack: matched {hits} of {} lookups so far, {used} of {requested} requested pictures used, {skipped} skipped HD A4/font atlases, {} pictures in the pack",
++                hits + misses,
++                self.materials.len()
++            );
++            // the coverage report line and file only when ZAKURO_TEXTURE_COVERAGE asks
++            if coverage_enabled() {
++                log::info!("{}", self.coverage_summary());
++                self.write_coverage();
++            }
++        }
++        found
++    }
++
++    /// how many lookups matched and missed (the texture pack's diagnostics)
++    #[cfg(test)]
++    pub(crate) fn stats(&self) -> (u64, u64) {
++        (self.hits.load(Ordering::Relaxed), self.misses.load(Ordering::Relaxed))
++    }
++
++    /// how many distinct pictures were used (the coverage log's number)
++    #[cfg(test)]
++    pub(crate) fn used_pictures(&self) -> usize {
++        self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
++    }
++
++    /// how many distinct pack pictures a requested texture hash matched, correct shape or not
++    #[cfg(test)]
++    pub(crate) fn requested_pictures(&self) -> usize {
++        self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
++    }
++
++    /// how many distinct HD A4/font atlases were left as the game's texture
++    #[cfg(test)]
++    pub(crate) fn skipped_pictures(&self) -> usize {
++        self.skipped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
++    }
++
++    /// the coverage diagnostics' one log line: matched of total lookups, the
++    /// miss counts by reason, and the distinct pictures used
++    pub fn coverage_summary(&self) -> String {
++        let (hits, misses) = (self.hits.load(Ordering::Relaxed), self.misses.load(Ordering::Relaxed));
++        let (total, percent) = if hits + misses == 0 {
++            (0, 0.0)
++        } else {
++            (hits + misses, hits as f64 * 100.0 / (hits + misses) as f64)
++        };
++        let mut reasons = String::new();
++        for reason in MissReason::ALL {
++            if !reasons.is_empty() {
++                reasons.push_str(", ");
++            }
++            reasons.push_str(&format!("{} {}", reason.name(), self.coverage.miss_reasons[reason.index()].load(Ordering::Relaxed)));
++        }
++        format!(
++            "texture pack coverage: matched {hits} of {total} lookups ({percent:.1}%), missed {misses} ({reasons}); {} of {} requested pictures used, {} skipped HD A4/font atlases, {} pictures in the pack",
++            self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++            self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++            self.skipped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len(),
++            self.materials.len(),
++        )
++    }
++
++    /// the coverage report file's text, schema 1: stable `field=value` lines the
++    /// launcher's coverage tool reads; `ios/zakuro-ios/docs/texture-coverage.md`
++    /// documents every field
++    pub fn coverage_report(&self) -> String {
++        let (hits, misses) = (self.hits.load(Ordering::Relaxed), self.misses.load(Ordering::Relaxed));
++        let used = self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len();
++        let requested = self.requested.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len();
++        let skipped = self.skipped.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len();
++        let mut out = String::with_capacity(512);
++        out.push_str("# zakuro texture pack coverage, schema 1\n");
++        out.push_str("# matched/total texture lookups and why a lookup found no usable picture;\n");
++        out.push_str("# fields: ios/zakuro-ios/docs/texture-coverage.md\n");
++        out.push_str("schema=1\n");
++        out.push_str(&format!("pack={}\n", self.coverage.dir.display()));
++        out.push_str(&format!("pictures={}\n", self.materials.len()));
++        out.push_str(&format!("lookups={}\n", hits + misses));
++        out.push_str(&format!("matched={hits}\n"));
++        out.push_str(&format!("missed={misses}\n"));
++        for reason in MissReason::ALL {
++            out.push_str(&format!(
++                "{}={}\n",
++                reason.field(),
++                self.coverage.miss_reasons[reason.index()].load(Ordering::Relaxed),
++            ));
++        }
++        out.push_str(&format!("requested_pictures={requested}\n"));
++        out.push_str(&format!("used_pictures={used}\n"));
++        out.push_str(&format!("skipped_hd_a4_font_atlas={skipped}\n"));
++        out.push_str(&format!("duplicate_files={}\n", self.coverage.duplicate_files));
++        out.push_str(&format!("other_format_files={}\n", self.coverage.other_format_files));
++        out.push_str(&format!("oversize_pictures={}\n", self.coverage.oversize_pictures));
++        out.push_str(&format!("flipped_pictures={}\n", self.coverage.flipped_pictures));
++        out
++    }
++
++    /// writes the coverage report to `ZAKURO_TEXTURE_COVERAGE`'s file, when it
++    /// is set (a checkpoint every 256 lookups and once when the pack goes)
++    fn write_coverage(&self) {
++        let Some(path) = coverage_path() else { return };
++        let report = self.coverage_report();
++        if let Err(error) = std::fs::write(path, report) {
++            static WARNED: AtomicBool = AtomicBool::new(false);
++            if !WARNED.swap(true, Ordering::Relaxed) {
++                log::warn!("could not write the texture pack coverage report to {}, {error}", path.display());
++            }
++        }
++    }
++}
++
++/// the file `ZAKURO_TEXTURE_COVERAGE` asks the coverage report to be written to,
++/// none when the diagnostics are off; read once, like the other
++/// ZAKURO_TEXTURE_* switches, before the first texture lookup of a run
++fn coverage_path() -> Option<&'static PathBuf> {
++    static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
++    PATH.get_or_init(|| {
++        std::env::var_os("ZAKURO_TEXTURE_COVERAGE")
++            .filter(|value| !value.is_empty())
++            .map(PathBuf::from)
++    })
++    .as_ref()
++}
++
++/// is the coverage report asked for (`ZAKURO_TEXTURE_COVERAGE` set)?
++pub(crate) fn coverage_enabled() -> bool {
++    coverage_path().is_some()
++}
++
++/// how many sample miss lines per reason the coverage diagnostics log: 0 is
++/// none, the default is 4; read once with the other ZAKURO_TEXTURE_* switches
++fn coverage_sample_limit() -> u64 {
++    static LIMIT: OnceLock<u64> = OnceLock::new();
++    *LIMIT.get_or_init(|| {
++        std::env::var("ZAKURO_TEXTURE_COVERAGE_SAMPLES")
++            .ok()
++            .and_then(|value| value.trim().parse().ok())
++            .unwrap_or(4)
++    })
++}
++
++impl Drop for Pack {
++    fn drop(&mut self) {
++        // the final report, so a run's numbers survive even when the app did
++        // not pull the file at a checkpoint
++        if coverage_enabled() {
++            self.write_coverage();
++            log::info!("{}", self.coverage_summary());
++        }
+     }
+ }
+
+@@ -143,12 +621,17 @@ impl Material {
+     }
+
+     /// the picture once it's been read, otherwise none, starting to read it unless that's under way or failed b4
+-    /// one wider or taller than kept gets halved down to it, the GPU draws no finer
++    /// one wider or taller than kept gets halved down to it, the GPU draws no finer; a read only starts when
++    /// the decoded picture budget has room, so a big pack can't decode all of itself at once
+     pub fn picture(self: &Arc<Self>, kept: u32) -> Option<Arc<Picture>> {
+         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+         match &mut *state {
+             State::Read(picture) => Some(picture.clone()),
+             State::OnDisk => {
++                if !reserve_decoded(self.estimated) {
++                    return None;
++                }
++                self.reserved.store(self.estimated, Ordering::Release);
+                 *state = State::Reading { wanted: true };
+                 let material = Arc::downgrade(self);
+                 readers().spawn(move || {
+@@ -168,18 +651,45 @@ impl Material {
+     }
+
+     fn read(&self, kept: u32) {
+-        let read = read_png(&self.path, self.flipped, kept);
++        let read = read_png(&self.path, self.flipped, kept, self.width.zip(self.height), self.estimated);
+         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+-        *state = match (&*state, read) {
++        match (&*state, read) {
+             (State::Broken, _) => return,
+             (_, Err(error)) => {
+                 log::warn!("could not read the texture pack's {}, {error}", self.path.display());
+-                State::Broken
++                self.give_back();
++                *state = State::Broken;
++            }
++            (State::Reading { wanted: true }, Ok(picture)) => {
++                // the estimate is for the decoder's peak; keep only the picture once it's made
++                let actual = picture.texels.len();
++                let reserved = self.reserved.load(Ordering::Acquire);
++                if actual > reserved {
++                    if !reserve_decoded(actual - reserved) {
++                        log::warn!("the texture pack's {} did not fit in the decoded picture budget", self.path.display());
++                        self.give_back();
++                        *state = State::Broken;
++                        return;
++                    }
++                    self.reserved.store(actual, Ordering::Release);
++                } else if actual < reserved {
++                    release_decoded(reserved - actual);
++                    self.reserved.store(actual, Ordering::Release);
++                }
++                *state = State::Read(Arc::new(picture));
+             }
+-            (State::Reading { wanted: true }, Ok(picture)) => State::Read(Arc::new(picture)),
+             // let go of while it was read
+-            _ => State::OnDisk,
+-        };
++            _ => {
++                self.give_back();
++                *state = State::OnDisk;
++            }
++        }
++    }
++
++    /// gives this picture's decoded budget bytes back, say when it's dropped
++    fn give_back(&self) {
++        let bytes = self.reserved.swap(0, Ordering::AcqRel);
++        release_decoded(bytes);
+     }
+
+     /// the GPU has the picture, or no longer draws what it replaces,
+@@ -187,7 +697,10 @@ impl Material {
+     pub fn release(&self) {
+         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+         match &mut *state {
+-            State::Read(_) => *state = State::OnDisk,
++            State::Read(_) => {
++                *state = State::OnDisk;
++                self.give_back();
++            }
+             State::Reading { wanted } => *wanted = false,
+             State::OnDisk | State::Broken => {}
+         }
+@@ -195,7 +708,16 @@ impl Material {
+
+     /// the GPU can't take the picture, the texture stays as is
+     pub fn refuse(&self) {
+-        *self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = State::Broken;
++        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++        *state = State::Broken;
++        self.give_back();
++    }
++}
++
++impl Drop for Material {
++    fn drop(&mut self) {
++        // a pack can go away while its pictures are read, or while some are still held
++        self.give_back();
+     }
+ }
+
+@@ -216,7 +738,9 @@ fn readers() -> &'static rayon::ThreadPool {
+ #[derive(Debug, PartialEq)]
+ struct Config {
+     hashing: Hashing,
+-    /// are the PNGs stored w/ their top row first, as dumped, pack.json's flip_png_files
++    /// are the PNGs stored w/ their top row first (no flip needed)? Citra's
++    /// flip_png_files asks for a flip when it is true, and a pack that says
++    /// false already has top-first rows, so no flip is needed then
+     upright: bool,
+     /// file names pack.json gives hashes to, besides the hash in a name
+     mapped: HashMap<String, Vec<u64>>,
+@@ -263,7 +787,10 @@ impl Config {
+                 }
+             }
+         }
+-        Ok(Config { hashing, upright: option("flip_png_files", true), mapped })
++        // Citra's flip_png_files=true flips the PNG (dumps are bottom-up);
++        // false means the pack already stores top-first rows. A missing
++        // option keeps the old no-flip behaviour packs without a pack.json had.
++        Ok(Config { hashing, upright: !option("flip_png_files", false), mapped })
+     }
+
+     /// the hashes a file of the pack replaces textures of, none when it isn't a color picture Zakuro reads, counting DDS and KTX ones
+@@ -313,6 +840,70 @@ fn name_hash(name: &str) -> Option<u64> {
+     Some(hash)
+ }
+
++/// the width and height a PNG header says, without decoding the picture
++fn png_size(path: &Path) -> Option<(u32, u32)> {
++    let mut file = std::fs::File::open(path).ok()?;
++    let mut header = [0u8; 24];
++    file.read_exact(&mut header).ok()?;
++    if &header[..8] != b"\x89PNG\r\n\x1a\n" || &header[12..16] != b"IHDR" {
++        return None;
++    }
++    let width = u32::from_be_bytes(header[16..20].try_into().ok()?);
++    let height = u32::from_be_bytes(header[20..24].try_into().ok()?);
++    Some((width, height))
++}
++
++/// the width and height a picture's name says: tex1_<width>x<height>_...
++fn name_size(name: &str) -> Option<(u32, u32)> {
++    let rest = name.strip_prefix("tex1_")?;
++    let at = rest.find('x')?;
++    let width = rest[..at].parse().ok()?;
++    let rest = &rest[at + 1..];
++    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
++    if end == 0 || !rest[end..].starts_with('_') {
++        return None;
++    }
++    let height = rest[..end].parse().ok()?;
++    Some((width, height))
++}
++
++/// the width, height and raw format a picture's name says it replaces
++fn name_shape(name: &str) -> Option<(u32, u32, u32)> {
++    let (width, height) = name_size(name)?;
++    let rest = name.strip_prefix("tex1_")?;
++    let at = rest.find('x')?;
++    let rest = &rest[at + 1..];
++    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
++    let rest = rest[end..].strip_prefix('_')?;
++    let rest = rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X")).unwrap_or(rest);
++    let end = rest.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(rest.len());
++    let rest = rest[end..].strip_prefix('_')?;
++    let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
++    let format = rest[..end].parse().ok()?;
++    Some((width, height, format))
++}
++
++/// the raw PICA number of a format, the number a pack file's name uses
++fn raw_format(format: TextureFormat) -> Option<u32> {
++    Some(match format {
++        TextureFormat::Rgba8 => 0,
++        TextureFormat::Rgb8 => 1,
++        TextureFormat::Rgba5551 => 2,
++        TextureFormat::Rgb565 => 3,
++        TextureFormat::Rgba4 => 4,
++        TextureFormat::La8 => 5,
++        TextureFormat::Hilo8 => 6,
++        TextureFormat::L8 => 7,
++        TextureFormat::A8 => 8,
++        TextureFormat::La4 => 9,
++        TextureFormat::L4 => 10,
++        TextureFormat::A4 => 11,
++        TextureFormat::Etc1 => 12,
++        TextureFormat::Etc1A4 => 13,
++        TextureFormat::Unknown(_) => return None,
++    })
++}
++
+ /// the hexadecimal number text starts with
+ fn leading_hex(text: &str) -> Option<u64> {
+     let text = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")).unwrap_or(text);
+@@ -541,58 +1132,110 @@ fn etc1_colors(block: u64) -> [[[u8; 3]; 4]; 2] {
+ }
+
+ /// a PNG as RGBA8 rows from the top, flipped when stored from the bottom, halved down to kept, w/ its smaller sizes after it
+-fn read_png(path: &Path, flipped: bool, kept: u32) -> Result<Picture, String> {
++fn read_png(path: &Path, flipped: bool, kept: u32, target: Option<(u32, u32)>, max_bytes: usize) -> Result<Picture, String> {
+     let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+-    let mut decoder = png::Decoder::new_with_limits(std::io::BufReader::new(file), png::Limits { bytes: 1 << 30 });
++    // decoded a row at a time: an HD upscale of a texture can decode to far more
++    // than the picture budget, but the row and the downscaled picture do not
++    let mut decoder = png::Decoder::new_with_limits(
++        std::io::BufReader::new(file),
++        png::Limits { bytes: 1 << 30 },
++    );
+     decoder.set_transformations(png::Transformations::normalize_to_color8());
+     let mut reader = decoder.read_info().map_err(|error| error.to_string())?;
+-    // the size first, b4 memory for the picture gets taken
+     let (width, height) = (reader.info().width, reader.info().height);
+     if width == 0 || height == 0 || width > MAX_SIZE || height > MAX_SIZE {
+         return Err(format!("it is {width}x{height}"));
+     }
+-    let size = reader.output_buffer_size().ok_or("it is too big")?;
+-    let mut buffer = vec![0; size];
+-    let info = reader.next_frame(&mut buffer).map_err(|error| error.to_string())?;
+-    let channels = match info.color_type {
++    if reader.info().interlaced {
++        return Err("interlaced PNGs are not supported".to_owned());
++    }
++    let channels = match reader.info().color_type {
+         png::ColorType::Grayscale => 1,
+         png::ColorType::GrayscaleAlpha => 2,
+         png::ColorType::Rgb => 3,
+         png::ColorType::Rgba => 4,
+         png::ColorType::Indexed => return Err("its palette was not expanded".to_owned()),
+     };
+-    let (w, h) = (width as usize, height as usize);
+-    let mut texels = if channels == 4 && !flipped && info.line_size == w * 4 {
+-        buffer.truncate(w * h * 4);
+-        buffer
+-    } else {
+-        let mut texels = Vec::with_capacity(w * h * 4);
+-        for row in 0..h {
+-            let source = if flipped { h - 1 - row } else { row };
+-            let line = &buffer[source * info.line_size..][..w * channels];
+-            match channels {
+-                4 => texels.extend_from_slice(line),
+-                3 => line.as_chunks::<3>().0.iter().for_each(|&[r, g, b]| texels.extend_from_slice(&[r, g, b, 255])),
+-                2 => line.as_chunks::<2>().0.iter().for_each(|&[i, a]| texels.extend_from_slice(&[i, i, i, a])),
+-                _ => line.iter().for_each(|&p| texels.extend_from_slice(&[p, p, p, 255])),
+-            }
+-        }
+-        texels
+-    };
+-    let mut top = Level { offset: 0, width, height };
+-    while top.width > kept || top.height > kept {
+-        let smaller = halve(&mut texels, top);
+-        texels = texels.split_off(smaller.offset);
+-        top = Level { offset: 0, ..smaller };
+-    }
+-    texels.reserve(texels.len() / 3 + 64);
+-    let mut levels = vec![top];
++    // downscale an HD picture to the texture's own size (a pack may upscale it
++    // 2x/4x/8x for detail); never upscale, and never make the base size over
++    // the picture budget
++    let (mut target_width, mut target_height) = target.unwrap_or((width, height));
++    target_width = target_width.min(width).max(1);
++    target_height = target_height.min(height).max(1);
++    while target_width > kept || target_height > kept || (target_width as usize * target_height as usize * 4) > max_bytes {
++        target_width = (target_width / 2).max(1);
++        target_height = (target_height / 2).max(1);
++    }
++    let target_pixels = target_width as usize * target_height as usize;
++    let mut texels = Vec::new();
++    texels
++        .try_reserve(target_pixels * 4 + target_pixels / 3 * 4 + 64)
++        .map_err(|_| format!("it needs {} bytes of memory", target_pixels * 4))?;
++    texels.resize(target_pixels * 4, 0u8);
++    // each destination row samples one source row, nearest so the cost stays low
++    let mut source_rows: Vec<usize> = (0..target_height as u64)
++        .map(|row| (row * height as u64 / target_height as u64) as usize)
++        .collect();
++    if flipped {
++        for row in &mut source_rows {
++            *row = height as usize - 1 - *row;
++        }
++    }
++    let mut destinations = vec![usize::MAX; height as usize];
++    for (destination, &source) in source_rows.iter().enumerate() {
++        if destinations[source] == usize::MAX {
++            destinations[source] = destination;
++        }
++    }
++    let mut row = 0;
++    while let Some(decoded) = reader.next_row().map_err(|error| error.to_string())? {
++        if row >= height as usize {
++            break;
++        }
++        let destination = destinations[row];
++        if destination != usize::MAX {
++            let src = decoded.data();
++            let dst = &mut texels[destination * target_width as usize * 4..][..target_width as usize * 4];
++            for x in 0..target_width as usize {
++                let source_x = (x as u64 * width as u64 / target_width as u64) as usize;
++                let pixel = &src[source_x * channels..source_x * channels + channels];
++                let out = &mut dst[x * 4..x * 4 + 4];
++                match channels {
++                    4 => out.copy_from_slice(pixel),
++                    3 => {
++                        out[..3].copy_from_slice(pixel);
++                        out[3] = 255;
++                    }
++                    2 => {
++                        out[0] = pixel[0];
++                        out[1] = pixel[0];
++                        out[2] = pixel[0];
++                        out[3] = pixel[1];
++                    }
++                    _ => {
++                        out[0] = pixel[0];
++                        out[1] = pixel[0];
++                        out[2] = pixel[0];
++                        out[3] = 255;
++                    }
++                }
++            }
++        }
++        row += 1;
++    }
++    if row < height as usize {
++        return Err(format!("it ended after {row} of {height} rows"));
++    }
++    // make room for the smaller sizes before adding them
++    texels.try_reserve(texels.len() / 3 + 64).map_err(|_| "its smaller sizes need too much memory".to_owned())?;
++    let mut levels = vec![Level { offset: 0, width: target_width, height: target_height }];
+     while let Some(&above) = levels.last().filter(|level| level.width > 1 || level.height > 1) {
+         levels.push(halve(&mut texels, above));
+     }
+-    Ok(Picture { width: top.width, height: top.height, texels, levels })
++    Ok(Picture { width: target_width, height: target_height, texels, levels })
+ }
+
++
+ /// adds the level half the size of above to texels, each of its texels the average of 2x2 of above's,
+ /// colors weighed by their alpha, so the color of clear texels (black in most pictures) doesn't darken the edges
+ /// of what shows
+@@ -807,7 +1450,8 @@ mod tests {
+         assert_eq!(config.mapped["b.png"], vec![0xCD]);
+         assert_eq!(config.mapped["d.png"], vec![0xCD]);
+         assert!(!config.mapped.contains_key("e.png"));
+-        assert!(Config::parse("{\"options\": {\"flip_png_files\": false}}").is_ok_and(|config| config.hashing == Hashing::Bytes && !config.upright));
++        assert!(Config::parse("{\"options\": {\"flip_png_files\": false}}").is_ok_and(|config| config.hashing == Hashing::Bytes && config.upright));
++        assert!(Config::parse("{\"options\": {\"flip_png_files\": true}}").is_ok_and(|config| !config.upright));
+         assert!(Config::parse("{ nope").is_err());
+     }
+
+@@ -861,7 +1505,7 @@ mod tests {
+         std::os::unix::fs::symlink(&dir, inner.join("UI/up")).unwrap();
+         let pack = Pack::open(&dir).unwrap();
+         assert_eq!(pack.hashing, Hashing::Bytes);
+-        assert!(pack.materials[&0xAA].flipped);
++        assert!(!pack.materials[&0xAA].flipped, "flip_png_files false means already upright");
+         assert_eq!(pack.materials.len(), 1);
+         std::fs::remove_dir_all(&dir).unwrap();
+     }
+@@ -875,10 +1519,10 @@ mod tests {
+         let format = TextureFormat::Rgba8;
+         let bytes = hash(Hashing::Bytes, &data, format, 8, 8, &mut rows).unwrap();
+         let laid_out = hash(Hashing::Rows, &data, format, 8, 8, &mut rows).unwrap();
+-        let material = |hash| Arc::new(Material { hash, path: PathBuf::new(), flipped: false, state: Mutex::new(State::OnDisk) });
++        let material = |hash| Arc::new(Material { hash, path: PathBuf::new(), flipped: false, estimated: UNKNOWN_PICTURE_BYTES, skip: false, logged: AtomicBool::new(false), width: None, height: None, format: None, reserved: AtomicUsize::new(0), state: Mutex::new(State::OnDisk) });
+         for hashing in [Hashing::Bytes, Hashing::Rows] {
+             for named in [bytes, laid_out] {
+-                let pack = Pack { hashing, materials: HashMap::from([(named, material(named))]) };
++                let pack = Pack { hashing, materials: HashMap::from([(named, material(named))]), hits: AtomicU64::new(0), misses: AtomicU64::new(0), used: Mutex::new(HashSet::new()), requested: Mutex::new(HashSet::new()), skipped: Mutex::new(HashSet::new()), coverage: Coverage::default() };
+                 assert_eq!(pack.find(&data, format, 8, 8, &mut rows).map(|found| found.hash), Some(named));
+             }
+         }
+@@ -889,7 +1533,7 @@ mod tests {
+     fn a_picture_let_go_of_while_read_is_not_kept() {
+         let path = std::env::temp_dir().join(format!("zakuro-material-{}.png", std::process::id()));
+         write_png(&path, 1, 1, &[1, 2, 3, 255]);
+-        let material = Material { hash: 1, path: path.clone(), flipped: false, state: Mutex::new(State::Reading { wanted: true }) };
++        let material = Material { hash: 1, path: path.clone(), flipped: false, estimated: decoded_estimate(1, 1), width: None, height: None, format: None, skip: false, logged: AtomicBool::new(false), reserved: AtomicUsize::new(0), state: Mutex::new(State::Reading { wanted: true }) };
+         material.release();
+         material.read(4096);
+         assert!(matches!(*material.state.lock().unwrap(), State::OnDisk));
+@@ -913,13 +1557,13 @@ mod tests {
+             }
+         }
+         write_png(&path, 3, 2, &texels);
+-        let upright = read_png(&path, false, 4096).unwrap();
++        let upright = read_png(&path, false, 4096, None, MAX_PICTURE_BYTES).unwrap();
+         assert_eq!((upright.width, upright.height), (3, 2));
+         assert_eq!(&upright.texels[..4], &[255, 0, 0, 255]);
+         assert_eq!(upright.levels, vec![Level { offset: 0, width: 3, height: 2 }, Level { offset: 24, width: 1, height: 1 }]);
+         assert_eq!(&upright.texels[24..28], &[128, 0, 128, 255]);
+         assert_eq!(upright.texels.len(), 28);
+-        let flipped = read_png(&path, true, 4096).unwrap();
++        let flipped = read_png(&path, true, 4096, None, MAX_PICTURE_BYTES).unwrap();
+         assert_eq!(&flipped.texels[..4], &[0, 0, 255, 255]);
+         std::fs::remove_file(&path).unwrap();
+     }
+@@ -938,11 +1582,357 @@ mod tests {
+     fn a_huge_picture_is_halved_to_the_size_kept() {
+         let path = std::env::temp_dir().join(format!("zakuro-huge-{}.png", std::process::id()));
+         write_png(&path, 8192, 2, &vec![200; 8192 * 2 * 4]);
+-        let picture = read_png(&path, false, 4096).unwrap();
++        let picture = read_png(&path, false, 4096, None, MAX_PICTURE_BYTES).unwrap();
+         assert_eq!((picture.width, picture.height), (4096, 1));
+         assert_eq!(picture.levels[0], Level { offset: 0, width: 4096, height: 1 });
+         assert_eq!(picture.levels.last().map(|level| (level.width, level.height)), Some((1, 1)));
+         assert_eq!(&picture.texels[..4], &[200; 4]);
+         std::fs::remove_file(&path).unwrap();
+     }
+-}
++
++
++    /// a pack whose use_new_hash hashed the mip levels too matches those bytes,
++    /// and the lookups are counted for the loader's diagnostics
++    #[test]
++    fn a_pack_finds_a_hash_of_all_the_texels() {
++        let base: Vec<u8> = (0..8 * 8 * 4).map(|i| (i * 7) as u8).collect();
++        let mut data = base.clone();
++        data.extend_from_slice(&[3, 1, 4, 1, 5, 9]);
++        let mut rows = Vec::new();
++        let full = hash(Hashing::Bytes, &data, TextureFormat::Rgba8, 8, 8, &mut rows).unwrap();
++        let material = Arc::new(Material {
++            hash: full,
++            path: PathBuf::new(),
++            flipped: false,
++            estimated: UNKNOWN_PICTURE_BYTES, skip: false, logged: AtomicBool::new(false), width: None, height: None, format: None,
++            reserved: AtomicUsize::new(0),
++            state: Mutex::new(State::OnDisk),
++        });
++        let pack = Pack {
++            hashing: Hashing::Rows,
++            materials: HashMap::from([(full, material)]),
++            hits: AtomicU64::new(0),
++            misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
++            skipped: Mutex::new(HashSet::new()),
++            coverage: Coverage::default(),
++        };
++        assert_eq!(pack.find(&data, TextureFormat::Rgba8, 8, 8, &mut rows).map(|found| found.hash), Some(full));
++        assert_eq!((pack.used_pictures(), pack.requested_pictures()), (1, 1));
++        assert_eq!(pack.stats(), (1, 0));
++        assert!(pack.find(&base[..4], TextureFormat::Rgba8, 8, 8, &mut rows).is_none());
++        assert_eq!(pack.stats(), (1, 1));
++        // the coverage report classifies the miss as no-picture (its hash was
++        // not any of the pack's) and its summary says the match rate
++        let report = pack.coverage_report();
++        assert!(report.contains("matched=1\n"), "unexpected: {report}");
++        assert!(report.contains("missed=1\n"), "unexpected: {report}");
++        assert!(report.contains("missed_no_picture=1\n"), "unexpected: {report}");
++        assert!(pack.coverage_summary().contains("matched 1 of 2 lookups (50.0%)"), "unexpected: {}", pack.coverage_summary());
++    }
++
++    /// the decoded picture budget stops a read from starting, leaving the
++    /// texture original instead of trying to decode all of a pack at once
++    #[test]
++    fn a_picture_over_the_budget_does_not_start() {
++        let material = Arc::new(Material {
++            hash: 1,
++            path: PathBuf::from("/nonexistent/none.png"),
++            flipped: false,
++            estimated: DECODED_BUDGET + 1, skip: false, logged: AtomicBool::new(false), width: None, height: None, format: None,
++            reserved: AtomicUsize::new(0),
++            state: Mutex::new(State::OnDisk),
++        });
++        assert!(material.picture(4096).is_none());
++        assert!(matches!(*material.state.lock().unwrap(), State::OnDisk));
++    }
++
++    /// a corrupt picture fails its material once, so the game keeps its own
++    /// texture instead of the app aborting
++    #[test]
++    fn a_bad_picture_breaks_the_material_not_the_process() {
++        let path = std::env::temp_dir().join(format!("zakuro-bad-{}.png", std::process::id()));
++        std::fs::write(&path, b"not a png").unwrap();
++        let material = Material {
++            hash: 7,
++            path: path.clone(),
++            flipped: false,
++            estimated: decoded_estimate(4, 4), width: None, height: None, format: None, skip: false, logged: AtomicBool::new(false),
++            reserved: AtomicUsize::new(0),
++            state: Mutex::new(State::Reading { wanted: true }),
++        };
++        material.read(4096);
++        assert!(matches!(*material.state.lock().unwrap(), State::Broken));
++        std::fs::remove_file(path).unwrap();
++    }
++
++    /// a picture over the budget is downscaled as it is read, instead of
++    /// failing or allocating its whole size
++    #[test]
++    fn a_picture_over_the_budget_is_downscaled_while_read() {
++        let path = std::env::temp_dir().join(format!("zakuro-limit-{}.png", std::process::id()));
++        write_png(&path, 8, 8, &[1; 8 * 8 * 4]);
++        let small = read_png(&path, false, 4096, None, 16).unwrap();
++        assert!(small.width * small.height * 4 <= 16);
++        assert_eq!((small.width, small.height), (2, 2));
++        let full = read_png(&path, false, 4096, None, MAX_PICTURE_BYTES).unwrap();
++        assert_eq!((full.width, full.height), (8, 8));
++        std::fs::remove_file(path).unwrap();
++    }
++
++    /// an HD upscale in a pack is read row by row and downscaled to the
++    /// texture's own size, so its full-size PNG never has to be allocated
++    #[test]
++    fn an_hd_picture_is_downscaled_to_the_texture_size() {
++        let path = std::env::temp_dir().join(format!("zakuro-hd-{}.png", std::process::id()));
++        let mut texels = Vec::new();
++        for y in 0..8 {
++            for x in 0..8 {
++                texels.extend_from_slice(&[(x * 32) as u8, (y * 32) as u8, 7, 255]);
++            }
++        }
++        write_png(&path, 8, 8, &texels);
++        let picture = read_png(&path, false, 4096, Some((2, 2)), MAX_PICTURE_BYTES).unwrap();
++        assert_eq!((picture.width, picture.height), (2, 2));
++        // nearest samples (0,0), (4,0), (0,4), (4,4)
++        assert_eq!(&picture.texels[..4], &[0, 0, 7, 255]);
++        assert_eq!(&picture.texels[4..8], &[128, 0, 7, 255]);
++        assert_eq!(&picture.texels[8..12], &[0, 128, 7, 255]);
++        assert_eq!(&picture.texels[12..16], &[128, 128, 7, 255]);
++        std::fs::remove_file(path).unwrap();
++    }
++
++    /// the estimate a picture reserves is bounded and grows with its size
++    #[test]
++    fn picture_estimates_are_bounded() {
++        assert!(decoded_estimate(8, 8) < decoded_estimate(1024, 1024));
++        assert!(decoded_estimate(1024, 1024) <= MAX_PICTURE_BYTES);
++        assert_eq!(name_size("tex1_512x256_00AB_13.png"), Some((512, 256)));
++        assert_eq!(name_size("tex1_512x256_00AB_13_mip0.png"), Some((512, 256)));
++        assert_eq!(name_size("mapped.png"), None);
++    }
++
++
++
++    /// a real pack's names and pack.json open as Citra/Azahar wrote them; set
++    /// ZAKURO_TEXTURE_PACK_TEST to the pack folder (its PNGs are not committed)
++    #[test]
++    #[ignore = "needs a real texture pack folder in ZAKURO_TEXTURE_PACK_TEST"]
++    fn a_real_pack_opens_with_its_pictures() {
++        let dir = std::env::var_os("ZAKURO_TEXTURE_PACK_TEST").expect("ZAKURO_TEXTURE_PACK_TEST is set");
++        let pack = Pack::open(Path::new(&dir)).expect("the pack opens");
++        let skipped = pack.materials.values().filter(|material| material.skip).count();
++        let flipped = pack.materials.values().filter(|material| material.flipped).count();
++        eprintln!(
++            "texture pack: {} pictures, hashing {:?}, {skipped} HD A4/font atlases kept original, {flipped} flipped",
++            pack.materials.len(),
++            pack.hashing
++        );
++        assert!(!pack.materials.is_empty());
++    }
++
++    /// a big real pack decodes only up to the decoded budget and gives it all
++    /// back when the pack goes, so its pictures cannot make the process OOM
++    #[test]
++    #[ignore = "needs a real texture pack folder in ZAKURO_TEXTURE_PACK_TEST"]
++    fn a_real_pack_stays_within_the_decoded_budget() {
++        let dir = std::env::var_os("ZAKURO_TEXTURE_PACK_TEST").expect("ZAKURO_TEXTURE_PACK_TEST is set");
++        let pack = Pack::open(Path::new(&dir)).expect("the pack opens");
++        let materials: Vec<_> = pack.materials.values().cloned().collect();
++        for material in materials.iter().take(160) {
++            let _ = material.picture(4096);
++        }
++        // let the readers finish what the budget let them start
++        for _ in 0..100 {
++            std::thread::sleep(std::time::Duration::from_millis(20));
++            if DECODED_BYTES.load(Ordering::Acquire) > 0 {
++                break;
++            }
++        }
++        let used = DECODED_BYTES.load(Ordering::Acquire);
++        eprintln!("texture pack: {used} of {DECODED_BUDGET} decoded bytes held");
++        assert!(used <= DECODED_BUDGET);
++        drop(materials);
++        drop(pack);
++        for _ in 0..100 {
++            if DECODED_BYTES.load(Ordering::Acquire) == 0 {
++                break;
++            }
++            std::thread::sleep(std::time::Duration::from_millis(10));
++        }
++        assert_eq!(DECODED_BYTES.load(Ordering::Acquire), 0, "the pack gave its decoded bytes back");
++    }
++
++
++
++    /// a picture's name also says the texture size and format it replaces
++    #[test]
++    fn a_picture_name_says_its_shape() {
++        assert_eq!(name_shape("tex1_512x256_00AB_13.png"), Some((512, 256, 13)));
++        assert_eq!(name_shape("tex1_512x256_00AB_13_mip0.png"), Some((512, 256, 13)));
++        assert_eq!(name_shape("tex1_8x8_1F_0.PNG"), Some((8, 8, 0)));
++        assert_eq!(name_shape("mapped.png"), None);
++    }
++
++    /// a wrong hash match with another size or format does not replace the
++    /// texture; the name's own shape has to agree too
++    #[test]
++    fn a_picture_of_the_wrong_shape_is_not_used() {
++        let data: Vec<u8> = (0..8 * 8 * 4).map(|i| (i * 3) as u8).collect();
++        let mut rows = Vec::new();
++        let hash = hash(Hashing::Bytes, &data, TextureFormat::Rgba8, 8, 8, &mut rows).unwrap();
++        let material = |width, height, format| Arc::new(Material {
++            hash,
++            path: PathBuf::new(),
++            flipped: false,
++            estimated: UNKNOWN_PICTURE_BYTES, skip: false, logged: AtomicBool::new(false),
++            width: Some(width),
++            height: Some(height),
++            format: Some(format),
++            reserved: AtomicUsize::new(0),
++            state: Mutex::new(State::OnDisk),
++        });
++        let wrong = Pack {
++            hashing: Hashing::Bytes,
++            materials: HashMap::from([(hash, material(512, 256, 0))]),
++            hits: AtomicU64::new(0),
++            misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
++            skipped: Mutex::new(HashSet::new()),
++            coverage: Coverage::default(),
++        };
++        assert!(wrong.find(&data, TextureFormat::Rgba8, 8, 8, &mut rows).is_none());
++        assert_eq!((wrong.used_pictures(), wrong.requested_pictures()), (0, 1));
++        // the hash matched, only the name's size disagreed: its own coverage reason
++        assert!(wrong.coverage_report().contains("missed_shape=1\n"), "unexpected: {}", wrong.coverage_report());
++        let right = Pack {
++            hashing: Hashing::Bytes,
++            materials: HashMap::from([(hash, material(8, 8, 0))]),
++            hits: AtomicU64::new(0),
++            misses: AtomicU64::new(0),
++            used: Mutex::new(HashSet::new()),
++            requested: Mutex::new(HashSet::new()),
++            skipped: Mutex::new(HashSet::new()),
++            coverage: Coverage::default(),
++        };
++        assert!(right.find(&data, TextureFormat::Rgba8, 8, 8, &mut rows).is_some());
++        assert_eq!((right.used_pictures(), right.requested_pictures()), (1, 1));
++        assert!(right.coverage_report().contains("missed=0\n"), "unexpected: {}", right.coverage_report());
++    }
++
++
++
++
++
++    /// an HD A4/font atlas is left as the game's texture (the lower-screen
++    /// safe policy), while an A4 picture at its native size is still used
++    #[test]
++    fn a_hd_a4_font_atlas_is_left_original() {
++        let data = (0..8 * 8 * 4 / 8).map(|value| (value * 7) as u8).collect::<Vec<_>>();
++        let mut rows = Vec::new();
++        let hash = hash(Hashing::Rows, &data, TextureFormat::from_raw(11), 8, 8, &mut rows).unwrap();
++
++        let hd = std::env::temp_dir().join(format!("zakuro-hd-font-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&hd);
++        std::fs::create_dir_all(&hd).unwrap();
++        std::fs::write(hd.join("pack.json"), "{\"options\": {\"use_new_hash\": false}}").unwrap();
++        write_png(&hd.join(format!("tex1_8x8_{hash:016X}_11.png")), 16, 16, &[255; 16 * 16 * 4]);
++        let pack = Pack::open(&hd).unwrap();
++        assert!(pack.find(&data, TextureFormat::from_raw(11), 8, 8, &mut rows).is_none());
++        assert_eq!((pack.used_pictures(), pack.requested_pictures(), pack.skipped_pictures()), (0, 1, 1));
++        // the 0025 policy has its own coverage reason (and the report carries it)
++        let report = pack.coverage_report();
++        assert!(report.contains("missed_hd_a4_font_atlas=1\n"), "unexpected: {report}");
++        assert!(report.contains("skipped_hd_a4_font_atlas=1\n"), "unexpected: {report}");
++        std::fs::remove_dir_all(&hd).unwrap();
++
++        let native = std::env::temp_dir().join(format!("zakuro-native-a4-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&native);
++        std::fs::create_dir_all(&native).unwrap();
++        std::fs::write(native.join("pack.json"), "{\"options\": {\"use_new_hash\": false}}").unwrap();
++        write_png(&native.join(format!("tex1_8x8_{hash:016X}_11.png")), 8, 8, &[255; 8 * 8 * 4]);
++        let pack = Pack::open(&native).unwrap();
++        assert!(pack.find(&data, TextureFormat::from_raw(11), 8, 8, &mut rows).is_some());
++        assert_eq!((pack.used_pictures(), pack.requested_pictures(), pack.skipped_pictures()), (1, 1, 0));
++        assert!(pack.coverage_report().contains("missed=0\n"), "unexpected: {}", pack.coverage_report());
++        std::fs::remove_dir_all(&native).unwrap();
++    }
++
++
++
++    /// pack.json flip_png_files maps to whether the rows are flipped when read
++    #[test]
++    fn a_pack_json_flip_setting_maps_to_the_material_rows() {
++        let dir = std::env::temp_dir().join(format!("zakuro-flip-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(&dir).unwrap();
++        write_png(&dir.join("tex1_8x8_00000000000000AA_13.png"), 8, 8, &[7; 8 * 8 * 4]);
++        std::fs::write(dir.join("pack.json"), "{\"options\": {\"flip_png_files\": false}}").unwrap();
++        let pack = Pack::open(&dir).unwrap();
++        assert!(!pack.materials[&0xAA].flipped, "false: the pack already has top-first rows");
++        std::fs::write(dir.join("pack.json"), "{\"options\": {\"flip_png_files\": true}}").unwrap();
++        let pack = Pack::open(&dir).unwrap();
++        assert!(pack.materials[&0xAA].flipped, "true: flip the dumped PNG");
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    /// the coverage report carries the facts about the pack itself: duplicate
++    /// files, DDS/KTX files, oversized picture names and flipped pictures
++    #[test]
++    fn coverage_report_carries_the_pack_facts() {
++        let dir = std::env::temp_dir().join(format!("zakuro-coverage-facts-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(dir.join("UI/PAL")).unwrap();
++        for name in [
++            "UI/tex1_8x8_00000000000000AA_13.png",
++            "UI/PAL/tex1_8x8_00000000000000AA_13.png",
++            "UI/tex1_8x8_00000000000000BB_13.dds",
++            "UI/tex1_10000x10000_00000000000000CC_13.png",
++        ] {
++            write_png(&dir.join(name), 1, 1, &[5, 6, 7, 255]);
++        }
++        std::fs::write(dir.join("pack.json"), "{\"options\": {\"flip_png_files\": true}}").unwrap();
++        let pack = Pack::open(&dir).unwrap();
++        let report = pack.coverage_report();
++        // the two hashes AA and CC make pictures; the duplicate AA and the DDS file are left out
++        for field in [
++            "pictures=2",
++            "duplicate_files=1",
++            "other_format_files=1",
++            "oversize_pictures=1",
++            "flipped_pictures=2",
++        ] {
++            assert!(report.lines().any(|line| line == field), "missing {field}:\n{report}");
++        }
++        std::fs::remove_dir_all(&dir).unwrap();
++    }
++
++    /// a texture past the pack picture limits is its own miss reason, and a
++    /// miss's sample stops at the configured limit
++    #[test]
++    fn coverage_counts_too_big_textures_and_limits_samples() {
++        let dir = std::env::temp_dir().join(format!("zakuro-coverage-toobig-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(&dir).unwrap();
++        write_png(&dir.join("tex1_8x8_00000000000000AA_13.png"), 1, 1, &[1, 2, 3, 255]);
++        let pack = Pack::open(&dir).unwrap();
++        let data = [0u8; 4];
++        let mut rows = Vec::new();
++        // 9000 is past MAX_SIZE, so no pack picture may replace this texture
++        assert!(pack.find(&data, TextureFormat::Rgba8, 9000, 8, &mut rows).is_none());
++        assert!(pack.coverage_report().contains("missed_too_big=1\n"), "unexpected: {}", pack.coverage_report());
++
++        // samples are handed out up to the limit and then not logged
++        let coverage = Coverage::default();
++        assert_eq!(coverage.miss(MissReason::NoPicture, 2), Some(0));
++        assert_eq!(coverage.miss(MissReason::NoPicture, 2), Some(1));
++        assert_eq!(coverage.miss(MissReason::NoPicture, 2), None);
++        assert_eq!(coverage.miss(MissReason::Shape, 0), None);
++        assert_eq!(coverage.miss_reasons[MissReason::NoPicture.index()].load(Ordering::Relaxed), 3);
++        assert_eq!(coverage.miss_reasons[MissReason::Shape.index()].load(Ordering::Relaxed), 1);
++        std::fs::remove_dir_all(&dir).unwrap();
++    }
++
++}
+\ No newline at end of file
+diff --git a/crates/zakuro-gpu/src/raster.rs b/crates/zakuro-gpu/src/raster.rs
+index 5075cb1..4baf226 100644
+--- a/crates/zakuro-gpu/src/raster.rs
++++ b/crates/zakuro-gpu/src/raster.rs
+@@ -2012,11 +2012,12 @@ fn picture_for(
+     key: TextureKey,
+     rows: &mut Vec<u8>,
+ ) -> Option<Arc<crate::pack::Material>> {
+-    // packs know textures by their largest size alone
++    // packs know textures by their largest size alone, but some hash all the levels
+     let (_, format, width, height, _) = key;
+-    let (data, texels) = (&data[..texture_bytes(format, width, height, 1)], &texels[..(width * height) as usize]);
++    let base = &data[..texture_bytes(format, width, height, 1)];
++    let texels = &texels[..(width * height) as usize];
+     if crate::pack::recording() {
+-        crate::pack::record(data, texels, format, width, height);
++        crate::pack::record(base, texels, format, width, height);
+     }
+     pack?.find(data, format, width, height, rows)
+ }

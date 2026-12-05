@@ -22,7 +22,7 @@ ZAKURO_REF="${ZAKURO_REF:-$ZAKURO_PIN}"
 # CLI scripts/build-recomp-ios.sh runs must be the same revision: recomp-abi is
 # the Rust twin of the C the CLI generates, so one revision on both sides is the
 # reproducible pair. Keep this equal to build-recomp-ios.sh's DEFAULT_RECOMP_REV.
-RECOMP_REV="4b6de5d884b0d8bc337e16c07b84a0824e55a0e1"
+RECOMP_REV="d143f2c51834bd89f32c0ac79465f1855d7d6f8e"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "This script must run on macOS with Xcode installed." >&2

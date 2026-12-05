@@ -1562,8 +1562,8 @@ mod tests {
             app_version: "0.2.2".to_string(),
             launcher_version: "test-launcher/0.2.2".to_string(),
             toolchain: BuildToolchain {
-                clang: "23.1.6".to_string(),
-                llvm: "23.1.6".to_string(),
+                clang: "23.1.7".to_string(),
+                llvm: "23.1.7".to_string(),
             },
             built_at: Some("2026-01-02T03:04:05Z".to_string()),
             ..Default::default()
@@ -1582,8 +1582,8 @@ mod tests {
             built_at: "2026-01-02T03:04:05Z".to_string(),
             platform: "windows".to_string(),
             toolchain: BuildToolchain {
-                clang: "23.1.6".to_string(),
-                llvm: "23.1.6".to_string(),
+                clang: "23.1.7".to_string(),
+                llvm: "23.1.7".to_string(),
             },
             build_options: BuildOptions::default(),
             pack: BuildPackRef {

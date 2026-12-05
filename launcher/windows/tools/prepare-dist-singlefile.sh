@@ -11,7 +11,7 @@
 # assets (see CONTRIBUTING.md#release-policy). The clean-run-win folder still
 # holds only the exe, so the clean-folder --self-test semantics are unchanged.
 #
-# The official LLVM 23.1.6 toolchain (clang.exe / llvm-ar.exe / ld64.lld.exe +
+# The official LLVM 23.1.7 toolchain (clang.exe / llvm-ar.exe / ld64.lld.exe +
 # lib/clang/23/include) is staged under Bin/llvm when available (THREEDS2APPLE_LLVM_DIR,
 # default build/win-toolchain/llvm or third_party/llvm-win). Only the tool executables and
 # clang's resource headers are embedded; the release folder's LLVM-C/libclang/LTO/libLLDB
@@ -210,7 +210,7 @@ HELPER_STRINGS="$( { strings -a "$HELPER_EXE"; strings -a -el "$HELPER_EXE"; } |
 cp "$HELPER_EXE" "$WINDOWS_ROOT/Bin/3ds2apple-cc.exe"
 echo "[single] 3ds2apple-cc staged under Bin ($HELPER_BYTES bytes, self-test OK, PE+capacity gate passed)"
 
-# 3c. Optional official LLVM 23.1.6 toolchain (real local GamePack compile).
+# 3c. Optional official LLVM 23.1.7 toolchain (real local GamePack compile).
 LLVM_SOURCE="${THREEDS2APPLE_LLVM_DIR:-$REPO_ROOT/build/win-toolchain/llvm}"
 if [ -d "$LLVM_SOURCE/lib/clang" ] && [ -f "$LLVM_SOURCE/bin/clang.exe" ]; then
   LLVM_STAGE="$WINDOWS_ROOT/Bin/llvm"
@@ -240,7 +240,7 @@ if [ -d "$LLVM_SOURCE/lib/clang" ] && [ -f "$LLVM_SOURCE/bin/clang.exe" ]; then
   done
   echo "[single] LLVM staged under Bin/llvm ($(du -sh "$LLVM_STAGE" | cut -f1))"
 else
-  echo "[single] WARN: official LLVM 23.1.6 not found at $LLVM_SOURCE; packaging without it (Deploy shows one actionable local-toolchain error; set THREEDS2APPLE_LLVM_DIR to stage it)"
+  echo "[single] WARN: official LLVM 23.1.7 not found at $LLVM_SOURCE; packaging without it (Deploy shows one actionable local-toolchain error; set THREEDS2APPLE_LLVM_DIR to stage it)"
 fi
 
 # Strip debug symbols from the project-built PE tools before embedding. The

@@ -48,7 +48,7 @@ index 968e2b4..78f2f1e 100644
 @@ -3,6 +3,15 @@
  // the PICA200's fragment stages for one draw, the texture units, fragment lighting and the six combiners, then the alpha test
  // they follow the software rasterizer, which follows the hardware
- 
+
 +// a build with ZAKURO_FAST_MATH lets the driver contract and approximate the
 +// math. the default build keeps precise, which holds the multiplied and added
 +// steps apart, so the picture rounds as the software rasterizer's does
@@ -64,7 +64,7 @@ index 968e2b4..78f2f1e 100644
 @@ -51,6 +60,25 @@ layout(constant_id = 28) const uint DEPTH_MODE = 0u;
  // it masks the rest like hardware.rs masks the constants, so both draw the same
  layout(constant_id = 29) const uint DYNAMIC = 0u;
- 
+
 +// with ZAKURO_FRAG_SPECIALIZE the draw's fragment lighting, fog and the units'
 +// wrapping come in as constants too, so the driver compiles away the light
 +// loop's shape, the fog's test and the borders a unit does not have. the other
@@ -109,13 +109,13 @@ index 968e2b4..78f2f1e 100644
 @@ -152,13 +186,13 @@ vec4 sample_unit(uint unit, vec2 uv) {
      return border_s || border_t ? unpack_color(units[unit].y) : sampled;
  }
- 
+
 -precise float lookup(uint table, uint entry, float delta) {
 +PRECISE float lookup(uint table, uint entry, float delta) {
      vec2 value = tables[table * 256u + entry];
      return value.x + value.y * delta;
  }
- 
+
  // a procedural texture map read at a coordinate from 0 to 1
 -precise float proctex_lookup(uint map, float coordinate) {
 +PRECISE float proctex_lookup(uint map, float coordinate) {
@@ -125,7 +125,7 @@ index 968e2b4..78f2f1e 100644
 @@ -196,7 +230,7 @@ float proctex_shift(float other, uint mode, uint clamping) {
      return 0.0;
  }
- 
+
 -precise float proctex_clamp(float c, uint mode) {
 +PRECISE float proctex_clamp(float c, uint mode) {
      switch (mode) {
@@ -134,7 +134,7 @@ index 968e2b4..78f2f1e 100644
 @@ -211,7 +245,7 @@ precise float proctex_clamp(float c, uint mode) {
      }
  }
- 
+
 -precise float proctex_combine(float u, float v, uint function) {
 +PRECISE float proctex_combine(float u, float v, uint function) {
      float len = sqrt(u * u + v * v);
@@ -142,7 +142,7 @@ index 968e2b4..78f2f1e 100644
          case 0u: return u;
 @@ -229,7 +263,7 @@ precise float proctex_combine(float u, float v, uint function) {
  }
- 
+
  // texture 3, made up from its coords like the software rasterizer has it, precise like the combiners are, same for lighting
 -precise vec4 procedural(vec2 uv) {
 +PRECISE vec4 procedural(vec2 uv) {
@@ -152,18 +152,18 @@ index 968e2b4..78f2f1e 100644
 @@ -278,22 +312,41 @@ precise vec4 procedural(vec2 uv) {
      return color;
  }
- 
+
 -precise vec3 rotate(vec4 q, vec3 v) {
 +PRECISE vec3 rotate(vec4 q, vec3 v) {
      vec3 inner = cross(q.xyz, v);
      return v + 2.0 * cross(q.xyz, inner + v * q.w);
  }
- 
+
 -precise float quantize(float c) {
 +PRECISE float quantize(float c) {
      return floor(clamp(c, 0.0, 1.0) * 255.0) / 255.0;
  }
- 
+
  // what fragment lighting leaves in the primary and secondary colors
  void shade(vec4 textures[4], out vec4 diffuse_out, out vec4 specular_out) {
 +#ifdef ZAKURO_FRAG_SPECIALIZE
@@ -189,13 +189,13 @@ index 968e2b4..78f2f1e 100644
 +#endif
      float length_q = length(in_quaternion);
      vec4 q = length_q > 0.0 ? in_quaternion / length_q : vec4(0.0, 0.0, 0.0, 1.0);
- 
+
 -    uint shadow_word = light_config.w;
      vec4 shadow = vec4(1.0);
      if ((shadow_word & 1u) != 0u) {
          shadow = textures[(shadow_word >> 4) & 3u];
 @@ -304,7 +357,6 @@ void shade(vec4 textures[4], out vec4 diffuse_out, out vec4 specular_out) {
- 
+
      vec3 surface_normal = vec3(0.0, 0.0, 1.0);
      vec3 surface_tangent = vec3(1.0, 0.0, 0.0);
 -    uint bump = light_config.z;
@@ -210,7 +210,7 @@ index 968e2b4..78f2f1e 100644
 -    bool needs_view = (light_flags.w & 2u) != 0u;
      vec3 view = in_view.xyz;
      vec3 norm_view = needs_view ? normalize(view) : vec3(0.0);
- 
+
 -    precise vec4 diffuse_sum = vec4(0.0, 0.0, 0.0, 1.0);
 -    precise vec4 specular_sum = vec4(0.0, 0.0, 0.0, 1.0);
 -    uint count = light_config.y;
@@ -220,7 +220,7 @@ index 968e2b4..78f2f1e 100644
          Light light = lights[slot];
          uint flags = light.flags.x;
 @@ -398,17 +447,17 @@ void shade(vec4 textures[4], out vec4 diffuse_out, out vec4 specular_out) {
- 
+
          // only the last light applies fresnel
          if (slot == count - 1u && lookups[2].x != 0u) {
 -            if (light_flags.x != 0u) {
@@ -232,7 +232,7 @@ index 968e2b4..78f2f1e 100644
                  specular_sum.a = values[2];
              }
          }
- 
+
          float facing = dot(light_vector, normal);
          facing = two_sided ? abs(facing) : max(facing, 0.0);
 -        float highlights = light_flags.z != 0u && facing == 0.0 ? 0.0 : 1.0;
@@ -242,7 +242,7 @@ index 968e2b4..78f2f1e 100644
              float factor = length2 == 0.0 ? 0.0 : min(facing / length2, 1.0);
 @@ -430,10 +479,10 @@ void shade(vec4 textures[4], out vec4 diffuse_out, out vec4 specular_out) {
      }
- 
+
      if ((shadow_word & 0x800u) != 0u) {
 -        if (light_flags.x != 0u) {
 +        if (fresnel_primary) {
@@ -256,7 +256,7 @@ index 968e2b4..78f2f1e 100644
 @@ -442,7 +491,7 @@ void shade(vec4 textures[4], out vec4 diffuse_out, out vec4 specular_out) {
      specular_out = vec4(quantize(specular_sum.r), quantize(specular_sum.g), quantize(specular_sum.b), quantize(specular_sum.a));
  }
- 
+
 -precise vec3 color_operand(vec4 s, uint operand) {
 +PRECISE vec3 color_operand(vec4 s, uint operand) {
      switch (operand) {
@@ -265,7 +265,7 @@ index 968e2b4..78f2f1e 100644
 @@ -457,7 +506,7 @@ precise vec3 color_operand(vec4 s, uint operand) {
      }
  }
- 
+
 -precise float alpha_operand(vec4 s, uint operand) {
 +PRECISE float alpha_operand(vec4 s, uint operand) {
      switch (operand) {
@@ -282,7 +282,7 @@ index 968e2b4..78f2f1e 100644
          case 1u: result = a * b; break;
 @@ -495,7 +544,7 @@ vec3 combine_rgb(uint op, vec3 a, vec3 b, vec3 c) {
  }
- 
+
  float combine_alpha(uint op, float a, float b, float c) {
 -    precise float result;
 +    PRECISE float result;
@@ -297,7 +297,7 @@ index 968e2b4..78f2f1e 100644
 +        PRECISE vec4 scaled = clamp(vec4(rgb * scale_factor(scale), alpha * scale_factor(scale >> 16)), 0.0, 1.0);
          previous = scaled;
      }
- 
+
 @@ -608,7 +657,7 @@ void combine_stage(
  // built like that only for a w buffer and for a depth map the viewport can't hold,
  // the rest leave depth to the rasterizer, which lets the GPU skip what's hidden b4 shading it
@@ -322,7 +322,7 @@ index 968e2b4..78f2f1e 100644
 @@ -647,6 +700,18 @@ void main() {
          textures[3] = procedural(set == 0u ? in_texcoords01.xy : (set == 1u ? in_texcoords01.zw : in_texcoord2));
      }
- 
+
 +#ifdef ZAKURO_MEASURE_TEXONLY
 +    // measurement only: the textures as sampled and the vertex color, and none
 +    // of the combiners, lighting, fog or alpha test, so the drop against the
@@ -371,7 +371,7 @@ index 968e2b4..78f2f1e 100644
 -    precise vec4 written = color / 255.0;
 +    PRECISE vec4 written = color / 255.0;
      out_color = written;
- 
+
  #ifdef WRITES_DEPTH
 diff --git a/crates/zakuro-gpu/shaders/raster_depth_fast.frag.spv b/crates/zakuro-gpu/shaders/raster_depth_fast.frag.spv
 new file mode 100644
@@ -5240,18 +5240,178 @@ literal 0
 HcmV?d00001
 
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
-index 1e9010d..bafb72a 100644
+index 3b2f603..9b1d2f7 100644
 --- a/crates/zakuro-gpu/src/lib.rs
 +++ b/crates/zakuro-gpu/src/lib.rs
-@@ -31,7 +31,7 @@ pub use device::SharedDevice;
+@@ -28,6 +28,11 @@ pub use backend::{layout, place, place_custom, CustomViewports, GpuScreen, Overl
+ pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
  #[cfg(feature = "vulkan")]
- pub use raster::{
-     draw_class_name, draw_class_parts, GpuTimes, PassTimes, SortCounts, BREAK_KINDS, DRAW_ALPHA_TESTS, DRAW_BLENDS,
--    DRAW_CLASSES, DRAW_COVERAGES, DRAW_TEXTURES, DRAW_WRITES, GPU_WORK, SORT_REASONS,
+ pub use device::SharedDevice;
++#[cfg(feature = "vulkan")]
++pub use raster::{
++    draw_class_name, draw_class_parts, GpuTimes, PassTimes, SortCounts, BREAK_KINDS, DRAW_ALPHA_TESTS, DRAW_BLENDS,
 +    DRAW_CLASSES, DRAW_COVERAGES, DRAW_TEXTURES, DRAW_WRITES, FRAG_BUILDS, GPU_WORK, SORT_REASONS,
- };
- 
++};
+
  /// how the GPU reaches guest memory
+ pub trait GpuMemory {
+@@ -592,24 +597,53 @@ impl Gpu {
+
+         let (mut src, mut dst) = (input, output);
+
+-        // a zero width means one contiguous run
++        // the input and output lines are walked independently, each advancing a line
++        // at a time with its own gap, because the two widths need not match: a title
++        // captures a frame by naming the whole contiguous block as one input line and
++        // the destination's tile rows as the output lines, so the input has to be read
++        // straight through while the output skips its gap after every line
++        // (a zero width is one run)
++        // a zero width on either side is one run of the whole size, neither gap applies
+         if input_width == 0 || output_width == 0 {
+             let mut buffer = vec![0u8; size as usize];
+             memory.read(src, &mut buffer);
+-            memory.write(dst, &buffer);
++            memory.write(dst, &mut buffer);
+             self.transfers += 1;
+             return;
+         }
+-
+         let mut remaining = size;
+-        let chunk = input_width.min(output_width);
+-        let mut buffer = vec![0u8; chunk as usize];
+-        while remaining >= chunk && chunk > 0 {
++        let mut input_line = input_width.min(remaining);
++        let mut output_line = output_width.min(remaining);
++        let mut buffer = Vec::new();
++        while remaining > 0 {
++            let count = remaining.min(input_line).min(output_line);
++            if count == 0 {
++                if input_line == 0 {
++                    src += input_skip;
++                    input_line = input_width.min(remaining);
++                }
++                if output_line == 0 {
++                    dst += output_skip;
++                    output_line = output_width.min(remaining);
++                }
++                continue;
++            }
++            buffer.resize(count as usize, 0);
+             memory.read(src, &mut buffer);
+             memory.write(dst, &buffer);
+-            src += input_width + input_skip;
+-            dst += output_width + output_skip;
+-            remaining -= chunk;
++            remaining -= count;
++            src += count;
++            dst += count;
++            input_line -= count;
++            output_line -= count;
++            if input_line == 0 && remaining > 0 {
++                src += input_skip;
++                input_line = input_width.min(remaining);
++            }
++            if output_line == 0 && remaining > 0 {
++                dst += output_skip;
++                output_line = output_width.min(remaining);
++            }
+         }
+         self.transfers += 1;
+     }
+@@ -782,6 +816,34 @@ impl Gpu {
+         None
+     }
+
++    /// the GPU's own timings, when they are being measured
++    /// (`ZAKURO_GPU_TIMES=1`), see [`GpuTimes`]; `None` in software, before
++    /// the renderer started and when the timings are off. Cumulative since
++    /// the renderer started.
++    #[cfg(feature = "vulkan")]
++    pub fn gpu_times(&self) -> Option<GpuTimes> {
++        self.resources.hardware.as_ref().and_then(|hardware| hardware.gpu_times())
++    }
++
++    /// the render targets the GPU's own timings put its work in, the one that
++    /// cost most first (`ZAKURO_GPU_TIMES=1`): milliseconds, passes and draws
++    /// each, cumulative since the renderer started. Empty while the timings
++    /// are off or the renderer is software.
++    #[cfg(feature = "vulkan")]
++    pub fn gpu_passes(&self) -> Vec<PassTimes> {
++        self.resources.hardware.as_ref().map_or_else(Vec::new, |hardware| hardware.gpu_passes())
++    }
++
++    /// the last window's per-pass report (`ZAKURO_GPU_TIMES=1`): the render
++    /// target that cost most, its passes in recording order with each one's
++    /// GPU milliseconds, draws, depth and twin, what ended the pass before it,
++    /// and the window's pass breaks. Empty while the timings are off or the
++    /// renderer is software, or before the first window.
++    #[cfg(feature = "vulkan")]
++    pub fn gpu_passes_line(&self) -> String {
++        self.resources.hardware.as_ref().map_or_else(String::new, |hardware| hardware.gpu_passes_line().to_owned())
++    }
++
+     /// how many times the console's res the host's GPU draws at, 1 when drawing in software
+     pub fn scale(&self) -> u32 {
+         #[cfg(feature = "vulkan")]
+@@ -1450,6 +1512,58 @@ mod tests {
+         }
+     }
+
++    /// a capture copy names the whole contiguous block as one input line and the
++    /// destination's tile rows as the output lines: the input reads straight through
++    #[test]
++    fn texture_copy_reads_a_contiguous_input_straight_through() {
++        let (input_base, output_base) = (0x1000u32, 0x10000u32);
++        let (tile_row, gap, rows) = (3840u32, 256u32, 50u32);
++        let size = tile_row * rows;
++        let mut memory = FlatMemory(vec![0; 0x80000]);
++        for i in 0..size as usize {
++            memory.0[input_base as usize + i] = (i % 251) as u8;
++        }
++        let mut gpu = Gpu::new();
++        // one input line of the whole block, output lines of a tile row and a gap
++        let input_gap = size / 16;
++        let output_gap = ((gap / 16) << 16) | (tile_row / 16);
++        gpu.texture_copy(&mut memory, input_base, output_base, size, input_gap, output_gap);
++        for row in 0..rows {
++            let from = input_base as usize + (row * tile_row) as usize;
++            let to = output_base as usize + (row * (tile_row + gap)) as usize;
++            assert_eq!(
++                &memory.0[to..to + tile_row as usize],
++                &memory.0[from..from + tile_row as usize],
++                "tile row {row}"
++            );
++        }
++    }
++
++    /// a crop copy still copies each line and skips both gaps, as it always has
++    #[test]
++    fn texture_copy_skips_both_gaps_between_lines() {
++        let (input_base, output_base) = (0x1000u32, 0x10000u32);
++        let (line, gap, lines) = (192u32, 64u32, 4u32);
++        let size = line * lines;
++        let mut memory = FlatMemory(vec![0; 0x40000]);
++        for i in 0..size as usize {
++            memory.0[input_base as usize + i] = (i % 253) as u8;
++        }
++        let mut gpu = Gpu::new();
++        let input_gap = ((gap / 16) << 16) | (line / 16);
++        let output_gap = ((gap / 16) << 16) | (line / 16);
++        gpu.texture_copy(&mut memory, input_base, output_base, size, input_gap, output_gap);
++        for row in 0..lines {
++            let from = input_base as usize + (row * (line + gap)) as usize;
++            let to = output_base as usize + (row * (line + gap)) as usize;
++            assert_eq!(
++                &memory.0[to..to + line as usize],
++                &memory.0[from..from + line as usize],
++                "line {row}"
++            );
++        }
++    }
++
+     /// the inverse of [shader::isa::decode_float24], for normal values
+     fn float24(value: f32) -> u32 {
+         if value == 0.0 {
 diff --git a/crates/zakuro-gpu/src/lighting.rs b/crates/zakuro-gpu/src/lighting.rs
 index f7b9698..11b1330 100644
 --- a/crates/zakuro-gpu/src/lighting.rs
@@ -5259,7 +5419,7 @@ index f7b9698..11b1330 100644
 @@ -462,20 +462,55 @@ impl Lighting {
          read
      }
- 
+
 -    /// the lighting as the words of the hardware renderer's uniform block, in the order its shader declares them
 -    pub(crate) fn pack(&self, words: &mut Vec<u32>) {
 -        let bump = match self.bump {
@@ -5319,13 +5479,62 @@ index f7b9698..11b1330 100644
          words.extend([
              self.fresnel_primary as u32,
 diff --git a/crates/zakuro-gpu/src/raster.rs b/crates/zakuro-gpu/src/raster.rs
-index 8803273..b3ba73f 100644
+index 97e2f48..5075cb1 100644
 --- a/crates/zakuro-gpu/src/raster.rs
 +++ b/crates/zakuro-gpu/src/raster.rs
-@@ -57,6 +57,15 @@ pub const DRAW_WRITES: [&str; 4] = ["c+d", "c", "mask", "none"];
- #[cfg(feature = "vulkan")]
- pub const DRAW_COVERAGES: [&str; 4] = ["cov?", "cov-s", "cov-m", "cov-l"];
- 
+@@ -8,6 +8,267 @@ use rayon::prelude::*;
+ use crate::registers::*;
+ use crate::lighting::{Lighting, Tables};
+
++/// the kinds of work the GPU's timestamps tell apart, in the order
++/// [`GpuTimes::milliseconds`] has them.
++#[cfg(feature = "vulkan")]
++pub const GPU_WORK: [&str; 11] = [
++    "other", "draw", "upload", "clear", "transfer", "capture", "copy", "download", "barrier", "upright", "readback",
++];
++
++/// why the opaque front-to-back sort held a draw back or not, in the order
++/// [`SortCounts::reasons`] has them; the last one is the draws it held.
++#[cfg(feature = "vulkan")]
++pub const SORT_REASONS: [&str; 12] = [
++    "off", "twins", "no-pass", "no-depth", "compare", "write-off", "blend", "logic", "stencil", "gpu-vertices",
++    "no-vertices", "sorted",
++];
++
++/// what needed a render pass's drawings before it ended, in the order
++/// [`GpuTimes::breaks`] has them.
++#[cfg(feature = "vulkan")]
++pub const BREAK_KINDS: [&str; 9] = ["other", "uploads", "target", "twin", "clear", "transfer", "capture", "copy", "sync"];
++
++/// the render pass a draw's time belongs to more than one class of, see
++/// [`GpuTimes::draw_class_ms`]: a draw's state and the pixels its triangles
++/// estimate to cover, broken into small buckets. The GPU's timestamps are
++/// written at the boundaries between classes rather than once per draw, so a
++/// frame's fragment cost can be told apart by state without paying a query per
++/// draw.
++#[cfg(feature = "vulkan")]
++pub const DRAW_CLASSES: usize = 3 * 2 * 4 * 4 * 4;
++
++/// the blend kinds a draw class tells apart, in class index order: the output
++/// merger off, the usual source-alpha over, and any other blend equation.
++#[cfg(feature = "vulkan")]
++pub const DRAW_BLENDS: [&str; 3] = ["noblend", "alphablend", "blend"];
++/// whether the alpha test is on, in class index order.
++#[cfg(feature = "vulkan")]
++pub const DRAW_ALPHA_TESTS: [&str; 2] = ["noalpha", "alpha"];
++/// the enabled texture units, in class index order.
++#[cfg(feature = "vulkan")]
++pub const DRAW_TEXTURES: [&str; 4] = ["tex0", "tex1", "tex2", "tex3"];
++/// what a draw may write, in class index order: color and depth, color only, a
++/// partial color mask, or nothing at all.
++#[cfg(feature = "vulkan")]
++pub const DRAW_WRITES: [&str; 4] = ["c+d", "c", "mask", "none"];
++/// how much of the target a draw covers, estimated on the CPU from its
++/// triangles, in class index order; the first is a draw the GPU shades, whose
++/// vertices the CPU has not placed so its coverage is not known.
++#[cfg(feature = "vulkan")]
++pub const DRAW_COVERAGES: [&str; 4] = ["cov?", "cov-s", "cov-m", "cov-l"];
++
 +/// the builds of raster.frag past the default one a draw can run, in the order
 +/// [`GpuTimes::frag_builds`] counts them: the fast-math build
 +/// (`ZAKURO_FRAG_FAST_MATH=1`), the texonly measurement build
@@ -5335,13 +5544,121 @@ index 8803273..b3ba73f 100644
 +#[cfg(feature = "vulkan")]
 +pub const FRAG_BUILDS: [&str; 4] = ["fastmath", "texonly", "specialized", "specfast"];
 +
- /// the class index a draw's state and coverage give it, see
- /// [`DRAW_CLASSES`]; `blend`, `alpha`, `textures`, `write` and `coverage`
- /// index their own tables.
-@@ -172,6 +181,15 @@ pub struct GpuTimes {
-     /// pixels they would have covered, see `ZAKURO_SAFE_SKIPS`.
-     pub safe_skips: u64,
-     pub safe_skipped_pixels: u64,
++/// the class index a draw's state and coverage give it, see
++/// [`DRAW_CLASSES`]; `blend`, `alpha`, `textures`, `write` and `coverage`
++/// index their own tables.
++#[cfg(feature = "vulkan")]
++pub fn draw_class_index(blend: usize, alpha: usize, textures: usize, write: usize, coverage: usize) -> usize {
++    (((blend * DRAW_ALPHA_TESTS.len() + alpha) * DRAW_TEXTURES.len() + textures) * DRAW_WRITES.len() + write)
++        * DRAW_COVERAGES.len()
++        + coverage
++}
++
++/// the five parts of a class index, in the order [`draw_class_index`] takes
++/// them: blend kind, alpha test, texture units, writes and coverage.
++#[cfg(feature = "vulkan")]
++pub fn draw_class_parts(class: usize) -> [usize; 5] {
++    let coverage = class % DRAW_COVERAGES.len();
++    let rest = class / DRAW_COVERAGES.len();
++    let write = rest % DRAW_WRITES.len();
++    let rest = rest / DRAW_WRITES.len();
++    let textures = rest % DRAW_TEXTURES.len();
++    let rest = rest / DRAW_TEXTURES.len();
++    let alpha = rest % DRAW_ALPHA_TESTS.len();
++    let blend = rest / DRAW_ALPHA_TESTS.len();
++    [blend, alpha, textures, write, coverage]
++}
++
++/// a class's name, the parts joined with slashes: `alphablend/alpha/tex2/c/cov-l`.
++#[cfg(feature = "vulkan")]
++pub fn draw_class_name(class: usize) -> String {
++    let [blend, alpha, textures, write, coverage] = draw_class_parts(class);
++    format!(
++        "{}/{}/{}/{}/{}",
++        DRAW_BLENDS[blend], DRAW_ALPHA_TESTS[alpha], DRAW_TEXTURES[textures], DRAW_WRITES[write], DRAW_COVERAGES[coverage]
++    )
++}
++
++/// what the opaque front-to-back sort (`ZAKURO_SORT_OPAQUE=1`) did with the
++/// draws it saw, cumulative since the renderer started: the draws it
++/// considered, the ones held back and recorded in a different order (`runs`
++/// counts those runs) and the reason each draw was held or was not, see
++/// [`SORT_REASONS`]. A host reporting a window subtracts two readings.
++#[cfg(feature = "vulkan")]
++#[derive(Clone, Copy, Debug, Default)]
++pub struct SortCounts {
++    pub draws: u64,
++    pub candidates: u64,
++    pub runs: u64,
++    pub reasons: [u64; SORT_REASONS.len()],
++}
++
++#[cfg(feature = "vulkan")]
++impl SortCounts {
++    /// what a later reading adds over an earlier one.
++    pub fn since(&self, earlier: &SortCounts) -> SortCounts {
++        SortCounts {
++            draws: self.draws.saturating_sub(earlier.draws),
++            candidates: self.candidates.saturating_sub(earlier.candidates),
++            runs: self.runs.saturating_sub(earlier.runs),
++            reasons: std::array::from_fn(|i| self.reasons[i].saturating_sub(earlier.reasons[i])),
++        }
++    }
++}
++
++/// the GPU's own time, from the timestamps it writes as the work changes
++/// kind, `ZAKURO_GPU_TIMES=1` turns it on. Cumulative since the renderer
++/// started: a host that reports a window subtracts two readings.
++#[cfg(feature = "vulkan")]
++#[derive(Clone, Copy, Debug)]
++pub struct GpuTimes {
++    /// batches the GPU finished and whose timestamps were read.
++    pub batches: u64,
++    /// milliseconds the GPU spent per kind of work, see [`GPU_WORK`].
++    pub milliseconds: [f64; GPU_WORK.len()],
++    /// draws and render passes the batches recorded, and the barriers between
++    /// them.
++    pub draws: u64,
++    pub renderings: u64,
++    pub barriers: u64,
++    /// milliseconds the host waited for the GPU and how many times: for room
++    /// to record the next batch in, then for work it needed done.
++    pub waited_room_ms: f64,
++    pub waited_room_count: u64,
++    pub waited_done_ms: f64,
++    pub waited_done_count: u64,
++    /// vertices, primitives past clipping, fragments and compute invocations
++    /// the batches shaded, when the device keeps pipeline statistics;
++    /// pipeline_statistics says whether they mean anything.
++    pub shaded: [u64; 4],
++    pub pipeline_statistics: bool,
++    /// the front-to-back sort's draws and reasons, see [`SortCounts`].
++    pub sort: SortCounts,
++    /// draws a render pass kept instead of ending it and beginning its own,
++    /// see `ZAKURO_MERGE_PASSES`.
++    pub merged_draws: u64,
++    /// render passes that ended, by what needed the drawings first, see
++    /// [`BREAK_KINDS`].
++    pub breaks: [u64; BREAK_KINDS.len()],
++    /// how many times each kind of work started, in [`GPU_WORK`] order.
++    pub work_ops: [u64; GPU_WORK.len()],
++    /// captures skipped because the surface still held the batch's picture,
++    /// see `ZAKURO_DEDUPE_CAPTURE`.
++    pub captures_skipped: u64,
++    /// milliseconds the GPU spent in each draw-state class, see
++    /// [`DRAW_CLASSES`]: what a frame's draws cost apart by blend, alpha test,
++    /// texture units, writes and estimated coverage, with the timestamps at
++    /// the group boundaries rather than one per draw.
++    pub draw_class_ms: [f64; DRAW_CLASSES],
++    /// the draws recorded per class, cumulative.
++    pub draw_class_draws: [u64; DRAW_CLASSES],
++    /// the pixels those draws' triangles estimate to cover per class,
++    /// cumulative: console pixels times the draw's render scale squared.
++    pub draw_class_pixels: [u64; DRAW_CLASSES],
++    /// draws skipped because they could not change either buffer, and the
++    /// pixels they would have covered, see `ZAKURO_SAFE_SKIPS`.
++    pub safe_skips: u64,
++    pub safe_skipped_pixels: u64,
 +    /// draws by the lights their fragment lighting has, 0 meaning off,
 +    /// cumulative: whether the fragment lighting can matter to a scene at all.
 +    pub frag_lights: [u64; 9],
@@ -5351,21 +5668,157 @@ index 8803273..b3ba73f 100644
 +    /// [`FRAG_BUILDS`] order: the A/B's, the measurement's and the
 +    /// combination's engagement.
 +    pub frag_builds: [u64; 4],
- }
- 
- #[cfg(feature = "vulkan")]
-@@ -199,6 +217,9 @@ impl Default for GpuTimes {
-             draw_class_pixels: [0; DRAW_CLASSES],
-             safe_skips: 0,
-             safe_skipped_pixels: 0,
++}
++
++#[cfg(feature = "vulkan")]
++impl Default for GpuTimes {
++    fn default() -> GpuTimes {
++        GpuTimes {
++            batches: 0,
++            milliseconds: [0.0; GPU_WORK.len()],
++            draws: 0,
++            renderings: 0,
++            barriers: 0,
++            waited_room_ms: 0.0,
++            waited_room_count: 0,
++            waited_done_ms: 0.0,
++            waited_done_count: 0,
++            shaded: [0; 4],
++            pipeline_statistics: false,
++            sort: SortCounts::default(),
++            merged_draws: 0,
++            breaks: [0; BREAK_KINDS.len()],
++            work_ops: [0; GPU_WORK.len()],
++            captures_skipped: 0,
++            draw_class_ms: [0.0; DRAW_CLASSES],
++            draw_class_draws: [0; DRAW_CLASSES],
++            draw_class_pixels: [0; DRAW_CLASSES],
++            safe_skips: 0,
++            safe_skipped_pixels: 0,
 +            frag_lights: [0; 9],
 +            frag_fog: 0,
 +            frag_builds: [0; 4],
-         }
-     }
++        }
++    }
++}
++
++#[cfg(feature = "vulkan")]
++impl GpuTimes {
++    /// the milliseconds per kind of work between an earlier reading and this
++    /// one.
++    pub fn since(&self, earlier: &GpuTimes) -> [f64; GPU_WORK.len()] {
++        std::array::from_fn(|i| (self.milliseconds[i] - earlier.milliseconds[i]).max(0.0))
++    }
++
++    /// what this reading adds up to over an earlier one.
++    pub fn added_milliseconds(&self, earlier: &GpuTimes) -> f64 {
++        self.since(earlier).iter().sum()
++    }
++
++    /// each draw-state class's time, draws and estimated pixels between an
++    /// earlier reading and this one, see [`DRAW_CLASSES`].
++    pub fn draw_classes_since(&self, earlier: &GpuTimes) -> ([f64; DRAW_CLASSES], [u64; DRAW_CLASSES], [u64; DRAW_CLASSES]) {
++        (
++            std::array::from_fn(|i| (self.draw_class_ms[i] - earlier.draw_class_ms[i]).max(0.0)),
++            std::array::from_fn(|i| self.draw_class_draws[i].saturating_sub(earlier.draw_class_draws[i])),
++            std::array::from_fn(|i| self.draw_class_pixels[i].saturating_sub(earlier.draw_class_pixels[i])),
++        )
++    }
++}
++
++/// one render target's share of the GPU's own time, cumulative since the
++/// renderer started: what the passes that drew into it cost, how many of them
++/// there were and how many draws they recorded. `Gpu::gpu_passes` reports them
++/// most expensive first.
++#[cfg(feature = "vulkan")]
++#[derive(Clone, Copy, Debug, Default)]
++pub struct PassTimes {
++    /// where the color buffer is in guest memory, which is what tells a
++    /// title's render targets apart.
++    pub addr: u32,
++    /// the buffer's width and height at the console's resolution.
++    pub width: u32,
++    pub height: u32,
++    /// whether the passes into it rendered to a depth buffer too.
++    pub depth: bool,
++    /// milliseconds the GPU spent on the passes into it.
++    pub milliseconds: f64,
++    pub passes: u64,
++    pub draws: u64,
++}
++
+ #[cfg(feature = "vulkan")]
+ pub(crate) mod hardware;
+ use crate::texture::TextureFormat;
+@@ -1238,7 +1499,7 @@ fn geometry_stage(
+
+ /// screen space vertex, w/ every varying pre divided by w so the rasterizer only has to interpolate linearly and divide once per pixel
+ #[derive(Clone, Copy, Debug)]
+-struct Screen {
++pub(super) struct Screen {
+     x: f32,
+     y: f32,
+     /// z/w, which is linear in screen space, the depth map turns it into the value the depth buffer holds
+@@ -1251,6 +1512,31 @@ struct Screen {
+     texcoord0_w_over_w: f32,
  }
+
++/// a draw's front-to-back key: the nearest of its vertices' depths in the clip
++/// space the PICA draws in, 0 at the near end and -1 at the far one, none for a
++/// draw without vertices. Draws with a larger key are nearer the viewer, so
++/// recording them first lets the early depth test drop what is behind them.
++#[cfg(feature = "vulkan")]
++pub(super) fn front_to_back_key(vertices: &[Screen]) -> Option<f32> {
++    vertices.iter().map(|vertex| vertex.z).reduce(f32::max)
++}
++
++/// the pixels a draw the CPU placed estimates to cover: the area of its
++/// triangles in window pixels, added up whether they overlap or not, which is
++/// what the GPU shades. The estimate is for attribution, not for a picture:
++/// it ignores the scissor and what the depth or stencil test would drop.
++#[cfg(feature = "vulkan")]
++pub(super) fn estimated_pixels(vertices: &[Screen], indices: &[u32]) -> u64 {
++    let mut area = 0.0f64;
++    for triangle in indices.chunks_exact(3) {
++        let at = |i: usize| &vertices[i as usize];
++        let [a, b, c] = [at(triangle[0] as usize), at(triangle[1] as usize), at(triangle[2] as usize)];
++        let cross = (b.x - a.x) as f64 * (c.y - a.y) as f64 - (c.x - a.x) as f64 * (b.y - a.y) as f64;
++        area += cross.abs() * 0.5;
++    }
++    area as u64
++}
++
+ fn to_screen(vertex: &Vertex, viewport: (f32, f32, f32, f32)) -> Option<Screen> {
+     let (vx, vy, vw, vh) = viewport;
+     let w = vertex.clip[3];
+@@ -2779,7 +3065,7 @@ pub fn draw<M: GpuMemory>(
+         } else {
+             (first_vertex, vertex_count)
+         };
+-        if raw_inputs(plan, memory, attribute_base, first, span, &mut scratch.raw) {
++        if !decoded_inputs() && raw_inputs(plan, memory, attribute_base, first, span, &mut scratch.raw) {
+             // straight from the index buffer, the draw only needs its indices as words when the CPU decodes its arrays
+             let order = match indexed {
+                 true => hardware::RawOrder::Indexed { bytes: &scratch.bytes, short: index_short, first },
+@@ -2800,6 +3086,16 @@ pub fn draw<M: GpuMemory>(
+     vertex_count
+ }
+
++/// decode a draw's vertex inputs on the CPU even when the GPU shades it, for comparing the
++/// packed registers the CPU works out against the raw arrays the GPU decodes itself
++/// (ZAKURO_DECODED_INPUTS=1; the GPU's input reads then take the same simple path as the
++/// CPU-decoded fallback, at the cost of the CPU decode in the command walk)
++#[cfg(feature = "vulkan")]
++fn decoded_inputs() -> bool {
++    static DECODED_INPUTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *DECODED_INPUTS.get_or_init(|| std::env::var_os("ZAKURO_DECODED_INPUTS").is_some_and(|value| value != "0"))
++}
++
+ /// a draw's index buffer into scratch.bytes, all of it at once, a read per index costs way more
+ fn read_indices<M: GpuMemory>(registers: &[u32], memory: &mut M, scratch: &mut Scratch, indexed: bool) {
+     if !indexed {
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
-index 447e4a7..39582e2 100644
+index 2afa708..ba49ef4 100644
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
 @@ -42,6 +42,24 @@ const VERTEX_SPIRV: &[u8] = include_bytes!("../../shaders/raster.vert.spv");
@@ -5393,10 +5846,849 @@ index 447e4a7..39582e2 100644
  const TRANSFER_SPIRV: &[u8] = include_bytes!("../../shaders/transfer.comp.spv");
  const DEPTH_SPIRV: &[u8] = include_bytes!("../../shaders/depth.comp.spv");
  const UPRIGHT_SPIRV: &[u8] = include_bytes!("../../shaders/upright.comp.spv");
-@@ -1006,6 +1024,67 @@ fn safe_skips() -> bool {
-     *ON.get_or_init(|| std::env::var_os("ZAKURO_SAFE_SKIPS").is_some_and(|value| value != "0"))
+@@ -184,6 +202,22 @@ struct ShadingStaged {
+     index_type: Option<vk::IndexType>,
+     /// are the inputs the heap's instead of the ring's
+     kept: bool,
++    /// where the raw arrays are when a fetch pipeline binds them, 0018 has the shader decode them anyway
++    fetch: Option<StagedFetch>,
++}
++
++/// where a draw's raw arrays are for the vertex fetch bindings of its pipeline
++#[cfg(feature = "vulkan")]
++#[derive(Clone, Copy)]
++struct StagedFetch {
++    /// where the layout is in Hardware::fetch_layouts
++    layout: u16,
++    /// what a translation depends on
++    signature: u64,
++    /// bindings 0..arrays take the buffer
++    arrays: u8,
++    /// by array, where its bytes start, the heap's or the inputs block in the ring
++    starts: [u32; 12],
  }
- 
+
+ /// what the command buffer was last set to draw w/, draws in a row mostly share it,
+@@ -381,6 +415,607 @@ impl Block {
+     }
+ }
+
++/// leave out the host copy a display transfer makes when a presenter sharing the device
++/// reads the screens' GPU images itself: ZAKURO_SKIP_HOST_CAPTURE=1 (A/B; zk_read_screen
++/// reads guest memory, not this buffer, and a soft presenter keeps its copies)
++#[cfg(feature = "vulkan")]
++fn skip_host_capture() -> bool {
++    static SKIP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *SKIP.get_or_init(|| std::env::var_os("ZAKURO_SKIP_HOST_CAPTURE").is_some_and(|value| value != "0"))
++}
++
++
++/// one binding of a vertex fetch layout: the array's stride
++#[cfg(feature = "vulkan")]
++#[derive(Clone, Copy, PartialEq)]
++struct VertexFetchBinding {
++    stride: u32,
++}
++
++/// one input register's attribute in a vertex fetch layout
++#[cfg(feature = "vulkan")]
++#[derive(Clone, Copy, PartialEq)]
++struct VertexFetchAttr {
++    binding: u16,
++    format: vk::Format,
++    offset: u32,
++    /// the PICA type and components, what the attribute shader's input type and defaults come from
++    ty: u8,
++    count: u8,
++}
++
++/// where a draw's raw arrays can be fetched from: each used array a vertex binding,
++/// each register reading one an attribute at its own location. 0018 plumbs it through
++/// the pipeline and the draw while the shader still decodes the arrays itself.
++#[cfg(feature = "vulkan")]
++#[derive(Clone)]
++struct VertexFetchLayout {
++    /// by array, the stride when that array feeds an attribute
++    bindings: [Option<VertexFetchBinding>; 12],
++    /// by register, the attribute that feeds it
++    attrs: [Option<VertexFetchAttr>; 16],
++    /// what a translated shader depends on: which registers it reads, w/ what type and components
++    signature: u64,
++    /// the bindings from 0 up that take a buffer
++    used: usize,
++}
++
++#[cfg(feature = "vulkan")]
++impl VertexFetchLayout {
++    fn same(&self, other: &VertexFetchLayout) -> bool {
++        self.attrs == other.attrs && self.bindings == other.bindings && self.signature == other.signature && self.used == other.used
++    }
++}
++
++/// the attribute input codes the translated shader declares for a layout: per register,
++/// none or the PICA type and components
++#[cfg(feature = "vulkan")]
++fn attribute_codes(layout: &VertexFetchLayout) -> [u8; 16] {
++    let mut codes = [0u8; 16];
++    for (register, attr) in layout.attrs.iter().enumerate() {
++        if let Some(attr) = attr {
++            codes[register] = glsl::attribute_code(u32::from(attr.ty), u32::from(attr.count));
++        }
++    }
++    codes
++}
++
++/// the Vulkan format for a PICA attribute, its type and components, or none when
++/// the driver's vertex fetch cannot take it (the draw keeps decoding in the shader)
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_format(ty: u32, count: u32) -> Option<vk::Format> {
++    let formats = match ty {
++        0 => [vk::Format::R8_SINT, vk::Format::R8G8_SINT, vk::Format::R8G8B8_SINT, vk::Format::R8G8B8A8_SINT],
++        1 => [vk::Format::R8_UINT, vk::Format::R8G8_UINT, vk::Format::R8G8B8_UINT, vk::Format::R8G8B8A8_UINT],
++        2 => [vk::Format::R16_SINT, vk::Format::R16G16_SINT, vk::Format::R16G16B16_SINT, vk::Format::R16G16B16A16_SINT],
++        3 => [vk::Format::R32_SFLOAT, vk::Format::R32G32_SFLOAT, vk::Format::R32G32B32_SFLOAT, vk::Format::R32G32B32A32_SFLOAT],
++        _ => return None,
++    };
++    formats.get(count.checked_sub(1)? as usize).copied()
++}
++
++/// the vertex fetch layout a draw's raw arrays allow, or none when the shader
++/// keeps decoding them: the same checks the 0016 probe reports the reasons for
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_layout(raw: &RawInputs, registers: &[usize]) -> Option<VertexFetchLayout> {
++    let arrays = raw.arrays.len();
++    if arrays > 12 || registers.len() > 16 {
++        return None;
++    }
++    let mut bindings: [Option<VertexFetchBinding>; 12] = [None; 12];
++    let mut attrs: [Option<VertexFetchAttr>; 16] = [None; 16];
++    let mut signature = 0u64;
++    let mut used = 0usize;
++    for &register in registers {
++        let Some(field) = raw.fields[register] else { continue };
++        if field.ty > 3 || !(1..=4).contains(&field.count) || field.array >= arrays {
++            return None;
++        }
++        if field.stride % 4 != 0 || field.stride > 2048 {
++            return None;
++        }
++        let size: u64 = match field.ty {
++            0 | 1 => 1,
++            2 => 2,
++            _ => 4,
++        };
++        if u64::from(field.offset) % size != 0 || u64::from(field.offset) + u64::from(field.count) * size > u64::from(field.stride) {
++            return None;
++        }
++        let format = vertex_fetch_format(field.ty, field.count)?;
++        match bindings[field.array] {
++            Some(binding) if binding.stride != field.stride => return None,
++            Some(_) => {}
++            None => bindings[field.array] = Some(VertexFetchBinding { stride: field.stride }),
++        }
++        attrs[register] = Some(VertexFetchAttr { binding: field.array as u16, format, offset: field.offset, ty: field.ty as u8, count: field.count as u8 });
++        used = used.max(field.array + 1);
++    }
++    // the translation depends on every register the program reads, w/ its type and components,
++    // or that it reads the defaults: the same arrays w/ another register defaulted need another shader
++    for &register in registers {
++        let (ty, count, attr) = match raw.fields[register] {
++            Some(field) => (field.ty, field.count, 1u64),
++            None => (0, 0, 0u64),
++        };
++        signature = signature.wrapping_mul(0x100000001b3).wrapping_add((register as u64) << 40);
++        signature = signature.wrapping_mul(0x100000001b3).wrapping_add(attr << 36 | (ty as u64) << 32 | u64::from(count));
++    }
++    if attrs.iter().all(Option::is_none) {
++        return None;
++    }
++    Some(VertexFetchLayout { bindings, attrs, signature, used })
++}
++
++/// what the 0018 plumbing did, so a device log says binds happen and what they cost
++#[cfg(feature = "vulkan")]
++struct VertexFetchStats {
++    draws: u64,
++    binds: u64,
++    bindings: u64,
++    max_bindings: u32,
++    layouts: u64,
++    pipelines: u64,
++    failures: u64,
++    fallbacks: u64,
++    attribute_programs: u64,
++    attribute_failures: u64,
++}
++
++#[cfg(feature = "vulkan")]
++impl VertexFetchStats {
++    const fn new() -> Self {
++        Self {
++            draws: 0,
++            binds: 0,
++            bindings: 0,
++            max_bindings: 0,
++            layouts: 0,
++            pipelines: 0,
++            failures: 0,
++            fallbacks: 0,
++            attribute_programs: 0,
++            attribute_failures: 0,
++        }
++    }
++}
++
++#[cfg(feature = "vulkan")]
++static VERTEX_FETCH_STATS: std::sync::Mutex<Option<VertexFetchStats>> = std::sync::Mutex::new(None);
++
++#[cfg(feature = "vulkan")]
++fn with_vertex_fetch_stats(update: impl FnOnce(&mut VertexFetchStats)) {
++    if !hw_vertex_fetch() {
++        return;
++    }
++    let mut guard = VERTEX_FETCH_STATS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    let stats = guard.get_or_insert_with(VertexFetchStats::new);
++    update(stats);
++}
++
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_layout_made(attributes: usize, bindings: usize) {
++    with_vertex_fetch_stats(|stats| {
++        stats.layouts += 1;
++        if stats.layouts <= 32 {
++            log::info!("hw vertex fetch: layout {} has {attributes} attributes and {bindings} bindings", stats.layouts);
++        }
++    });
++}
++
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_pipeline() {
++    with_vertex_fetch_stats(|stats| {
++        stats.pipelines += 1;
++        if stats.pipelines <= 32 {
++            log::info!("hw vertex fetch: pipeline {} made with vertex input state", stats.pipelines);
++        }
++    });
++}
++
++/// C6 0019: a program translated into an attribute shader the vertex fetch feeds
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_attribute_program(fingerprint: u64, attributes: usize) {
++    with_vertex_fetch_stats(|stats| {
++        stats.attribute_programs += 1;
++        if stats.attribute_programs <= 16 {
++            log::info!("hw vertex fetch: program {fingerprint:016X} translated with {attributes} attribute inputs");
++        }
++    });
++}
++
++/// C6 0019: an attribute translation the shader compiler turned down, the program stays interpreted
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_attribute_failure(fingerprint: u64) {
++    with_vertex_fetch_stats(|stats| stats.attribute_failures += 1);
++    log::warn!("hw vertex fetch: program {fingerprint:016X} stays interpreted, its attribute translation failed");
++}
++
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_failure() {
++    with_vertex_fetch_stats(|stats| stats.failures += 1);
++}
++
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_fallback() {
++    with_vertex_fetch_stats(|stats| stats.fallbacks += 1);
++}
++
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_bound(bindings: usize) {
++    with_vertex_fetch_stats(|stats| {
++        stats.draws += 1;
++        stats.binds += 1;
++        stats.bindings += bindings as u64;
++        stats.max_bindings = stats.max_bindings.max(bindings as u32);
++    });
++}
++
++/// one line every so many batches, so a device log shows the binds happened
++#[cfg(feature = "vulkan")]
++fn vertex_fetch_stats_batch(batch: u64) {
++    if !hw_vertex_fetch() || batch % 128 != 0 {
++        return;
++    }
++    let mut guard = VERTEX_FETCH_STATS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    let Some(stats) = guard.as_mut() else { return };
++    let average = if stats.binds == 0 { 0.0 } else { stats.bindings as f64 / stats.binds as f64 };
++    log::info!(
++        "hw vertex fetch: {} draws bound, {} binds, {average:.1} bindings a draw (max {}), {} layouts, {} pipelines, {} fallbacks, {} failures, {} attribute programs, {} attribute failures",
++        stats.draws,
++        stats.binds,
++        stats.max_bindings,
++        stats.layouts,
++        stats.pipelines,
++        stats.fallbacks,
++        stats.failures,
++        stats.attribute_programs,
++        stats.attribute_failures
++    );
++}
++
++/// C6 stage 1: ZAKURO_HW_VERTEX_FETCH=1 only reports whether a draw's raw vertex
++/// arrays could be fetched by Vulkan vertex attributes (the stage 2 patch, 0017)
++/// instead of the shader's storage-buffer byte decode. Nothing changes path: the
++/// shader still decodes the arrays itself.
++#[cfg(feature = "vulkan")]
++fn hw_vertex_fetch() -> bool {
++    static FETCH: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *FETCH.get_or_init(|| std::env::var_os("ZAKURO_HW_VERTEX_FETCH").is_some_and(|value| value != "0"))
++}
++
++/// 0017 measurement: ZAKURO_MEASURE_NO_VERTEX=1 translates vertex programs into ones
++/// that put every vertex at the same clip position and skip the title's program, so the
++/// vertex stage and vertex fetch cost (and the pixels) leave the picture; measurement only.
++#[cfg(feature = "vulkan")]
++fn measure_no_vertex() -> bool {
++    static MEASURE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *MEASURE.get_or_init(|| std::env::var_os("ZAKURO_MEASURE_NO_VERTEX").is_some_and(|value| value != "0"))
++}
++
++/// C3: ZAKURO_PIPELINE_STATS=1 logs what translation and pipeline compilation cost,
++/// on the draw path and on the compiler threads, and how many draws fall back while
++/// a pipeline is not ready. Diagnostic only, no behaviour change.
++#[cfg(feature = "vulkan")]
++fn pipeline_stats() -> bool {
++    static STATS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *STATS.get_or_init(|| std::env::var_os("ZAKURO_PIPELINE_STATS").is_some_and(|value| value != "0"))
++}
++
++/// C3: ZAKURO_PRECREATE_PIPELINES=1 makes the whole generic pipeline set during startup,
++/// hidden behind the app's Starting screen, instead of on the draws that first need them (A).
++#[cfg(feature = "vulkan")]
++fn precreate_pipelines() -> bool {
++    static PRECREATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *PRECREATE.get_or_init(|| std::env::var_os("ZAKURO_PRECREATE_PIPELINES").is_some_and(|value| value != "0"))
++}
++
++/// C3: ZAKURO_NO_INLINE_COMPILE=1 never compiles a pipeline on the draw path (B): a
++/// draw whose pipeline is not ready goes thru a generic one precreated at startup,
++/// while the compiler makes its own on a thread.
++#[cfg(feature = "vulkan")]
++fn no_inline_compile() -> bool {
++    static NO_INLINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *NO_INLINE.get_or_init(|| std::env::var_os("ZAKURO_NO_INLINE_COMPILE").is_some_and(|value| value != "0"))
++}
++
++/// what the C6 stage 1 probe saw, and why a draw could not use vertex attributes
++#[cfg(feature = "vulkan")]
++struct VertexFetchProbe {
++    draws: u64,
++    feasible: u64,
++    decoded: u64,
++    /// no field, bad type or count, array out of range, stride, offset, two strides,
++    /// bindings, other
++    reasons: [u64; 8],
++    max_registers: u32,
++    max_arrays: u32,
++    vertices: u64,
++    triangles: u64,
++    layouts: std::collections::HashSet<u64>,
++}
++
++#[cfg(feature = "vulkan")]
++impl VertexFetchProbe {
++    fn new() -> Self {
++        Self {
++            draws: 0,
++            feasible: 0,
++            decoded: 0,
++            reasons: [0; 8],
++            max_registers: 0,
++            max_arrays: 0,
++            vertices: 0,
++            triangles: 0,
++            layouts: std::collections::HashSet::new(),
++        }
++    }
++}
++
++#[cfg(feature = "vulkan")]
++static VERTEX_FETCH_PROBE: std::sync::Mutex<Option<VertexFetchProbe>> = std::sync::Mutex::new(None);
++
++#[cfg(feature = "vulkan")]
++const VERTEX_FETCH_REASONS: [&str; 8] =
++    ["none", "type-count", "array", "stride", "offset", "two-strides", "bindings", "other"];
++
++/// counts a raw-array draw the C6 stage 2 patch could take over as vertex attributes
++#[cfg(feature = "vulkan")]
++fn probe_vertex_fetch(raw: &RawInputs, registers: &[usize], arrays: usize, vertices: usize, triangles: usize) {
++    if !hw_vertex_fetch() {
++        return;
++    }
++    let mut reason = 0usize;
++    let mut strides: [Option<u32>; 12] = [None; 12];
++    let mut feasible = registers.len() <= 16 && arrays <= 12;
++    if !feasible {
++        reason = 7;
++    }
++    for &register in registers {
++        let Some(field) = raw.fields[register] else { continue };
++        if field.ty > 3 || !(1..=4).contains(&field.count) {
++            (feasible, reason) = (false, 1);
++            break;
++        }
++        if field.array >= arrays {
++            (feasible, reason) = (false, 2);
++            break;
++        }
++        if field.stride % 4 != 0 || field.stride > 2048 {
++            (feasible, reason) = (false, 3);
++            break;
++        }
++        let size: u64 = match field.ty {
++            0 | 1 => 1,
++            2 => 2,
++            _ => 4,
++        };
++        if u64::from(field.offset) % size != 0 {
++            (feasible, reason) = (false, 4);
++            break;
++        }
++        if u64::from(field.offset) + u64::from(field.count) * size > u64::from(field.stride) {
++            (feasible, reason) = (false, 1);
++            break;
++        }
++        match strides[field.array] {
++            Some(stride) if stride != field.stride => {
++                (feasible, reason) = (false, 5);
++                break;
++            }
++            Some(_) => {}
++            None => strides[field.array] = Some(field.stride),
++        }
++    }
++    let mut guard = VERTEX_FETCH_PROBE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    let stats = guard.get_or_insert_with(VertexFetchProbe::new);
++    stats.draws += 1;
++    stats.feasible += u64::from(feasible);
++    stats.reasons[if feasible { 0 } else { reason.min(7) }] += 1;
++    stats.max_registers = stats.max_registers.max(registers.len() as u32);
++    stats.max_arrays = stats.max_arrays.max(arrays as u32);
++    stats.vertices += vertices as u64;
++    stats.triangles += triangles as u64;
++    let mut layout = 0u64;
++    for (slot, &register) in registers.iter().enumerate() {
++        if let Some(field) = raw.fields[register] {
++            layout = layout.wrapping_mul(31).wrapping_add(u64::from(field.ty) << 4 | u64::from(field.count) | (slot as u64) << 8);
++        }
++    }
++    stats.layouts.insert(layout);
++    if stats.draws == 1 || stats.draws % 256 == 0 {
++        let reasons: Vec<String> = VERTEX_FETCH_REASONS
++            .iter()
++            .zip(stats.reasons)
++            .filter(|(_, count)| *count > 0)
++            .map(|(name, count)| format!("{name} {count}"))
++            .collect();
++        log::info!(
++            "vertex fetch probe: {} raw draws, {} feasible, decoded {} (registers up to {}, arrays up to {}), {}",
++            stats.draws,
++            stats.feasible,
++            stats.decoded,
++            stats.max_registers,
++            stats.max_arrays,
++            reasons.join(", ")
++        );
++        log::info!(
++            "vertex fetch probe: {} vertices, {} triangles, {} attribute layouts so far",
++            stats.vertices,
++            stats.triangles,
++            stats.layouts.len()
++        );
++    }
++}
++
++/// counts a draw that already comes with CPU-decoded registers (the raw_inputs
++/// fallback), which the C6 stage 2 patch could also feed as R32G32B32A32 attributes
++#[cfg(feature = "vulkan")]
++fn probe_decoded_inputs(registers: usize) {
++    if !hw_vertex_fetch() {
++        return;
++    }
++    let mut guard = VERTEX_FETCH_PROBE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    let stats = guard.get_or_insert_with(VertexFetchProbe::new);
++    stats.decoded += 1;
++    stats.max_registers = stats.max_registers.max(registers as u32);
++}
++
++/// what C3 saw of translation and pipeline compilation
++#[cfg(feature = "vulkan")]
++struct PipelineStats {
++    inline_compiles: u64,
++    inline_ms: f64,
++    inline_max_ms: f64,
++    translations: u64,
++    translation_ms: f64,
++    translation_max_ms: f64,
++    compiles: u64,
++    compile_ms: f64,
++    compile_max_ms: f64,
++    fallback_pending: u64,
++    fallback_failed: u64,
++    interpreters: u64,
++    precreated: u64,
++    precreate_requested: u64,
++    precreate_ms: f64,
++    inline_avoided: u64,
++}
++
++#[cfg(feature = "vulkan")]
++impl PipelineStats {
++    const fn new() -> Self {
++        Self {
++            inline_compiles: 0,
++            inline_ms: 0.0,
++            inline_max_ms: 0.0,
++            translations: 0,
++            translation_ms: 0.0,
++            translation_max_ms: 0.0,
++            compiles: 0,
++            compile_ms: 0.0,
++            compile_max_ms: 0.0,
++            fallback_pending: 0,
++            fallback_failed: 0,
++            interpreters: 0,
++            precreated: 0,
++            precreate_requested: 0,
++            precreate_ms: 0.0,
++            inline_avoided: 0,
++        }
++    }
++}
++
++/// C3: the generic pipelines made during startup, and how long the whole pass took
++#[cfg(feature = "vulkan")]
++fn pipeline_precreated(made: usize, requested: usize, milliseconds: f64) {
++    with_pipeline_stats(|stats| {
++        stats.precreated = made as u64;
++        stats.precreate_requested = requested as u64;
++        stats.precreate_ms = milliseconds;
++    });
++}
++
++/// C3: a draw that would have compiled its pipeline on the path went thru a base instead
++#[cfg(feature = "vulkan")]
++fn pipeline_inline_avoided() {
++    with_pipeline_stats(|stats| stats.inline_avoided += 1);
++}
++
++#[cfg(feature = "vulkan")]
++static PIPELINE_STATS: std::sync::Mutex<Option<PipelineStats>> = std::sync::Mutex::new(None);
++
++#[cfg(feature = "vulkan")]
++fn with_pipeline_stats(update: impl FnOnce(&mut PipelineStats)) {
++    if !pipeline_stats() {
++        return;
++    }
++    let mut guard = PIPELINE_STATS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    let stats = guard.get_or_insert_with(PipelineStats::new);
++    update(stats);
++}
++
++/// a pipeline made on the draw path, the only way a draw stalls for the driver
++#[cfg(feature = "vulkan")]
++fn pipeline_inline(milliseconds: f64) {
++    with_pipeline_stats(|stats| {
++        stats.inline_compiles += 1;
++        stats.inline_ms += milliseconds;
++        stats.inline_max_ms = stats.inline_max_ms.max(milliseconds);
++        if milliseconds > 5.0 {
++            log::info!("pipeline stats: inline pipeline compile {milliseconds:.1} ms");
++        }
++    });
++}
++
++/// a translation or pipeline compiler job finished, on a compiler thread or in line
++#[cfg(feature = "vulkan")]
++fn pipeline_job(translated: bool, milliseconds: f64) {
++    with_pipeline_stats(|stats: &mut PipelineStats| {
++        if translated {
++            stats.translations += 1;
++            stats.translation_ms += milliseconds;
++            stats.translation_max_ms = stats.translation_max_ms.max(milliseconds);
++            if milliseconds > 25.0 {
++                log::info!("pipeline stats: program translation {milliseconds:.1} ms");
++            }
++        } else {
++            stats.compiles += 1;
++            stats.compile_ms += milliseconds;
++            stats.compile_max_ms = stats.compile_max_ms.max(milliseconds);
++            if milliseconds > 25.0 {
++                log::info!("pipeline stats: pipeline compile {milliseconds:.1} ms");
++            }
++        }
++    });
++}
++
++/// how a draw's vertex stage came out: translated, or interpreted while the
++/// translation runs, or interpreted for good
++#[cfg(feature = "vulkan")]
++fn pipeline_vertex_stage(translation: Translation) {
++    with_pipeline_stats(|stats| match translation {
++        Translation::Pending => stats.fallback_pending += 1,
++        Translation::Failed => stats.fallback_failed += 1,
++        Translation::Done(_) => {}
++    });
++}
++
++#[cfg(feature = "vulkan")]
++fn pipeline_interpreter() {
++    with_pipeline_stats(|stats| stats.interpreters += 1);
++}
++
++/// one summary every so many batches, so a device log shows the totals without
++/// waiting for the renderer to be dropped
++#[cfg(feature = "vulkan")]
++fn pipeline_stats_batch(batch: u64) {
++    if !pipeline_stats() || batch % 128 != 0 {
++        return;
++    }
++    let mut guard = PIPELINE_STATS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++    let Some(stats) = guard.as_mut() else { return };
++    log::info!(
++        "pipeline stats: {} translations ({:.1} ms, max {:.1}) {} compiles ({:.1} ms, max {:.1}) {} inline ({:.1} ms, max {:.1}) fallbacks pending {} failed {} interpreted draws {} precreated {} of {} ({:.1} ms) {} inline avoided",
++        stats.translations,
++        stats.translation_ms,
++        stats.translation_max_ms,
++        stats.compiles,
++        stats.compile_ms,
++        stats.compile_max_ms,
++        stats.inline_compiles,
++        stats.inline_ms,
++        stats.inline_max_ms,
++        stats.fallback_pending,
++        stats.fallback_failed,
++        stats.interpreters,
++        stats.precreated,
++        stats.precreate_requested,
++        stats.precreate_ms,
++        stats.inline_avoided
++    );
++}
++
+ fn vk_error(what: &'static str) -> impl Fn(vk::Result) -> String {
+     move |error| format!("could not {what}, {error}")
+ }
+@@ -784,6 +1419,9 @@ struct Capture {
+     batch: u64,
+     /// nothing changed the surface since
+     current: bool,
++    /// the surface's generation at the capture, so a capture of the same
++    /// batch that has not changed since can be skipped.
++    generation: u64,
+     /// a screen shows the surface, so each picture gets read out of the buffer as its batch finishes, b4 a later one fills it again
+     watched: bool,
+     /// the last pictures read out, and the batches that drew them
+@@ -802,9 +1440,15 @@ enum Work {
+     Copy,
+     Download,
+     Barrier,
++    /// turning a surface upright into the image the presenter draws from,
++    /// its time told apart from reading a picture back for the host.
++    Upright,
++    /// reading a surface's pixels back for the host, as a screen read or a
++    /// write-back of guest memory needs.
++    Readback,
+ }
+
+-const WORK_NAMES: [&str; 9] = ["other", "draw", "upload", "clear", "transfer", "capture", "copy", "download", "barrier"];
++const WORK_NAMES: [&str; 11] = super::GPU_WORK;
+
+ /// what the pipeline statistics count, in the order the results come
+ const STATISTICS: vk::QueryPipelineStatisticFlags = vk::QueryPipelineStatisticFlags::from_raw(
+@@ -818,25 +1462,291 @@ const TIMESTAMPS: u32 = 4096;
+ /// batches the times get added up over b4 they're logged
+ const TIMED_BATCHES: u32 = 600;
+
++/// the class a draw's time goes to before one changes it, see
++/// [`super::DRAW_CLASSES`].
++const NO_CLASS: u16 = u16::MAX;
++
++/// a timestamp's place: the kind of work the time after it goes to, the
++/// render pass whose work it is, an index into [`Timing::pass_detail`],
++/// u32::MAX outside a render pass, and the draw-state class it belongs to,
++/// [`NO_CLASS`] outside a draw.
++#[derive(Clone, Copy)]
++struct Mark {
++    work: Work,
++    pass: u32,
++    class: u16,
++}
++
++/// one render pass as it was recorded, for the per-pass report: the target it
++/// drew into, its size and depth, whether it drew into the target's twin,
++/// what needed the pass before it, and the milliseconds and draws it took.
++struct PassInstance {
++    addr: u32,
++    width: u32,
++    height: u32,
++    depth: bool,
++    twin: bool,
++    break_before: u8,
++    milliseconds: f64,
++    draws: u64,
++}
++
++/// one render target's cumulative share of the GPU's time, its passes and its
++/// draws, and what the last log line reported of them.
++struct PassTotal {
++    width: u32,
++    height: u32,
++    depth: bool,
++    milliseconds: f64,
++    passes: u64,
++    draws: u64,
++    logged: (f64, u64, u64),
++}
++
+ /// the GPU's time per kind of work, from timestamps written whenever the work changes kind, ZAKURO_GPU_TIMES=1 turns it on
+ struct Timing {
+     /// nanoseconds a tick of the GPU's clock lasts
+     period: f64,
+-    /// each command buffer's timestamps, and the work between them
+-    pools: HashMap<vk::CommandBuffer, (vk::QueryPool, Vec<Work>)>,
++    /// each command buffer's timestamps, and the work (and the render target
++    /// whose pass recorded it) between them.
++    pools: HashMap<vk::CommandBuffer, (vk::QueryPool, Vec<Mark>)>,
+     current: Work,
++    /// the render pass the work being recorded belongs to, an index into
++    /// pass_detail, u32::MAX outside a render pass.
++    current_pass: u32,
++    /// the render target that pass draws into, for counting its draws.
++    current_pass_addr: u32,
++    /// the render passes of the window, in recording order, each with its
++    /// milliseconds, draws and what ended the pass before it, for the
++    /// per-pass report.
++    pass_detail: Vec<PassInstance>,
++    /// render passes that ended this window, by what needed their drawings,
++    /// see [`super::BREAK_KINDS`].
++    pass_breaks: [u64; super::BREAK_KINDS.len()],
++    /// the pass breaks as of the last log line.
++    logged_breaks: [u64; super::BREAK_KINDS.len()],
++    /// how many times each kind of work started, cumulative.
++    work_ops: [u64; WORK_NAMES.len()],
++    /// the front-to-back sort's draws as of the last log line.
++    logged_sort: super::SortCounts,
+     /// milliseconds per kind of work
+     totals: [f64; WORK_NAMES.len()],
++    /// the totals as of the last log line, so each line reports its own
++    /// window.
++    logged: [f64; WORK_NAMES.len()],
+     batches: u32,
++    /// batches the GPU finished, cumulative.
++    all_batches: u64,
+     barriers: u64,
+     renderings: u64,
+     draws: u64,
++    /// the counters as of the last log line.
++    logged_counts: [u64; 3],
+     /// each command buffer's pipeline statistics, when the device keeps them, and the vertices,
+     /// primitives past clipping, fragments and compute invocations they added up to
+     statistics: Option<HashMap<vk::CommandBuffer, vk::QueryPool>>,
+     counts: [u64; 4],
++    /// the counts as of the last log line.
++    logged_shaded: [u64; 4],
+     /// ms the host waited for the GPU and how many times, for a batch to record the next in, then for what it needed done
+     waited: [(f64, u32); 2],
++    /// the waits as of the last log line.
++    logged_waited: [(f64, u32); 2],
++    /// each render target's cumulative GPU time, passes and draws.
++    passes: HashMap<u32, PassTotal>,
++    /// the draw-state class the draw being recorded belongs to, [`NO_CLASS`]
++    /// outside a draw, see [`super::DRAW_CLASSES`].
++    current_class: u16,
++    /// milliseconds the GPU spent in each draw-state class, cumulative.
++    draw_classes: [f64; super::DRAW_CLASSES],
++    /// draws and the pixels their triangles estimate to cover per class,
++    /// cumulative.
++    draw_class_draws: [u64; super::DRAW_CLASSES],
++    draw_class_pixels: [u64; super::DRAW_CLASSES],
++    /// the class totals as of the last log line, so each line reports its own
++    /// window.
++    logged_draw_classes: [f64; super::DRAW_CLASSES],
++    logged_draw_class_draws: [u64; super::DRAW_CLASSES],
++    logged_draw_class_pixels: [u64; super::DRAW_CLASSES],
++}
++
++/// whether clears are done as image clears where they can be, which writes
++/// the rows and nothing else: ZAKURO_FAST_CLEARS=1 (A/B, default off) turns
++/// it on.
++fn fast_clears() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_FAST_CLEARS").is_some_and(|value| value != "0"))
++}
++
++/// whether the barrier a render pass about to begin on other buffers waits
++/// for is narrower than a full one: ZAKURO_FAST_BARRIERS=1 (A/B, default off)
++/// turns it on.
++fn fast_barriers() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_FAST_BARRIERS").is_some_and(|value| value != "0"))
++}
++
++/// whether the opaque draws of a render pass are recorded front to back, the
++/// nearest first, so the GPU's early depth test drops the fragments hidden
++/// behind them: ZAKURO_SORT_OPAQUE=1 (A/B, default off) turns it on. Only
++/// draws whose whole state lets their order change are held back; everything
++/// else keeps the title's order and records what was held back in its place.
++fn sort_opaque() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_SORT_OPAQUE").is_some_and(|value| value != "0"))
++}
++
++/// whether a draw that would begin a render pass of its own because the
++/// guest bound no depth buffer keeps the pass already open on the same color
++/// buffer instead, drawing with the depth the pass has and no depth test or
++/// write: ZAKURO_MERGE_PASSES=1 (A/B, default off) turns it on. The picture
++/// is the same, there are fewer passes over the buffer.
++fn merge_passes() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_MERGE_PASSES").is_some_and(|value| value != "0"))
++}
++
++/// whether capturing a surface again for the same batch, with nothing having
++/// changed it since the last capture, is skipped: ZAKURO_DEDUPE_CAPTURE=1
++/// (A/B, default off) turns it on.
++fn dedupe_captures() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_DEDUPE_CAPTURE").is_some_and(|value| value != "0"))
++}
++
++/// whether every draw shades a flat color instead of running the title's
++/// combiners, texture fetches and lighting: ZAKURO_MEASURE_FLAT=1 (a
++/// measurement profile; the picture is wrong) turns it on, so the GPU time a
++/// scene costs with the fragment work removed can be told from what it adds.
++fn measure_flat() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_MEASURE_FLAT").is_some_and(|value| value != "0"))
++}
++
++/// whether every blending draw writes like the blend were off:
++/// ZAKURO_MEASURE_NOBLEND=1 (a measurement profile; the picture is wrong) turns
++/// it on, so the time blending and its read of the destination adds can be
++/// measured apart.
++fn measure_noblend() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_MEASURE_NOBLEND").is_some_and(|value| value != "0"))
++}
++
++/// whether draws whose state cannot change either buffer are skipped as a
++/// whole: ZAKURO_SAFE_SKIPS=1 (A/B, default off) turns it on. Such a draw
++/// writes nothing, blends to the destination it would read, or writes depth,
++/// stencil and color nothing; leaving it out draws the same picture.
++fn safe_skips() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("ZAKURO_SAFE_SKIPS").is_some_and(|value| value != "0"))
++}
++
 +/// the build of raster.frag draws run past the default one, from the
 +/// diagnostic switches: ZAKURO_FRAG_SPECIALIZE=1 (math-equivalent, the
 +/// lighting, fog and wrapping come in as constants), ZAKURO_MEASURE_TEXONLY=1
@@ -5458,20 +6750,69 @@ index 447e4a7..39582e2 100644
 +    [count, flags, config, fog_units]
 +}
 +
- /// why a render pass ended, in the order [`super::BREAK_KINDS`] has them.
- #[derive(Clone, Copy, PartialEq, Eq)]
- enum Break {
-@@ -1231,11 +1310,46 @@ struct PipelineKey {
++/// why a render pass ended, in the order [`super::BREAK_KINDS`] has them.
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Break {
++    Other,
++    Uploads,
++    Target,
++    Twin,
++    Clear,
++    Transfer,
++    Capture,
++    Copy,
++    Sync,
++}
++
++/// why an opaque draw was not held back to record front to back, in the order
++/// [`super::SORT_REASONS`] has them.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[repr(usize)]
++enum SortReason {
++    Off = 0,
++    Twins = 1,
++    NoPass = 2,
++    NoDepth = 3,
++    Compare = 4,
++    WriteOff = 5,
++    Blend = 6,
++    Logic = 7,
++    Stencil = 8,
++    GpuVertices = 9,
++    NoVertices = 10,
++    Sorted = 11,
++}
++
++/// the state of a draw that decides whether moving it among the pass's opaque
++/// draws leaves the picture the same, see Hardware::sort_key.
++#[derive(Clone, Copy)]
++struct SortState {
++    twins: bool,
++    in_pass: bool,
++    depth: bool,
++    compare: vk::CompareOp,
++    depth_write: bool,
++    blend: bool,
++    logic: bool,
++    stencil_writes: bool,
+ }
+
+ /// what the host waited for the GPU for
+@@ -1015,13 +1925,50 @@ struct PipelineKey {
+     mask: u32,
+     depth: bool,
      vertex: VertexStage,
++    /// where the vertex input state comes from, 0018's plumbing (the shader still decodes the arrays), see Hardware::fetch_layouts
++    fetch: Option<u16>,
      /// the fragment shader's specialization constants, what decides its shape, the combiners, the units, lighting, the alpha test, depth
      fragment: [u32; FRAGMENT_CONSTANTS],
 +    /// which build of raster.frag it runs, and, specialized, its constants.
 +    mode: FragmentMode,
  }
- 
+
  /// the fragment shader's specialization constants as raster.frag numbers them, the last one makes it the generic shader
  const FRAGMENT_CONSTANTS: usize = 30;
- 
+
 +/// the constants past those that the ZAKURO_FRAG_SPECIALIZE build reads: the
 +/// lights on, the lighting's switches, its configuration and the fog's and the
 +/// units' wrapping. As constants the driver compiles the light loop's shape,
@@ -5508,19 +6849,54 @@ index 447e4a7..39582e2 100644
  /// the generic fragment shader's specialization, it reads what the others have as constants from the draw's registers
  const GENERIC: [u32; FRAGMENT_CONSTANTS] = {
      let mut constants = [0; FRAGMENT_CONSTANTS];
-@@ -1283,7 +1397,7 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
+@@ -1069,7 +2016,7 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
                          fragment[25] = procedural;
                          fragment[26] = lighting;
                          fragment[28] = writes;
 -                        keys.push(PipelineKey { blend: None, logic_op: None, mask: 0xF, depth, vertex, fragment });
-+                        keys.push(PipelineKey { blend: None, logic_op: None, mask: 0xF, depth, vertex, fragment, mode: FragmentMode::Default });
++                        keys.push(PipelineKey { blend: None, logic_op: None, mask: 0xF, depth, vertex, fetch: None, fragment, mode: FragmentMode::Default });
                      }
                  }
              }
-@@ -1318,15 +1432,53 @@ fn blend_equation(config: u32) -> vk::ColorBlendEquationEXT {
+@@ -1078,6 +2025,34 @@ fn generic_keys(shades: bool) -> Vec<PipelineKey> {
+     keys
+ }
+
++/// the generic pipelines made during startup: A makes the whole set (every generic a
++/// draw can need when the blend state is dynamic), B its fallback bases, one per vertex
++/// stage kind and depth attachment
++fn precreate_key_set(shades: bool, all: bool) -> Vec<PipelineKey> {
++    if all {
++        return generic_keys(shades);
++    }
++    let vertices: &[VertexStage] = if shades { &[VertexStage::Interpreted, VertexStage::Placed] } else { &[VertexStage::Placed] };
++    let mut keys = Vec::new();
++    for &vertex in vertices {
++        for depth in [true, false] {
++            let mut fragment = GENERIC;
++            fragment[25] = 0;
++            fragment[26] = 0;
++            fragment[28] = 0;
++            keys.push(PipelineKey { blend: None, logic_op: None, mask: 0xF, depth, vertex, fetch: None, fragment, mode: FragmentMode::Default });
++        }
++    }
++    keys
++}
++
++/// the precreated base a draw w/o a pipeline of its own goes thru: the same vertex
++/// stage kind and depth attachment, so the render pass takes it
++fn fallback_base(bases: &[PipelineKey], key: &PipelineKey) -> Option<usize> {
++    let placed = matches!(key.vertex, VertexStage::Placed);
++    bases.iter().position(|base| matches!(base.vertex, VertexStage::Placed) == placed && base.depth == key.depth)
++}
++
+ /// what the PICA's blend function register asks for
+ fn blend_equation(config: u32) -> vk::ColorBlendEquationEXT {
+     let factor = |raw: u32| {
+@@ -1104,15 +2079,53 @@ fn blend_equation(config: u32) -> vk::ColorBlendEquationEXT {
          .dst_alpha_blend_factor(factor(config >> 28))
  }
- 
+
 -/// the build of raster.frag a pipeline runs, the one leaving depth to the rasterizer or the one working it out
 -fn fragment_module([plain, writing]: [vk::ShaderModule; 2], key: &PipelineKey) -> vk::ShaderModule {
 -    if key.fragment[28] & WRITES_DEPTH != 0 {
@@ -5567,7 +6943,7 @@ index 447e4a7..39582e2 100644
 +        ]
      }
  }
- 
+
 +/// the module a pipeline runs, of the build its key asks for and leaving depth
 +/// to the rasterizer or working it out.
 +fn fragment_module(fragments: &Fragments, key: &PipelineKey) -> vk::ShaderModule {
@@ -5577,7 +6953,31 @@ index 447e4a7..39582e2 100644
  /// what a draw's vertices go thru on the GPU
  #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
  enum VertexStage {
-@@ -1400,7 +1552,7 @@ impl Compiler {
+@@ -1125,7 +2138,7 @@ enum VertexStage {
+ }
+
+ /// a program translated, by its fingerprint, its entry point and where its outputs go, what the translation's made from
+-type ProgramKey = (u64, u32, [u32; SEMANTICS]);
++type ProgramKey = (u64, u32, [u32; SEMANTICS], bool, u64);
+
+ /// how far a program's translation got
+ #[derive(Debug, Clone, Copy, PartialEq)]
+@@ -1139,10 +2152,10 @@ enum Translation {
+
+ /// work for the compiler thread
+ enum Job {
+-    /// a program to translate
+-    Translate(ProgramKey, Arc<Program>),
+-    /// a pipeline to compile, w/ its vertex shader's module
+-    Compile(PipelineKey, vk::ShaderModule),
++    /// a program to translate, w/ the attribute inputs when the vertex fetch gives them
++    Translate(ProgramKey, Arc<Program>, Option<[u8; 16]>),
++    /// a pipeline to compile, w/ its vertex shader's module and the vertex input layout it binds
++    Compile(PipelineKey, vk::ShaderModule, Option<Arc<VertexFetchLayout>>),
+ }
+
+ /// what the compiler thread made of a job
+@@ -1186,7 +2199,7 @@ impl Compiler {
          cache: vk::PipelineCache,
          kept: Option<Arc<std::path::Path>>,
          layout: vk::PipelineLayout,
@@ -5586,7 +6986,7 @@ index 447e4a7..39582e2 100644
          dynamic: Dynamic,
          depth_format: vk::Format,
      ) -> Compiler {
-@@ -1484,7 +1636,7 @@ fn compile(
+@@ -1270,7 +2283,7 @@ fn compile(
      cache: vk::PipelineCache,
      kept: Option<&std::path::Path>,
      layout: vk::PipelineLayout,
@@ -5595,7 +6995,7 @@ index 447e4a7..39582e2 100644
      dynamic: Dynamic,
      depth_format: vk::Format,
  ) {
-@@ -1531,7 +1683,7 @@ fn work(
+@@ -1317,18 +2330,27 @@ fn work(
      device: &ash::Device,
      cache: vk::PipelineCache,
      layout: vk::PipelineLayout,
@@ -5604,16 +7004,85 @@ index 447e4a7..39582e2 100644
      dynamic: Dynamic,
      depth_format: vk::Format,
  ) -> Made {
-@@ -1560,7 +1712,7 @@ fn work(
+     let started = std::time::Instant::now();
+     match job {
+-        Job::Translate(key, program) => {
++        Job::Translate(key, program, attributes) => {
+             // a panic is a bug in the translation, the interpreter can cover for it
+-            let source = std::panic::catch_unwind(|| glsl::translate(&program, key.1, &key.2))
++            let source = std::panic::catch_unwind(|| glsl::translate(&program, key.1, &key.2, key.3, attributes))
+                 .unwrap_or_else(|_| Err("the translation panicked".to_owned()));
+             let made = source.and_then(|source| Ok((glsl::compile(&source)?, source)));
+             match &made {
++                Ok(_) if key.3 => log::info!(
++                    target: "zakuro_gpu::programs",
++                    "measure no vertex: program {:016X} translated with constant positions (measurement only)",
++                    key.0
++                ),
++                Ok(_) if attributes.is_some() => {
++                    #[cfg(feature = "vulkan")]
++                    vertex_fetch_attribute_program(key.0, attributes.map_or(0, |codes| codes.iter().filter(|code| **code != 0).count()));
++                }
+                 Ok(_) => log::debug!(
+                     target: "zakuro_gpu::programs",
+                     "translated program {:016X} from {} in {:.1} ms",
+@@ -1336,23 +2358,41 @@ fn work(
+                     key.1,
+                     started.elapsed().as_secs_f64() * 1000.0
+                 ),
+-                Err(error) => log::debug!(
+-                    target: "zakuro_gpu::programs",
+-                    "program {:016X} from {} stays interpreted, {error}",
+-                    key.0,
+-                    key.1
+-                ),
++                Err(error) => {
++                    #[cfg(feature = "vulkan")]
++                    if attributes.is_some() {
++                        vertex_fetch_attribute_failure(key.0);
++                    }
++                    log::debug!(
++                        target: "zakuro_gpu::programs",
++                        "program {:016X} from {} stays interpreted, {error}",
++                        key.0,
++                        key.1
++                    );
++                }
+             }
++            #[cfg(feature = "vulkan")]
++            pipeline_job(true, started.elapsed().as_secs_f64() * 1000.0);
              Made::Translated(key, made)
          }
-         Job::Compile(key, module) => {
+-        Job::Compile(key, module) => {
 -            let modules = [module, fragment_module(fragments, &key)];
+-            let made = compile_pipeline(device, cache, layout, modules, &key, vk::PipelineCreateFlags::empty(), dynamic, depth_format);
++        Job::Compile(key, module, fetch) => {
 +            let modules = [module, fragment_module(&fragments, &key)];
-             let made = compile_pipeline(device, cache, layout, modules, &key, vk::PipelineCreateFlags::empty(), dynamic, depth_format);
++            let made = compile_pipeline(device, cache, layout, modules, &key, fetch.as_deref(), vk::PipelineCreateFlags::empty(), dynamic, depth_format);
              log::debug!(
                  target: "zakuro_gpu::pipelines",
-@@ -1584,10 +1736,18 @@ fn compile_pipeline(
+                 "compiled a pipeline while drawing went on, in {:.1} ms",
+                 started.elapsed().as_secs_f64() * 1000.0
+             );
++            #[cfg(feature = "vulkan")]
++            pipeline_job(false, started.elapsed().as_secs_f64() * 1000.0);
++            if let (true, Err(error)) = (fetch.is_some(), &made) {
++                log::warn!("could not make a pipeline w/ vertex fetch, {error}, drawing w/ the shader's decode");
++                vertex_fetch_failure();
++                vertex_fetch_fallback();
++            }
++            if fetch.is_some() && made.is_ok() {
++                vertex_fetch_pipeline();
++            }
+             Made::Compiled(key, made)
+         }
+     }
+@@ -1366,14 +2406,23 @@ fn compile_pipeline(
+     layout: vk::PipelineLayout,
+     [vertex, fragment]: [vk::ShaderModule; 2],
+     key: &PipelineKey,
++    fetch: Option<&VertexFetchLayout>,
+     flags: vk::PipelineCreateFlags,
      dynamic: Dynamic,
      depth_format: vk::Format,
  ) -> Result<vk::Pipeline, String> {
@@ -5634,7 +7103,52 @@ index 447e4a7..39582e2 100644
      let specialization = vk::SpecializationInfo::default().map_entries(&entries).data(&constants);
      let stages = [
          vk::PipelineShaderStageCreateInfo::default()
-@@ -1723,8 +1883,8 @@ pub struct Hardware {
+@@ -1399,11 +2448,41 @@ fn compile_pipeline(
+                 .offset(location * 16)
+         })
+         .collect();
+-    // the shaded pipelines read their vertices out of a storage buffer
+-    let vertex_input = match key.vertex {
+-        VertexStage::Placed => vk::PipelineVertexInputStateCreateInfo::default()
++    // 0018: a draw's raw arrays as vertex bindings, one per array, w/ one attribute per
++    // input register; the shader still decodes the storage buffer until 0019
++    let mut fetch_bindings: Vec<vk::VertexInputBindingDescription> = Vec::new();
++    let mut fetch_attributes: Vec<vk::VertexInputAttributeDescription> = Vec::new();
++    if let Some(layout) = fetch {
++        for (array, binding) in layout.bindings.iter().enumerate() {
++            if let Some(binding) = binding {
++                fetch_bindings.push(
++                    vk::VertexInputBindingDescription::default()
++                        .binding(array as u32)
++                        .stride(binding.stride)
++                        .input_rate(vk::VertexInputRate::VERTEX),
++                );
++            }
++        }
++        for (register, attr) in layout.attrs.iter().enumerate() {
++            if let Some(attr) = attr {
++                fetch_attributes.push(
++                    vk::VertexInputAttributeDescription::default()
++                        .location(register as u32)
++                        .binding(attr.binding as u32)
++                        .format(attr.format)
++                        .offset(attr.offset),
++                );
++            }
++        }
++    }
++    // the shaded pipelines read their vertices out of a storage buffer, or fetch them
++    let vertex_input = match (key.vertex, fetch) {
++        (VertexStage::Placed, _) => vk::PipelineVertexInputStateCreateInfo::default()
+             .vertex_binding_descriptions(&bindings)
+             .vertex_attribute_descriptions(&attributes),
++        (_, Some(_)) => vk::PipelineVertexInputStateCreateInfo::default()
++            .vertex_binding_descriptions(&fetch_bindings)
++            .vertex_attribute_descriptions(&fetch_attributes),
+         _ => vk::PipelineVertexInputStateCreateInfo::default(),
+     };
+     let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+@@ -1509,8 +2588,8 @@ pub struct Hardware {
      set_layout: vk::DescriptorSetLayout,
      layout: vk::PipelineLayout,
      vertex_shader: vk::ShaderModule,
@@ -5645,20 +7159,68 @@ index 447e4a7..39582e2 100644
      shade_shader: vk::ShaderModule,
      /// do draws go to shade_shader
      shades: bool,
-@@ -1846,6 +2006,12 @@ pub struct Hardware {
-     /// the skip counters as of the last log line.
-     logged_safe_skips: u64,
-     logged_safe_skipped_pixels: u64,
+@@ -1518,6 +2597,10 @@ pub struct Hardware {
+     translates: bool,
+     /// what a surface's memory was read into last, the next read's buffer
+     scratch: Vec<u8>,
++    /// the vertex fetch layouts draws asked for, 0018's plumbing, the layout signature as the key
++    fetch_layouts: Vec<Arc<VertexFetchLayout>>,
++    /// keys whose fetch pipeline the driver turned down, drawing w/ a plain pipeline instead
++    fetch_fallbacks: QuickSet<PipelineKey>,
+     /// the programs seen and how far their translation got
+     translated: QuickMap<ProgramKey, Translation>,
+     /// the last draw's program and how far its translation got, the next draw mostly shares it till the compiler brings anything in
+@@ -1543,6 +2626,10 @@ pub struct Hardware {
+     pipelines: QuickMap<PipelineKey, vk::Pipeline>,
+     /// the last pipeline a draw found made for its own key, the next draw mostly shares it, a pipeline stays in the map for good
+     last_pipeline: Option<(PipelineKey, vk::Pipeline)>,
++    /// the generic pipelines made during startup (C3), the fallback for a draw whose own is not ready
++    base_keys: Vec<PipelineKey>,
++    /// is the startup precreate loop running, the no-inline guard off while it makes them
++    precreating: bool,
+     /// made the first time a display transfer runs here
+     transfer: Option<Compute>,
+     /// made the first time a texture gets read out of a depth buffer, w/ where the samples go on the way
+@@ -1613,6 +2700,38 @@ pub struct Hardware {
+     /// draws waiting to go into twins after the rendering they follow ends,
+     /// so each run of draws into the same buffers renders into their twins once instead of once a draw
+     twin_draws: Vec<Recorded>,
++    /// opaque draws held back to record front to back, the nearest first,
++    /// with the depth that orders them, see hold_back.
++    held_back: Vec<(Recorded, f32)>,
++    /// how the opaque front-to-back sort did (ZAKURO_SORT_OPAQUE=1), see
++    /// [`super::SortCounts`].
++    sort: super::SortCounts,
++    /// draws a pass kept that would have begun its own
++    /// (ZAKURO_MERGE_PASSES=1).
++    merged_draws: u64,
++    /// captures skipped as the surface still held the batch's picture
++    /// (ZAKURO_DEDUPE_CAPTURE=1).
++    captures_skipped: u64,
++    /// draws skipped as they could not change either buffer
++    /// (ZAKURO_SAFE_SKIPS=1), and the pixels they would have covered.
++    safe_skips: u64,
++    safe_skipped_pixels: u64,
++    /// the skip counters as of the last log line.
++    logged_safe_skips: u64,
++    logged_safe_skipped_pixels: u64,
 +    /// draws by the lights their fragment lighting has, 0 meaning off, by the
 +    /// fog and by the builds past the default one they ran, in
 +    /// [`super::FRAG_BUILDS`] order, cumulative.
 +    frag_lights: [u64; 9],
 +    frag_fog: u64,
 +    frag_builds: [u64; 4],
-     /// what needs the rendering's drawings, so the next end_rendering says
-     /// why the pass ended, see [`Break`].
-     pending_break: Break,
-@@ -1962,6 +2128,17 @@ impl Hardware {
++    /// what needs the rendering's drawings, so the next end_rendering says
++    /// why the pass ended, see [`Break`].
++    pending_break: Break,
++    /// why the last pass ended, which the next pass reports.
++    last_break: Break,
++    /// the last window's per-pass report, for the diagnostics export.
++    last_passes_line: String,
+     /// textures copied from twins, as copies has those from surfaces
+     twin_copies: QuickMap<DrawnTexture, Copied>,
+     /// the batch the draw a draw in between follows staged its vertices and indices in, and where, the one in between reads them too
+@@ -1722,6 +2841,17 @@ impl Hardware {
              let vertex_shader = module(VERTEX_SPIRV)?;
              let fragment_shader = module(FRAGMENT_SPIRV)?;
              let depth_fragment_shader = module(FRAGMENT_DEPTH_SPIRV)?;
@@ -5674,9 +7236,9 @@ index 447e4a7..39582e2 100644
 +                log::info!("fragment shader: the {:?} build", fragment_build());
 +            }
              let shade_shader = module(SHADE_SPIRV)?;
- 
+
              let unmade = || Buffer {
-@@ -1992,7 +2169,7 @@ impl Hardware {
+@@ -1752,7 +2882,7 @@ impl Hardware {
                  .create_pipeline_cache(&vk::PipelineCacheCreateInfo::default().initial_data(&saved), None)
                  .or_else(|_| device.create_pipeline_cache(&vk::PipelineCacheCreateInfo::default(), None))
                  .map_err(vk_error("create a pipeline cache"))?;
@@ -5685,7 +7247,7 @@ index 447e4a7..39582e2 100644
              let blend_state = dynamic.blend.then(|| ash::ext::extended_dynamic_state3::Device::new(&instance, &device));
              let logic_op_state = dynamic.logic_op.then(|| ash::ext::extended_dynamic_state2::Device::new(&instance, &device));
              let mut hardware = Hardware {
-@@ -2014,8 +2191,7 @@ impl Hardware {
+@@ -1774,8 +2904,7 @@ impl Hardware {
                  set_layout,
                  layout,
                  vertex_shader,
@@ -5695,57 +7257,785 @@ index 447e4a7..39582e2 100644
                  shade_shader,
                  // shading on the CPU instead, to tell the two apart
                  // an integrated GPU does worse at it than the CPU,
-@@ -2097,6 +2273,9 @@ impl Hardware {
-                 safe_skipped_pixels: 0,
-                 logged_safe_skips: 0,
-                 logged_safe_skipped_pixels: 0,
+@@ -1805,6 +2934,8 @@ impl Hardware {
+                 shading: Block::default(),
+                 pipelines: QuickMap::default(),
+                 last_pipeline: None,
++                base_keys: Vec::new(),
++                precreating: false,
+                 transfer: None,
+                 depth: None,
+                 upright: None,
+@@ -1849,6 +2980,20 @@ impl Hardware {
+                 pass: Pass::Real,
+                 twins: false,
+                 twin_draws: Vec::new(),
++                held_back: Vec::new(),
++                sort: super::SortCounts::default(),
++                merged_draws: 0,
++                captures_skipped: 0,
++                safe_skips: 0,
++                safe_skipped_pixels: 0,
++                logged_safe_skips: 0,
++                logged_safe_skipped_pixels: 0,
 +                frag_lights: [0; 9],
 +                frag_fog: 0,
 +                frag_builds: [0; 4],
-                 pending_break: Break::Other,
-                 last_break: Break::Other,
-                 last_passes_line: String::new(),
-@@ -2213,6 +2392,9 @@ impl Hardware {
-             draw_class_pixels: timing.draw_class_pixels,
-             safe_skips: self.safe_skips,
-             safe_skipped_pixels: self.safe_skipped_pixels,
++                pending_break: Break::Other,
++                last_break: Break::Other,
++                last_passes_line: String::new(),
+                 twin_copies: QuickMap::default(),
+                 twinned_inputs: None,
+                 batch: 0,
+@@ -1862,14 +3007,34 @@ impl Hardware {
+                         period: properties.limits.timestamp_period as f64,
+                         pools: HashMap::new(),
+                         current: Work::Other,
++                        current_pass: u32::MAX,
++                        current_pass_addr: u32::MAX,
++                        pass_detail: Vec::new(),
++                        pass_breaks: [0; super::BREAK_KINDS.len()],
++                        logged_breaks: [0; super::BREAK_KINDS.len()],
++                        work_ops: [0; WORK_NAMES.len()],
++                        logged_sort: super::SortCounts::default(),
+                         totals: [0.0; WORK_NAMES.len()],
++                        logged: [0.0; WORK_NAMES.len()],
+                         batches: 0,
++                        all_batches: 0,
+                         barriers: 0,
+                         renderings: 0,
+                         draws: 0,
++                        logged_counts: [0; 3],
+                         statistics: statistics.then(HashMap::new),
+                         counts: [0; 4],
++                        logged_shaded: [0; 4],
+                         waited: [(0.0, 0); 2],
++                        logged_waited: [(0.0, 0); 2],
++                        passes: HashMap::new(),
++                        current_class: NO_CLASS,
++                        draw_classes: [0.0; super::DRAW_CLASSES],
++                        draw_class_draws: [0; super::DRAW_CLASSES],
++                        draw_class_pixels: [0; super::DRAW_CLASSES],
++                        logged_draw_classes: [0.0; super::DRAW_CLASSES],
++                        logged_draw_class_draws: [0; super::DRAW_CLASSES],
++                        logged_draw_class_pixels: [0; super::DRAW_CLASSES],
+                     }),
+                 barriers: 0,
+                 unfenced: true,
+@@ -1877,6 +3042,8 @@ impl Hardware {
+                 draws: 0,
+                 pipeline_cache,
+                 kept_pipelines,
++                fetch_layouts: Vec::new(),
++                fetch_fallbacks: QuickSet::default(),
+             };
+             let ring_usage = vk::BufferUsageFlags::VERTEX_BUFFER
+                 | vk::BufferUsageFlags::INDEX_BUFFER
+@@ -1887,7 +3054,7 @@ impl Hardware {
+             for i in 0..hardware.free.len() {
+                 hardware.free[i].ring = hardware.buffer(RING_SIZE, ring_usage, false)?;
+             }
+-            hardware.heap = hardware.buffer(HEAP_SIZE, vk::BufferUsageFlags::STORAGE_BUFFER, false)?;
++            hardware.heap = hardware.buffer(HEAP_SIZE, vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::VERTEX_BUFFER, false)?;
+             hardware.begin()?;
+             hardware.blank = hardware.image(
+                 1,
+@@ -1896,13 +3063,58 @@ impl Hardware {
+                 vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+                 vk::ImageAspectFlags::COLOR,
+             )?;
+-            // the generic pipelines, while the title starts, a draw that needs one b4 it's made makes it itself, like b4
+-            if dynamic.blend && !hardware.waits {
++            // C3: the generic pipelines made during startup, hidden behind the app's Starting
++            // screen, instead of on the draw that first needs one; A makes the whole generic
++            // set, B its fallback bases (and B then never compiles on the draw path)
++            let precreate_all = precreate_pipelines();
++            let no_inline = no_inline_compile();
++            if precreate_all || no_inline {
++                let keys = precreate_key_set(hardware.shades, precreate_all);
++                let requested = keys.len();
++                let started = std::time::Instant::now();
++                let mut made = 0usize;
++                let mut failed = Vec::new();
++                hardware.precreating = true;
++                for key in keys {
++                    match hardware.pipeline(key) {
++                        Ok(_) => {
++                            made += 1;
++                            hardware.base_keys.push(key);
++                        }
++                        Err(error) => {
++                            log::warn!("could not precreate a generic pipeline, {error}");
++                            failed.push(key);
++                        }
++                    }
++                }
++                hardware.precreating = false;
++                let milliseconds = started.elapsed().as_secs_f64() * 1000.0;
++                log::info!(
++                    "pipelines: precreated {made} of {requested} generic pipelines in {milliseconds:.1} ms at startup (blend state dynamic: {}, no inline compiles: {no_inline})",
++                    dynamic.blend
++                );
++                pipeline_precreated(made, requested, milliseconds);
++                if no_inline {
++                    log::info!("pipeline compiles never inline: a draw that needs one goes thru the precreated generics while the compiler makes its own (ZAKURO_NO_INLINE_COMPILE=1)");
++                }
++                // what the driver turned down keeps the old path
++                for key in failed {
++                    let module = hardware.vertex_module(key.vertex);
++                    hardware.compiler.send_generic(Job::Compile(key, module, None));
++                }
++            } else if dynamic.blend && !hardware.waits {
++                // the generic pipelines, while the title starts, a draw that needs one b4 it's made makes it itself, like b4
+                 for key in generic_keys(hardware.shades) {
+                     let module = hardware.vertex_module(key.vertex);
+-                    hardware.compiler.send_generic(Job::Compile(key, module));
++                    hardware.compiler.send_generic(Job::Compile(key, module, None));
+                 }
+             }
++            if measure_no_vertex() {
++                log::info!("measure no vertex: vertex programs draw constant positions, the picture is wrong on purpose (ZAKURO_MEASURE_NO_VERTEX=1, measurement only)");
++            }
++            if hw_vertex_fetch() {
++                log::info!("hw vertex fetch: plumbing on, vertex arrays bound per draw, the shader still decodes them (ZAKURO_HW_VERTEX_FETCH=1)");
++            }
+             Ok(hardware)
+         }
+     }
+@@ -1912,6 +3124,71 @@ impl Hardware {
+         &self.name
+     }
+
++    /// the GPU's own timings, when they are being measured
++    /// (`ZAKURO_GPU_TIMES=1` on a queue that counts time): time per kind of
++    /// work, draws, render passes, barriers, the host's waits for the GPU and
++    /// what it shaded, cumulative since the renderer started. `None` when
++    /// they are off.
++    pub fn gpu_times(&self) -> Option<super::GpuTimes> {
++        let timing = self.timing.as_ref()?;
++        let [(room, rooms), (done, dones)] = timing.waited;
++        Some(super::GpuTimes {
++            batches: timing.all_batches,
++            milliseconds: timing.totals,
++            draws: timing.draws,
++            renderings: timing.renderings,
++            barriers: timing.barriers,
++            waited_room_ms: room,
++            waited_room_count: u64::from(rooms),
++            waited_done_ms: done,
++            waited_done_count: u64::from(dones),
++            shaded: timing.counts,
++            pipeline_statistics: timing.statistics.is_some(),
++            sort: self.sort,
++            merged_draws: self.merged_draws,
++            breaks: timing.pass_breaks,
++            work_ops: timing.work_ops,
++            captures_skipped: self.captures_skipped,
++            draw_class_ms: timing.draw_classes,
++            draw_class_draws: timing.draw_class_draws,
++            draw_class_pixels: timing.draw_class_pixels,
++            safe_skips: self.safe_skips,
++            safe_skipped_pixels: self.safe_skipped_pixels,
 +            frag_lights: self.frag_lights,
 +            frag_fog: self.frag_fog,
 +            frag_builds: self.frag_builds,
-         })
++        })
++    }
++
++    /// each render target's share of the GPU's own timings, the one that cost
++    /// most first, cumulative since the renderer started.
++    pub fn gpu_passes(&self) -> Vec<super::PassTimes> {
++        let Some(timing) = self.timing.as_ref() else { return Vec::new() };
++        let mut passes: Vec<super::PassTimes> = timing
++            .passes
++            .iter()
++            .map(|(&addr, pass)| super::PassTimes {
++                addr,
++                width: pass.width,
++                height: pass.height,
++                depth: pass.depth,
++                milliseconds: pass.milliseconds,
++                passes: pass.passes,
++                draws: pass.draws,
++            })
++            .collect();
++        passes.sort_by(|a, b| b.milliseconds.total_cmp(&a.milliseconds));
++        passes
++    }
++
++    /// the last window's per-pass report (`ZAKURO_GPU_TIMES=1`): the render
++    /// target that cost most, its passes in recording order with each one's
++    /// GPU milliseconds, draws, depth and twin, what ended the pass before
++    /// it, and the window's pass breaks. Empty while the timings are off.
++    pub fn gpu_passes_line(&self) -> &str {
++        &self.last_passes_line
++    }
++
+     /// does it run vertex shaders
+     pub(crate) fn shades(&self) -> bool {
+         self.shades
+@@ -2123,6 +3400,8 @@ impl Hardware {
+             }
+         };
+         timing.current = Work::Other;
++        timing.current_pass = u32::MAX;
++        timing.current_class = NO_CLASS;
+         // safe bc we're recording, outside rendering
+         unsafe {
+             self.device.cmd_reset_query_pool(commands, pool, 0, TIMESTAMPS);
+@@ -2158,14 +3437,61 @@ impl Hardware {
+         if !self.recording || (timing.current == work && !ended) {
+             return;
+         }
++        // how many times each kind of work started, for the per-frame ops
++        // the diagnostics report
++        if timing.current != work {
++            timing.work_ops[work as usize] += 1;
++        }
+         if let Some((pool, marks)) = timing.pools.get_mut(&commands) {
+             if (marks.len() as u32) + 1 < TIMESTAMPS {
+                 // safe bc we're recording, the query was reset when the batch began
+                 unsafe { self.device.cmd_write_timestamp2(commands, vk::PipelineStageFlags2::ALL_COMMANDS, *pool, marks.len() as u32 + 1) };
+-                marks.push(timing.current);
++                marks.push(Mark { work: timing.current, pass: timing.current_pass, class: timing.current_class });
+             }
+         }
+         timing.current = work;
++        if work != Work::Draw {
++            timing.current_class = NO_CLASS;
++        }
++    }
++
++    /// stamps the end of the work before a render pass begins, or of the pass
++    /// just ended, so each pass's time goes to it, and sets the pass the work
++    /// after it goes to, u32::MAX outside one.
++    fn mark_pass(&mut self, pass: u32) {
++        let commands = self.commands;
++        let Some(timing) = &mut self.timing else { return };
++        if !self.recording || timing.current_pass == pass {
++            return;
++        }
++        if let Some((pool, marks)) = timing.pools.get_mut(&commands) {
++            if (marks.len() as u32) + 1 < TIMESTAMPS {
++                // SAFETY: recording, the query was reset when the batch began
++                unsafe { self.device.cmd_write_timestamp2(commands, vk::PipelineStageFlags2::ALL_COMMANDS, *pool, marks.len() as u32 + 1) };
++                marks.push(Mark { work: timing.current, pass: timing.current_pass, class: timing.current_class });
++            }
++        }
++        timing.current_pass = pass;
++        timing.current_class = NO_CLASS;
++    }
++
++    /// stamps the end of the draw-state class before, when a draw's state
++    /// gives it another, so each class's time is measured from the draw that
++    /// changes the state rather than with a timestamp on every draw.
++    fn mark_class(&mut self, class: u16) {
++        let commands = self.commands;
++        let Some(timing) = &mut self.timing else { return };
++        if !self.recording || timing.current_class == class || timing.current != Work::Draw {
++            return;
++        }
++        if let Some((pool, marks)) = timing.pools.get_mut(&commands) {
++            if (marks.len() as u32) + 1 < TIMESTAMPS {
++                // SAFETY: recording, the query was reset when the batch began
++                unsafe { self.device.cmd_write_timestamp2(commands, vk::PipelineStageFlags2::ALL_COMMANDS, *pool, marks.len() as u32 + 1) };
++                marks.push(Mark { work: timing.current, pass: timing.current_pass, class: timing.current_class });
++            }
++        }
++        timing.current_class = class;
      }
- 
-@@ -3699,7 +3881,7 @@ impl Hardware {
+
+     /// adds up a finished batch's times and logs them every so many
+@@ -2183,8 +3509,22 @@ impl Hardware {
+                     .get_query_pool_results(*pool, 0, &mut stamps, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)
+                     .map_err(vk_error("read timestamps"))?;
+             }
+-            for (i, &work) in marks.iter().enumerate() {
+-                timing.totals[work as usize] += stamps[i + 1].wrapping_sub(stamps[i]) as f64 * timing.period / 1e6;
++            for (i, mark) in marks.iter().enumerate() {
++                let milliseconds = stamps[i + 1].wrapping_sub(stamps[i]) as f64 * timing.period / 1e6;
++                timing.totals[mark.work as usize] += milliseconds;
++                // each pass's time, and the target's, by the pass the work
++                // was recorded in rather than the target alone
++                if let Some(pass) = timing.pass_detail.get_mut(mark.pass as usize) {
++                    pass.milliseconds += milliseconds;
++                    if let Some(total) = timing.passes.get_mut(&pass.addr) {
++                        total.milliseconds += milliseconds;
++                    }
++                }
++                // the draw-state class the work was recorded in, when it was
++                // a draw; the classes are what a frame's draws cost apart
++                if mark.work == Work::Draw && mark.class != NO_CLASS {
++                    timing.draw_classes[mark.class as usize] += milliseconds;
++                }
+             }
+             marks.clear();
+         }
+@@ -2204,17 +3544,31 @@ impl Hardware {
+         timing.renderings += renderings;
+         timing.draws += draws;
+         timing.batches += 1;
++        timing.all_batches += 1;
+         if timing.batches == TIMED_BATCHES {
+-            let total: f64 = timing.totals.iter().sum();
++            // the window since the last line; the totals keep adding up, so a
++            // host reading them per window (the iOS perf line) can subtract
++            // two readings at any time.
++            let mut window = [0.0f64; WORK_NAMES.len()];
++            for (delta, (total, logged)) in window.iter_mut().zip(timing.totals.iter().zip(timing.logged.iter_mut())) {
++                *delta = (*total - *logged).max(0.0);
++                *logged = *total;
++            }
++            let total: f64 = window.iter().sum();
+             let parts: Vec<String> = WORK_NAMES
+                 .iter()
+-                .zip(timing.totals)
++                .zip(window)
+                 .filter(|&(_, ms)| ms > 0.0)
+                 .map(|(name, ms)| format!("{name} {ms:.1}"))
+                 .collect();
+             let shaded = match timing.statistics {
+                 Some(_) => {
+-                    let millions = timing.counts.map(|count| count as f64 / 1e6);
++                    let mut counts = [0u64; 4];
++                    for (delta, (count, logged)) in counts.iter_mut().zip(timing.counts.iter().zip(timing.logged_shaded.iter_mut())) {
++                        *delta = count.saturating_sub(*logged);
++                        *logged = *count;
++                    }
++                    let millions = counts.map(|count| count as f64 / 1e6);
+                     format!(
+                         ", shaded {:.2}M vertices, {:.2}M primitives, {:.2}M fragments, {:.2}M compute",
+                         millions[0], millions[1], millions[2], millions[3]
+@@ -2222,23 +3576,180 @@ impl Hardware {
+                 }
+                 None => String::new(),
+             };
+-            let [(room, rooms), (done, dones)] = timing.waited;
++            let mut counters = [0u64; 3];
++            let counted = [timing.barriers, timing.renderings, timing.draws];
++            for (delta, (count, logged)) in counters.iter_mut().zip(counted.iter().zip(timing.logged_counts.iter_mut())) {
++                *delta = count.saturating_sub(*logged);
++                *logged = *count;
++            }
++            let [barriers, renderings, draws] = counters;
++            let mut waits = [(0.0f64, 0u32); 2];
++            for (delta, (now, logged)) in waits.iter_mut().zip(timing.waited.iter_mut().zip(timing.logged_waited.iter_mut())) {
++                let (milliseconds, times) = *now;
++                *delta = ((milliseconds - logged.0).max(0.0), times.saturating_sub(logged.1));
++                *logged = (milliseconds, times);
++            }
++            let [(room, rooms), (done, dones)] = waits;
++            // the render targets the window's time went to, the one that cost
++            // most first, so a title's passes can be told apart on the device
++            let mut pass_window: Vec<(u32, f64, u64, u64)> = Vec::with_capacity(timing.passes.len());
++            for (&addr, pass) in timing.passes.iter_mut() {
++                let (milliseconds, passes, draws) = (
++                    (pass.milliseconds - pass.logged.0).max(0.0),
++                    pass.passes.saturating_sub(pass.logged.1),
++                    pass.draws.saturating_sub(pass.logged.2),
++                );
++                pass.logged = (pass.milliseconds, pass.passes, pass.draws);
++                if milliseconds > 0.0 {
++                    pass_window.push((addr, milliseconds, passes, draws));
++                }
++            }
++            pass_window.sort_by(|a, b| b.1.total_cmp(&a.1));
++            let reported: Vec<String> = pass_window
++                .iter()
++                .take(6)
++                .map(|&(addr, milliseconds, passes, draws)| {
++                    let pass = &timing.passes[&addr];
++                    format!(
++                        "0x{addr:08X} {}x{}{} {milliseconds:.1} ms ({passes} passes, {draws} draws)",
++                        pass.width,
++                        pass.height,
++                        if pass.depth { " + depth" } else { "" },
++                    )
++                })
++                .collect();
+             log::info!(
+                 target: "zakuro_gpu::times",
+-                "GPU over {TIMED_BATCHES} batches: {total:.1} ms, {}, {} barriers, {} render passes, {} draws{shaded}, \
++                "GPU over {TIMED_BATCHES} batches: {total:.1} ms, {}, {barriers} barriers, {renderings} render passes, {draws} draws{shaded}, \
+                  the host waited {room:.1} ms for room {rooms} times and {done:.1} ms for work done {dones} times",
+                 parts.join(", "),
+-                timing.barriers,
+-                timing.renderings,
+-                timing.draws
+             );
+-            timing.waited = [(0.0, 0); 2];
+-            timing.totals = [0.0; WORK_NAMES.len()];
++            if !reported.is_empty() {
++                log::info!(
++                    target: "zakuro_gpu::passes",
++                    "GPU render targets over {TIMED_BATCHES} batches: {}",
++                    reported.join(", "),
++                );
++            }
++            // the per-pass report: the target that cost most this window, its
++            // passes in recording order with each one's time, draws and what
++            // ended the pass before it, so a title's run of passes into one
++            // buffer can be told apart and merged
++            let mut line = String::new();
++            if let Some(&(addr, milliseconds, passes, draws)) = pass_window.first() {
++                let detail: Vec<&PassInstance> = timing.pass_detail.iter().filter(|pass| pass.addr == addr).collect();
++                let start = detail.len().saturating_sub(12);
++                let entries: Vec<String> = detail[start..]
++                    .iter()
++                    .enumerate()
++                    .map(|(i, pass)| {
++                        format!(
++                            "p{} {:.2}ms/{}d{}{} after {}",
++                            start + i,
++                            pass.milliseconds,
++                            pass.draws,
++                            if pass.depth { " +d" } else { "" },
++                            if pass.twin { " twin" } else { "" },
++                            super::BREAK_KINDS[pass.break_before as usize],
++                        )
++                    })
++                    .collect();
++                line = format!(
++                    "zk_passes: 0x{addr:08X} {}x{} {milliseconds:.1}ms/f ({passes} passes, {draws} draws), last {}: {}",
++                    timing.passes[&addr].width,
++                    timing.passes[&addr].height,
++                    entries.len(),
++                    entries.join(", "),
++                );
++            }
++            timing.pass_detail.clear();
++            let mut breaks = [0u64; super::BREAK_KINDS.len()];
++            for (delta, (count, logged)) in breaks.iter_mut().zip(timing.pass_breaks.iter().zip(timing.logged_breaks.iter_mut())) {
++                *delta = count.saturating_sub(*logged);
++                *logged = *count;
++            }
++            let breaks_text: Vec<String> = super::BREAK_KINDS
++                .iter()
++                .zip(breaks)
++                .filter(|&(_, count)| count > 0)
++                .map(|(name, count)| format!("{name} {count}"))
++                .collect();
++            if !breaks_text.is_empty() {
++                if line.is_empty() {
++                    line = format!("zk_passes: no render target this window, pass breaks {}", breaks_text.join(", "));
++                } else {
++                    line.push_str(&format!(", pass breaks {}", breaks_text.join(", ")));
++                }
++            }
++            if !line.is_empty() {
++                log::info!(target: "zakuro_gpu::passes", "{line}");
++            }
++            self.last_passes_line = line;
++            // the sort's draws and reasons this window
++            let sort_window = self.sort.since(&timing.logged_sort);
++            timing.logged_sort = self.sort;
++            if sort_window.draws > 0 {
++                let reasons: Vec<String> = super::SORT_REASONS
++                    .iter()
++                    .zip(sort_window.reasons)
++                    .filter(|&(_, count)| count > 0)
++                    .map(|(name, count)| format!("{name} {count}"))
++                    .collect();
++                log::info!(
++                    target: "zakuro_gpu::sort",
++                    "opaque sort over {TIMED_BATCHES} batches: {} draws, {} held in {} runs, reasons: {}",
++                    sort_window.draws,
++                    sort_window.candidates,
++                    sort_window.runs,
++                    reasons.join(", "),
++                );
++            }
++            // the draw-state classes this window's GPU time went to, the one
++            // that cost most first, so a title's blended and opaque draws can
++            // be told apart on the device: the time the timestamps at class
++            // boundaries put there, the draws and the pixels they estimate to
++            // cover, and what the safe skips left out
++            let mut classes: Vec<(usize, f64, u64, u64)> = Vec::new();
++            for class in 0..super::DRAW_CLASSES {
++                let milliseconds = (timing.draw_classes[class] - timing.logged_draw_classes[class]).max(0.0);
++                let draws = timing.draw_class_draws[class].saturating_sub(timing.logged_draw_class_draws[class]);
++                let pixels = timing.draw_class_pixels[class].saturating_sub(timing.logged_draw_class_pixels[class]);
++                if draws > 0 || pixels > 0 {
++                    classes.push((class, milliseconds, draws, pixels));
++                }
++                timing.logged_draw_classes[class] = timing.draw_classes[class];
++                timing.logged_draw_class_draws[class] = timing.draw_class_draws[class];
++                timing.logged_draw_class_pixels[class] = timing.draw_class_pixels[class];
++            }
++            let skipped = self.safe_skips.saturating_sub(self.logged_safe_skips);
++            let skipped_pixels = self.safe_skipped_pixels.saturating_sub(self.logged_safe_skipped_pixels);
++            self.logged_safe_skips = self.safe_skips;
++            self.logged_safe_skipped_pixels = self.safe_skipped_pixels;
++            if !classes.is_empty() {
++                classes.sort_by(|a, b| b.1.total_cmp(&a.1));
++                let reported: Vec<String> = classes
++                    .iter()
++                    .take(10)
++                    .map(|&(class, milliseconds, draws, pixels)| {
++                        format!(
++                            "{} {milliseconds:.1}ms/{draws}d/{:.2}Mpx",
++                            super::draw_class_name(class),
++                            pixels as f64 / 1e6
++                        )
++                    })
++                    .collect();
++                let skips = if skipped > 0 {
++                    format!(", safe skips {skipped} ({:.2}Mpx)", skipped_pixels as f64 / 1e6)
++                } else {
++                    String::new()
++                };
++                log::info!(
++                    target: "zakuro_gpu::draws",
++                    "GPU draw classes over {TIMED_BATCHES} batches: {}{skips}",
++                    reported.join(", "),
++                );
++            }
+             timing.batches = 0;
+-            timing.barriers = 0;
+-            timing.renderings = 0;
+-            timing.draws = 0;
+-            timing.counts = [0; 4];
+         }
+         Ok(())
+     }
+@@ -2264,9 +3775,54 @@ impl Hardware {
+         }
+     }
+
++    /// the barrier a render pass about to begin on other buffers waits for,
++    /// narrower than a full one: what the pass before wrote is made visible to
++    /// the attachment reads and writes of this one and to the draws that
++    /// sample it, which is all that can depend on it.
++    /// `ZAKURO_FAST_BARRIERS=1` (A/B, default off) makes draw() call it.
++    fn barrier_rendering(&mut self) {
++        if !std::mem::take(&mut self.unfenced) {
++            return;
++        }
++        let barrier = [vk::MemoryBarrier2::default()
++            .src_stage_mask(
++                vk::PipelineStageFlags2::ALL_TRANSFER
++                    | vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT
++                    | vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS
++                    | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS,
++            )
++            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
++            .dst_stage_mask(
++                vk::PipelineStageFlags2::ALL_TRANSFER
++                    | vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT
++                    | vk::PipelineStageFlags2::EARLY_FRAGMENT_TESTS
++                    | vk::PipelineStageFlags2::LATE_FRAGMENT_TESTS
++                    | vk::PipelineStageFlags2::FRAGMENT_SHADER,
++            )
++            .dst_access_mask(vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE)];
++        self.barriers += 1;
++        // what it takes is timed on its own, then the work before goes on
++        let work = self.timing.as_ref().map(|timing| timing.current);
++        self.mark(Work::Barrier, false);
++        // SAFETY: recording is on whenever this is called
++        unsafe { self.device.cmd_pipeline_barrier2(self.commands, &vk::DependencyInfo::default().memory_barriers(&barrier)) };
++        if let Some(work) = work {
++            self.mark(work, false);
++        }
++    }
++
+     /// ends the rendering and draws what waits to go into twins, b4 anything else reads or writes them
+     fn end_rendering(&mut self) {
++        let why = self.pending_break;
++        self.pending_break = Break::Other;
++        // what was held back to record front to back goes first, in this pass
++        self.flush_held_back();
++        self.mark_pass(u32::MAX);
+         if self.rendering.take().is_some() {
++            self.last_break = why;
++            if let Some(timing) = &mut self.timing {
++                timing.pass_breaks[why as usize] += 1;
++            }
+             // safe bc rendering was begun in this command buffer
+             unsafe { self.device.cmd_end_rendering(self.commands) };
+         }
+@@ -2362,6 +3918,7 @@ impl Hardware {
+     /// clears rows of memory of a surface to one pixel, on the GPU
+     fn clear_rows(&mut self, index: usize, rows: (u32, u32), pixel: &[u8]) -> Result<(), String> {
+         self.begin()?;
++        self.pending_break = Break::Clear;
+         self.mark(Work::Clear, false);
+         self.end_rendering();
+         self.barrier();
+@@ -2376,6 +3933,11 @@ impl Hardware {
+
+     /// records clearing rows of a surface's image or its twin's
+     fn clear_rows_of(&mut self, index: usize, view: vk::ImageView, rows: (u32, u32), pixel: &[u8]) {
++        // an image clear writes the rows and nothing else: no render pass, no
++        // attachment load or store. ZAKURO_FAST_CLEARS=1 (A/B, default off).
++        if fast_clears() && self.fast_clear_image(index, rows, pixel) {
++            return;
++        }
+         let surface = &self.surfaces[index];
+         let (width, height, kind) = (surface.width, surface.height, surface.kind);
+         let scale = self.scale;
+@@ -2425,6 +3987,53 @@ impl Hardware {
+         }
+     }
+
++    /// clears whole rows of a surface with an image clear, which writes them
++    /// and nothing else: no render pass and no attachment load or store, the
++    /// way a render pass clear of the same rows would read and write the whole
++    /// surface. Only a clear of every row can be one, and a twin takes a
++    /// clear of its own, so those go the render pass way. False leaves the
++    /// clear to the render pass. `ZAKURO_FAST_CLEARS=1` (A/B).
++    fn fast_clear_image(&mut self, index: usize, rows: (u32, u32), pixel: &[u8]) -> bool {
++        let surface = &self.surfaces[index];
++        if surface.twinned || rows != (0, surface.height) {
++            return false;
++        }
++        let (kind, image) = (surface.kind, surface.image.image);
++        let range = [vk::ImageSubresourceRange::default()
++            .aspect_mask(match kind {
++                Kind::Color(_) => vk::ImageAspectFlags::COLOR,
++                Kind::Depth(_) => vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
++            })
++            .base_mip_level(0)
++            .level_count(1)
++            .base_array_layer(0)
++            .layer_count(1)];
++        // SAFETY: recording outside rendering, the surface's image in the
++        // general layout made to be rendered into and cleared, the whole of
++        // it written
++        unsafe {
++            match kind {
++                Kind::Color(format) => {
++                    let rgba = format.decode(pixel).map(|c| c as f32 / 255.0);
++                    let value = vk::ClearColorValue { float32: rgba };
++                    self.device
++                        .cmd_clear_color_image(self.commands, image, vk::ImageLayout::GENERAL, &value, &range);
++                }
++                Kind::Depth(sample) => {
++                    let (depth, stencil) = match sample {
++                        2 => (((u16::from_le_bytes([pixel[0], pixel[1]]) as u64 * 0xFF_FFFF + 0x7FFF) / 0xFFFF) as u32, 0),
++                        3 => (u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0]), 0),
++                        _ => (u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0]), pixel[3] as u32),
++                    };
++                    let value = vk::ClearDepthStencilValue { depth: float_depth(depth), stencil };
++                    self.device
++                        .cmd_clear_depth_stencil_image(self.commands, image, vk::ImageLayout::GENERAL, &value, &range);
++                }
++            }
++        }
++        true
++    }
++
+     /// the height of the tallest surface of a kind at an addr and width, at least height, the one a draw of that height goes into
+     fn taller(&self, addr: u32, kind: Kind, width: u32, height: u32) -> u32 {
+         self.surfaces
+@@ -3034,18 +4643,47 @@ impl Hardware {
          if let Some(&pipeline) = self.pipelines.get(&key) {
              return Ok(pipeline);
          }
 -        let modules = [self.vertex_module(key.vertex), fragment_module(self.fragment_modules(), &key)];
++        // C3 B: a draw whose pipeline is not made yet goes thru a base, the compiler
++        // makes its own on a thread meanwhile; no driver call happens on the draw path.
++        // C6 0019: the bases have no vertex input state, so the fetch pipelines (and
++        // their attribute shaders) keep the inline path instead of reading nothing.
++        if no_inline_compile() && !self.precreating && key.fetch.is_none() {
++            if let Some(base) = self.inline_base(key) {
++                if self.compiler.asked.insert(key) {
++                    let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
++                    self.hand(Job::Compile(key, self.vertex_module(key.vertex), fetch));
++                }
++                pipeline_inline_avoided();
++                return Ok(base);
++            }
++        }
 +        let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
++        let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
          let started = std::time::Instant::now();
-         let pipeline = compile_pipeline(
+-        let pipeline = compile_pipeline(
++        let made = compile_pipeline(
              &self.device,
-@@ -3723,7 +3905,7 @@ impl Hardware {
- 
+             self.pipeline_cache,
+             self.layout,
+             modules,
+             &key,
++            fetch.as_deref(),
+             vk::PipelineCreateFlags::empty(),
+             self.dynamic,
+             self.depth_format,
+-        )?;
++        );
++        if let Err(error) = &made {
++            if fetch.is_some() {
++                log::warn!("could not make a pipeline w/ vertex fetch, {error}, the draw falls back to the interpreter/generic");
++                vertex_fetch_failure();
++                vertex_fetch_fallback();
++            }
++        }
++        let pipeline = made?;
++        if fetch.is_some() {
++            vertex_fetch_pipeline();
++        }
++        #[cfg(feature = "vulkan")]
++        pipeline_inline(started.elapsed().as_secs_f64() * 1000.0);
+         log::debug!(
+             target: "zakuro_gpu::pipelines",
+             "compiled pipeline {} on the draw in {:.1} ms",
+@@ -3058,10 +4696,11 @@ impl Hardware {
+
      /// the pipeline for a key when the disk cache has it, made w/o compiling anything
      fn cached(&mut self, key: PipelineKey) -> Option<vk::Pipeline> {
 -        let modules = [self.vertex_module(key.vertex), fragment_module(self.fragment_modules(), &key)];
 +        let modules = [self.vertex_module(key.vertex), fragment_module(&self.fragment_modules(), &key)];
          let started = std::time::Instant::now();
          let flags = vk::PipelineCreateFlags::FAIL_ON_PIPELINE_COMPILE_REQUIRED;
-         let pipeline = compile_pipeline(&self.device, self.pipeline_cache, self.layout, modules, &key, flags, self.dynamic, self.depth_format).ok()?;
-@@ -3748,7 +3930,7 @@ impl Hardware {
+-        let pipeline = compile_pipeline(&self.device, self.pipeline_cache, self.layout, modules, &key, flags, self.dynamic, self.depth_format).ok()?;
++        let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
++        let pipeline = compile_pipeline(&self.device, self.pipeline_cache, self.layout, modules, &key, fetch.as_deref(), flags, self.dynamic, self.depth_format).ok()?;
+         log::debug!(
+             target: "zakuro_gpu::pipelines",
+             "took pipeline {} from the cache in {:.1} ms",
+@@ -3072,6 +4711,12 @@ impl Hardware {
+         Some(pipeline)
+     }
+
++    /// C3: the precreated generic pipeline a draw goes thru while its own is not made
++    fn inline_base(&self, key: PipelineKey) -> Option<vk::Pipeline> {
++        let at = fallback_base(&self.base_keys, &key)?;
++        self.pipelines.get(&self.base_keys[at]).copied()
++    }
++
+     /// the pipeline a draw goes thru
+     /// till the one made for its key is ready the compiler makes it,
+     /// and the draw goes thru one that draws the same,
+@@ -3083,7 +4728,7 @@ impl Hardware {
              VertexStage::Placed => VertexStage::Placed,
              _ => VertexStage::Interpreted,
          };
 -        let generic = PipelineKey { vertex, fragment: generic(&key.fragment), ..key };
-+        let generic = PipelineKey { vertex, fragment: generic(&key.fragment), mode: FragmentMode::Default, ..key };
++        let generic = PipelineKey { vertex, fragment: generic(&key.fragment), mode: FragmentMode::Default, fetch: None, ..key };
          if self.generic {
              return self.pipeline(generic);
          }
-@@ -3781,9 +3963,9 @@ impl Hardware {
+@@ -3101,14 +4746,15 @@ impl Hardware {
+                 return Ok(pipeline);
+             }
+             // made right here when waiting for it
+-            self.hand(Job::Compile(key, self.vertex_module(key.vertex)));
++            let fetch = key.fetch.and_then(|at| self.fetch_layouts.get(at as usize).cloned());
++            self.hand(Job::Compile(key, self.vertex_module(key.vertex), fetch));
+             if let Some(&pipeline) = self.pipelines.get(&key) {
+                 return Ok(pipeline);
+             }
+         }
+         // meanwhile, or for good when the driver turned it down
+         if let VertexStage::Translated(_) = key.vertex {
+-            let interpreted = PipelineKey { vertex: VertexStage::Interpreted, ..key };
++            let interpreted = PipelineKey { vertex: VertexStage::Interpreted, fetch: None, ..key };
+             if self.waits || self.pipelines.contains_key(&interpreted) {
+                 return self.pipeline(interpreted);
+             }
+@@ -3116,9 +4762,9 @@ impl Hardware {
          self.pipeline(generic)
      }
- 
+
 -    /// raster.frag leaving depth to the rasterizer, and working it out
 -    fn fragment_modules(&self) -> [vk::ShaderModule; 2] {
 -        [self.fragment_shader, self.depth_fragment_shader]
@@ -5753,10 +8043,297 @@ index 447e4a7..39582e2 100644
 +    fn fragment_modules(&self) -> Fragments {
 +        self.fragments
      }
- 
+
      /// the module a vertex stage runs
-@@ -4682,6 +4864,32 @@ impl Hardware {
-         fragment[26] = lighting_on as u32;
+@@ -3369,17 +5015,23 @@ impl Hardware {
+
+     /// the stage a draw's program runs in, and if it's still being translated
+     /// the first time it's seen the compiler starts translating it, and it's interpreted till that's done, and for good if it can't be
+-    fn vertex_stage(&mut self, shading: &Shading) -> (VertexStage, bool) {
++    fn vertex_stage(&mut self, shading: &Shading, fetch: Option<StagedFetch>) -> (VertexStage, bool) {
+         if !self.translates {
++            #[cfg(feature = "vulkan")]
++            pipeline_interpreter();
+             return (VertexStage::Interpreted, false);
+         }
+         let unit = shading.unit;
+-        let key = (unit.fingerprint(), unit.entry_point, shading.semantics);
++        let signature = fetch.map_or(0, |fetch| fetch.signature);
++        let attributes = fetch.and_then(|fetch| self.fetch_layouts.get(fetch.layout as usize).cloned()).map(|layout| attribute_codes(&layout));
++        let key = (unit.fingerprint(), unit.entry_point, shading.semantics, measure_no_vertex(), signature);
+         let translation = match self.last_translation {
+             Some((last, translation)) if last == key => translation,
+-            _ => self.translation(unit, key),
++            _ => self.translation(unit, key, attributes),
+         };
+         self.last_translation = Some((key, translation));
++        #[cfg(feature = "vulkan")]
++        pipeline_vertex_stage(translation);
+         match translation {
+             Translation::Pending => (VertexStage::Interpreted, true),
+             Translation::Failed => (VertexStage::Interpreted, false),
+@@ -3388,14 +5040,14 @@ impl Hardware {
+     }
+
+     /// how far a program's translation got, the compiler starting on it the first time the program is seen
+-    fn translation(&mut self, unit: &ShaderUnit, key: ProgramKey) -> Translation {
++    fn translation(&mut self, unit: &ShaderUnit, key: ProgramKey, attributes: Option<[u8; 16]>) -> Translation {
+         if let Some(&translation) = self.translated.get(&key) {
+             return translation;
+         }
+         match unit.prepared() {
+             Some(program) => {
+                 self.translated.insert(key, Translation::Pending);
+-                self.hand(Job::Translate(key, program));
++                self.hand(Job::Translate(key, program, attributes));
+             }
+             None => {
+                 self.translated.insert(key, Translation::Failed);
+@@ -3412,7 +5064,10 @@ impl Hardware {
+
+     /// has the compiler do a job, or does it here when waiting for it or when there's no compiler
+     fn hand(&mut self, job: Job) {
+-        let job = match self.waits {
++        // B: a pipeline compile never stalls the draw, it waits for a compiler thread even
++        // when the draw path otherwise waits for its work
++        let inline = self.waits && !(no_inline_compile() && matches!(job, Job::Compile(..)));
++        let job = match inline {
+             true => job,
+             false => match self.compiler.send(job) {
+                 Some(job) => job,
+@@ -3565,6 +5220,34 @@ impl Hardware {
+                 bytes
+             }
+         };
++
++        #[cfg(feature = "vulkan")]
++        match shading.inputs {
++            Inputs::Raw(raw) => probe_vertex_fetch(raw, registers, raw.arrays.len(), shading.primitives.count(), shading.primitives.triangles()),
++            Inputs::Decoded(_) => probe_decoded_inputs(registers.len()),
++        }
++        // 0018: the layout the pipeline's vertex input state and the draw's bindings come from
++        let fetch = match shading.inputs {
++            Inputs::Raw(raw) if hw_vertex_fetch() => match vertex_fetch_layout(raw, registers) {
++                Some(layout) => {
++                    let signature = layout.signature;
++                    let arrays = layout.used as u8;
++                    let attributes = layout.attrs.iter().filter(|attr| attr.is_some()).count();
++                    let bindings = layout.bindings.iter().filter(|binding| binding.is_some()).count();
++                    let at = match self.fetch_layouts.iter().position(|known| known.same(&layout)) {
++                        Some(at) => at,
++                        None => {
++                            self.fetch_layouts.push(Arc::new(layout));
++                            vertex_fetch_layout_made(attributes, bindings);
++                            self.fetch_layouts.len() - 1
++                        }
++                    };
++                    Some((at as u16, signature, arrays))
++                }
++                None => None,
++            },
++            _ => None,
++        };
+         // the arrays go in as slices, a flattened iterator has no length to reserve by and pushes a word at a time
+         let mut block = std::mem::take(&mut self.shading);
+         let words = &mut block.words;
+@@ -3605,7 +5288,8 @@ impl Hardware {
+         if let Some((batch, inputs, indices, were_kept)) = self.twinned_inputs.filter(|_| self.pass == Pass::Twin) {
+             if batch == self.batch && inputs.1 == input_bytes && indices.1 == index_bytes && were_kept == kept {
+                 let ranges = [(program, PROGRAM_BYTES), (uniforms, SHADING_SIZE), inputs, indices];
+-                return Ok(ShadingStaged { ranges, index_type, kept });
++                let fetch = fetch.map(|(layout, signature, arrays)| StagedFetch { layout, signature, arrays, starts });
++                return Ok(ShadingStaged { ranges, index_type, kept, fetch });
+             }
+         }
+
+@@ -3665,7 +5349,8 @@ impl Hardware {
+             self.twinned_inputs = Some((self.batch, (inputs, input_bytes), (indices, index_bytes), kept));
+         }
+         let ranges = [(program, PROGRAM_BYTES), (uniforms, SHADING_SIZE), (inputs, input_bytes), (indices, index_bytes)];
+-        Ok(ShadingStaged { ranges, index_type, kept })
++        let fetch = fetch.map(|(layout, signature, arrays)| StagedFetch { layout, signature, arrays, starts });
++        Ok(ShadingStaged { ranges, index_type, kept, fetch })
+     }
+
+     /// where the heap has each of a draw's arrays,
+@@ -3761,7 +5446,7 @@ impl Hardware {
+         };
+         let raise = (height - draw.height) as i32;
+         // a flush looking one of them up drops what the other had checked
+-        let (color, depth) = loop {
++        let (color, mut depth) = loop {
+             let size = (draw.width, height);
+             let color = self.surface_rows(memory, draw.target, size, Kind::Color(draw.format), true, Some(rows))?;
+             let depth = match draw.depth {
+@@ -3801,6 +5486,27 @@ impl Hardware {
+         let real = pass != Pass::Twin;
+         let twin = twinned && pass != Pass::Twinned;
+
++        // a draw the guest gives no depth buffer, into the color buffer a
++        // pass with depth is already drawing into, keeps that pass and draws
++        // with the depth attachment it has and no depth test or write: the
++        // picture is the same, and the pass does not end and begin again
++        // (ZAKURO_MERGE_PASSES=1), see the depth state forced off below
++        let mut merged = false;
++        if merge_passes() && real && depth.is_none() {
++            if let Some((open_color, Some(open_depth))) = self.rendering {
++                if open_color == color {
++                    depth = Some(open_depth);
++                    merged = true;
++                }
++            }
++        }
++
++        // a texture taken from a buffer this pass drew into has to see those
++        // draws: record what was held back first, or its copy would read what
++        // the buffer held before them
++        if draw.textures.iter().flatten().any(|bound| bound.drawn.is_some()) {
++            self.flush_held_back();
++        }
+         let mut views = [self.blank.view; 3];
+         let mut twin_views = [self.blank.view; 3];
+         let mut samplers = [vk::Sampler::null(); 3];
+@@ -3842,30 +5548,66 @@ impl Hardware {
+         let (width, height) = (draw.width as f32, draw.height as f32);
+         let depth_map = draw.depth_map;
+         self.collect();
+-        let (vertex_count, (vertex_offset, index_offset), shaded, (vertex, translating)) = match draw.geometry {
++        let (vertex_count, (vertex_offset, index_offset), shaded, (vertex, translating), fetch) = match draw.geometry {
+             Geometry::Placed { vertices, indices } => {
+                 let offsets = self.place(vertices, indices, (width, height), depth_map)?;
+-                (indices.len(), offsets, None, (VertexStage::Placed, false))
++                (indices.len(), offsets, None, (VertexStage::Placed, false), None)
+             }
+             Geometry::Shaded(shading) => {
+                 let staged = self.stage_shading(memory, shading, depth_map)?;
+-                (shading.primitives.count(), (0, 0), Some(staged), self.vertex_stage(shading))
++                let fetch = staged.fetch.map(|fetch| fetch.layout);
++                (shading.primitives.count(), (0, 0), Some(staged), self.vertex_stage(shading, staged.fetch), fetch)
+             }
+         };
++        // the vertex input state only goes w/ a translated shader; the interpreter fallback decodes the arrays itself
++        let fetch = match vertex {
++            VertexStage::Translated(_) => fetch,
++            _ => None,
++        };
+         let topology = match draw.geometry {
+             Geometry::Shaded(shading) => shading.primitives.topology(),
+             Geometry::Placed { .. } => vk::PrimitiveTopology::TRIANGLE_LIST,
+         };
+
+
+-        let r = draw.registers;
++        // the flat measurement profile draws every fragment as one color: a
++        // copy of the registers neutralizes the combiners, the texture units,
++        // the alpha test, the procedural texture, the fog and lighting, so the
++        // same shader does almost none of the fragment work the title asked
++        // for. measurement only, the picture is wrong
++        let flat = measure_flat();
++        let forced_registers;
++        let r: &[u32] = if flat {
++            let mut forced = draw.registers.to_vec();
++            for base in STAGE_REGISTERS {
++                forced[base..base + 5].fill(0);
++            }
++            forced[REG_UPDATE_BUFFER] = 0;
++            forced[REG_BUFFER_COLOR] = 0;
++            forced[REG_ALPHA_TEST] = 0;
++            forced[REG_TEXTURE_CONFIG] = 0;
++            for base in TEXTURE_UNIT_BASES {
++                forced[base] = 0;
++                forced[base + 2] = 0;
++            }
++            for register in proctex::REG_CONFIG..proctex::REG_CONFIG + 6 {
++                forced[register] = 0;
++            }
++            forced[fog::REG_COLOR] = 0;
++            forced_registers = forced;
++            &forced_registers[..]
++        } else {
++            draw.registers
++        };
++        // lighting off is what flat removes; the uniforms below say so
++        let lighting_on = draw.lighting.is_some() && !flat;
+         let mut block = std::mem::take(&mut self.uniforms);
+         let words = &mut block.words;
+         words.clear();
+         for base in STAGE_REGISTERS {
+             words.extend([r[base], r[base + 1], r[base + 2], r[base + 3], r[base + 4], 0, 0, 0]);
+         }
+-        let texture_config = (r[REG_TEXTURE_CONFIG] & !7) | enabled;
++        let texture_config = if flat { 0 } else { (r[REG_TEXTURE_CONFIG] & !7) | enabled };
+         words.extend([r[REG_UPDATE_BUFFER], r[REG_BUFFER_COLOR], r[REG_ALPHA_TEST], texture_config]);
+         for base in TEXTURE_UNIT_BASES {
+             words.extend([r[base + 2], r[base], 0, 0]);
+@@ -3882,10 +5624,10 @@ impl Hardware {
+             Geometry::Shaded(_) if [mapped.0, mapped.1].iter().all(|d| (0.0..=1.0).contains(d)) => (false, mapped),
+             Geometry::Shaded(_) => (true, (0.0, 1.0)),
+         };
+-        words.extend([depth_flags, draw.lighting.is_some() as u32, depth_map.scale.to_bits(), depth_map.offset.to_bits()]);
++        words.extend([depth_flags, lighting_on as u32, depth_map.scale.to_bits(), depth_map.offset.to_bits()]);
+         match draw.lighting {
+-            Some(lighting) => lighting.pack(words),
+-            None => words.resize(UNIFORM_WORDS - PROCTEX_WORDS - FOG_WORDS, 0),
++            Some(lighting) if lighting_on => lighting.pack(words),
++            _ => words.resize(UNIFORM_WORDS - PROCTEX_WORDS - FOG_WORDS, 0),
+         }
+         let procedural = [
+             proctex::REG_CONFIG,
+@@ -3910,12 +5652,24 @@ impl Hardware {
+         let depth_write = writable && mask & (1 << 12) != 0;
+         // the stencil's ops apply w/ its test's bit clear too, the test then always passing, see Stencil::read
+         let stencil_test = draw.depth.is_some_and(|(_, bytes)| bytes == 4) && super::Stencil::read(r, writable).is_some();
++        // a draw merged into a depth-buffered pass, see above, draws with no
++        // depth test, write or stencil: what it would do in a pass without
++        // the depth attachment
++        let (depth_test, depth_write, stencil_test) = if merged {
++            (false, false, false)
++        } else {
++            (depth_test, depth_write, stencil_test)
++        };
+         let stencil_compare = match r[REG_STENCIL_TEST] & 1 {
+             0 => r[REG_STENCIL_TEST] & !0x70 | 0x10,
+             _ => r[REG_STENCIL_TEST],
+         };
+         // only the bits compile_pipeline reads, so draws that differ elsewhere share a pipeline
+-        let blend = (r[REG_COLOR_OPERATION] & 0x100 != 0).then_some(r[REG_BLEND_FUNC] & 0xFFFF_0707);
++        let blend = if measure_noblend() {
++            None
++        } else {
++            (r[REG_COLOR_OPERATION] & 0x100 != 0).then_some(r[REG_BLEND_FUNC] & 0xFFFF_0707)
++        };
+         let mut logic_op = LogicOp::read(r);
+         let mut color_mask = color_mask;
+         if !self.logic_ops {
+@@ -3925,6 +5679,22 @@ impl Hardware {
+             }
+             logic_op = None;
+         }
++        // a draw that can change neither buffer is left out as a whole
++        // (ZAKURO_SAFE_SKIPS=1): no color writes, no depth writes and no
++        // stencil writes leave nothing to do, and a blend whose factors leave
++        // the destination as it is writes the same bytes back. Both draw the
++        // same picture without the draw; the count and the pixels it would
++        // have covered go to the diagnostics line.
++        if safe_skips() && logic_op.is_none() && !depth_write && !Self::stencil_writes(r, depth.is_some()) {
++            let writes_nothing = color_mask == 0;
++            let blends_away = color_mask != 0 && blend.is_some_and(Self::blend_leaves_destination);
++            if writes_nothing || blends_away {
++                let (_, pixels) = Self::draw_class_of(r, &draw.geometry, draw.width, draw.height, self.scale, color_mask, depth_write);
++                self.safe_skips += 1;
++                self.safe_skipped_pixels += pixels;
++                return Ok(());
++            }
++        }
+         // only the bits the shader reads, so draws that differ elsewhere share a pipeline
+         let mut fragment = [0u32; FRAGMENT_CONSTANTS];
+         for (i, base) in STAGE_REGISTERS.into_iter().enumerate() {
+@@ -3935,9 +5705,35 @@ impl Hardware {
+         }
+         fragment[24] = r[REG_UPDATE_BUFFER] & 0xFF00;
+         fragment[25] = texture_config & 0x2707;
+-        fragment[26] = draw.lighting.is_some() as u32;
++        fragment[26] = lighting_on as u32;
          fragment[27] = r[REG_ALPHA_TEST] & 0x71;
          fragment[28] = depth_flags | ((writes_depth as u32) * WRITES_DEPTH);
 +        // the build of raster.frag the draw runs, and the constants the
@@ -5788,15 +8365,480 @@ index 447e4a7..39582e2 100644
          // what stands in for a translated program's pipeline (the interpreter) has the program staged and bound anyway
          // what's dynamic gets set below instead of held by the pipeline
          let dynamic = self.dynamic;
-@@ -4692,6 +4900,7 @@ impl Hardware {
+@@ -3947,20 +5743,47 @@ impl Hardware {
+             mask: if dynamic.blend { 0xF } else { color_mask },
              depth: depth.is_some(),
              vertex,
++            fetch,
              fragment,
 +            mode,
          };
-         // the draw's state class, its time measured from the draw that changes
-         // it rather than with a stamp on every draw, and its estimated pixels
-@@ -6766,8 +6975,9 @@ impl Drop for Hardware {
++        // the draw's state class, its time measured from the draw that changes
++        // it rather than with a stamp on every draw, and its estimated pixels
++        let class = self.timing.as_ref().map(|_| {
++            Self::draw_class_of(r, &draw.geometry, draw.width, draw.height, self.scale, color_mask, depth_write)
++        });
+         let pipeline = self.pipeline_for(key, translating)?;
++        let fetch_bound = fetch.is_some() && self.pipelines.contains_key(&key) && !self.fetch_fallbacks.contains(&key);
++        let shaded = shaded.map(|mut staged| {
++            if !fetch_bound {
++                staged.fetch = None;
++            }
++            staged
++        });
+
+         self.mark(Work::Draw, false);
++        if let Some((class, pixels)) = class {
++            if let Some(timing) = &mut self.timing {
++                timing.draw_class_draws[class as usize] += 1;
++                timing.draw_class_pixels[class as usize] += pixels;
++            }
++            self.mark_class(class);
++        }
+         if self.uploads {
++            self.pending_break = Break::Uploads;
+             self.end_rendering();
+             self.barrier();
+             self.uploads = false;
+         }
+         if real {
+             if self.rendering != Some((color, depth)) {
++                self.pending_break = Break::Target;
+                 self.end_rendering();
+-                self.barrier();
++                if fast_barriers() {
++                    self.barrier_rendering();
++                } else {
++                    self.barrier();
++                }
+                 self.begin_rendering(color, depth);
+             }
+             if color_mask != 0 {
+@@ -4049,8 +5872,17 @@ impl Hardware {
+             count: vertex_count as u32,
+             topology,
+         };
++        if merged {
++            self.merged_draws += 1;
++        }
+         if real {
+-            self.record(&recorded);
++            // held back, the pass records it with the other opaque draws front
++            // to back; anything else keeps the title's order and records what
++            // was held back first, in its place
++            if !self.hold_back(&recorded, &draw.geometry, r) {
++                self.flush_held_back();
++                self.record(&recorded);
++            }
+         }
+         if twin {
+             self.twin_draws.push(Recorded { views: twin_views, ..recorded });
+@@ -4058,6 +5890,198 @@ impl Hardware {
+         Ok(())
+     }
+
++    /// whether to hold an opaque draw back to record it with the pass's other
++    /// opaque draws front to back, the nearest first, so the GPU's early depth
++    /// test drops the fragments hidden behind them; false records it now, and
++    /// records what was held back first, in its place. `ZAKURO_SORT_OPAQUE=1`
++    /// (A/B, default off) turns this on. A draw is safe to move when its state
++    /// makes the picture the same in any order: depth test LESS or LEQUAL with
++    /// depth writes on, no blending or logic op, and stencil operations that
++    /// do not change the buffer. Alpha test, colour masks and a stencil test
++    /// that only compares do not matter; everything else keeps the title's
++    /// order and its reason is counted, see [`SortReason`].
++    fn hold_back(&mut self, recorded: &Recorded, geometry: &Geometry<'_>, registers: &[u32]) -> bool {
++        if !sort_opaque() {
++            return false;
++        }
++        let state = SortState {
++            twins: self.twins,
++            in_pass: self.rendering.is_some(),
++            depth: recorded.depth.is_some(),
++            compare: recorded.depth_compare,
++            depth_write: recorded.depth_write,
++            blend: recorded.blend.is_some(),
++            logic: recorded.logic_op.is_some(),
++            stencil_writes: Self::stencil_writes(registers, recorded.depth.is_some()),
++        };
++        let placed = match geometry {
++            Geometry::Placed { vertices, .. } => Some(*vertices),
++            Geometry::Shaded(_) => None,
++        };
++        self.sort.draws += 1;
++        match Self::sort_key(state, placed) {
++            Ok(key) => {
++                self.sort.candidates += 1;
++                self.sort.reasons[SortReason::Sorted as usize] += 1;
++                self.held_back.push((*recorded, key));
++                true
++            }
++            Err(reason) => {
++                self.sort.reasons[reason as usize] += 1;
++                false
++            }
++        }
++    }
++
++    /// records the draws held back, front to back: the nearest first, so the
++    /// early depth test drops the fragments of what is behind it. Runs before
++    /// anything that needs the pass's drawings, and at the pass's end.
++    fn flush_held_back(&mut self) {
++        if self.held_back.is_empty() {
++            return;
++        }
++        let mut held = std::mem::take(&mut self.held_back);
++        if self.rendering.is_none() {
++            log::error!("{} draws were held back outside a rendering", held.len());
++            return;
++        }
++        if held.len() > 1 {
++            // stable, so draws at the same depth keep the title's order
++            held.sort_by(|a, b| b.1.total_cmp(&a.1));
++        }
++        self.sort.runs += 1;
++        for (recorded, _) in &held {
++            self.record(recorded);
++        }
++    }
++
++    /// a draw's front-to-back key when its state lets the pass record it in a
++    /// different order, and why not otherwise, see [`SortState`].
++    fn sort_key(state: SortState, placed: Option<&[super::Screen]>) -> Result<f32, SortReason> {
++        // frame interpolation draws the picture again in between, so the order
++        // the title drew in matters for what it interpolates
++        if state.twins {
++            return Err(SortReason::Twins);
++        }
++        if !state.in_pass {
++            return Err(SortReason::NoPass);
++        }
++        if !state.depth {
++            return Err(SortReason::NoDepth);
++        }
++        // with depth writes on, LESS and LEQUAL make the picture the same
++        // whatever the order (bar exact ties, which a stable sort keeps the
++        // title's order for); anything else (ALWAYS, GREATER, EQUAL, ...)
++        // makes the draw's place in the order matter
++        if !matches!(state.compare, vk::CompareOp::LESS | vk::CompareOp::LESS_OR_EQUAL) {
++            return Err(SortReason::Compare);
++        }
++        if !state.depth_write {
++            return Err(SortReason::WriteOff);
++        }
++        if state.blend {
++            return Err(SortReason::Blend);
++        }
++        if state.logic {
++            return Err(SortReason::Logic);
++        }
++        // stencil operations that change the buffer make the order matter; a
++        // test that only compares does not
++        if state.stencil_writes {
++            return Err(SortReason::Stencil);
++        }
++        // only the draws the CPU placed carry their depth; the GPU shades the
++        // others, so it is not known here
++        let Some(placed) = placed else {
++            return Err(SortReason::GpuVertices);
++        };
++        super::front_to_back_key(placed).ok_or(SortReason::NoVertices)
++    }
++
++    /// whether a draw's registers let its stencil operations change the
++    /// buffer, which makes its place in the draw order matter.
++    fn stencil_writes(registers: &[u32], depth: bool) -> bool {
++        depth
++            && registers[REG_DEPTH_STENCIL_WRITE] != 0
++            && (registers[REG_STENCIL_TEST] >> 8) & 0xFF != 0
++            && registers[REG_STENCIL_OP] & 0x777 != 0
++    }
++
++    /// whether a blend configuration leaves the destination as it is for every
++    /// fragment: both equations add, and the source factor is zero and the
++    /// destination one, so the result is the destination either way. A draw
++    /// whose blend does that writes the same bytes back.
++    fn blend_leaves_destination(config: u32) -> bool {
++        let factor = |raw: u32| raw & 0xF;
++        let equation = |raw: u32| if raw & 7 > 4 { 0 } else { raw & 7 };
++        equation(config) == 0
++            && equation(config >> 8) == 0
++            && factor(config >> 16) == 0
++            && factor(config >> 20) == 1
++            && factor(config >> 24) == 0
++            && factor(config >> 28) == 1
++    }
++
++    /// the draw-state class a draw's state and geometry give it, see
++    /// [`super::DRAW_CLASSES`], and the pixels its triangles estimate to
++    /// cover at the render scale. The blend kind, the alpha test, the enabled
++    /// texture units, what the draw may write and its coverage are each a
++    /// small bucket, so timestamps are written only where a class changes.
++    fn draw_class_of(
++        registers: &[u32],
++        geometry: &Geometry<'_>,
++        width: u32,
++        height: u32,
++        scale: u32,
++        color_mask: u32,
++        depth_write: bool,
++    ) -> (u16, u64) {
++        let blend = registers[REG_COLOR_OPERATION] & 0x100 != 0;
++        let config = registers[REG_BLEND_FUNC];
++        let factor = |raw: u32| raw & 0xF;
++        // the usual over reads the fragment's alpha, which is what makes a
++        // blended layer cost more than an opaque one
++        let alpha_blend = blend
++            && [factor(config >> 16), factor(config >> 20), factor(config >> 24), factor(config >> 28)]
++                .into_iter()
++                .any(|factor| matches!(factor, 6 | 7 | 14));
++        let blend_kind = if !blend {
++            0
++        } else if alpha_blend {
++            1
++        } else {
++            2
++        };
++        let alpha = usize::from(registers[REG_ALPHA_TEST] & 1 != 0);
++        let textures = (registers[REG_TEXTURE_CONFIG] & 7).count_ones() as usize;
++        let write = if color_mask == 0 {
++            3
++        } else if color_mask == 0xF {
++            if depth_write { 0 } else { 1 }
++        } else {
++            2
++        };
++        let (pixels, known) = match geometry {
++            Geometry::Placed { vertices, indices } => (super::estimated_pixels(vertices, indices) * u64::from(scale * scale), true),
++            Geometry::Shaded(_) => (0, false),
++        };
++        let coverage = if !known || width == 0 || height == 0 {
++            0
++        } else {
++            let full = f64::from(width) * f64::from(height) * f64::from(scale * scale);
++            let fraction = pixels as f64 / full;
++            if fraction < 0.0625 {
++                1
++            } else if fraction < 0.25 {
++                2
++            } else {
++                3
++            }
++        };
++        let class = super::draw_class_index(blend_kind, alpha, textures.min(3), write, coverage);
++        (class as u16, pixels)
++    }
++
+     /// records a draw inside the rendering into its buffers or their twins
+     fn record(&mut self, recorded: &Recorded) {
+         let r = recorded;
+@@ -4133,6 +6157,23 @@ impl Hardware {
+         // safe bc we're recording inside rendering, w/ everything the draw reads staged in the ring and every image in the general layout
+         unsafe {
+             let device = &self.device;
++            // 0018: the arrays a fetch pipeline binds; the shader still reads the storage buffer
++            if let Some(fetch) = r.shaded.and_then(|staged| staged.fetch) {
++                let staged = r.shaded.expect("the fetch came from the shaded inputs");
++                let (buffer, base) = match staged.kept {
++                    true => (self.heap.buffer, 0),
++                    false => (self.ring.buffer, staged.ranges[2].0),
++                };
++                let arrays = fetch.arrays as usize;
++                let mut buffers = [vk::Buffer::null(); 12];
++                let mut offsets = [0u64; 12];
++                for array in 0..arrays {
++                    buffers[array] = buffer;
++                    offsets[array] = base + u64::from(fetch.starts[array]);
++                }
++                device.cmd_bind_vertex_buffers(commands, 0, &buffers[..arrays], &offsets[..arrays]);
++                vertex_fetch_bound(arrays);
++            }
+             if last.pipeline != set.pipeline {
+                 device.cmd_bind_pipeline(commands, vk::PipelineBindPoint::GRAPHICS, r.pipeline);
+             }
+@@ -4189,6 +6230,15 @@ impl Hardware {
+                 self.push.cmd_push_descriptor_set(commands, vk::PipelineBindPoint::GRAPHICS, self.layout, 0, writes);
+             }
+             self.draws += 1;
++            if let Some(timing) = &mut self.timing {
++                let addr = timing.current_pass_addr;
++                if let Some(total) = timing.passes.get_mut(&addr) {
++                    total.draws += 1;
++                }
++                if let Some(pass) = timing.pass_detail.get_mut(timing.current_pass as usize) {
++                    pass.draws += 1;
++                }
++            }
+             match vertex_infos {
+                 Some(infos) => match r.shaded.and_then(|staged| staged.index_type) {
+                     Some(index_type) => {
+@@ -4214,6 +6264,41 @@ impl Hardware {
+
+     /// begins rendering into views the size of a color surface, its own image and its depth surface's or their twins
+     fn begin_rendering_into(&mut self, color: usize, color_view: vk::ImageView, depth_view: Option<vk::ImageView>) {
++        let (addr, width, height, twin) = {
++            let surface = &self.surfaces[color];
++            let twin = surface.twin.as_ref().is_some_and(|twin| twin.view == color_view);
++            (surface.addr, surface.width, surface.height, twin)
++        };
++        // the GPU's time goes to the pass this one starts: the stamp here
++        // ends the work before it, in the pass before
++        self.mark_pass(u32::MAX);
++        if let Some(timing) = &mut self.timing {
++            let id = timing.pass_detail.len() as u32;
++            timing.pass_detail.push(PassInstance {
++                addr,
++                width,
++                height,
++                depth: depth_view.is_some(),
++                twin,
++                break_before: self.last_break as u8,
++                milliseconds: 0.0,
++                draws: 0,
++            });
++            timing.current_pass = id;
++            timing.current_pass_addr = addr;
++            timing.current_class = NO_CLASS;
++            self.last_break = Break::Other;
++            let total = timing.passes.entry(addr).or_insert(PassTotal {
++                width,
++                height,
++                depth: depth_view.is_some(),
++                milliseconds: 0.0,
++                passes: 0,
++                draws: 0,
++                logged: (0.0, 0, 0),
++            });
++            total.passes += 1;
++        }
+         self.renderings += 1;
+         let surface = &self.surfaces[color];
+         let area = vk::Rect2D {
+@@ -4251,6 +6336,7 @@ impl Hardware {
+     pub(crate) fn forget(&mut self) {
+         // the heap starts over b4 the next draw
+         self.arrays.clear();
++        self.held_back.clear();
+         self.heap_used = HEAP_SIZE;
+         for surface in &mut self.surfaces {
+             surface.untwin();
+@@ -4398,7 +6484,11 @@ impl Hardware {
+         self.surfaces[target].changed();
+         self.surfaces[target].guard_writes(memory);
+         self.overdrawn(target, (0, self.surfaces[target].height), None);
+-        self.capture(target)?;
++        // a presenter sharing the device reads the screens' GPU images itself, so the host
++        // copy capture makes has no reader then (zk_read_screen reads guest memory instead)
++        if !self.direct || !skip_host_capture() {
++            self.capture(target)?;
++        }
+         // turned upright for showing at any scale, at the console's own too, that beats the CPU waiting for the GPU and decoding the buffer
+         self.capture_screen(target)?;
+         if twinned && self.direct {
+@@ -4525,6 +6615,7 @@ impl Hardware {
+
+     /// records the transfer shader going over size pixels, from one image to another, like the constants say
+     fn dispatch_transfer(&mut self, (source, target): (vk::ImageView, vk::ImageView), constants: [i32; 12], size: (u32, u32)) -> Result<(), String> {
++        self.pending_break = Break::Transfer;
+         self.mark(Work::Transfer, false);
+         let (layout, pipeline) = self.transfer_pipeline()?;
+         self.end_rendering();
+@@ -4638,6 +6729,7 @@ impl Hardware {
+     /// a texture reaching past the surface's last row has the rows past it as memory holds them,
+     /// a twin one gets copied from the surface's twin when it has one
+     fn copy_texture(&mut self, texture: &DrawnTexture, bound: &BoundTexture, twin: bool) -> Result<vk::ImageView, String> {
++        self.pending_break = Break::Copy;
+         self.mark(Work::Copy, false);
+         let (source, row) = self.texture_source(texture).ok_or("the buffer a texture was drawn into is gone")?;
+         let twin = twin && self.surfaces[source].twinned;
+@@ -4805,12 +6897,22 @@ impl Hardware {
+
+     /// records a copy of a surface for the host to read later
+     fn capture(&mut self, index: usize) -> Result<(), String> {
+-        self.mark(Work::Capture, false);
++        // asking again for the same batch, with nothing drawn since the last
++        // capture, is the same copy: ZAKURO_DEDUPE_CAPTURE=1 (A/B)
++        if dedupe_captures() {
++            let surface = &self.surfaces[index];
++            if surface.capture.as_ref().is_some_and(|capture| capture.current && capture.batch == self.batch && capture.generation == surface.generation) {
++                self.captures_skipped += 1;
++                return Ok(());
++            }
++        }
++        self.pending_break = Break::Capture;
++        self.mark(Work::Readback, false);
+         let (width, height) = (self.surfaces[index].width, self.surfaces[index].height);
+         let size = (width * height * 4) as u64;
+         if self.surfaces[index].capture.is_none() {
+             let buffer = self.buffer(size, vk::BufferUsageFlags::TRANSFER_DST, true)?;
+-            self.surfaces[index].capture = Some(Capture { buffer, batch: 0, current: false, watched: false, pictures: VecDeque::new() });
++            self.surfaces[index].capture = Some(Capture { buffer, batch: 0, current: false, generation: 0, watched: false, pictures: VecDeque::new() });
+         }
+         self.end_rendering();
+         self.barrier();
+@@ -4819,6 +6921,7 @@ impl Hardware {
+             self.barrier();
+         }
+         let batch = self.batch;
++        let generation = self.surfaces[index].generation;
+         let surface = &mut self.surfaces[index];
+         let source = surface.native.as_ref().unwrap_or(&surface.image).image;
+         let Some(capture) = surface.capture.as_mut() else { unreachable!("made above") };
+@@ -4837,6 +6940,7 @@ impl Hardware {
+             self.device.cmd_pipeline_barrier2(self.commands, &vk::DependencyInfo::default().memory_barriers(&to_host));
+         }
+         capture.batch = batch;
++        capture.generation = generation;
+         capture.current = true;
+         Ok(())
+     }
+@@ -4846,13 +6950,14 @@ impl Hardware {
+         if self.direct {
+             return self.upright_image(index, false);
+         }
+-        self.mark(Work::Capture, false);
++        self.pending_break = Break::Capture;
++        self.mark(Work::Readback, false);
+         // a row of the surface is a column of the screen
+         let (width, height) = (self.surfaces[index].height * self.scale, self.surfaces[index].width * self.scale);
+         let size = (width * height * 4) as u64;
+         if self.surfaces[index].screen.is_none() {
+             let buffer = self.buffer(size, vk::BufferUsageFlags::STORAGE_BUFFER, true)?;
+-            self.surfaces[index].screen = Some(Capture { buffer, batch: 0, current: false, watched: false, pictures: VecDeque::new() });
++            self.surfaces[index].screen = Some(Capture { buffer, batch: 0, current: false, generation: 0, watched: false, pictures: VecDeque::new() });
+         }
+         let (layout, pipeline) = self.upright_pipeline()?;
+         self.end_rendering();
+@@ -4897,7 +7002,8 @@ impl Hardware {
+     /// records a surface turned upright into the image a presenter sharing the device draws it from, or its twin into the twin's
+     /// the batch's first barrier waits for the presents submitted b4, which may still read the image
+     fn upright_image(&mut self, index: usize, twin: bool) -> Result<(), String> {
+-        self.mark(Work::Capture, false);
++        self.pending_break = Break::Capture;
++        self.mark(Work::Upright, false);
+         // a row of the surface is a column of the screen
+         let (width, height) = (self.surfaces[index].height * self.scale, self.surfaces[index].width * self.scale);
+         let made = match twin {
+@@ -5306,6 +7412,10 @@ impl Hardware {
+         self.uniforms.at = None;
+         self.shading.at = None;
+         self.batch += 1;
++        #[cfg(feature = "vulkan")]
++        pipeline_stats_batch(self.batch);
++        #[cfg(feature = "vulkan")]
++        vertex_fetch_stats_batch(self.batch);
+
+         // textures nobody drew w/ for a while go, long after the GPU last used them
+         let batch = self.batch;
+@@ -5445,6 +7555,7 @@ impl Hardware {
+     /// writes the given surfaces back to guest memory, from their captures when those still hold them,
+     /// otherwise running the batch and reading them back
+     fn write_back<M: GpuMemory>(&mut self, memory: &mut M, dirty: Vec<usize>) -> Result<(), String> {
++        self.pending_break = Break::Sync;
+         self.mark(Work::Download, false);
+         let (captured, others): (Vec<usize>, Vec<usize>) =
+             dirty.into_iter().partition(|&i| self.surfaces[i].captured().is_some());
+@@ -5741,8 +7852,9 @@ impl Drop for Hardware {
                  self.device.destroy_sampler(sampler, None);
              }
              self.device.destroy_shader_module(self.vertex_shader, None);
@@ -5808,19 +8850,105 @@ index 447e4a7..39582e2 100644
              self.device.destroy_shader_module(self.shade_shader, None);
              for &module in self.modules.values() {
                  self.device.destroy_shader_module(module, None);
-@@ -7213,7 +7423,7 @@ mod tests {
+@@ -6188,7 +8300,7 @@ mod tests {
              // is the draw lit
              fragment[26] &= 1;
              for vertex in [VertexStage::Placed, VertexStage::Interpreted] {
 -                let key = PipelineKey { blend: None, logic_op: None, mask: 0xF, depth: random() & 1 != 0, vertex, fragment };
-+                let key = PipelineKey { blend: None, logic_op: None, mask: 0xF, depth: random() & 1 != 0, vertex, fragment, mode: FragmentMode::Default };
++                let key = PipelineKey { blend: None, logic_op: None, mask: 0xF, depth: random() & 1 != 0, vertex, fetch: None, fragment, mode: FragmentMode::Default };
                  // like pipeline_for asks for it
                  assert!(made.contains(&PipelineKey { fragment: generic(&key.fragment), ..key }));
              }
-@@ -7383,4 +7593,21 @@ mod tests {
-         assert!(Hardware::stencil_writes(&registers, true), "replace writes");
-         assert!(!Hardware::stencil_writes(&registers, false), "no stencil buffer");
+@@ -6272,4 +8384,212 @@ mod tests {
+             assert_eq!(shader(depth), d24_from_float(depth), "{depth:e}");
+         }
      }
++
++    /// the front-to-back key is the nearest of a draw's vertices, and ordering
++    /// the draws by it records the ones nearer the viewer first.
++    #[test]
++    fn opaque_draws_are_ordered_by_their_nearest_vertex() {
++        use crate::raster::{front_to_back_key, Screen};
++        let vertex = |z: f32| Screen {
++            x: 0.0,
++            y: 0.0,
++            z,
++            inv_w: 1.0,
++            color_over_w: [0.0; 4],
++            texcoords_over_w: [[0.0; 2]; 3],
++            quaternion_over_w: [0.0; 4],
++            view_over_w: [0.0; 3],
++            texcoord0_w_over_w: 0.0,
++        };
++        assert_eq!(front_to_back_key(&[]), None);
++        assert_eq!(front_to_back_key(&[vertex(-0.9)]), Some(-0.9));
++        assert_eq!(front_to_back_key(&[vertex(-0.9), vertex(-0.2)]), Some(-0.2));
++        // the nearest first: a draw at -0.1 is recorded before one at -0.5
++        let mut draws = [(-0.8f32, 0u32), (-0.1, 1), (-0.5, 2)];
++        draws.sort_by(|a, b| b.0.total_cmp(&a.0));
++        assert_eq!(draws.map(|(_, at)| at), [1, 2, 0]);
++    }
++
++    /// a draw is held for the opaque sort only when its state makes the
++    /// picture the same in any order, and the reason it is not is one of
++    /// `zakuro_gpu::SORT_REASONS`, see [`SortState`].
++    #[test]
++    fn only_draws_whose_order_cannot_change_the_picture_are_sorted() {
++        use crate::raster::{front_to_back_key, Screen};
++        let vertex = |z: f32| Screen {
++            x: 0.0,
++            y: 0.0,
++            z,
++            inv_w: 1.0,
++            color_over_w: [0.0; 4],
++            texcoords_over_w: [[0.0; 2]; 3],
++            quaternion_over_w: [0.0; 4],
++            view_over_w: [0.0; 3],
++            texcoord0_w_over_w: 0.0,
++        };
++        let placed = [vertex(-0.9), vertex(-0.2)];
++        let open = SortState {
++            twins: false,
++            in_pass: true,
++            depth: true,
++            compare: vk::CompareOp::LESS_OR_EQUAL,
++            depth_write: true,
++            blend: false,
++            logic: false,
++            stencil_writes: false,
++        };
++        let key = Hardware::sort_key(open, Some(&placed)).expect("an opaque draw");
++        assert_eq!(Some(key), front_to_back_key(&placed));
++        let rejected = |state: SortState, placed: Option<&[Screen]>, reason: SortReason| {
++            assert_eq!(Hardware::sort_key(state, placed), Err(reason));
++        };
++        rejected(SortState { twins: true, ..open }, Some(&placed), SortReason::Twins);
++        rejected(SortState { in_pass: false, ..open }, Some(&placed), SortReason::NoPass);
++        rejected(SortState { depth: false, ..open }, Some(&placed), SortReason::NoDepth);
++        rejected(SortState { compare: vk::CompareOp::ALWAYS, ..open }, Some(&placed), SortReason::Compare);
++        rejected(SortState { compare: vk::CompareOp::GREATER, ..open }, Some(&placed), SortReason::Compare);
++        rejected(SortState { depth_write: false, ..open }, Some(&placed), SortReason::WriteOff);
++        rejected(SortState { blend: true, ..open }, Some(&placed), SortReason::Blend);
++        rejected(SortState { logic: true, ..open }, Some(&placed), SortReason::Logic);
++        rejected(SortState { stencil_writes: true, ..open }, Some(&placed), SortReason::Stencil);
++        rejected(open, None, SortReason::GpuVertices);
++        rejected(open, Some(&[]), SortReason::NoVertices);
++        // alpha test and partial colour masks used to be refused as well; they
++        // do not change what any order draws, so they are not in the state at
++        // all and the same draw is held
++        assert!(Hardware::sort_key(open, Some(&placed)).is_ok());
++        // the stencil's write mask and operations, not its test alone, make
++        // the order matter
++        let mut registers = vec![0u32; 0x200];
++        registers[REG_STENCIL_TEST] = 0x100;
++        assert!(!Hardware::stencil_writes(&registers, true), "no operation");
++        registers[REG_STENCIL_TEST] |= 1;
++        assert!(!Hardware::stencil_writes(&registers, true), "only compares");
++        registers[REG_DEPTH_STENCIL_WRITE] = 1;
++        registers[REG_STENCIL_OP] = 1;
++        assert!(Hardware::stencil_writes(&registers, true), "replace writes");
++        assert!(!Hardware::stencil_writes(&registers, false), "no stencil buffer");
++    }
 +
 +    /// the two fragment A/B switches together ask for the combined build, so a
 +    /// combo run really runs the specialization constants and the fast math on
@@ -5837,5 +8965,294 @@ index 447e4a7..39582e2 100644
 +        let spec = [7, 3, 1, 0];
 +        assert_ne!(FragmentMode::Specialized(spec), FragmentMode::SpecFast(spec));
 +        assert_eq!(crate::FRAG_BUILDS, ["fastmath", "texonly", "specialized", "specfast"]);
++    }
++
++    /// a draw's raw arrays become vertex bindings and attributes for the 0018 plumbing
++    #[test]
++    fn a_raw_draws_arrays_make_vertex_fetch_attributes() {
++        let mut raw = RawInputs::default();
++        raw.arrays = vec![(0x1000, 0x200), (0x2000, 0x100)];
++        raw.fields[0] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 3, count: 3 });
++        raw.fields[1] = Some(RawField { array: 1, stride: 8, offset: 2, ty: 2, count: 2 });
++        raw.fields[2] = Some(RawField { array: 0, stride: 12, offset: 8, ty: 1, count: 1 });
++        let layout = vertex_fetch_layout(&raw, &[0, 1, 2]).expect("the arrays fetch");
++        assert_eq!(layout.used, 2);
++        assert_eq!(layout.bindings[0].map(|b| b.stride), Some(12));
++        assert_eq!(layout.bindings[1].map(|b| b.stride), Some(8));
++        let attr = |register: usize| layout.attrs[register].expect("an attribute");
++        assert_eq!(attr(0).binding, 0);
++        assert_eq!(attr(0).format.as_raw(), vk::Format::R32G32B32_SFLOAT.as_raw());
++        assert_eq!(attr(0).offset, 0);
++        assert_eq!(attr(1).binding, 1);
++        assert_eq!(attr(1).format.as_raw(), vk::Format::R16G16_SINT.as_raw());
++        assert_eq!(attr(1).offset, 2);
++        assert_eq!(attr(2).binding, 0);
++        assert_eq!(attr(2).format.as_raw(), vk::Format::R8_UINT.as_raw());
++        assert_eq!(attr(2).offset, 8);
++        // the same registers, types and components give the same translation signature
++        let signature = layout.signature;
++        assert_eq!(Some(signature), vertex_fetch_layout(&raw, &[0, 1, 2]).map(|again| again.signature));
++        // different strides and offsets are the same shader layout but different inputs: the
++        // pipeline key keeps them apart by the layout id, the translation key by the signature
++        raw.fields[0] = Some(RawField { array: 0, stride: 16, offset: 0, ty: 3, count: 3 });
++        raw.fields[2] = Some(RawField { array: 0, stride: 16, offset: 8, ty: 1, count: 1 });
++        let changed = vertex_fetch_layout(&raw, &[0, 1, 2]).expect("the changed strides fetch too");
++        assert_eq!(signature, changed.signature);
++        assert_eq!(changed.bindings[0].map(|binding| binding.stride), Some(16));
++        let mut defaulted = RawInputs::default();
++        defaulted.arrays = vec![(0x1000, 0x200), (0x2000, 0x100)];
++        defaulted.fields[0] = Some(RawField { array: 0, stride: 16, offset: 0, ty: 3, count: 3 });
++        defaulted.fields[2] = Some(RawField { array: 0, stride: 16, offset: 8, ty: 1, count: 1 });
++        let with_default = vertex_fetch_layout(&defaulted, &[0, 1, 2]).expect("the read register w/o an array fetches the rest");
++        assert_ne!(signature, with_default.signature, "a register reading the defaults is another shader");
++    }
++
++    /// arrays the vertex fetch cannot take leave the shader decoding them
++    #[test]
++    fn a_raw_draw_w_bad_arrays_keeps_decoding() {
++        let mut raw = RawInputs::default();
++        raw.arrays = vec![(0x1000, 0x200)];
++        raw.fields[0] = Some(RawField { array: 0, stride: 10, offset: 0, ty: 3, count: 2 });
++        assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "stride not a multiple of 4");
++        raw.fields[0] = Some(RawField { array: 0, stride: 12, offset: 1, ty: 2, count: 1 });
++        assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "short attribute at an odd offset");
++        raw.fields[0] = Some(RawField { array: 1, stride: 12, offset: 0, ty: 3, count: 2 });
++        assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "array past the arrays");
++        raw.fields[0] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 4, count: 2 });
++        assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "unknown attribute type");
++        raw.fields[0] = Some(RawField { array: 0, stride: 12, offset: 8, ty: 3, count: 4 });
++        assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "attribute past the stride");
++        raw.fields[0] = None;
++        assert!(vertex_fetch_layout(&raw, &[0]).is_none(), "no attribute to fetch");
++    }
++
++    /// C6 0019: the layout's types and components become the attribute shader's input codes,
++    /// and a register only reading the defaults takes no attribute
++    #[test]
++    fn the_attribute_codes_follow_the_layouts_types_and_defaults() {
++        let mut raw = RawInputs::default();
++        raw.arrays = vec![(0x1000, 0x200)];
++        raw.fields[0] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 3, count: 3 });
++        raw.fields[1] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 2, count: 2 });
++        raw.fields[2] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 0, count: 1 });
++        raw.fields[3] = Some(RawField { array: 0, stride: 12, offset: 0, ty: 1, count: 4 });
++        let layout = vertex_fetch_layout(&raw, &[0, 1, 2, 3, 4]).expect("the arrays fetch");
++        let codes = attribute_codes(&layout);
++        assert_eq!(codes[0], glsl::attribute_code(3, 3));
++        assert_eq!(codes[1], glsl::attribute_code(2, 2));
++        assert_eq!(codes[2], glsl::attribute_code(0, 1));
++        assert_eq!(codes[3], glsl::attribute_code(1, 4));
++        assert_eq!(codes[4], 0, "a register w/ only the defaults takes no attribute");
++    }
++
++    /// C3: every generic a draw can need has a precreated base, and A's set is the generic set
++    #[test]
++    fn every_generic_key_has_a_precreated_base() {
++        for shades in [true, false] {
++            let bases = precreate_key_set(shades, false);
++            assert!(!bases.is_empty());
++            for key in generic_keys(shades) {
++                assert!(fallback_base(&bases, &key).is_some(), "no base for {key:?}");
++            }
++            assert_eq!(precreate_key_set(shades, true), generic_keys(shades));
++        }
++    }
++
++    /// C3: the base keeps the draw's vertex stage kind and depth attachment, so the render pass takes it
++    #[test]
++    fn a_draws_fallback_base_matches_its_vertex_stage_and_depth() {
++        for shades in [true, false] {
++            let bases = precreate_key_set(shades, false);
++            for key in generic_keys(shades) {
++                let at = fallback_base(&bases, &key).expect("a base");
++                let base = &bases[at];
++                assert_eq!(matches!(base.vertex, VertexStage::Placed), matches!(key.vertex, VertexStage::Placed));
++                assert_eq!(base.depth, key.depth);
++            }
++        }
++    }
+ }
+diff --git a/crates/zakuro-gpu/src/shader/glsl.rs b/crates/zakuro-gpu/src/shader/glsl.rs
+index 6323301..0274f53 100644
+--- a/crates/zakuro-gpu/src/shader/glsl.rs
++++ b/crates/zakuro-gpu/src/shader/glsl.rs
+@@ -44,7 +44,7 @@ impl ShaderUnit {
+     #[cfg(test)]
+     pub(crate) fn translate(&self, semantics: &[u32; SEMANTICS]) -> Result<String, String> {
+         let program = self.prepared().ok_or("the program was not prepared")?;
+-        translate(&program, self.entry_point, semantics)
++        translate(&program, self.entry_point, semantics, false, None)
+     }
+
+     /// the program as prepare decoded it, to translate it elsewhere
+@@ -53,16 +53,84 @@ impl ShaderUnit {
+     }
+ }
+
++/// the measurement variant's GLSL: every vertex at one clip position and the title's
++/// program not run, so the vertex stage and vertex fetch do no work worth measuring
++fn no_vertex_shader() -> String {
++    let mut out = String::with_capacity(HEADER.len() + 512);
++    out.push_str(HEADER);
++    out.push_str("void main() {\n");
++    out.push_str("    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);\n");
++    out.push_str("    out_color = vec4(1.0);\n");
++    out.push_str("    out_texcoords01 = vec4(0.0);\n");
++    out.push_str("    out_texcoord2 = vec2(0.0);\n");
++    out.push_str("    out_depth = 0.0;\n");
++    out.push_str("    out_quaternion = vec4(0.0);\n");
++    out.push_str("    out_view = vec4(0.0, 0.0, 0.0, 1.0);\n");
++    out.push_str("}\n");
++    out
++}
++
++/// one input register's attribute the vertex fetch can give: 0 for none, else the
++/// PICA type (signed byte, byte, signed short, float) times five plus its components
++pub(crate) type AttributeCodes = [u8; 16];
++
++pub(crate) fn attribute_code(ty: u32, count: u32) -> u8 {
++    (ty * 5 + count) as u8
++}
++
++fn attribute_parts(code: u8) -> Option<(u32, u32)> {
++    match code {
++        0 => None,
++        _ => Some((u32::from(code) / 5, u32::from(code) % 5)),
++    }
++}
++
++/// the declaration and the vec4 the title's program reads for one attribute, the input
++/// register's defaults filling the components its array does not give
++fn attribute_input(register: usize, code: u8) -> (String, String) {
++    let (ty, count) = attribute_parts(code).expect("an attribute code");
++    let (scalar, vector) = match ty {
++        0 | 2 => ("int", "ivec"),
++        1 => ("uint", "uvec"),
++        _ => ("float", "vec"),
++    };
++    let declaration = match count {
++        1 => format!("layout(location = {register}) in {scalar} attr_{register};"),
++        _ => format!("layout(location = {register}) in {vector}{count} attr_{register};"),
++    };
++    let component = |which: usize| {
++        // GLSL has no one component vectors
++        let value = match count {
++            1 => format!("attr_{register}"),
++            _ => format!("attr_{register}.{}", ['x', 'y', 'z', 'w'][which]),
++        };
++        match ty {
++            3 => value,
++            _ => format!("float({value})"),
++        }
++    };
++    let mut parts: Vec<String> = (0..count as usize).map(component).collect();
++    parts.extend((count as usize..4).map(|which| format!("defaults[{register}].{}", ['x', 'y', 'z', 'w'][which])));
++    let _ = scalar;
++    (declaration, format!("vec4({})", parts.join(", ")))
++}
++
+ /// a program from an entry point as a GLSL vertex shader w/ shade.vert's interface,
+ /// its outputs going where semantics says, the output register times four plus the component for each,
+ /// or MISSING or ZERO like hardware.rs has them
+-pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; SEMANTICS]) -> Result<String, String> {
++pub(crate) fn translate(program: &Program, entry_point: u32, semantics: &[u32; SEMANTICS], no_vertex: bool, attributes: Option<AttributeCodes>) -> Result<String, String> {
+     let translator = Translator::new(program, entry_point)?;
++    if no_vertex {
++        // a measurement variant: every vertex at the same clip position, the title's
++        // program not run and the triangles covering no pixels. the picture is wrong
++        // on purpose, the draw's cost is what is being measured (ZAKURO_MEASURE_NO_VERTEX=1)
++        return Ok(no_vertex_shader());
++    }
+     let length: usize = translator.runs.values().map(|run| run.length() as usize).sum();
+     if length > LONGEST {
+         return Err(format!("{length} reachable instructions, more than {LONGEST}"));
+     }
+-    Ok(translator.shader(semantics))
++    Ok(translator.shader(semantics, attributes))
+ }
+
+ /// a vertex shader in GLSL to SPIR-V for vkCreateShaderModule, or why not
+@@ -151,7 +219,7 @@ impl<'a> Translator<'a> {
+         self.runs.values().any(|run| matches!(run.exit, Exit::Flow(_)))
+     }
+
+-    fn shader(mut self, semantics: &[u32; SEMANTICS]) -> String {
++    fn shader(mut self, semantics: &[u32; SEMANTICS], attributes: Option<AttributeCodes>) -> String {
+         let flows = self.flows();
+         let mut run = String::new();
+         if flows {
+@@ -165,10 +233,31 @@ impl<'a> Translator<'a> {
+         if flows {
+             out.push_str(BLOCKS);
+         }
++        // 0019: the vertex arrays as vertex bindings the GPU fetches, one attribute a register
++        if let Some(codes) = attributes {
++            for (register, &code) in codes.iter().enumerate() {
++                if code != 0 {
++                    let (declaration, _) = attribute_input(register, code);
++                    let _ = writeln!(out, "{declaration}");
++                }
++            }
++        }
+         out.push_str("void run() {\n");
+-        // the inputs the code reads, each worked out once from the arrays like the draw's attributes say
++        // the inputs the code reads, each worked out once; the fetched attributes when
++        // there are any, else the arrays decoded out of the draw's storage buffer
+         for register in (0..16).filter(|register| self.read & (1 << register) != 0) {
+-            let _ = writeln!(out, "    vec4 v{register} = input_register({register}u);");
++            match attributes.map(|codes| codes[register]) {
++                Some(0) => {
++                    let _ = writeln!(out, "    vec4 v{register} = defaults[{register}];");
++                }
++                Some(code) => {
++                    let (_, expression) = attribute_input(register, code);
++                    let _ = writeln!(out, "    vec4 v{register} = {expression};");
++                }
++                None => {
++                    let _ = writeln!(out, "    vec4 v{register} = input_register({register}u);");
++                }
++            }
+         }
+         out.push_str(&run);
+         out.push_str("}\n\n");
+@@ -1005,4 +1094,40 @@ mod tests {
+         let glsl = compiles(&unit, &semantics(&mut random));
+         assert!(glsl.contains("pc = 4096u;"), "{glsl}");
+     }
++
++    /// the no-vertex measurement variant is valid GLSL and SPIR-V
++    #[test]
++    fn the_no_vertex_measurement_shader_compiles() {
++        compile(&no_vertex_shader()).expect("the measurement shader compiles");
++    }
++
++    /// the attribute inputs' types and the defaults filling what an array does not give
++    #[test]
++    fn attribute_inputs_use_the_right_types_and_defaults() {
++        let cases = [
++            (0, 1, "layout(location = 3) in int attr_3;", "vec4(float(attr_3), defaults[3].y, defaults[3].z, defaults[3].w)"),
++            (1, 2, "layout(location = 3) in uvec2 attr_3;", "vec4(float(attr_3.x), float(attr_3.y), defaults[3].z, defaults[3].w)"),
++            (2, 3, "layout(location = 3) in ivec3 attr_3;", "vec4(float(attr_3.x), float(attr_3.y), float(attr_3.z), defaults[3].w)"),
++            (3, 4, "layout(location = 3) in vec4 attr_3;", "vec4(attr_3.x, attr_3.y, attr_3.z, attr_3.w)"),
++        ];
++        for (ty, count, declaration, expression) in cases {
++            let (made, made_expression) = attribute_input(3, attribute_code(ty, count));
++            assert_eq!(made, declaration);
++            assert_eq!(made_expression, expression);
++        }
++    }
++
++    /// every attribute format the vertex fetch can take makes a shader naga compiles
++    #[test]
++    fn attribute_inputs_compile_for_every_format() {
++        for ty in 0..4 {
++            for count in 1..=4u32 {
++                let (declaration, expression) = attribute_input(0, attribute_code(ty, count));
++                let source = format!(
++                    "{HEADER}\n{declaration}\nvoid main() {{\n    vec4 v0 = {expression};\n    gl_Position = vec4(v0.xyz, 1.0);\n    out_color = v0;\n    out_texcoords01 = vec4(0.0);\n    out_texcoord2 = vec2(0.0);\n    out_depth = 0.0;\n    out_quaternion = vec4(0.0);\n    out_view = vec4(0.0, 0.0, 0.0, 1.0);\n}}\n"
++                );
++                compile(&source).unwrap_or_else(|error| panic!("ty {ty} count {count}: {error}"));
++            }
++        }
 +    }
  }

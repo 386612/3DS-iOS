@@ -1,9 +1,89 @@
+diff --git a/crates/zakuro-core/src/kernel/mod.rs b/crates/zakuro-core/src/kernel/mod.rs
+index d203e38..b40bc60 100644
+--- a/crates/zakuro-core/src/kernel/mod.rs
++++ b/crates/zakuro-core/src/kernel/mod.rs
+@@ -710,6 +710,16 @@ impl Kernel {
+
+     /// ends a thread's wait, dropping the objects it held onto while waiting
+     fn end_wait(&mut self, id: ThreadId) {
++        // AddressArbiter waiters are not in wait_objects: a timeout or thread
++        // end used to leave the parked tuple in the arbiter forever, so every
++        // later Signal scanned an ever-growing waiter list. Remove it here.
++        if self.threads[id as usize].wait_address.is_some() {
++            for (_, object) in self.objects.iter_mut() {
++                if let KObject::AddressArbiter(arbiter) = object {
++                    arbiter.remove_thread(id);
++                }
++            }
++        }
+         for object in std::mem::take(&mut self.threads[id as usize].wait_objects) {
+             self.objects.release(object);
+         }
+diff --git a/crates/zakuro-core/src/kernel/object.rs b/crates/zakuro-core/src/kernel/object.rs
+index ccde89f..5646380 100644
+--- a/crates/zakuro-core/src/kernel/object.rs
++++ b/crates/zakuro-core/src/kernel/object.rs
+@@ -146,6 +146,14 @@ impl ObjectStore {
+             .enumerate()
+             .filter_map(|(i, s)| s.as_ref().map(|s| (ObjectId(i as u32), &s.object)))
+     }
++
++    /// mutable iteration for diagnostic/scheduler cleanup of per-object state.
++    pub fn iter_mut(&mut self) -> impl Iterator<Item = (ObjectId, &mut KObject)> {
++        self.slots
++            .iter_mut()
++            .enumerate()
++            .filter_map(|(i, s)| s.as_mut().map(|s| (ObjectId(i as u32), &mut s.object)))
++    }
+ }
+
+ #[derive(Debug, serde::Serialize, serde::Deserialize)]
+diff --git a/crates/zakuro-core/src/kernel/sync.rs b/crates/zakuro-core/src/kernel/sync.rs
+index ab1afbf..7cf6932 100644
+--- a/crates/zakuro-core/src/kernel/sync.rs
++++ b/crates/zakuro-core/src/kernel/sync.rs
+@@ -86,6 +86,15 @@ pub struct AddressArbiter {
+     pub waiters: Vec<(ThreadId, VAddr)>,
+ }
+
++impl AddressArbiter {
++    /// Drops every parked entry for a thread. The thread may have timed out or
++    /// ended without a Signal; the kernel calls this from end_wait so stale
++    /// entries cannot make every later Signal scan grow forever.
++    pub fn remove_thread(&mut self, thread: ThreadId) {
++        self.waiters.retain(|&(parked, _)| parked != thread);
++    }
++}
++
+ /// svcArbitrateAddress ops
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum ArbitrationType {
+@@ -128,3 +137,18 @@ impl ArbitrationType {
+         )
+     }
+ }
++
++#[cfg(test)]
++mod arbiter_tests {
++    use super::*;
++
++    #[test]
++    fn remove_thread_drops_all_parked_entries() {
++        let mut arbiter = AddressArbiter::default();
++        arbiter.waiters.push((1, 0x1000));
++        arbiter.waiters.push((2, 0x1000));
++        arbiter.waiters.push((1, 0x2000));
++        arbiter.remove_thread(1);
++        assert_eq!(arbiter.waiters, vec![(2, 0x1000)]);
++    }
++}
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+index 6961aa7..d79c2be 100644
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
-@@ -238,6 +238,49 @@
+@@ -267,6 +267,49 @@ pub enum StepOutcome {
  }
- 
+
  impl System {
 +    /// Runtime internal-resolution change (A-reduced): flush the current host
 +    /// GPU, rebuild only its renderer, and update Config.resolution. CPU,
@@ -52,12 +132,13 @@ diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
          let boot_clock = config.clock.unwrap_or_else(memory::config::host_clock);
          let idle = idle::IdleLoops::new(config.skip_idle_loops);
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
+index ea7dbc2..1a812eb 100644
 --- a/crates/zakuro-gpu/src/lib.rs
 +++ b/crates/zakuro-gpu/src/lib.rs
-@@ -680,6 +680,52 @@
+@@ -727,6 +727,52 @@ impl Gpu {
          Ok(name)
      }
- 
+
 +    /// Writes every dirty host-GPU surface back to guest memory before the
 +    /// renderer is replaced. A no-op in software. Call only between frames.
 +    #[cfg(feature = "vulkan")]

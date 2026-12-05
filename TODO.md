@@ -1,21 +1,25 @@
 # TODO
 
-> 当前已发布：**0.5.3**（2026-12-04，tag v0.5.3 / GitHub Latest）。下一版本：**0.5.4**。
+> 当前已发布：**0.5.4**（2026-12-05，tag v0.5.4 / GitHub Latest）。下一版本：**0.5.5**（工具链/依赖维护为主）。
 
-## 0.5.3 已发布（归档）
+## 0.5.4 已发布（归档）
 
-- [x] tag v0.5.3（tag object `bbc40567…`，发布提交 `381937e`）、GitHub Release、三资产上传（367,200,266 B）
-- [x] verify-release 34/0/0；Windows 原生 47/0/0；macOS 281/281；Linux self-test OK
-- [x] A-reduced 真机 strict resume PASS；CI/Pages success
-- [x] 旧 0.5.2 资产/证据、/mnt/data/tmp 清理；文档/handoff 收口
+- [x] KBR AddressArbiter stale waiter 修复（patch 0041）；diag 2×8min + product 8min PASS（59–60fps）
+- [x] 内部分辨率 8x hard cap；9x/10x 隐藏；旧设置迁移 8x
+- [x] O1/O2/O3/Oz 12 格：12/12 首载，58–60fps；O2 默认不变
+- [x] MHXX O2/Oz 冷启 8/8+8/8；矩阵 FE/Ocarina/MH3G PASS
+- [x] tag v0.5.4 + GitHub Release + 三资产（367,140,632 B）；verify 34/0/0；Win native 47；macOS 281/281
+- [x] Pages/README/release notes/media 更新；旧资产/证据/tmp/worktree 清理；agent 手册体系建立
 
-## 0.5.4（规划中，详见 .internal/0.5.4-plan.md）
+## 0.5.5 / 待办
 
-- [ ] 真机实测 O1/O2/O3/Oz（≥3 款游戏）选最佳默认构建选项；记录 GamePack 大小/构建耗时/5min fps/CPU/温度
-- [ ] 若改默认值，同步 launcher/README/release notes/缓存标记
-- [x] **KBR 长时根因与修复**：AddressArbiter stale waiter（patch 0041，main 37c5e92）；diag 2×8min + product 8min PASS（59–61fps）
-- [ ] MHXX O2/Oz 首次加载成功率后续验证（已有 O2 3/8、Oz 8/8）
-- [ ] A-reduced 10x 内存峰值采样
-- [ ] 矩阵剩余：FE/Ocarina/MH3G gameplay（element click 输入）、矩阵补齐
-- [ ] 复查 MH4G update AOT interpreted 0.10–0.11% 是否符合 AOT-only 0 fallback 口径
-- [ ] 0.5.4 发布门（tag/Release 需用户批准）
+- [x] 工具链 A/B：LLVM 23.1.7 + 3dsrecomp d143f2c（main 9369ee2，代表 pack/AOT 通过）
+- [ ] 全量 14 GamePack 重建（task-234，进行中）
+- [x] patch 40→9 groups（T0==T1；GROUPS.md；main f33afa8）
+- [ ] Avalonia 12.2.0→12.2.1（launcher，低风险）+ 自测
+- [ ] SkiaSharp 3.119.4→4.159.0 评估完成：Avalonia pin 3.119.4 native，0.5.5 不升级，推迟 0.6
+- [x] Avalonia 12.2.1 已合并 main 78f66a6（SkiaSharp 保持 3.119.4）
+- [ ] pymobiledevice3 11.65→11.69（测试工具）；WDA runner profile 2026-12-11 前重签
+- [ ] media-kit/press 如仍含 0.5.3 卡片，更新或移除
+- [ ] KBR 偶发孤立 present spike 观察（非阻塞）
+- [ ] 0.5.5 发布门（tag/Release 需用户批准）；规划见 .internal/0.5.5-plan.md
