@@ -12,7 +12,177 @@ diff --git a/crates/zakuro-core/src/plugin_exec.rs b/crates/zakuro-core/src/plug
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/plugin_exec.rs
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,274 @@
+//! Bounded, isolated ARM execution for guest-side plugin loader routines.
+//!
+//! This deliberately runs a fresh CPU instance against the system's guest
+//! memory. It does not borrow or modify the game's CPU registers, scheduler,
+//! thread table, kernel handles, or AOT library. SVCs are rejected until a
+//! plugin-specific syscall bridge is implemented.
+
+use zakuro_cpu::{Cpu, Exit};
+
+use crate::memory::{Memory, MemoryRegion, MemoryState, Permission};
+
+const RETURN_SENTINEL: u32 = 0xFFFF_FFFC;
+const PAGE: u32 = 0x1000;
+const SCRATCH_SIZE: u32 = PAGE * 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginExecError {
+    InvalidEntry,
+    InvalidStack,
+    InvalidScratchAddress,
+    ScratchAddressMapped,
+    ScratchAllocationFailed,
+    ScratchMemoryFailure,
+    InstructionBudgetExhausted,
+    GuestSvc(u32),
+    UndefinedInstruction { pc: u32, opcode: u32 },
+    Breakpoint { pc: u32, imm: u32 },
+    GuestHalted,
+    UnexpectedTimeout,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PluginExecResult {
+    pub r0: u32,
+    pub r1: u32,
+    pub instructions: u32,
+}
+
+/// Run an ARM/Thumb guest routine without changing the active game CPU.
+/// The routine shares guest memory with the game, but has private CPU, VFP,
+/// CP15, cycle-counter and exclusive-monitor state. SVCs fail closed.
+pub fn run_arm_routine(
+    memory: &mut Memory,
+    entry: u32,
+    stack_top: u32,
+    args: [u32; 4],
+    instruction_budget: u32,
+) -> Result<PluginExecResult, PluginExecError> {
+    if entry == 0 || entry == RETURN_SENTINEL {
+        return Err(PluginExecError::InvalidEntry);
+    }
+    if stack_top < 4 || stack_top == RETURN_SENTINEL {
+        return Err(PluginExecError::InvalidStack);
+    }
+    if instruction_budget == 0 {
+        return Err(PluginExecError::InstructionBudgetExhausted);
+    }
+
+    let mut cpu = Cpu::new();
+    cpu.reset_to(entry, stack_top);
+    cpu.regs[0..4].copy_from_slice(&args);
+    cpu.regs[14] = RETURN_SENTINEL;
+
+    for executed in 0..instruction_budget {
+        if cpu.regs[15] == RETURN_SENTINEL {
+            return Ok(PluginExecResult {
+                r0: cpu.regs[0],
+                r1: cpu.regs[1],
+                instructions: executed,
+            });
+        }
+        match cpu.step(memory) {
+            None => {}
+            Some(Exit::Supervisor(number)) => return Err(PluginExecError::GuestSvc(number)),
+            Some(Exit::Undefined { pc, opcode }) => {
+                return Err(PluginExecError::UndefinedInstruction { pc, opcode });
+            }
+            Some(Exit::Breakpoint { pc, imm }) => {
+                return Err(PluginExecError::Breakpoint { pc, imm });
+            }
+            Some(Exit::Halted) => return Err(PluginExecError::GuestHalted),
+            Some(Exit::Timeout) => return Err(PluginExecError::UnexpectedTimeout),
+        }
+    }
+    if cpu.regs[15] == RETURN_SENTINEL {
+        Ok(PluginExecResult {
+            r0: cpu.regs[0],
+            r1: cpu.regs[1],
+            instructions: instruction_budget,
+        })
+    } else {
+        Err(PluginExecError::InstructionBudgetExhausted)
+    }
+}
+
+/// Stage and execute Luma's embedded executable-load routine in a temporary
+/// two-page mapping. The first page is RX; the second is RW for its four-word
+/// argument block and downward-growing stack. The mapping/allocation is
+/// removed on every normal return path, including guest execution errors.
+///
+/// The caller supplies a free, page-aligned guest virtual address.
+/// image_start and image_end delimit the contiguous CODE+RODATA+DATA image.
+/// The routine's r0 return value is Luma's executable-load checksum.
+pub fn run_embedded_exe_loader(
+    memory: &mut Memory,
+    scratch_base: u32,
+    image_start: u32,
+    image_end: u32,
+    built_in_args: [u32; 4],
+    routine: [u32; 32],
+    instruction_budget: u32,
+) -> Result<PluginExecResult, PluginExecError> {
+    let scratch_end = scratch_base.checked_add(SCRATCH_SIZE)
+        .ok_or(PluginExecError::InvalidScratchAddress)?;
+    if scratch_base == 0 || scratch_base & (PAGE - 1) != 0 || image_end < image_start {
+        return Err(PluginExecError::InvalidScratchAddress);
+    }
+    if memory.mapping_at(scratch_base).is_some()
+        || memory.mapping_at(scratch_base + PAGE).is_some()
+        || scratch_end <= scratch_base
+    {
+        return Err(PluginExecError::ScratchAddressMapped);
+    }
+
+    let block = memory.phys.allocate(MemoryRegion::Application, SCRATCH_SIZE)
+        .ok_or(PluginExecError::ScratchAllocationFailed)?;
+    let mut routine_bytes = [0u8; 128];
+    for (index, word) in routine.iter().enumerate() {
+        routine_bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    let mut args_bytes = [0u8; 16];
+    for (index, word) in built_in_args.iter().enumerate() {
+        args_bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
+    }
+
+    if !memory.write_physical(block.addr, &routine_bytes)
+        || !memory.zero_physical(block.addr + PAGE, PAGE)
+        || !memory.write_physical(block.addr + PAGE, &args_bytes)
+    {
+        memory.phys.free(block);
+        return Err(PluginExecError::ScratchMemoryFailure);
+    }
+
+    memory.map(
+        scratch_base,
+        block.addr,
+        PAGE,
+        Permission::RX,
+        MemoryState::Code,
+    );
+    memory.map(
+        scratch_base + PAGE,
+        block.addr + PAGE,
+        PAGE,
+        Permission::RW,
+        MemoryState::Private,
+    );
+
+    let result = run_arm_routine(
+        memory,
+        scratch_base,
+        scratch_end,
+        [image_start, image_end, scratch_base + PAGE, 0],
+        instruction_budget,
+    );
+
+    memory.unmap(scratch_base, SCRATCH_SIZE);
+    memory.phys.free(block);
+    result
+}
 //! Bounded, isolated ARM execution for guest-side plugin loader routines.
 //!
 //! This deliberately runs a fresh CPU instance against the system's guest
