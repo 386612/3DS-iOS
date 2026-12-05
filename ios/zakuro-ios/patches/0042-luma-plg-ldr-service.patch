@@ -22,7 +22,7 @@ diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/plg_ldr.rs
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,331 @@
 +//! HLE for the Luma3DS plugin-loader IPC contract.
 +//!
 +//! This implements the guest-visible control and registration commands. UI
@@ -293,13 +293,17 @@ new file mode 100644
 +            && header.translate_params() == 2
 +            && ensure_buffer(buffer.get(&mut system.memory, 1), 255) =>
 +        {
++            let descriptor = buffer.get(&mut system.memory, 1);
 +            let address = buffer.get(&mut system.memory, 2);
 +            let path = system.services.plg_ldr.path.as_bytes();
 +            let count = path.len().min(254);
 +            let mut output = vec![0; 255];
 +            output[..count].copy_from_slice(&path[..count]);
 +            system.memory.write_bytes(address, &output);
-+            buffer.reply(&mut system.memory, command, &[]);
++            buffer.set(&mut system.memory, 0, Header::new(10, 1, 2).0);
++            buffer.set(&mut system.memory, 1, 0);
++            buffer.set(&mut system.memory, 2, descriptor);
++            buffer.set(&mut system.memory, 3, address);
 +        }
 +        // SetRosalinaMenuBlock
 +        11 if header.normal_params() == 1 && header.translate_params() == 0 => {
