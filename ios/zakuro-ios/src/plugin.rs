@@ -172,6 +172,9 @@ pub struct PreparedPlugin {
     pub embedded_swap_save_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
     pub embedded_swap_load_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
     pub memory_region_bytes: u32,
+    /// Raw Luma memory-region selector (0..=3); the core allocator must map
+    /// this through the emulator's verified region policy, not guess from size.
+    pub memory_region_index: usize,
     pub requires_external_exe_load_function: bool,
 }
 
@@ -194,6 +197,9 @@ pub struct PluginStagingImage {
     pub data: Range<usize>,
     pub bss: Range<usize>,
     pub required_memory_bytes: u32,
+    /// Original 2-bit Luma selector, preserved until the core allocation policy
+    /// has an explicit mapping for all four values.
+    pub memory_region_index: usize,
     pub plugin_header_address: u32,
     pub executable_address: u32,
     pub plugin_entry_address: u32,
@@ -229,6 +235,7 @@ pub fn build_staging_image(plugin: &PreparedPlugin) -> Result<PluginStagingImage
         data: rodata_end..data_end,
         bss: data_end..bss_end,
         required_memory_bytes: required as u32,
+        memory_region_index: plugin.header.info.memory_region_index(),
         plugin_header_address: PLUGIN_HEADER_ADDRESS,
         executable_address: PLUGIN_ENTRY_ADDRESS,
         plugin_entry_address: PLUGIN_ENTRY_ADDRESS,
@@ -495,6 +502,7 @@ pub fn prepare_plugin(
         embedded_swap_save_function,
         embedded_swap_load_function,
         memory_region_bytes: header.info.memory_region_bytes(),
+        memory_region_index: header.info.memory_region_index(),
         requires_external_exe_load_function,
         header,
     })
