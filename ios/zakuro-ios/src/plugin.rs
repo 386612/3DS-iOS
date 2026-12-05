@@ -1,12 +1,20 @@
 //! Bounded 3GX v2/v3 parsing and load-plan preparation.
 //!
-//! This module stops before guest-memory mapping or execution. Luma3DS reads
-//! the CODE/RODATA/DATA image and invokes an embedded or externally supplied
-//! executable-load routine; it does not apply a generic ELF relocation table.
-//! Embedded routines are ARM code and must not run until Zakuro has a controlled
-//! guest execution path.
+//! This module parses 3GX v2/v3 files and connects the validated load plan to
+//! Zakuro's bounded guest executor, Luma-shaped memory layout, and startup hook.
+//! 3GX uses its own ARM executable-load routine, not generic ELF relocations.
 
+use std::ffi::{c_char, c_void, CStr};
 use std::ops::Range;
+
+use zakuro_core::memory::MemoryRegion;
+use zakuro_core::plugin_exec::run_embedded_exe_loader;
+use zakuro_core::plugin_memory::{
+    find_free_guest_region, install_game_entry_hook, map_plugin_image,
+    unmap_plugin_image, PluginHeaderConfig, PLUGIN_ENTRY_ADDRESS,
+};
+use zakuro_core::services::{fs, plg_ldr};
+use zakuro_core::System;
 
 const MAGIC_V2: u64 = 0x3230_3030_2458_4733;
 const MAGIC_V3: u64 = 0x3330_3030_2458_4733;
@@ -571,6 +579,181 @@ pub fn prepare_plugin(
         requires_external_exe_load_function,
         header,
     })
+}
+
+/// Load one validated 3GX plugin into an already-created title.
+///
+/// The caller must run this on the same serial queue as zk_run_frame and
+/// before the first emulated frame. This function does not build or use JIT
+/// code: the embedded Luma ARM loader runs in a separate bounded CPU context.
+#[no_mangle]
+pub unsafe extern "C" fn zk_plugin_load(
+    system: *mut c_void,
+    data: *const u8,
+    length: usize,
+    path: *const c_char,
+    is_homebrew: i32,
+) -> i32 {
+    if system.is_null() {
+        super::set_last_error("zk_plugin_load: system handle is NULL");
+        return -1;
+    }
+    if data.is_null() || length == 0 || length > 64 * 1024 * 1024 {
+        super::set_last_error("zk_plugin_load: invalid 3GX data buffer");
+        return -1;
+    }
+
+    // SAFETY: the C caller owns a readable buffer of length bytes for this
+    // synchronous call. The system handle follows the same serial-queue
+    // contract as every other zk_* function.
+    let system = unsafe { &mut *(system as *mut System) };
+    let bytes = unsafe { std::slice::from_raw_parts(data, length) };
+    if plg_ldr::plugin_already_loaded(system) {
+        super::set_last_error("A 3GX plugin is already loaded for this title");
+        return -9;
+    }
+
+    let plugin_path = if path.is_null() {
+        "plugin.3gx".to_owned()
+    } else {
+        // SAFETY: path is a NUL-terminated string supplied by Swift.
+        unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned()
+    };
+    let prepared = match prepare_plugin(bytes, system.kernel.program_id as u32, is_homebrew != 0) {
+        Ok(plugin) => plugin,
+        Err(error) => {
+            super::set_last_error(format!("3GX validation failed: {error:?}"));
+            return -2;
+        }
+    };
+    if prepared.requires_external_exe_load_function || prepared.embedded_exe_load_function.is_none() {
+        super::set_last_error(
+            "This 3GX requires an external executable-load callback; only embedded Luma loaders are supported yet",
+        );
+        return -4;
+    }
+    let staging = match build_staging_image(&prepared) {
+        Ok(image) => image,
+        Err(error) => {
+            super::set_last_error(format!("3GX staging failed: {error:?}"));
+            return -3;
+        }
+    };
+
+    let region = plg_ldr::selected_memory_region(system);
+    let builtin_data = if prepared.built_in_data.is_empty() {
+        (0, 0)
+    } else {
+        fs::create_memory_file_handle(
+            system,
+            format!("3GX built-in data: {plugin_path}"),
+            prepared.built_in_data.clone(),
+        )
+    };
+    let header_config = PluginHeaderConfig {
+        version: match prepared.header.version {
+            FormatVersion::V2 => 2,
+            FormatVersion::V3 => 3,
+        },
+        is_default_plugin: false,
+        use_private_memory: prepared.header.info.use_private_memory(),
+        builtin_data_file_handle: builtin_data.0,
+        config: plg_ldr::plugin_config(system),
+    };
+    let plugin_memory = match map_plugin_image(
+        &mut system.memory,
+        region,
+        prepared.memory_region_bytes,
+        &staging.bytes,
+        header_config,
+    ) {
+        Ok(memory) => memory,
+        Err(error) => {
+            if builtin_data.0 != 0 {
+                fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+            }
+            super::set_last_error(format!("3GX memory mapping failed: {error:?}"));
+            return -5;
+        }
+    };
+
+    let Some(scratch_base) = find_free_guest_region(&system.memory, 0x2000) else {
+        unmap_plugin_image(&mut system.memory, plugin_memory);
+        if builtin_data.0 != 0 {
+            fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+        }
+        super::set_last_error("No free guest address range for the 3GX loader context");
+        return -5;
+    };
+    let call = match build_embedded_executable_load_call(
+        &prepared,
+        &staging,
+        scratch_base,
+        scratch_base + 0x1000,
+    ) {
+        Ok(call) => call,
+        Err(error) => {
+            unmap_plugin_image(&mut system.memory, plugin_memory);
+            if builtin_data.0 != 0 {
+                fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+            }
+            super::set_last_error(format!("3GX loader call setup failed: {error:?}"));
+            return -6;
+        }
+    };
+    let execution = run_embedded_exe_loader(
+        &mut system.memory,
+        region,
+        scratch_base,
+        call.call_registers[0],
+        call.call_registers[1],
+        call.args,
+        call.routine_words,
+        2_000_000,
+    );
+    let result = match execution {
+        Ok(result) => result,
+        Err(error) => {
+            unmap_plugin_image(&mut system.memory, plugin_memory);
+            if builtin_data.0 != 0 {
+                fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+            }
+            super::set_last_error(format!("3GX ARM loader failed: {error:?}"));
+            return -6;
+        }
+    };
+    if let Err(error) = verify_executable_load_checksum(&call, result.r0) {
+        unmap_plugin_image(&mut system.memory, plugin_memory);
+        if builtin_data.0 != 0 {
+            fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+        }
+        super::set_last_error(format!("3GX executable-load checksum mismatch: {error:?}"));
+        return -7;
+    }
+
+    if let Err(error) = install_game_entry_hook(&mut system.memory, plugin_memory) {
+        unmap_plugin_image(&mut system.memory, plugin_memory);
+        if builtin_data.0 != 0 {
+            fs::close_memory_file_handle(system, builtin_data.0, builtin_data.1);
+        }
+        super::set_last_error(format!("3GX game-entry hook failed: {error:?}"));
+        return -8;
+    }
+    if let Some(library) = system.recompiled.as_mut() {
+        let stale = library.check(&mut system.memory);
+        if stale != 0 {
+            log::info!("3GX entry hook invalidated {stale} AOT functions");
+        }
+    }
+    plg_ldr::set_loaded_plugin(
+        system,
+        plugin_memory,
+        plugin_path,
+        builtin_data.0,
+        builtin_data.1,
+    );
+    super::clear_last_error();
+    0
 }
 
 #[cfg(test)]
