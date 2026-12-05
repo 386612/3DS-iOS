@@ -204,7 +204,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
       <div class="why-grid">
         <article class="note-card"><h3>没有 CPU JIT，也没有解释器兜底。</h3><p>发布路径是 AOT 代码加 Zakuro HLE 运行时；iOS 上不会执行 JIT 编译的游戏代码。</p></article>
         <article class="note-card"><h3>一个 App，装下整个游戏库。</h3><p>每款选中的游戏都是独立的 <code>GamePack</code>，与 <code>GameCatalog.json</code> 一起进同一个已签名 App；增删游戏只需重新部署。</p></article>
-        <article class="note-card"><h3>无追踪，无网络请求。</h3><p>App 不发起网络请求、不收集任何数据；诊断报告由你在暂停菜单手动导出。</p></article>
+        <article class="note-card"><h3>无追踪，无遥测。</h3><p>App 不收集任何数据，也没有统计或账号。它唯一的网络请求是匿名检查 GitHub Releases 是否有新版本；诊断报告由你在暂停菜单手动导出。</p></article>
       </div>
     </div>
   </section>
@@ -574,7 +574,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>App 会联网或收集数据吗？</summary>
-          <div class="a"><p>不会。App 不发起网络请求、不收集任何数据；诊断报告由你通过系统分享面板手动导出。国行 iPhone 首次出现文本输入时，系统可能弹出「允许无线数据」提示——这是已知的系统行为。选择「不允许」（或仅 Wi-Fi）即可继续使用；重装后可能再次出现。</p></div>
+          <div class="a"><p>App 不收集、也不上传任何数据：没有统计、没有账号、没有追踪。它唯一的网络请求是匿名检查 GitHub Releases 是否有新版本（Stable/Beta 通道，默认开启；可在 <b>设置 → 通用 → 检查更新</b> 关闭），不发送账号、令牌或使用数据，也不会上传你或你的游戏的任何信息。诊断报告由你通过系统分享面板手动导出。国行 iPhone 首次出现文本输入时，系统可能弹出「允许无线数据」提示——这是已知的系统行为。选择「不允许」（或仅 Wi-Fi）后游戏与其它功能仍可正常使用；更新检查遵循该权限，重装后提示可能再次出现。</p></div>
         </details>
         <details>
           <summary>存档与游戏数据存在哪里？</summary>
