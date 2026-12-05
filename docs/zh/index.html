@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3ds2apple — 在 iPhone 与 iPad 上原生运行你自有的 Nintendo 3DS 游戏</title>
-<meta name="description" content="3ds2apple 把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接跑在 iPhone 与 iPad 上：图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器，Apache-2.0，当前版本 0.5.5。">
+<meta name="description" content="3ds2apple 把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，直接跑在 iPhone 与 iPad 上：图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 与 Linux 启动器，Apache-2.0，当前版本 0.6.0。">
 <meta name="keywords" content="3ds2apple, iPhone 运行 3DS, iPad 运行 3DS, 3DS 原生移植, AOT 重编译, ARM64, Metal, MoltenVK, 无 JIT, iOS 16, 开源, Apache-2.0, 自备游戏">
 <meta name="author" content="HFYKratos">
 <meta name="robots" content="index, follow">
@@ -20,7 +20,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="3ds2apple">
 <meta property="og:title" content="3ds2apple — 自有 3DS 游戏，原生运行在 iPhone 与 iPad">
-<meta property="og:description" content="把你自有的 Nintendo 3DS 游戏重编译为原生 ARM64，经 MoltenVK 走 Metal：没有 CPU JIT，也没有解释器兜底。自备游戏，v0.5.5，Apache-2.0。">
+<meta property="og:description" content="把你自有的 Nintendo 3DS 游戏重编译为原生 ARM64，经 MoltenVK 走 Metal：没有 CPU JIT，也没有解释器兜底。自备游戏，v0.6.0，Apache-2.0。">
 <meta property="og:url" content="https://hfykratos.github.io/3ds2apple/zh/">
 <meta property="og:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <meta property="og:image:type" content="image/png">
@@ -29,7 +29,7 @@
 <meta property="og:image:alt" content="3ds2apple：深色网格背景上的 iPhone 画面与 Windows、macOS、Linux 启动器。">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="3ds2apple — 在 iPhone 与 iPad 上原生运行自有 3DS 游戏">
-<meta name="twitter:description" content="AOT ARM64 重编译，经 MoltenVK 走 Metal，没有 CPU JIT。自备游戏。版本 0.5.5，Apache-2.0。">
+<meta name="twitter:description" content="AOT ARM64 重编译，经 MoltenVK 走 Metal，没有 CPU JIT。自备游戏。版本 0.6.0，Apache-2.0。">
 <meta name="twitter:image" content="https://hfykratos.github.io/3ds2apple/assets/og.png">
 <script type="application/ld+json">
 {
@@ -41,8 +41,8 @@
   "description": "把你自有的 Nintendo 3DS 游戏提前重编译为原生 ARM64，并在 iPhone 与 iPad 上通过 Metal（MoltenVK）运行，没有 CPU JIT，也没有解释器兜底。",
   "url": "https://hfykratos.github.io/3ds2apple/zh/",
   "downloadUrl": "https://github.com/HFYKratos/3ds2apple/releases",
-  "softwareVersion": "0.5.5",
-  "datePublished": "2026-12-05",
+  "softwareVersion": "0.6.0",
+  "datePublished": "2026-12-06",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -63,7 +63,7 @@
         <path d="M16 44h32l4 8H12z" fill="#efe2ff" opacity=".92"/>
       </svg>
       <span class="brand-name">3ds2apple</span>
-      <span class="brand-ver">v0.5.5</span>
+      <span class="brand-ver">v0.6.0</span>
     </a>
     <nav class="site-nav" aria-label="主导航">
       <a href="#why">为何原生</a>
@@ -88,20 +88,20 @@
         <h1>你自有的 <span class="nb">3DS 游戏</span>，<span class="accent">原生</span>运行在 <span class="nb">iPhone 与 iPad 上</span>。</h1>
         <p class="lede">游戏代码会在电脑上被提前重编译为原生 ARM64，再直接运行在手机处理器上——图形经 MoltenVK 走 Metal，没有 CPU JIT，也没有解释器兜底。Windows、macOS 或 Linux 启动器负责编译、签名、安装与推送；Linux 版自带本地 AOT 工具链（3dsrecomp + LLVM/LLD 23.1.7）。一个 App 装下整个游戏库。</p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-windows-x64.zip">
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-windows-x64.zip">
             <svg class="os" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 4.55 11 3.4v8.05H3V4.55Zm9-1.3 9-1.25v9.45h-9V3.25ZM3 12.45h8v8.05L3 19.4v-6.95Zm9 0h9v9.45l-9-1.25v-8.2Z"/></svg>
-            下载 Windows 版 <span class="meta">154.9 MB · zip</span>
+            下载 Windows 版 <span class="meta">155.2 MB · zip</span>
           </a>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-macos-universal.zip">
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-macos-universal.zip">
             <svg class="os" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg>
-            下载 macOS 版 <span class="meta">6.58 MB · zip</span>
+            下载 macOS 版 <span class="meta">6.65 MB · zip</span>
           </a>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-linux-x86_64.tar.gz">
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-linux-x86_64.tar.gz">
             <svg class="os" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3c-3 0-5 2-5 5 0 1.5.5 2 0 3-1 2-2 3-2 5 0 2 2 4 4 4 1 0 2-.5 3-.5s2 .5 3 .5c2 0 4-2 4-4 0-2-1-3-2-5-.5-1 0-1.5 0-3 0-3-2-5-5-5Z"/></svg>
-            下载 Linux 版 <span class="meta">205.7 MB · tar.gz</span>
+            下载 Linux 版 <span class="meta">205.9 MB · tar.gz</span>
           </a>
         </div>
-        <p class="cta-note">v0.5.5 · 发布于 2026-12-05 · Apache-2.0 · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">全部版本</a> · <a href="#download">文件大小与 SHA-256</a></p>
+        <p class="cta-note">v0.6.0 · 发布于 2026-12-06 · Apache-2.0 · <a href="https://github.com/HFYKratos/3ds2apple/releases" rel="noopener">全部版本</a> · <a href="#download">文件大小与 SHA-256</a></p>
         <ul class="hero-facts">
           <li>iOS 16 及以上</li>
           <li>Windows 10/11</li>
@@ -122,7 +122,7 @@
   <section class="section dl-section" id="download">
     <div class="wrap">
       <div class="section-head">
-        <p class="eyebrow">下载 · v0.5.5</p>
+        <p class="eyebrow">下载 · v0.6.0</p>
         <h2>三个平台包，发布在 GitHub Releases。</h2>
         <p>Windows/macOS 的 zip 在根目录带 <code>LICENSE</code>、<code>NOTICE</code> 与 <code>THIRD_PARTY.md</code>，Linux 的 tar 则把同样三份文本放在启动器目录内；Release 从不附带游戏数据。</p>
       </div>
@@ -133,14 +133,14 @@
             <h3>Windows 启动器</h3>
             <span class="tag tag-gpu">已验证路径</span>
           </div>
-          <p class="dl-file">3ds2apple-0.5.5-windows-x64.zip</p>
-          <p class="dl-meta"><span>版本 <b>0.5.5</b></span><span>大小 <b>154,949,171 B</b>（154.9 MB）</span><span>Windows 10/11 x64</span></p>
+          <p class="dl-file">3ds2apple-0.6.0-windows-x64.zip</p>
+          <p class="dl-meta"><span>版本 <b>0.6.0</b></span><span>大小 <b>155,172,399 B</b>（155.2 MB）</span><span>Windows 10/11 x64</span></p>
           <p class="fine" style="margin:0">单个自包含的 <code>3ds2apple-launcher.exe</code>，无需 Mac 即可编译、签名、安装并推送。exe 未做代码签名：请先核对下方摘要，再选择「更多信息 → 仍要运行」。</p>
           <details>
             <summary>SHA-256 摘要</summary>
-            <code>919a0a02c4303d16030ec00a3d55aefb33024b69a9a1867b306c302a0bbce45a</code>
+            <code>21d0f94b455375654111d44a7b30b0dc0917bec508b140c19ff1e5a4cb5a9498</code>
           </details>
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-windows-x64.zip">下载 Windows 版</a>
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-windows-x64.zip">下载 Windows 版</a>
         </article>
         <article class="dl-card">
           <div class="dl-head">
@@ -148,14 +148,14 @@
             <h3>macOS 启动器</h3>
             <span class="tag tag-readback">开发者预览</span>
           </div>
-          <p class="dl-file">3ds2apple-0.5.5-macos-universal.zip</p>
-          <p class="dl-meta"><span>版本 <b>0.5.5</b></span><span>大小 <b>6,582,581 B</b>（6.58 MB）</span><span>macOS 13+，Intel + Apple 芯片</span></p>
+          <p class="dl-file">3ds2apple-0.6.0-macos-universal.zip</p>
+          <p class="dl-meta"><span>版本 <b>0.6.0</b></span><span>大小 <b>6,654,445 B</b>（6.65 MB）</span><span>macOS 13+，Intel + Apple 芯片</span></p>
           <p class="fine" style="margin:0">未公证：首次启动请右键 →「打开」。安装包<strong>尚未自包含</strong>（需要 Xcode、仓库检出与已构建工具），真机安装也尚未经维护者验证——见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1" rel="noopener">issue #1</a>。</p>
           <details>
             <summary>SHA-256 摘要</summary>
-            <code>c6667608df451f5748b4652bcc3170bace3a7f2596917b18396cbb212cbbc8f1</code>
+            <code>4dbcf11e9a2998fd23f44793e5f17335579602508f82152271401557cc8ec2a2</code>
           </details>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-macos-universal.zip">下载 macOS 版</a>
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-macos-universal.zip">下载 macOS 版</a>
         </article>
         <article class="dl-card">
           <div class="dl-head">
@@ -163,27 +163,27 @@
             <h3>Linux 启动器</h3>
             <span class="tag tag-gpu">已验证路径</span>
           </div>
-          <p class="dl-file">3ds2apple-0.5.5-linux-x86_64.tar.gz</p>
-          <p class="dl-meta"><span>版本 <b>0.5.5</b></span><span>大小 <b>205,688,287 B</b>（205.7 MB）</span><span>x86_64 Linux</span></p>
+          <p class="dl-file">3ds2apple-0.6.0-linux-x86_64.tar.gz</p>
+          <p class="dl-meta"><span>版本 <b>0.6.0</b></span><span>大小 <b>205,907,537 B</b>（205.9 MB）</span><span>x86_64 Linux</span></p>
           <p class="fine" style="margin:0">与 Windows 启动器共用界面与引擎。载荷内置<strong>本地 AOT 工具链</strong>（3dsrecomp + clang/LLD 23.1.7），Linux 可自行构建 GamePack；也可导入 <code>.32a</code> 构建包并复用其构建缓存。签名/安装使用内置官方 plumesign-linux，通过 USB 与 <code>usbmuxd</code> 完成。</p>
           <details style="margin:10px 0">
             <summary>SHA-256 摘要</summary>
-            <code>ed663dee559596a40a6d50b0ee7b2fa108c2c74634a9598ec1e0543e8bf31d6b</code>
+            <code>a64a782105c5539aa57a71a0f6769e846878ad8c57987dadb5860b302a1285e7</code>
           </details>
-          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-linux-x86_64.tar.gz">下载 Linux 版</a>
+          <a class="btn btn-secondary" href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-linux-x86_64.tar.gz">下载 Linux 版</a>
         </article>
       </div>
       <details class="verify">
         <summary>核对下载文件的 SHA-256</summary>
         <p class="muted">GitHub 也会在 Release 页面显示每个资产的 SHA-256。可在本地计算后比对：</p>
         <pre class="code-block"><code># Windows（PowerShell）
-Get-FileHash .\3ds2apple-0.5.5-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\3ds2apple-0.6.0-windows-x64.zip -Algorithm SHA256
 
 # macOS
-shasum -a 256 3ds2apple-0.5.5-macos-universal.zip
+shasum -a 256 3ds2apple-0.6.0-macos-universal.zip
 
 # Linux
-sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
+sha256sum 3ds2apple-0.6.0-linux-x86_64.tar.gz</code></pre>
       </details>
     </div>
   </section>
@@ -214,7 +214,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
       <div class="section-head">
         <p class="eyebrow">功能</p>
         <h2>完整功能。</h2>
-        <p>全屏游玩、完整的 New 3DS 键位与完整手柄映射、GPU 绘制的屏幕布局、扩充后的主机设置（区域、摄像头图片与实体摄像头实时画面、amiibo 加载、New 3DS 模式、最高 8 倍内部分辨率与纹理工具）、自备金手指、纹理包与 DLC，以及包办整条流水线并保持自身更新的启动器。</p>
+        <p>全屏游玩、完整的 New 3DS 键位与完整手柄映射、GPU 绘制的屏幕布局、扩充后的主机设置（区域、摄像头图片与实体摄像头实时画面、amiibo 加载、New 3DS 模式、最高 8 倍内部分辨率与纹理工具）、自备金手指、纹理包与 DLC、可携带你自己 update/DLC 数据的构建包与单游戏 IPA，以及包办整条流水线并保持自身更新的启动器。</p>
       </div>
       <div class="features">
         <article class="feature">
@@ -315,7 +315,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16v10H4z"/><path d="M8 7V5h8v2M9 12h6"/></svg>
           <h3>便携构建包与单游戏 IPA</h3>
-          <p>同一个导出对话框可写入便携 <code>.32a</code> 构建包或未签名、自包含的单游戏 IPA；导入支持 ROM、解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，也支持 <code>.32a</code> 构建包（并复用构建缓存），设置页可调 AOT 选项。<b>续签</b> 可在不重新构建的情况下续 7 天签名。Windows、Linux 与 macOS 的本地 AOT 重复构建都会复用已编译对象（<code>3ds2apple-cc</code> 帮助程序、带 LRU 上限的 Linux 缓存与 macOS 构建缓存），macOS 单游戏 IPA 导出也改用与其他启动器一致的 Fastest 压缩（约快 7%）。</p>
+          <p>同一个导出对话框可写入便携 <code>.32a</code> 构建包或未签名、自包含的单游戏 IPA；两者都可携带该游戏已解密的 update/DLC 数据——<code>.32a</code> 以 schema v2 载荷保存（导入时恢复，下次部署即推送），单游戏 IPA 则嵌入已签名 App 内，由 App 原地读取并在游戏数据页显示为 <b>App 内数据</b>。不含载荷的 <code>.32a</code> 保持 v1 布局、旧包仍可导入；v2 包需要 0.6 启动器，且 ZIP32 容器不能超过 4 GiB。超过 2 GiB 的单游戏 IPA 会显示警告，超过 4 GiB 时只有在确认后才写出。导入支持 ROM、解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，也支持 <code>.32a</code> 构建包（并复用构建缓存），设置页可调 AOT 选项。<b>续签</b> 可在不重新构建的情况下续 7 天签名。Windows、Linux 与 macOS 的本地 AOT 重复构建都会复用已编译对象（<code>3ds2apple-cc</code> 帮助程序、带 LRU 上限的 Linux 缓存与 macOS 构建缓存），macOS 单游戏 IPA 导出也改用与其他启动器一致的 Fastest 压缩（约快 7%）。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -325,12 +325,12 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 4v3M20 12h-3"/></svg>
           <h3>解密 CIA 与游戏更新</h3>
-          <p>可以直接导入解密的 <code>.cia</code> 基础游戏代替 ROM，并从卡片右键菜单（<b>导入更新…</b>、<b>替换更新…</b>、<b>构建更新 AOT</b>、<b>移除更新</b>；更新与 DLC 导入共用同一条可用性规则）为已有游戏关联解密的游戏更新 CIA：启动器会检查更新，在 Windows、macOS 与 Linux 上把更新内容构建进基础游戏的本地 AOT GamePack，并把 <code>update.cia</code> 推送到基础游戏旁，App 会自动加载。更新属于可执行代码，因此只有 AOT 构建成功时才会启用——未构建或构建失败会被拒绝（没有解释器兜底），重新构建失败会恢复上一份 GamePack；游戏卡片会显示基础版本，导入更新后切换为更新版本并显示 AOT 状态。更新不会成为独立游戏；加密 CIA 与加密更新会被明确拒绝。尚未构建的游戏卡片会提示：部署时会自动构建，提前构建后即可导出 GamePack 与 IPA。</p>
+          <p>可以直接导入解密的 <code>.cia</code> 基础游戏代替 ROM，并从卡片右键菜单（<b>导入更新…</b>、<b>替换更新…</b>、<b>构建更新 AOT</b>、<b>移除更新</b>；更新与 DLC 导入共用同一条可用性规则）为已有游戏关联解密的游戏更新 CIA：启动器会检查更新，在 Windows、macOS 与 Linux 上把更新内容构建进基础游戏的本地 AOT GamePack，并把 <code>update.cia</code> 推送到基础游戏旁，App 会自动加载。更新属于可执行代码，因此只有 AOT 构建成功时才会启用——未构建或构建失败会被拒绝（没有解释器兜底），重新构建失败会恢复上一份 GamePack；游戏卡片会显示基础版本，导入更新后切换为更新版本并显示 AOT 状态。更新不会成为独立游戏；加密 CIA 与加密更新会被明确拒绝。尚未构建的游戏卡片会提示：部署时会自动构建，提前构建后即可导出 GamePack 与 IPA。更新也可以随 <code>.32a</code> 携带或嵌入单游戏 IPA——仅当随包 GamePack 由该更新构建时；包内会记录更新的 title、版本与 SHA-256，不匹配会被拒绝。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
           <h3>数据型 DLC</h3>
-          <p>从卡片右键菜单选择<b>导入 DLC</b>（或<b>替换 DLC</b>）：为你自有的游戏导入解密 DLC CIA，关联到基础游戏（DLC title ID 必须与基础游戏匹配）并随游戏数据推送到 <code>Documents/Games/&lt;BASE_TITLEID&gt;/dlc/</code>；<code>GameInfo.json</code> 新增可选的 DLC 字段。App 会在启动前发现这些文件，运行时挂载它们，新的<b>游戏数据</b>页会列出基础游戏、更新与 DLC 的 title ID、版本、大小、content 数量，以及运行时的挂载状态或拒绝原因；被拒绝的 DLC 不会阻塞基础游戏，且只有安装 DLC 后卡片才会增加正面的 DLC 数量状态行。DLC 只作为数据加载——永不执行、永不经过解释器——加密 DLC 会被拒绝，且不内置也不下载任何内容。</p>
+          <p>从卡片右键菜单选择<b>导入 DLC</b>（或<b>替换 DLC</b>）：为你自有的游戏导入解密 DLC CIA，关联到基础游戏（DLC title ID 必须与基础游戏匹配）并随游戏数据推送到 <code>Documents/Games/&lt;BASE_TITLEID&gt;/dlc/</code>；<code>GameInfo.json</code> 新增可选的 DLC 字段。App 会在启动前发现这些文件，运行时挂载它们，新的<b>游戏数据</b>页会列出基础游戏、更新与 DLC 的 title ID、版本、大小、content 数量，以及运行时的挂载状态或拒绝原因；被拒绝的 DLC 不会阻塞基础游戏，且只有安装 DLC 后卡片才会增加正面的 DLC 数量状态行。DLC 也可随 <code>.32a</code> 携带或嵌入单游戏 IPA——仍然只作为数据、与 AOT 构建无关——游戏数据页会把推送数据与随包数据分开显示。DLC 只作为数据加载——永不执行、永不经过解释器——加密 DLC 会被拒绝，且不内置也不下载任何内容。</p>
         </article>
         <article class="feature">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -494,7 +494,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
             <span class="status">已验证路径</span>
           </div>
           <ol class="steps">
-            <li>从 Release 下载 <code>3ds2apple-0.5.5-linux-x86_64.tar.gz</code>，解压到可写目录（x86_64 Linux，X11 或 Wayland，并安装 <code>usbmuxd</code>）。载荷包含本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7）。</li>
+            <li>从 Release 下载 <code>3ds2apple-0.6.0-linux-x86_64.tar.gz</code>，解压到可写目录（x86_64 Linux，X11 或 Wayland，并安装 <code>usbmuxd</code>）。载荷包含本地 AOT 工具链（3dsrecomp + clang/LLD 23.1.7）。</li>
             <li><b>导入</b>你自有的已解密 ROM，用内置工具链在本地构建 GamePack；也可导入准备好的<b>已完成构建包</b>（<code>.32a</code>）并复用其 GamePack/构建缓存。用 USB 连接手机、解锁并信任电脑。</li>
             <li>在 <b>设置 → Sign in with plumesign</b> 中登录（Apple ID 与 2FA 只留在该终端），然后按 <b>部署</b>：启动器编译 GamePack、合成 IPA，用内置 plumesign-linux 签名并覆盖安装，再通过 devpush 推送游戏数据。<b>续签</b> 可在不重新构建的情况下续 7 天签名。</li>
           </ol>
@@ -538,7 +538,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>可以玩游戏更新和 DLC 吗？</summary>
-          <div class="a"><p>可以，仅限你自己导出的解密内容。右键点击游戏卡片并选择 <b>导入更新…</b>：解密的游戏更新 CIA 会关联到已有游戏，并在启用前重新构建进该游戏的 AOT GamePack——未构建或构建失败会被拒绝，绝不会退回解释器执行。从卡片右键菜单选择 <b>导入 DLC</b>：解密的 DLC CIA 会关联到基础游戏并随游戏数据推送；App 启动时发现它，并在游戏内<b>游戏数据</b>页显示运行时实际挂载了什么，卡片同时增加 DLC 数量状态行。DLC 只作为数据、永不执行，加密更新与加密 DLC 会被拒绝——启动器不做解密。</p></div>
+          <div class="a"><p>可以，仅限你自己导出的解密内容。右键点击游戏卡片并选择 <b>导入更新…</b>：解密的游戏更新 CIA 会关联到已有游戏，并在启用前重新构建进该游戏的 AOT GamePack——未构建或构建失败会被拒绝，绝不会退回解释器执行。从卡片右键菜单选择 <b>导入 DLC</b>：解密的 DLC CIA 会关联到基础游戏并随游戏数据推送；App 启动时发现它，并在游戏内<b>游戏数据</b>页显示运行时实际挂载了什么，卡片同时增加 DLC 数量状态行。两者也可以随构建一起走：导出对话框可把 update/DLC 数据装进 <code>.32a</code>（schema v2）或嵌入单游戏 IPA，App 会把嵌入数据显示为 <b>App 内数据</b>。DLC 只作为数据、永不执行，加密更新与加密 DLC 会被拒绝——启动器不做解密。</p></div>
         </details>
         <details>
           <summary>可以修改主机的区域、语言或时钟吗？</summary>
@@ -578,11 +578,11 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>存档与游戏数据存在哪里？</summary>
-          <div class="a"><p>推送的游戏数据位于 <code>Documents/Games/&lt;TITLEID&gt;/</code>，可在「文件」App 中看到。存档与存档状态位于 App 容器。重新部署或覆盖更新会保留它们；彻底卸载才会清除 App 数据，电脑上的 ROM 不受影响。诊断导出写入 <code>Documents/Diagnostics/</code>（保留最近五份）。</p></div>
+          <div class="a"><p>推送的游戏数据位于 <code>Documents/Games/&lt;TITLEID&gt;/</code>，可在「文件」App 中看到；单游戏 IPA 也可以把 update/DLC 数据嵌入已签名 App 内部，原地读取，并在安装新构建时替换。存档与存档状态位于 App 容器。重新部署或覆盖更新会保留它们；彻底卸载才会清除 App 数据，电脑上的 ROM 不受影响。诊断导出写入 <code>Documents/Diagnostics/</code>（保留最近五份）。</p></div>
         </details>
         <details>
           <summary>如何从旧版本升级？</summary>
-          <div class="a"><p>用当前启动器重新部署即可。Windows 启动器会先读取手机上的 App 与游戏状态并做增量更新——不会卸载 App，因此 Documents 与存档都会保留，手机独有的游戏数据也不会被删除。macOS 仍按原来的 导入 → 部署 流程操作；Linux 同样重新部署即可——覆盖安装会保留 Documents 与存档，<b>续签</b> 可在不重新构建的情况下续 7 天签名。</p></div>
+          <div class="a"><p>用当前启动器重新部署即可。旧 v1 <code>.32a</code> 包与仅含 ROM 的单游戏 IPA 仍可继续使用；旧版启动器推送的游戏更新仍会加载（启动器记录了更新时，App 会先校验大小与 SHA-256）。Windows 启动器会先读取手机上的 App 与游戏状态并做增量更新——不会卸载 App，因此 Documents 与存档都会保留，手机独有的游戏数据也不会被删除。macOS 仍按原来的 导入 → 部署 流程操作；Linux 同样重新部署即可——覆盖安装会保留 Documents 与存档，<b>续签</b> 可在不重新构建的情况下续 7 天签名。</p></div>
         </details>
         <details>
           <summary>我能帮什么忙？</summary>
@@ -604,7 +604,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>Linux 启动器更新一些</h3><p>它用内置 3dsrecomp + LLVM/LLD 23.1.7 本地构建 GamePack，用 plumesign-linux 签名/安装，并通过 usbmuxd/devpush 推送；导入的 <code>.32a</code> 包会复用其构建缓存。真机使用量比 Windows 路径少——遇到问题请到 issue 反馈。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>C 杆取决于游戏</h3><p>它通过 New 3DS 摇杆 API 上报；不读取该 API 的游戏会忽略它，用旧运行库构建的壳也不提供。默认隐藏——游戏读取摇杆时在「隐藏的按键」里开启。</p></div></article>
         <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>不承诺兼容性与性能</h3><p>部分游戏可能无法启动或运行较慢。README 里的参考数据来自维护者对特定游戏的实测，不构成保证。</p></div></article>
-        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、麦克风、实体 amiibo 读取器（游戏内页提供你自备的已解密转储，App 不解密也不处理 keys）与网络/在线功能暂不包含——这些需要模拟器核心工作；摄像头可显示图片或本设备摄像头的实时画面，且 App 与发布包不附带任何 amiibo 密钥、转储或摄像头录制。控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
+        <article class="limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg><div><h3>尚未包含</h3><p>内置金手指数据库、游戏说明书查看器、麦克风、实体 amiibo 读取器（游戏内页提供你自备的已解密转储，App 不解密也不处理 keys）与网络/在线功能暂不包含——这些需要模拟器核心工作；本地多人仍只处于研究阶段（主机侧与模拟器可行性工作，0.6.0 没有可玩的模式，也不承诺发布时间）；摄像头可显示图片或本设备摄像头的实时画面，且 App 与发布包不附带任何 amiibo 密钥、转储或摄像头录制。控制器皮肤由用户自备文件导入，App 不内置、不下载也不分发。CPU JIT、着色器 JIT、RPC 与 LLE 模块设置不适用于纯 AOT 架构。</p></div></article>
         <article class="limit legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg><div><h3>法律边界</h3><p>不提供 ROM、密钥、BIOS、系统文件或游戏资源，也不提供盗版支持。请只使用你合法拥有并自行导出的游戏。3ds2apple 与 Nintendo 无任何隶属关系。</p></div></article>
       </div>
     </div>
@@ -618,7 +618,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
           <p>3ds2apple 现已提供 Windows、macOS 与 Linux 版本。完整指南、诊断流程与全部已知限制都在 README 里。</p>
         </div>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.5" rel="noopener">获取 v0.5.5</a>
+          <a class="btn btn-primary" href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.0" rel="noopener">获取 v0.6.0</a>
           <a class="btn btn-ghost" href="https://github.com/HFYKratos/3ds2apple/blob/main/README.zh-CN.md" rel="noopener">阅读 README</a>
           <a class="btn btn-ghost" href="../press/">媒体资料</a>
         </div>
@@ -672,7 +672,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
     </div>
     <div class="footer-bottom">
       <span>© 2026 3ds2apple contributors · 维护者 HFYKratos</span>
-      <span>v0.5.5 · 2026-12-05 · <a href="https://github.com/HFYKratos/3ds2apple" rel="noopener">GitHub</a></span>
+      <span>v0.6.0 · 2026-12-06 · <a href="https://github.com/HFYKratos/3ds2apple" rel="noopener">GitHub</a></span>
     </div>
   </div>
 </footer>

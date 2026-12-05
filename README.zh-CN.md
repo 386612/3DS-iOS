@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="许可证：Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.5"><img src="https://img.shields.io/badge/release-v0.5.5-brightgreen" alt="最新版本：v0.5.5"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/release-v0.6.0-brightgreen" alt="最新版本：v0.6.0"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 下载量"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 状态"></a>
@@ -28,13 +28,13 @@
 ## 下载
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.5/3ds2apple-0.5.5-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="下载 macOS 启动器"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.6.0/3ds2apple-0.6.0-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="下载 Linux 启动器"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="在 GitHub 查看全部版本"></a>
 </p>
 
-<p align="center"><sub><b>最新稳定版：v0.5.5</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.7） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
+<p align="center"><sub><b>最新稳定版：v0.6.0</b> · Windows 10/11 启动器（已验证路径）· macOS 13+ 启动器（开发者预览，见 <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a>）· Linux x86_64 启动器（已验证路径；内置本地 AOT：3dsrecomp + LLVM/LLD 23.1.7） · iOS App 由启动器用你自己的 Apple ID 合成、签名并安装，因此没有单独的 iOS 下载。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -45,7 +45,7 @@
 
 ## 30 秒说明
 
-3ds2apple 是面向自有 Nintendo 3DS 游戏的原生移植流水线，而不是模拟器 App。把你自行导出的已解密 ROM 导入 Windows、macOS 或 Linux 启动器：3dsrecomp 把 3DS 代码翻译成 C，本机的 LLVM、Apple clang 或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.7 工具链为每款游戏编译出一个 ARM64 `GamePack`，启动器再合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装，最后只把游戏数据（`GameRom.cci` + `GameInfo.json`）推送到 App 的 Documents 目录。手机端由 Zakuro HLE 运行时直接执行这些原生代码，PICA200 GPU 调用经 MoltenVK 转成 Metal。一个 App 装下整个游戏库：设置菜单覆盖模拟主机的资料、图形、摄像头与手柄映射，暂停菜单里就能处理屏幕布局、虚拟按键、即时存档与诊断。不包含任何游戏、密钥或 BIOS——请自备游戏。
+3ds2apple 是面向自有 Nintendo 3DS 游戏的原生移植流水线，而不是模拟器 App。把你自行导出的已解密 ROM 导入 Windows、macOS 或 Linux 启动器：3dsrecomp 把 3DS 代码翻译成 C，本机的 LLVM、Apple clang 或 Linux 启动器内置的 3dsrecomp + LLVM/LLD 23.1.7 工具链为每款游戏编译出一个 ARM64 `GamePack`，启动器再合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装，最后只把游戏数据（`GameRom.cci` + `GameInfo.json`）推送到 App 的 Documents 目录。手机端由 Zakuro HLE 运行时直接执行这些原生代码，PICA200 GPU 调用经 MoltenVK 转成 Metal。一个 App 装下整个游戏库：设置菜单覆盖模拟主机的资料、图形、摄像头与手柄映射，暂停菜单里就能处理屏幕布局、虚拟按键、即时存档与诊断。同一份构建还可以导出为便携 .32a 包，或导出为可选择性携带你自己已解密 update/DLC 数据的未签名单游戏 IPA。不包含任何游戏、密钥或 BIOS——请自备游戏。
 
 ## 演示
 
@@ -69,13 +69,13 @@
     <td align="center" width="25%">✏️<br><b>游戏内编辑按键布局</b><br><sub>暂停后在画面上拖动按键，点中央「完成」保存；支持逐键显隐、10%–200% 大小与透明度。</sub></td>
     <td align="center" width="25%">💾<br><b>存档与即时存档</b><br><sub>电池存档保存在 App 容器内，每款游戏三个即时存档槽，存档管理器可导出与导入存档，以及按代码逐条开关的自备 Citra/Azahar 金手指文件。</sub></td>
     <td align="center" width="25%">⏩<br><b>快进、性能覆盖与 HUD</b><br><sub>2x 快进切换按钮、可编辑的快速保存与快速加载、可选的性能参数覆盖（位于画面顶端，显示帧率、帧生成时间、速度、应用内存与可用内存，六种位置、可开关的行与可选背景）、系统 Metal HUD（默认关闭），以及一键导出诊断。</sub></td>
-    <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.7 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；高级 AOT 构建选项位于设置页。</sub></td>
+    <td align="center" width="25%">🖥️<br><b>Windows、macOS 与 Linux 启动器</b><br><sub>在同一个窗口里导入 → 构建 → 签名 → 安装 → 推送。Windows 与 Linux 启动器均为已验证路径：Windows 支持保留游戏数据的增量部署；Linux 启动器共用同一套界面，用内置 3dsrecomp + LLVM/LLD 23.1.7 在本地编译 GamePack，并用内置 plumesign-linux 签名安装（也可导入 .32a 包复用构建缓存）。每款已构建游戏的单个「导出」对话框可选择写入已完成构建包（.32a）或可自签安装包（未签名、自包含的单游戏 IPA）；「导入」还接受解密 CIA、解密游戏更新 CIA、解密 DLC CIA 与按游戏的 PNG 纹理包，并可导回 .32a 构建包；两种格式都可选择携带该游戏已解密的 update/DLC 数据——.32a 以 schema v2 载荷保存，单游戏 IPA 则嵌入已签名的 App 内；高级 AOT 构建选项位于设置页。</sub></td>
   </tr>
   <tr>
     <td align="center" width="25%">🛡️<br><b>安全的启动器更新</b><br><sub>三个启动器都可从 Stable 或 Prerelease 通道检查 GitHub Releases、比较版本并按需跳过某个版本；确认更新后会下载对应平台的包，先校验声明的大小与 SHA-256，再交给独立的助手在重启时应用——从不覆盖正在运行的二进制，并保留上一版本用于回滚。离线、被限流或校验失败都会给出明确提示，不会阻塞启动器。</sub></td>
-    <td align="center" width="25%">🧩<br><b>游戏更新依然只走 AOT</b><br><sub>解密的游戏更新会按基础游戏重新构建 AOT 代码；AOT 构建缺失或失败时启动器拒绝启用该更新，构建失败会恢复上一份 GamePack，并在游戏卡片上显示 AOT 状态，手机端永远不会退回解释器。尚未构建的游戏卡片会提示：部署时会自动构建，提前构建后即可导出 GamePack 与 IPA。</sub></td>
+    <td align="center" width="25%">🧩<br><b>游戏更新依然只走 AOT</b><br><sub>解密的游戏更新会按基础游戏重新构建 AOT 代码；AOT 构建缺失或失败时启动器拒绝启用该更新，构建失败会恢复上一份 GamePack，并在游戏卡片上显示 AOT 状态，手机端永远不会退回解释器。尚未构建的游戏卡片会提示：部署时会自动构建，提前构建后即可导出 GamePack 与 IPA。更新也可以随 .32a 或单游戏 IPA 一起携带，但只有当随包的 GamePack 由该更新构建时才允许。</sub></td>
     <td align="center" width="25%">🔍<br><b>纹理包覆盖率</b><br><sub>每个导入的纹理包都会生成覆盖率报告：不同图片数、重复文件、将被忽略的 DDS/KTX 等格式、映射与翻转问题、未命中原因与命中率警告，可从卡片右键菜单展开每款游戏的详情。运行时的 schema-1 覆盖率报告也能被解析并合并进同一份详情，且覆盖率报告从不会阻止导入。</sub></td>
-    <td align="center" width="25%">📀<br><b>数据型 DLC</b><br><sub>为你自有的游戏导入解密的 DLC CIA，关联到基础游戏并随游戏数据推送；App 新增的游戏数据页会列出基础游戏、更新与 DLC，以及运行时的挂载状态。DLC 只作为数据加载——从不执行，也从不经过解释器。</sub></td>
+    <td align="center" width="25%">📀<br><b>数据型 DLC</b><br><sub>为你自有的游戏导入解密的 DLC CIA，关联到基础游戏并随游戏数据推送，或装进 .32a 构建包 / 嵌入单游戏 IPA 随构建一起走；App 的游戏数据页会列出基础游戏、更新与 DLC 及运行时挂载状态，并把嵌入的数据显示为独立的「App 内数据」分组。DLC 只作为数据加载——从不执行，也从不经过解释器。</sub></td>
   </tr>
   <tr>
     <td align="center" width="25%">🎛️<br><b>主机资料与摄像头</b><br><sub>系统页设置游戏看到的区域（自动取产品代码，或 JPN/USA/EUR/AUS/CHN/KOR/TWN）、可搜索的国家/地区列表、12 种语言、主机报告的生日，以及设备时钟或模拟时钟。三路摄像头可各自显示自己的图片、本设备摄像头的实时画面或空白画面；系统页还提供 New 3DS 模式，日志也可设为每条消息都刷新。</sub></td>
@@ -164,7 +164,7 @@
 App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General、System、Camera、Gamepad、皮肤管理、Graphics、Layout、Sound、Debug、Other——每项带两行说明；游戏内菜单沿用同一语言，并支持原生 push/pop 子页。打开游戏内菜单不再在画面上绘制黑色 dim 遮罩块，只保留透明的点击外部层。System 与多数 Graphics/Layout 项在游戏加载时读取，页面会标明「**重新加载游戏后生效**」；摄像头图片从下次加载起生效，实时摄像头则即时更新。
 
 - **运行速度**——Default 与 Turbo 速度各为 1×–4×；关闭 Run speed limit 或 Turbo limit 即可去掉上限、实现真正无限制速度（过热、电量与静音警告仍会保留）。快进是独立的 1× / 2× / 4× 控件。
-- **更新通道**——按 Stable 或 Beta 通道检查 GitHub 更新，可手动或后台检查（每 24 小时最多一次），有新版本时发送本地通知。
+- **更新通道**——按 Stable 或 Beta 通道检查 GitHub 更新，可手动或后台检查（每 24 小时最多一次），有新版本时发送本地通知。每次检查都会把通道、当前与最新版本以及结果记入 App 日志。
 - **系统**——模拟主机自身的资料：**区域**（按游戏 SMDH 产品代码自动，或 JPN / USA / EUR / AUS / CHN / KOR / TWN）、**国家/地区**（可搜索的 3DS 国家列表；该行显示当前选择，未选时为**自动**）、12 种**语言**、主机报告的**生日**（月与日），以及**系统时钟类型**——设备时钟，或带固定日期时间的模拟时钟——和 **New 3DS 模式** 开关；这些在重新加载游戏后生效。**字体** 分组只有 **导入字体文件** 与（已安装后的）**卸载字体文件**：App 不随包提供字体文件；未导入 3DS `shared_font.bin` 时使用运行时自带的字符集，导入后覆盖它，卸载后回退。不提供字体选择项，项目不分发、不打包任何控制台字体文件。
 - **摄像头**——三路摄像头（内置、外置左、外置右）默认均为**空白**；每路还可选择从相册选择的**图片**或本设备的**摄像头**实时画面，并各自设置**图像翻转**（无、水平、垂直、双向）。选择实时画面时每路还可选**前置 / 后置**（内置默认前置，两路外置默认后置）。相机权限只在选择实时画面时请求，页面打开时没有常驻提示或权限状态行；被拒绝时该路保持空白并提供跳转设置的入口。实时摄像头在游戏运行时以约 12fps 推送画面，游戏关闭或 App 进入后台即停止；本设备同一时间只能采集一个实体摄像头，因此当内置与某个外置摄像头都使用实时摄像头时以后置摄像头为准。图片从下次加载游戏起生效。
 - **图形**——**内部分辨率**（自动 / 原生 400×240 / 2x–8x；暂停时生效，改完无需重启游戏）、**纹理采样**（由游戏控制，或强制最近邻/线性过滤）、**禁用右眼渲染**（3D 保持关闭）、**自定义纹理**（子菜单列出已安装替换纹理包的游戏，各带启用开关与空态提示）、**磁盘着色器缓存**及其清除操作、**整数缩放**，以及六个实验性渲染器开关；不再提供 9x/10x，已保存的 9x/10x 会自动迁移到 8x（稳定性考虑）。
@@ -198,9 +198,9 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 游戏库每款已构建的游戏只有一个 **导出** 操作（没有真实 AOT GamePack 时禁用，卡片会提示先构建），标题栏只有一个 **导入** 操作：文件选择器接受已解密 ROM 与 CIA（`.3ds` / `.cci` / `.ncch` / `.cxi` / `.cia`，可多选）、`.32a` 构建包、按游戏的 PNG 纹理包文件夹/`.zip`，以及已有游戏的解密更新 CIA，并按扩展名自动分发——ROM/CIA 只读文件头后加入游戏库，`.32a` 走构建包导入并保留冲突时显式**替换**的流程；缺失或不支持的文件会被提示且不会导入。
 
-- **导出对话框**——点 **导出** 会打开窗口内对话框：选择格式（**已完成构建包**（.32a）或 **可自签安装包**（未签名单游戏 IPA））与目标位置（.32a 选文件夹，IPA 选保存文件路径；默认分别为 `workspace/export/32a` 与 `workspace/export/ipa`），并显示警告（含用户自有游戏数据、仅本地保存；IPA 未签名，需要 Sideloadly 或 AltStore）。两种格式的文件名都是 `<TITLEID>-<SMDH 英文名><扩展名>`——不含版本号或 `unsigned` 后缀——导出成功的提示就是 `已导出：<路径>`。启动器不签名、不安装也不上传任何东西。
-- **已完成构建包（.32a）**——导出对话框的 **已完成构建包** 格式会把 `<TITLEID>-<SMDH 英文名>.32a` 写入 `<便携数据目录>/workspace/export/32a`（或所选文件夹），这个 ZIP 包含导出清单、GamePack、`GameInfo.json`、SMDH 图标，并默认包含用户自有的游戏数据（ROM）。在标题栏 **导入** 中选择 `.32a` 时会先完整校验整包（清单 schema、title ID、pack SHA-256 与 Mach-O、所有可选载荷的哈希）再安装到启动器工作区，因此构建结果可以换到另一台电脑上部署或再次导出。已有同名游戏只有在明确确认**替换**后才会覆盖。导入 `.32a` 后，游戏库条目的 ROM 路径就是导入的 `.32a` 文件本身；后续构建、部署与 IPA 导出会从它内部取出 ROM，因此原始 ROM 文件不必继续留在旁边。在 Windows 上，若包内 `manifest.json` 与当前构建方法（工具链、AOT 选项 O 级别/LTO/fast-math、GamePack ABI）匹配，导入时还会恢复构建记录：导入状态显示**已记录构建缓存**，之后部署会直接复用包内的 GamePack，不再重新编译。构建方法或工具链不同、未内嵌游戏数据、或旧版 CLI 没有 manifest 的包会安全地不记录缓存，导入状态会说明原因，下次部署会重新编译。**.32a 可能包含你自己的游戏数据：请只在本地保存，绝不上传或提交到仓库。**
-- **可自签安装包（未签名单游戏 IPA）**——导出对话框的 **可自签安装包** 格式会把 `<TITLEID>-<SMDH 英文名>.ipa` 写入 `<便携数据目录>/workspace/export/ipa`（或所选保存路径），即未签名、自包含的单游戏 IPA。它把壳模板与该游戏唯一的 GamePack 组合起来，写入单游戏的 `GameCatalog.json`，用游戏的 SMDH 图标替换 App 图标，并标记为游戏库就绪后直接进入该游戏；同时把用户自有的游戏数据（ROM）内嵌进 IPA，因此文件体积约等于 ROM + 代码。自行用 Sideloadly 或 AltStore 签名安装后，设备桌面上显示的是游戏自己的名字（启动器按 SMDH 的本地化名称改写 App 显示名，缺该语言时用英文名，不再显示 3ds2apple），打开 App 会直接进入该游戏——单游戏构建没有游戏库或主页。若内嵌数据校验失败，App 会显示带 **重试** 与 **导出日志** 的错误界面，而不会回落到游戏库。游戏内菜单与多游戏构建相同，只是没有 **关闭游戏** 与 **按游戏设置** 两项。不需要启动器再推送。IPA 内含你自己的游戏数据，请只在本地保存：**绝不上传或提交到仓库**。启动器不签名也不上传它。
+- **导出对话框**——点 **导出** 会打开窗口内对话框：选择格式（**已完成构建包**（.32a）或 **可自签安装包**（未签名单游戏 IPA））与目标位置（.32a 选文件夹，IPA 选保存文件路径；默认分别为 `workspace/export/32a` 与 `workspace/export/ipa`），并显示警告（含用户自有游戏数据、仅本地保存；IPA 未签名，需要 Sideloadly 或 AltStore）。两种格式的文件名都是 `<TITLEID>-<SMDH 英文名><扩展名>`——不含版本号或 `unsigned` 后缀——导出成功的提示就是 `已导出：<路径>`。启动器不签名、不安装也不上传任何东西。当游戏有 update/DLC 数据时，对话框还会提供「在 .32a / IPA 中携带 update/DLC 数据」勾选项（默认勾选）并显示体积预估；未携带数据时 .32a 保持旧版 v1 布局，带载荷的包会明显大于仅含 ROM 的包。
+- **已完成构建包（.32a）**——导出对话框的 **已完成构建包** 格式会把 `<TITLEID>-<SMDH 英文名>.32a` 写入 `<便携数据目录>/workspace/export/32a`（或所选文件夹），这个 ZIP 包含导出清单、GamePack、`GameInfo.json`、SMDH 图标，并默认包含用户自有的游戏数据（ROM）。也可以携带 update/DLC 数据：此时包使用 **schema v2 布局**，可选的 `update.cia` 与 `dlc/<DLC_TITLEID>.cia` 位于包根目录，`manifest.json` 记录其身份（title、版本、大小与 SHA-256，以及 update 与 GamePack 的绑定）；导入会把数据恢复到启动器工作区，下次部署即推送。v2 包需要 0.6 启动器或 pack CLI——旧启动器会给出明确的升级提示且不安装任何内容；不含 update/DLC 的包仍保持 v1 布局，旧启动器照常导入。.32a 容器是 ZIP32，超过 4 GiB 的包会被导出拒绝。在标题栏 **导入** 中选择 `.32a` 时会先完整校验整包（清单 schema、title ID、pack SHA-256 与 Mach-O、所有可选载荷的哈希）再安装到启动器工作区，因此构建结果可以换到另一台电脑上部署或再次导出。已有同名游戏只有在明确确认**替换**后才会覆盖。导入 `.32a` 后，游戏库条目的 ROM 路径就是导入的 `.32a` 文件本身；后续构建、部署与 IPA 导出会从它内部取出 ROM，因此原始 ROM 文件不必继续留在旁边。在 Windows 上，若包内 `manifest.json` 与当前构建方法（工具链、AOT 选项 O 级别/LTO/fast-math、GamePack ABI）匹配，导入时还会恢复构建记录：导入状态显示**已记录构建缓存**，之后部署会直接复用包内的 GamePack，不再重新编译。构建方法或工具链不同、未内嵌游戏数据、或旧版 CLI 没有 manifest 的包会安全地不记录缓存，导入状态会说明原因，下次部署会重新编译。**.32a 可能包含你自己的游戏数据：请只在本地保存，绝不上传或提交到仓库。**
+- **可自签安装包（未签名单游戏 IPA）**——导出对话框的 **可自签安装包** 格式会把 `<TITLEID>-<SMDH 英文名>.ipa` 写入 `<便携数据目录>/workspace/export/ipa`（或所选保存路径），即未签名、自包含的单游戏 IPA。它把壳模板与该游戏唯一的 GamePack 组合起来，写入单游戏的 `GameCatalog.json`，用游戏的 SMDH 图标替换 App 图标，并标记为游戏库就绪后直接进入该游戏；同时把用户自有的游戏数据（ROM）内嵌进 IPA，因此文件体积约等于 ROM + 代码（再加上嵌入的 update/DLC 数据）。当游戏有 update/DLC 数据时，IPA 可以把它嵌入已签名 App 的 `GameData/<TITLEID>/` 目录；App 原地读取——不会复制进 Documents——并在游戏数据页显示为 **App 内数据** 分组。只有随包 GamePack 由其构建的那份 update 才能嵌入，不匹配会在启动时以明确错误拒绝；嵌入需要启动器内置的 0.6 壳模板。超过 2 GiB 的 IPA 会显示警告，超过 4 GiB 时只有在确认 **确认导出大体积 IPA** 后才会写出；相应体积的签名与安装时间也会更长。自行用 Sideloadly 或 AltStore 签名安装后，设备桌面上显示的是游戏自己的名字（启动器按 SMDH 的本地化名称改写 App 显示名，缺该语言时用英文名，不再显示 3ds2apple），打开 App 会直接进入该游戏——单游戏构建没有游戏库或主页。若内嵌数据校验失败，App 会显示带 **重试** 与 **导出日志** 的错误界面，而不会回落到游戏库。游戏内菜单与多游戏构建相同，只是没有 **关闭游戏** 与 **按游戏设置** 两项。不需要启动器再推送。IPA 内含你自己的游戏数据，请只在本地保存：**绝不上传或提交到仓库**。启动器不签名也不上传它。
 - **高级构建设置**——位于启动器 **设置** 页（部署页不再有）：AOT 优化级别（**O1 · 快速构建**、**O2 · 推荐（默认）**、**O3 · 性能优先**、**Oz · 体积优先**；默认 **O2**；说明为 O1/O2/O3 数字越大越偏向速度（构建更慢、包通常更大），Oz 偏向最小体积（通常比 O2/O3 慢））、链接时优化（默认**关**；构建/链接更慢）与 fast-math（默认**关**；会改变 guest 浮点结果，仅供测量/实验）。每项都有影响说明与**恢复默认值**；默认值即当前出厂构建；改动会用于下一次构建，并使受影响的 GamePack 缓存失效，因此这些游戏会重新构建，而不是复用旧包。
 - **重复构建（Windows）**——启动器内置 `3ds2apple-cc` 帮助程序，为本地 AOT 构建复用生成 C 的对象：源文件、工具链与编译选项不变时只重新编译变化部分；缓存缺失或损坏时自动回退真实编译，GamePack 输出保持一致。
 - **重复构建（Linux）**——本地 AOT 缓存在启动器的 `workspace/cc-cache`，默认上限 2048 MB，构建成功后按 LRU 清理（`THREEDS2APPLE_CC_CACHE_MAX_MB` 可调，0 表示不限制，回收的对象与字节数会写入日志）；异常条目回退真实编译，目录可随时删除。
@@ -211,10 +211,10 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ## 解密 CIA、游戏更新与 DLC
 
-除了 ROM 与 `.32a` 构建包，启动器还支持导入**解密的 CIA 基础游戏**（`.cia`），并可为已有游戏关联**解密的游戏更新 CIA** 与**解密的 DLC CIA**；启动器本身不做任何解密。卡片右键菜单承载更新与 DLC 操作——**导入更新…**、**替换更新…**、**构建更新 AOT**、**移除更新**、**导入 DLC**、**替换 DLC** 与 **移除 DLC**——并且更新与 DLC 导入共用同一条可用性规则：启动器忙碌时两个命令会一起禁用。
+除了 ROM 与 `.32a` 构建包，启动器还支持导入**解密的 CIA 基础游戏**（`.cia`），并可为已有游戏关联**解密的游戏更新 CIA** 与**解密的 DLC CIA**；启动器本身不做任何解密。卡片右键菜单承载更新与 DLC 操作——**导入更新…**、**替换更新…**、**构建更新 AOT**、**移除更新**、**导入 DLC**、**替换 DLC** 与 **移除 DLC**——并且更新与 DLC 导入共用同一条可用性规则：启动器忙碌时两个命令会一起禁用。同样的解密数据也可以随构建一起走：.32a 导出可将其作为 schema v2 载荷携带，单游戏 IPA 可把它嵌入已签名的 App 内。区别只在交付方式——推送的数据落在 `Documents/Games/`，之后的部署可以替换；随包数据属于已签名 App，安装新构建时随之替换。
 
-- **游戏更新会被重新构建，绝不解释执行**——启动器会检查更新，在 Windows、macOS 与 Linux 上按基础游戏构建本地 AOT GamePack，并把更新作为 `Documents/Games/<BASE_TITLEID>/update.cia` 推送到基础游戏旁；App 下次启动会自动发现并加载。更新属于可执行代码，因此只有 AOT 构建成功时才会启用：构建缺失或失败时启动器拒绝该更新（没有解释器兜底），重新构建前会备份上一份 GamePack 并在失败时恢复；游戏卡片会显示基础版本（`vX.Y.Z`），导入更新后切换为更新版本，并显示更新的 AOT 状态。更新不会成为独立游戏，也不会改变基础游戏数据。
-- **DLC 只作为数据**——为你自有的游戏导入的解密 DLC CIA 需要关联到基础游戏（DLC title ID 必须与基础游戏匹配），随后推送到 `Documents/Games/<BASE_TITLEID>/dlc/<DLC_TITLEID>.cia`；`GameInfo.json` 新增可选的 DLC 字段，让 App 知道预期内容。App 会在启动游戏前发现这些文件并交给运行时；新增的**游戏数据**页（游戏卡片的按住菜单项，有 DLC 时也会出现在游戏内菜单）会列出基础游戏、更新与 DLC 的 title ID、版本、大小、content 数量，以及运行时的挂载状态或拒绝原因；被拒绝的 DLC 不会阻塞基础游戏；只有安装 DLC 后卡片才会增加一条正面的 DLC 数量状态行（不显示「无」占位）。DLC 只作为数据加载、永不执行，因此不会引入解释器路径，也不会在手机上运行代码。
+- **游戏更新会被重新构建，绝不解释执行**——启动器会检查更新，在 Windows、macOS 与 Linux 上按基础游戏构建本地 AOT GamePack，并把更新作为 `Documents/Games/<BASE_TITLEID>/update.cia` 推送到基础游戏旁；App 下次启动会自动发现并加载。更新属于可执行代码，因此只有 AOT 构建成功时才会启用：构建缺失或失败时启动器拒绝该更新（没有解释器兜底），重新构建前会备份上一份 GamePack 并在失败时恢复；游戏卡片会显示基础版本（`vX.Y.Z`），导入更新后切换为更新版本，并显示更新的 AOT 状态。更新不会成为独立游戏，也不会改变基础游戏数据。游戏更新也可以随 .32a 或单游戏 IPA 携带；由于更新的代码早已编译进 AOT GamePack，包内会记录该更新的 title、版本与 SHA-256，不匹配的更新不会被携带或加载。
+- **DLC 只作为数据**——为你自有的游戏导入的解密 DLC CIA 需要关联到基础游戏（DLC title ID 必须与基础游戏匹配），随后推送到 `Documents/Games/<BASE_TITLEID>/dlc/<DLC_TITLEID>.cia`；`GameInfo.json` 新增可选的 DLC 字段，让 App 知道预期内容。App 会在启动游戏前发现这些文件并交给运行时；新增的**游戏数据**页（游戏卡片的按住菜单项，有 DLC 时也会出现在游戏内菜单）会列出基础游戏、更新与 DLC 的 title ID、版本、大小、content 数量，以及运行时的挂载状态或拒绝原因；被拒绝的 DLC 不会阻塞基础游戏；只有安装 DLC 后卡片才会增加一条正面的 DLC 数量状态行（不显示「无」占位）。DLC 只作为数据加载、永不执行，因此不会引入解释器路径，也不会在手机上运行代码。DLC 同样可以随 .32a 携带或嵌入单游戏 IPA——仍只作为数据、与 AOT 构建无关——游戏数据页会分别列出推送与随包的 DLC。
 - **只接受解密内容**——加密 CIA、加密更新与加密 DLC 都会被明确拒绝；只接受你自行解密的内容，不内置也不下载任何内容，DLC 变更会随下一次部署的游戏数据一起推送。
 
 ## 截图
@@ -306,11 +306,11 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### 可以把已构建的游戏换到另一台电脑吗？
 
-可以。在游戏库卡片上点 **导出**，选择 **已完成构建包** 格式与目标文件夹，再在另一台机器的启动器标题栏点 **导入**（选择器同时接受 ROM 与 `.32a` 构建包，选择 `.32a` 文件即可）；导入后既能部署也能再次导出。包里带有 GamePack、`GameInfo.json`、图标，并默认包含你自有的游戏数据，所以请只在本地保存：**绝不上传或提交到仓库**。覆盖同名游戏需要明确确认**替换**，且不会删除无关文件。单游戏 IPA 导出同样自包含（内嵌该游戏的游戏数据），但它是用于自签安装的产物、不是启动器构建包：签好名后装到设备上即可，请只在本地保存，绝不上传或提交到仓库。
+可以。在游戏库卡片上点 **导出**，选择 **已完成构建包** 格式与目标文件夹，再在另一台机器的启动器标题栏点 **导入**（选择器同时接受 ROM 与 `.32a` 构建包，选择 `.32a` 文件即可）；导入后既能部署也能再次导出。包里带有 GamePack、`GameInfo.json`、图标，并默认包含你自有的游戏数据，所以请只在本地保存：**绝不上传或提交到仓库**。覆盖同名游戏需要明确确认**替换**，且不会删除无关文件。当游戏有 update/DLC 数据时，.32a 也可以一并携带（schema v2），因此构建在另一台电脑上仍然完整；该包需要目标机器使用 0.6 启动器，而旧 v1 .32a 照常导入。单游戏 IPA 导出同样自包含（内嵌该游戏的游戏数据），但它是用于自签安装的产物、不是启动器构建包：签好名后装到设备上即可，请只在本地保存，绝不上传或提交到仓库。
 
 ### 导出的单游戏 IPA 已经签名了吗？
 
-没有。在同一个 **导出** 对话框中选择 **可自签安装包** 格式，会写出未签名、自包含的单游戏 IPA：App 图标来自游戏的 SMDH 图标，用户自有的游戏数据（ROM）内嵌在 IPA 里，安装后的 App 使用游戏自己的本地化名称且没有游戏库页面，因此用 Sideloadly 或 AltStore 签名安装后，打开 App 会直接进入该游戏——不需要启动器再推送；若数据校验失败，则显示带 **重试** 的错误界面而不是游戏库。文件体积约等于 ROM + 代码，且包含你自己的游戏数据，请只在本地保存：**绝不上传或提交到仓库**。启动器不签名也不上传它。
+没有。在同一个 **导出** 对话框中选择 **可自签安装包** 格式，会写出未签名、自包含的单游戏 IPA：App 图标来自游戏的 SMDH 图标，用户自有的游戏数据（ROM）内嵌在 IPA 里，安装后的 App 使用游戏自己的本地化名称且没有游戏库页面，因此用 Sideloadly 或 AltStore 签名安装后，打开 App 会直接进入该游戏——不需要启动器再推送；也可以嵌入该游戏已解密的 update/DLC 数据：App 会从已签名包内直接读取、无需推送，并在游戏数据页显示 **App 内数据** 分组；嵌入需要启动器内置的 0.6 壳，且嵌入的 update 必须是该 AOT GamePack 的构建来源，否则 App 会以明确错误拒绝启动，而不是运行不匹配的构建。若数据校验失败，则显示带 **重试** 的错误界面而不是游戏库。文件体积约等于 ROM + 代码（再加上嵌入的 update/DLC 数据），且包含你自己的游戏数据，请只在本地保存：**绝不上传或提交到仓库**。启动器不签名也不上传它。
 
 ### 可以使用自己的纹理包吗？
 
@@ -318,11 +318,11 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 ### 可以安装游戏更新吗？
 
-可以，仅限解密更新。右键点击游戏卡片并选择 **导入更新…**（或 **替换更新…**），然后部署：启动器会把更新构建成本地 AOT GamePack、推送到基础游戏旁，App 自动加载。只有 AOT 构建成功时更新才会启用——未构建或构建失败会被拒绝，绝不退回解释器；重新构建失败会恢复上一份 GamePack。卡片会显示基础版本，导入更新后切换为更新版本。加密更新会被拒绝，启动器不做解密。
+可以，仅限解密更新。右键点击游戏卡片并选择 **导入更新…**（或 **替换更新…**），然后部署：启动器会把更新构建成本地 AOT GamePack、推送到基础游戏旁，App 自动加载。只有 AOT 构建成功时更新才会启用——未构建或构建失败会被拒绝，绝不退回解释器；重新构建失败会恢复上一份 GamePack。卡片会显示基础版本，导入更新后切换为更新版本。也可以把更新随 .32a 携带或嵌入单游戏 IPA——仅当随包 GamePack 由该更新构建时。加密更新会被拒绝，启动器不做解密。
 
 ### 可以安装自己的 DLC 吗？
 
-可以，仅限你自己导出的解密 DLC。右键点击游戏卡片并选择 **导入 DLC**（或 **替换 DLC**）：启动器会把解密 DLC CIA 关联到基础游戏并随游戏数据推送；App 在启动时发现它，并在游戏内**游戏数据**页显示运行时实际挂载的内容，卡片同时增加 DLC 数量状态行。DLC 只作为数据——永不执行、永不经过解释器——加密 DLC 会被拒绝。不内置也不下载任何 DLC。
+可以，仅限你自己导出的解密 DLC。右键点击游戏卡片并选择 **导入 DLC**（或 **替换 DLC**）：启动器会把解密 DLC CIA 关联到基础游戏并随游戏数据推送；App 在启动时发现它，并在游戏内**游戏数据**页显示运行时实际挂载的内容，卡片同时增加 DLC 数量状态行。也可以把 DLC 随 .32a 携带或嵌入单游戏 IPA；游戏数据页会把随包数据与推送数据分开显示。DLC 只作为数据——永不执行、永不经过解释器——加密 DLC 会被拒绝。不内置也不下载任何 DLC。
 
 ### 多大的游戏能跑？
 
@@ -381,8 +381,8 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 
 | 平台 | 支持情况 |
 |---|---|
-| **iPhone / iPad** | iOS 16 及以上。一个 App 承载游戏库、重做的游戏内菜单（含原生 push/pop 子页）、完整 New 3DS 虚拟按键与游戏内布局编辑和完整手柄映射、横屏 6 种/竖屏 3 种屏幕布局（含 8 档小屏幕位置）、扩充后的设置页（主机区域 / 国家 / 语言 / 时钟 / 生日、New 3DS 模式、摄像头图片与实体摄像头、自备解密转储的 amiibo、最高 8 倍内部分辨率、纹理采样与自定义纹理开关页）、即时存档、性能参数覆盖、按游戏设置、自备金手指文件与六项实验性渲染器优化。 |
-| **Windows** | Windows 10/11 x64。单文件自包含启动器；无需 Mac 即可编译、签名、安装、推送，支持导出便携 `.32a` 构建包与未签名、自包含的单游戏 IPA，并在设置页提供高级 AOT 构建设置。**已验证路径。** |
+| **iPhone / iPad** | iOS 16 及以上。一个 App 承载游戏库、重做的游戏内菜单（含原生 push/pop 子页）、完整 New 3DS 虚拟按键与游戏内布局编辑和完整手柄映射、横屏 6 种/竖屏 3 种屏幕布局（含 8 档小屏幕位置）、扩充后的设置页（主机区域 / 国家 / 语言 / 时钟 / 生日、New 3DS 模式、摄像头图片与实体摄像头、自备解密转储的 amiibo、最高 8 倍内部分辨率、纹理采样与自定义纹理开关页）、即时存档、性能参数覆盖、按游戏设置、自备金手指文件与六项实验性渲染器优化。单游戏构建还可以把游戏与可选的 update/DLC 数据一起嵌入独立的 App。 |
+| **Windows** | Windows 10/11 x64。单文件自包含启动器；无需 Mac 即可编译、签名、安装、推送，支持导出便携 `.32a` 构建包与未签名、自包含的单游戏 IPA（两者均可携带 update/DLC 数据），并在设置页提供高级 AOT 构建设置。**已验证路径。** |
 | **macOS** | macOS 13+（Intel + Apple 芯片）。SwiftUI 启动器，使用 Xcode 签名；分发包尚不自包含，真机安装尚未由维护者验证。**开发者预览。** |
 | **Linux** | Linux x86_64 桌面（X11 或 Wayland）。与 Windows 共用 Avalonia 界面与引擎的图形启动器：可导入 ROM 与 `.32a` 构建包、复用匹配包的构建缓存、用内置官方 plumesign-linux 签名并覆盖安装，通过内置 devpush 与 usbmuxd 推送游戏数据。**内置本地 AOT 工具链**（3dsrecomp + LLVM/LLD 23.1.7），可直接编译 GamePack，也可导入 `.32a` 包并复用其构建缓存。已在维护者的 CachyOS x86_64 机器上完成端到端验证。**已验证路径。** |
 | **构建主机** | Windows（内置 LLVM/LLD）、macOS（Apple clang + Xcode）或 Linux（内置 3dsrecomp + LLVM/LLD 23.1.7）。 |
@@ -416,7 +416,7 @@ App 的 **Settings** 页采用 iOS 26/27 inset-grouped 分组语言——General
 ### 手机数据、存档与限制
 
 - 游戏数据位于 `Documents/Games/<TITLEID>/`（可在「文件」App 查看）；存档与即时存档保存在 App 容器内。
-- 纹理包位于 `Documents/data/<TITLEID>/mods/<TITLEID>/textures`；游戏更新位于游戏数据旁的 `Documents/Games/<BASE_TITLEID>/update.cia`，解密 DLC 位于 `Documents/Games/<BASE_TITLEID>/dlc/*.cia`。这些都是你自己的本地数据——不会被打进 App 或 IPA——干净卸载会一并移除。
+- 纹理包位于 `Documents/data/<TITLEID>/mods/<TITLEID>/textures`；多游戏安装时，游戏更新位于游戏数据旁的 `Documents/Games/<BASE_TITLEID>/update.cia`，解密 DLC 位于 `Documents/Games/<BASE_TITLEID>/dlc/*.cia`。单游戏 IPA 则可以把 update/DLC 数据嵌入已签名 App 内部，原地读取，并在安装新构建时替换——不会复制进 Documents。这些都是你自己的本地数据：项目本身不内置任何内容，干净卸载会移除 Documents 中的副本。
 - 虚拟按键在暂停菜单的 **虚拟按键选项 → 编辑布局** 里编辑（在暂停画面上拖动，再点 **完成**）；屏幕布局在 **设置 → 布局 → 屏幕布局** 里编辑。预设立即生效，自定义屏幕布局从下一次加载游戏起生效。
 - 免费 Apple ID 每台设备限 3 个 App、签名约 7 天；到期用 Deploy 页的 **续签** 续签（无需重新构建），macOS 也用同一个按钮（以本机证书重签最近的 IPA）。付费开发者账号没有这些限制。
 - 卸载 App 会删除其数据；你电脑上的 ROM 不受影响。
@@ -469,7 +469,7 @@ bash scripts/tests/desktop-aot-selfcheck.sh
 
 Windows、macOS 与 Linux 都有启动器。在 Windows 与 macOS 上，导入你自有的已解密 `.3ds`/`.cci`，勾选游戏，按唯一的一键部署按钮：启动器编译 GamePack、合成不含 ROM 的基础壳 IPA、用你自己的 Apple ID 签名安装（Windows 用内置官方 Impactor/plumesign，macOS 用 Xcode 自动签名），然后只把 `GameRom.cci` + `GameInfo.json` 推送到 App 的 Documents 目录。Linux 启动器共用同一套 Avalonia 界面、引擎、便携状态与构建包格式：它用内置 plumesign-linux 签名并覆盖安装（Apple ID/2FA 在终端中），通过内置的 Linux devpush 与 usbmuxd 推送，并且内置 3dsrecomp + LLVM/LLD 23.1.7 工具链，可在本地编译 GamePack；导入匹配的 `.32a` 包时也会复用其 GamePack 与构建缓存。
 
-启动器会把数据放在 exe/.app（或解压出的 Linux 目录）旁的便携目录，读取 ROM 的 SMDH 元数据（图标、本地化名称、发行商），检测编译硬件并自动并行 3dsrecomp，还会显示启动就绪灯与自检——缺工具时不会在部署中途静默失败。Windows 的部署是设备感知的：先读取手机已安装的 App 与游戏，已是最新则跳过；覆盖更新会保留游戏数据与存档；手机上有本机库缺失的游戏时会列出并在更新前询问——这些数据绝不会被删除。每款已构建的游戏还可以在游戏库中通过一个 **导出** 对话框导出为便携 `.32a` 构建包（可包含用户自有的游戏数据），或导出为未签名、自包含的单游戏 IPA（游戏数据内嵌在 IPA 中）以便自签安装；`.32a` 可通过标题栏的 **导入** 导回，设置页的**高级构建设置**可为下一次构建调整 AOT 优化级别、链接时优化与 fast-math。
+启动器会把数据放在 exe/.app（或解压出的 Linux 目录）旁的便携目录，读取 ROM 的 SMDH 元数据（图标、本地化名称、发行商），检测编译硬件并自动并行 3dsrecomp，还会显示启动就绪灯与自检——缺工具时不会在部署中途静默失败。Windows 的部署是设备感知的：先读取手机已安装的 App 与游戏，已是最新则跳过；覆盖更新会保留游戏数据与存档；手机上有本机库缺失的游戏时会列出并在更新前询问——这些数据绝不会被删除。每款已构建的游戏还可以在游戏库中通过一个 **导出** 对话框导出为便携 `.32a` 构建包（可包含用户自有的游戏数据），或导出为未签名、自包含的单游戏 IPA（游戏数据内嵌在 IPA 中，已解密的 update/DLC 数据也可以携带或嵌入）以便自签安装；`.32a` 可通过标题栏的 **导入** 导回，设置页的**高级构建设置**可为下一次构建调整 AOT 优化级别、链接时优化与 fast-math。
 
 ### 游戏画面上的显示
 
@@ -503,7 +503,9 @@ licenses/          第三方许可文本（Impactor MIT、apple-codesign MPL-2.0
 - **自定义屏幕布局自 0.1.6 起走 GPU 路径。** 任意矩形、旋转与上下屏交换都由 GPU presenter 绘制；0.1.5 及更早走屏幕回读路径。自定义布局仍从下一次加载游戏起生效。
 - **C 杆依赖游戏支持。** 它通过 New 3DS 摇杆 API 上报；不读取该摇杆的游戏会忽略它，用旧运行库构建的壳也不提供它。
 - **国行 iPhone 首次弹出键盘时可能询问「无线数据」。** 这是 iOS 的已知系统问题：系统文本输入首次出现时（例如游戏内键盘覆盖层），UIKit 内部的听写/网络路径自检会被系统归因到 App，于是弹出「允许使用无线数据」。本应用唯一的网络请求是匿名检查 GitHub Releases 是否有新版本（**设置 → 通用 → 检查更新**，默认开启；不发送账号、令牌、统计或使用数据，也不会上传你或你的游戏的任何信息）。选*不允许*或*仅限无线局域网*即可，游戏与其它功能都不受影响——更新检查遵循该权限——重装后可能再次出现。详见 [ios/app/README.md](ios/app/README.md)。
-- **旧安装与旧推送仍然兼容。** `GameInfo.json` 只新增了可选字段（schema 版本仍为 1），0.1.0 启动器推送的数据仍能校验并运行；在重新部署之前，卡片没有发行商、没有真实 SMDH 图标、也没有大小。从 0.1.0 升级上来的 App 会保留游戏库与存档。
+- **旧安装与旧推送仍然兼容。** `GameInfo.json` 只新增了可选字段（schema 版本仍为 1），0.1.0 启动器推送的数据仍能校验并运行；在重新部署之前，卡片没有发行商、没有真实 SMDH 图标、也没有大小。从 0.1.0 升级上来的 App 会保留游戏库与存档。旧版启动器推送的游戏更新仍会加载：启动器在 `GameInfo.json` 中记录了更新时，App 会先校验大小与 SHA-256，不匹配会以可操作的错误拒绝；没有记录时照旧接受该文件并写入警告日志。
+- **随包的 update/DLC 数据与构建绑定。** 带更新的 .32a 或单游戏 IPA 只会加载与该 GamePack 构建匹配的更新。使用 schema v2 布局的 .32a 需要导入方使用 0.6 启动器，而 v1 包与仅含 ROM 的单游戏 IPA 在旧版本上照常工作。
+- **本地多人仍处于研究阶段。** 0.6.0 不提供可玩的本地无线或在线多人：早期的主机侧与模拟器可行性工作属于内部研究，不会增加面向用户的功能，也不承诺多人功能的发布时间。
 - **实时摄像头同一时间只能一路。** 图片可以逐路不同，但本设备同一时间只能采集一个实体摄像头：当内置与某个外置摄像头都使用实时摄像头时，以后置摄像头为准，另一路显示空白画面。
 - **Amiibo 需要自备。** App 不附带、也不下载任何 amiibo 密钥、转储或标签数据；请把自己的已解密 540 字节转储放进 `Documents/Amiibo`（`amiitool -d` 明文或 wumiibo identity-only）。App 不解密、不处理 keys，并拒绝加密零售转储；游戏写入只留在内存，转储文件不会被修改。
 - **macOS 包是开发者预览。** 尚不自包含，真机安装也还未由维护者验证——真机验收征集见 [#1](https://github.com/HFYKratos/3ds2apple/issues/1)；Windows 与 Linux 包是已验证路径。
