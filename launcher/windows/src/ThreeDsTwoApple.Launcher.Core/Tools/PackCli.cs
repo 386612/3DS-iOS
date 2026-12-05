@@ -42,6 +42,10 @@ public sealed record PackageListResult(
     ProcessResult Process);
 
 /// <summary>One .32a reported by <c>builds export --json</c>.</summary>
+/// <remarks>
+/// The schema-v2 payload summary fields are optional so a JSON produced by an
+/// older CLI (schema v1 only) still parses; a v2 export sets them.
+/// </remarks>
 public sealed record ExportedBuildPackageInfo(
     string TitleID,
     string DisplayName,
@@ -51,7 +55,11 @@ public sealed record ExportedBuildPackageInfo(
     bool RomIncluded,
     long PackBytes,
     string PackSha256,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    bool UpdateIncluded = false,
+    int? UpdateVersion = null,
+    int DlcCount = 0,
+    long DlcBytes = 0);
 
 /// <summary>Result of <c>builds export --json</c>.</summary>
 public sealed record BuildPackageExportResult(
@@ -63,6 +71,30 @@ public sealed record BuildPackageExportResult(
     public bool Ok => Errors.Count == 0 && Packages.Count > 0 && Process.Ok;
 }
 
+/// <summary>Schema-v2 decrypted update CIA recovered by <c>builds import</c>.</summary>
+/// <remarks>`File` is relative to <see cref="ImportedBuildPackageInfo.PackageDir"/>
+/// (`update.cia`); the launcher moves it into the workspace after import.</remarks>
+public sealed record ImportedBuildUpdateInfo(
+    string File,
+    string TitleID,
+    int Version,
+    int ContentCount,
+    long ContentZeroBytes,
+    long Bytes,
+    string Sha256,
+    string? AotPackSha256);
+
+/// <summary>Schema-v2 decrypted DLC CIA recovered by <c>builds import</c>.</summary>
+/// <remarks>`File` is relative to the package directory (`dlc/<DLC_TITLEID>.cia`).
+/// DLC is data-only; 0.6 launcher state keeps one DLC CIA per base game.</remarks>
+public sealed record ImportedBuildDlcInfo(
+    string File,
+    string TitleID,
+    int Version,
+    int ContentCount,
+    long Bytes,
+    string Sha256);
+
 /// <summary>One imported .32a reported by <c>builds import --json</c>.</summary>
 public sealed record ImportedBuildPackageInfo(
     string TitleID,
@@ -73,7 +105,17 @@ public sealed record ImportedBuildPackageInfo(
     string PackSha256,
     bool RomIncluded,
     bool Replaced,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    ImportedBuildUpdateInfo? Update = null,
+    IReadOnlyList<ImportedBuildDlcInfo>? Dlc = null,
+    long DlcBytes = 0)
+{
+    /// <summary>DLC entries (empty when the package carries none or is schema v1).</summary>
+    public IReadOnlyList<ImportedBuildDlcInfo> DlcEntries => Dlc ?? Array.Empty<ImportedBuildDlcInfo>();
+
+    /// <summary>Whether this package carries any schema-v2 update/DLC data.</summary>
+    public bool HasPayload => Update is not null || DlcEntries.Count > 0;
+}
 
 /// <summary>Result of <c>builds import --json</c>.</summary>
 public sealed record BuildPackageImportResult(
@@ -418,6 +460,9 @@ public sealed class PackCli
         bool lto,
         bool fastMath,
         IReadOnlyList<string> romDirectories,
+        string? updatePath = null,
+        string? aotUpdateIdentity = null,
+        IReadOnlyList<string>? dlcPaths = null,
         CancellationToken cancellationToken = default)
     {
         var arguments = new List<string> { "builds", "export" };
@@ -469,6 +514,31 @@ public sealed class PackCli
                 arguments.Add(romDirectory);
             }
         }
+        // Schema v2 payload: the update CIA is bound to the AOT pack through the
+        // update identity the launcher recorded (TITLEID:VERSION:SHA256); the CLI
+        // cross-checks it and refuses a mismatch. Without --update the export stays
+        // a schema-v1 package that older launchers can read.
+        if (!string.IsNullOrWhiteSpace(updatePath))
+        {
+            arguments.Add("--update");
+            arguments.Add(updatePath!);
+            if (!string.IsNullOrWhiteSpace(aotUpdateIdentity))
+            {
+                arguments.Add("--aot-update");
+                arguments.Add(aotUpdateIdentity!);
+            }
+        }
+        if (dlcPaths is not null)
+        {
+            foreach (var dlcPath in dlcPaths)
+            {
+                if (!string.IsNullOrWhiteSpace(dlcPath))
+                {
+                    arguments.Add("--dlc");
+                    arguments.Add(dlcPath);
+                }
+            }
+        }
 
         var process = await RunPackAsync(arguments, cancellationToken).ConfigureAwait(false);
         var packages = new List<ExportedBuildPackageInfo>();
@@ -495,7 +565,11 @@ public sealed class PackCli
                     Json.Bool(element, "romIncluded") ?? false,
                     Json.Long(element, "packBytes") ?? 0,
                     Json.String(element, "packSha256") ?? string.Empty,
-                    Json.Array(element, "warnings").Select(item => item.GetString() ?? item.GetRawText()).ToList()));
+                    Json.Array(element, "warnings").Select(item => item.GetString() ?? item.GetRawText()).ToList(),
+                    Json.Bool(element, "updateIncluded") ?? false,
+                    (int?)Json.Long(element, "updateVersion"),
+                    (int)(Json.Long(element, "dlcCount") ?? 0),
+                    Json.Long(element, "dlcBytes") ?? 0));
             }
             foreach (var element in Json.Array(document.RootElement, "errors"))
             {
@@ -542,6 +616,40 @@ public sealed class PackCli
         var warnings = Json.Array(importedElement.Value, "warnings")
             .Select(item => item.GetString() ?? item.GetRawText())
             .ToList();
+        // Schema v2: the pack CLI reports the update/DLC files it recovered into the
+        // package directory; the launcher validates and moves them into the workspace.
+        ImportedBuildUpdateInfo? update = null;
+        if (Json.Obj(importedElement.Value, "update") is { } updateElement
+            && Json.String(updateElement, "titleID") is { } updateTitle
+            && !string.IsNullOrWhiteSpace(updateTitle))
+        {
+            update = new ImportedBuildUpdateInfo(
+                Json.String(updateElement, "file") ?? "update.cia",
+                updateTitle.ToUpperInvariant(),
+                (int)(Json.Long(updateElement, "version") ?? 0),
+                (int)(Json.Long(updateElement, "contentCount") ?? 0),
+                Json.Long(updateElement, "contentZeroBytes") ?? 0,
+                Json.Long(updateElement, "bytes") ?? 0,
+                (Json.String(updateElement, "sha256") ?? string.Empty).ToLowerInvariant(),
+                Json.String(updateElement, "aotPackSha256"));
+        }
+        var dlc = new List<ImportedBuildDlcInfo>();
+        foreach (var dlcElement in Json.Array(importedElement.Value, "dlc"))
+        {
+            var dlcTitle = Json.String(dlcElement, "titleID");
+            if (string.IsNullOrWhiteSpace(dlcTitle))
+            {
+                continue;
+            }
+            dlc.Add(new ImportedBuildDlcInfo(
+                Json.String(dlcElement, "file") ?? string.Empty,
+                dlcTitle.ToUpperInvariant(),
+                (int)(Json.Long(dlcElement, "version") ?? 0),
+                (int)(Json.Long(dlcElement, "contentCount") ?? 0),
+                Json.Long(dlcElement, "bytes") ?? 0,
+                (Json.String(dlcElement, "sha256") ?? string.Empty).ToLowerInvariant()));
+        }
+        var dlcBytes = Json.Long(importedElement.Value, "dlcBytes") ?? dlc.Sum(item => item.Bytes);
         var package = new ImportedBuildPackageInfo(
             titleId.ToUpperInvariant(),
             Json.String(importedElement.Value, "displayName") ?? titleId,
@@ -551,7 +659,10 @@ public sealed class PackCli
             Json.String(importedElement.Value, "packSha256") ?? string.Empty,
             Json.Bool(importedElement.Value, "romIncluded") ?? false,
             Json.Bool(importedElement.Value, "replaced") ?? false,
-            warnings);
+            warnings,
+            update,
+            dlc,
+            dlcBytes);
         return new BuildPackageImportResult(package, warnings, null, process);
     }
 

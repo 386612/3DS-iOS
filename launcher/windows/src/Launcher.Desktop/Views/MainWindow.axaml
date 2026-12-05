@@ -509,6 +509,14 @@
                        IsChecked="{Binding IsExportFormatBuildPackage, Mode=TwoWay}" />
           <RadioButton GroupName="exportFormat" Content="{Binding L.ExportFormatIpa}"
                        IsChecked="{Binding IsExportFormatIpa, Mode=TwoWay}" />
+          <!-- 0.6 schema-v2 payload: carry the game's decrypted update/DLC data. -->
+          <CheckBox Content="{Binding ExportCarryPayloadLabel}"
+                    IsChecked="{Binding CarryBuildPackagePayload, Mode=TwoWay}"
+                    IsVisible="{Binding IsExportFormatBuildPackage}"
+                    IsEnabled="{Binding CanCarryBuildPackagePayload}" />
+          <TextBlock Text="{Binding ExportPayloadSummary}"
+                     IsVisible="{Binding IsExportFormatBuildPackage}"
+                     FontSize="11" Foreground="{DynamicResource AppWarningBrush}" TextWrapping="Wrap" />
           <StackPanel Spacing="4">
             <TextBlock Text="{Binding ExportDestinationLabel}" Classes="caption" />
             <Grid ColumnDefinitions="*,Auto">
