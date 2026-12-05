@@ -49,6 +49,7 @@ new file mode 100644
 +pub struct PluginHeaderConfig {
 +    pub version: u32,
 +    pub is_default_plugin: bool,
++    pub use_private_memory: bool,
 +    /// A guest-visible file handle for the 3GX built-in-data subfile, or 0.
 +    pub builtin_data_file_handle: u32,
 +    pub config: [u32; 32],
@@ -213,9 +214,11 @@ new file mode 100644
 +    }
 +
 +    let executable_permission = Permission::READ | Permission::WRITE | Permission::EXECUTE;
-+    memory.map(PLUGIN_HEADER_ADDRESS, aligned_address, executable_size, executable_permission, MemoryState::Code);
-+    memory.map(trampoline_address, aligned_address + executable_size, PAGE_SIZE, executable_permission, MemoryState::Code);
-+    memory.map(heap_address, heap_physical, heap_size, executable_permission, MemoryState::Private);
++    let executable_state = if config.use_private_memory { MemoryState::Private } else { MemoryState::Code };
++    let heap_state = if config.use_private_memory { MemoryState::Private } else { MemoryState::Shared };
++    memory.map(PLUGIN_HEADER_ADDRESS, aligned_address, executable_size, executable_permission, executable_state);
++    memory.map(trampoline_address, aligned_address + executable_size, PAGE_SIZE, executable_permission, executable_state);
++    memory.map(heap_address, heap_physical, heap_size, executable_permission, heap_state);
 +
 +    Ok(PluginMemoryBlock { block, executable_size, trampoline_address, heap_address, heap_size, event_address })
 +}
