@@ -2,8 +2,8 @@
 //  Localization.swift
 //  3ds2apple
 //
-//  Central localization helper. The app ships two Localizable.strings tables
-//  (Resources/en.lproj and Resources/zh-Hans.lproj); iOS picks the table from
+//  Central localization helper. The app ships three Localizable.strings tables
+//  (Resources/en.lproj, Resources/zh-Hans.lproj and Resources/ja.lproj); iOS picks the table from
 //  the system language, so there is no in-app language switch and no stored
 //  language preference:
 //
@@ -27,16 +27,18 @@
 import Combine
 import Foundation
 
-/// The language the app is displaying: English, or Simplified Chinese.
+/// The language the app is displaying.
 enum AppLanguage: String {
     case english = "en"
     case simplifiedChinese = "zh-Hans"
+    case japanese = "ja"
 
     /// The language's own name, the way language pickers show it.
     var displayName: String {
         switch self {
         case .english: return "English"
         case .simplifiedChinese: return "简体中文"
+        case .japanese: return "日本語"
         }
     }
 }
@@ -51,8 +53,7 @@ enum L10n {
               !preferred.isEmpty else {
             return .english
         }
-        // The only translated table is Simplified Chinese. A system set to
-        // Traditional Chinese does not match it and iOS falls back to English.
+        if preferred.hasPrefix("ja") { return .japanese }
         return preferred.hasPrefix("zh") ? .simplifiedChinese : .english
     }
 
@@ -70,6 +71,8 @@ enum L10n {
             return tr("English (system language)")
         case .simplifiedChinese:
             return tr("Simplified Chinese (system language)")
+        case .japanese:
+            return tr("Japanese (system language)")
         }
     }
 
