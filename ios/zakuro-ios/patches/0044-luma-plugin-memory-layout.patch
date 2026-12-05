@@ -12,7 +12,7 @@ diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/pl
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/plugin_memory.rs
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,300 @@
 +//! Luma-compatible guest memory layout for a 3GX plugin.
 +//!
 +//! The executable image is mapped at 0x07000000, the plugin heap is mapped
@@ -26,6 +26,7 @@ new file mode 100644
 +pub const PLUGIN_ENTRY_ADDRESS: u32 = 0x0700_0100;
 +pub const PLUGIN_HEADER_SIZE: u32 = 0x100;
 +pub const PLUGIN_BLOCK_ALIGNMENT: u32 = 0x1_0000;
++pub const GAME_ENTRY_ADDRESS: u32 = 0x0010_0000;
 +const PAGE_SIZE: u32 = 0x1000;
 +const PLUGIN_HEADER_MAGIC: u32 = 0x2458_4733;
 +const PLG_WAIT: u32 = u32::MAX;
@@ -40,6 +41,8 @@ new file mode 100644
 +    AllocationFailed,
 +    GuestAddressOccupied,
 +    PhysicalWriteFailed,
++    GameEntryUnmapped,
++    TrampolineAddressOccupied,
 +}
 +
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,10 +54,11 @@ new file mode 100644
 +    pub config: [u32; 32],
 +}
 +
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 +pub struct PluginMemoryBlock {
 +    block: PhysicalBlock,
 +    pub executable_size: u32,
++    pub trampoline_address: u32,
 +    pub heap_address: u32,
 +    pub heap_size: u32,
 +    pub event_address: u32,
@@ -152,25 +156,27 @@ new file mode 100644
 +
 +    let prefix_size = aligned_address - allocation.addr;
 +    let suffix_size = allocation_end - block_end;
-+    let heap_physical = aligned_address + executable_size;
++    let trampoline_address = PLUGIN_HEADER_ADDRESS.checked_add(executable_size)
++        .ok_or(PluginMemoryError::AddressOverflow)?;
++    let Some(heap_physical) = aligned_address.checked_add(executable_size + PAGE_SIZE) else {
++        memory.phys.free(allocation);
++        return Err(PluginMemoryError::AddressOverflow);
++    };
 +    let heap_address = 0x0600_0000 | (heap_physical & 0x000F_FFFF);
 +    let heap_size = block_size - executable_size - PAGE_SIZE;
-+    let Some(event_address) = heap_address.checked_add(heap_size) else {
++    let event_address = trampoline_address + 0x100;
++    let Some(trampoline_end) = trampoline_address.checked_add(PAGE_SIZE) else {
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::AddressOverflow);
 +    };
-+    let Some(event_end) = event_address.checked_add(PAGE_SIZE) else {
-+        memory.phys.free(allocation);
-+        return Err(PluginMemoryError::AddressOverflow);
-+    };
-+    if heap_address & (PAGE_SIZE - 1) != 0 || event_end > PLUGIN_HEADER_ADDRESS {
++    if heap_address & (PAGE_SIZE - 1) != 0 || event_address + 8 > trampoline_end || heap_address + heap_size > PLUGIN_HEADER_ADDRESS {
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::InvalidBlockSize);
 +    }
 +
 +    if !range_is_free(memory, PLUGIN_HEADER_ADDRESS, executable_size)
++        || !range_is_free(memory, trampoline_address, PAGE_SIZE)
 +        || !range_is_free(memory, heap_address, heap_size)
-+        || !range_is_free(memory, event_address, PAGE_SIZE)
 +    {
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::GuestAddressOccupied);
@@ -186,7 +192,7 @@ new file mode 100644
 +
 +    // Copy the staged executable first, then clear the heap/event reserve.
 +    if !memory.write_physical(aligned_address, staging_image)
-+        || !memory.zero_physical(aligned_address + executable_size, heap_size + PAGE_SIZE)
++        || !memory.zero_physical(aligned_address + executable_size, PAGE_SIZE + heap_size)
 +    {
 +        memory.phys.free(block);
 +        return Err(PluginMemoryError::PhysicalWriteFailed);
@@ -195,7 +201,7 @@ new file mode 100644
 +    let mut event_words = [0u8; 8];
 +    event_words[0..4].copy_from_slice(&PLG_WAIT.to_le_bytes());
 +    event_words[4..8].copy_from_slice(&PLG_OK.to_le_bytes());
-+    if !memory.write_physical(aligned_address + block_size - PAGE_SIZE, &event_words) {
++    if !memory.write_physical(aligned_address + executable_size + 0x100, &event_words) {
 +        memory.phys.free(block);
 +        return Err(PluginMemoryError::PhysicalWriteFailed);
 +    }
@@ -208,17 +214,102 @@ new file mode 100644
 +
 +    let executable_permission = Permission::READ | Permission::WRITE | Permission::EXECUTE;
 +    memory.map(PLUGIN_HEADER_ADDRESS, aligned_address, executable_size, executable_permission, MemoryState::Code);
++    memory.map(trampoline_address, aligned_address + executable_size, PAGE_SIZE, executable_permission, MemoryState::Code);
 +    memory.map(heap_address, heap_physical, heap_size, executable_permission, MemoryState::Private);
-+    memory.map(event_address, aligned_address + block_size - PAGE_SIZE, PAGE_SIZE, Permission::RW, MemoryState::Shared);
 +
-+    Ok(PluginMemoryBlock { block, executable_size, heap_address, heap_size, event_address })
++    Ok(PluginMemoryBlock { block, executable_size, trampoline_address, heap_address, heap_size, event_address })
++}
++
++
++/// Install Luma's entry hook. The trampoline restores the game's first two
++/// instructions, calls the plugin entry with their address on the stack, then
++/// resumes at the original game entry. The caller invalidates AOT code after
++/// this function writes the hook.
++pub fn install_game_entry_hook(
++    memory: &mut Memory,
++    plugin: PluginMemoryBlock,
++) -> Result<[u32; 2], PluginMemoryError> {
++    let mapping = memory.mapping_at(GAME_ENTRY_ADDRESS)
++        .copied()
++        .ok_or(PluginMemoryError::GameEntryUnmapped)?;
++    let offset = GAME_ENTRY_ADDRESS.checked_sub(mapping.base)
++        .ok_or(PluginMemoryError::GameEntryUnmapped)?;
++    let game_physical = mapping.paddr.checked_add(offset)
++        .ok_or(PluginMemoryError::AddressOverflow)?;
++    let trampoline_physical = plugin.block.addr.checked_add(plugin.executable_size)
++        .ok_or(PluginMemoryError::AddressOverflow)?;
++
++    let mut saved_bytes = [0u8; 8];
++    memory.read_bytes(GAME_ENTRY_ADDRESS, &mut saved_bytes);
++    let saved = [
++        u32::from_le_bytes(saved_bytes[0..4].try_into().unwrap()),
++        u32::from_le_bytes(saved_bytes[4..8].try_into().unwrap()),
++    ];
++
++    // ARM instructions followed by a small literal pool:
++    // stmfd/mrs/save CPSR, restore original entry words, push their address,
++    // call 0x07000100, restore registers/CPSR, and branch to the game entry.
++    let words = [
++        0xE92D_1FFF, // stmfd sp!, {r0-r12}
++        0xE10F_0000, // mrs r0, cpsr
++        0xE92D_0001, // stmfd sp!, {r0}
++        0xE59F_0038, // ldr r0, [pc, #56] -> saved instruction pair
++        0xE59F_1038, // ldr r1, [pc, #56] -> game entry
++        0xE590_2000, // ldr r2, [r0]
++        0xE581_2000, // str r2, [r1]
++        0xE590_2004, // ldr r2, [r0, #4]
++        0xE581_2004, // str r2, [r1, #4]
++        0xE59F_0020, // ldr r0, [pc, #32] -> saved instruction pair
++        0xE92D_0001, // push {r0}
++        0xE59F_5020, // ldr r5, [pc, #32] -> plugin entry
++        0xE12F_FF35, // blx r5
++        0xE28D_D004, // add sp, sp, #4
++        0xE8BD_0001, // ldmfd sp!, {r0}
++        0xE129_F000, // msr cpsr_fsxc, r0
++        0xE8BD_1FFF, // ldmfd sp!, {r0-r12}
++        0xE59F_E004, // ldr lr, [pc, #4] -> game entry
++        0xE1A0_F00E, // mov pc, lr
++        plugin.trampoline_address + 92,
++        GAME_ENTRY_ADDRESS,
++        PLUGIN_ENTRY_ADDRESS,
++        GAME_ENTRY_ADDRESS,
++        saved[0],
++        saved[1],
++    ];
++    let mut trampoline_bytes = [0u8; 100];
++    for (index, word) in words.iter().enumerate() {
++        trampoline_bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
++    }
++    if !memory.write_physical(trampoline_physical, &trampoline_bytes) {
++        return Err(PluginMemoryError::PhysicalWriteFailed);
++    }
++
++    let hook = [0xE51F_F004u32, plugin.trampoline_address];
++    let mut hook_bytes = [0u8; 8];
++    hook_bytes[0..4].copy_from_slice(&hook[0].to_le_bytes());
++    hook_bytes[4..8].copy_from_slice(&hook[1].to_le_bytes());
++    if !memory.write_physical(game_physical, &hook_bytes) {
++        return Err(PluginMemoryError::PhysicalWriteFailed);
++    }
++    Ok(saved)
++}
++
++/// Find two free guest pages for the temporary embedded-loader CPU context.
++pub fn find_free_guest_region(memory: &Memory, size: u32) -> Option<u32> {
++    if size == 0 || size & (PAGE_SIZE - 1) != 0 { return None; }
++    let mut address = 0x0800_0000u32;
++    while address.checked_add(size).is_some_and(|end| end <= 0x1000_0000) {
++        if range_is_free(memory, address, size) { return Some(address); }
++        address = address.checked_add(PAGE_SIZE)?;
++    }
++    None
 +}
 +
 +/// Unmap and release a plugin block after the guest process has stopped using it.
 +pub fn unmap_plugin_image(memory: &mut Memory, plugin: PluginMemoryBlock) {
 +    memory.unmap(PLUGIN_HEADER_ADDRESS, plugin.executable_size);
++    memory.unmap(plugin.trampoline_address, PAGE_SIZE);
 +    memory.unmap(plugin.heap_address, plugin.heap_size);
-+    memory.unmap(plugin.event_address, PAGE_SIZE);
 +    memory.phys.free(plugin.block);
 +}
 +
