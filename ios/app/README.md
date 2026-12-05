@@ -1381,19 +1381,24 @@ On a China-region (国行) iPhone, the first time the app puts a system text inp
 on screen — the 3DS software-keyboard overlay's text field becoming first
 responder is the only place this app does it — iOS may show the one-time
 「允许 3ds2apple 使用无线数据？」 alert (关闭 / 无线局域网 / 无线局域网与蜂窝数据).
-This is a known iOS system bug, not a request from the app:
+This is a known iOS permission prompt from UIKit's own text-input path rather
+than a request the app makes at that moment:
 
-- **The app has no networking code.** No `URLSession`, no `Network.framework`, no
-  `CFNetwork`; the built binary has no `socket`/`connect`/`getaddrinfo`/`nw_*`
-  symbols, no `NSLocalNetworkUsageDescription`/`NSBonjourServices` and no network
-  entitlements. iOS Settings reports 0 cellular data for the app. (Zakuro's only
-  TCP code is its desktop netplay room; the iOS build never starts it.)
+- **The app's only network request is the update check.** `UpdateChecker.swift`
+  makes one anonymous HTTPS request to GitHub's public Releases API
+  (`api.github.com/repos/HFYKratos/3ds2apple/releases`) when the General page
+  opens and, when **Check for updates** is on (it is on by default), at most once
+  per 24 hours from the background. The request carries no account, token,
+  cookies, device identifier or usage data, and nothing about the library, saves
+  or diagnostics is ever uploaded. With **Check for updates** off the app makes
+  no network requests; the rest of the app — game loading, game data, skins,
+  textures, cheats, amiibo, cameras and diagnostics — is local only. (Zakuro's
+  only TCP code is its desktop netplay room; the iOS build never starts it.)
 - **The alert comes from UIKit's own text-input setup.** On China-region devices,
   making the text field the first responder starts
   `com.apple.assistant.dictation` and a `nw_path_evaluator_start` from
   SystemConfiguration; CommCenter attributes that path check to the app's PID and
-  shows the first-network-use prompt. The device log has no `nw_connection`, no
-  URL and no traffic.
+  shows the first-network-use prompt. It is not a game or diagnostics upload.
 - **It is a reported system issue.** Apple Developer Forums thread 822198 lists it
   as a known issue, and other developers reproduce it on iOS 26.5/27 with an empty
   project containing a single `UITextField` (<https://www.v2ex.com/t/1230881>).
@@ -1402,9 +1407,12 @@ This is a known iOS system bug, not a request from the app:
   the system IME.
 
 **What to do:** choose **不允许** (Don't Allow) or **仅限无线局域网** (WLAN only) — the
-game, the 3DS keyboard overlay and every other feature keep working, because the
-app never uses the network. iOS may show the prompt again after reinstalling the
-app; it is a per-installation system permission, not an app setting.
+game, the 3DS keyboard overlay and every other feature keep working. Denying
+cellular data only keeps the update check from using the connection you deny:
+choose WLAN only and checks continue on Wi-Fi, or Don't Allow and the update
+check fails silently while everything else stays local. iOS may show the prompt
+again after reinstalling the app; it is a per-installation system permission,
+not an app setting.
 
 ## ROM handling
 

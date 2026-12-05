@@ -205,7 +205,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
       <div class="why-grid">
         <article class="note-card"><h3>No CPU JIT. No interpreter fallback.</h3><p>The shipping path is AOT code plus the Zakuro HLE runtime. iOS never executes JIT-compiled game code.</p></article>
         <article class="note-card"><h3>One app, your whole library.</h3><p>Every selected game becomes its own <code>GamePack</code> inside one signed app with a <code>GameCatalog.json</code>. Add or remove games by deploying again.</p></article>
-        <article class="note-card"><h3>No trackers, no network calls.</h3><p>The app makes no network requests and collects nothing. Diagnostics are exported manually from the pause menu.</p></article>
+        <article class="note-card"><h3>No trackers, no telemetry.</h3><p>The app collects nothing and has no analytics or accounts. Its only network request is an anonymous GitHub Releases update check; diagnostics are exported manually from the pause menu.</p></article>
       </div>
     </div>
   </section>
@@ -575,7 +575,7 @@ sha256sum 3ds2apple-0.5.5-linux-x86_64.tar.gz</code></pre>
         </details>
         <details>
           <summary>Does the app phone home or collect data?</summary>
-          <div class="a"><p>No. It makes no network requests and collects nothing; diagnostics are exported manually through the share sheet. On a mainland-China iPhone, iOS can still show its "allow wireless data" alert on the first text input — a known system quirk. Choose <em>Don't Allow</em> (or Wi-Fi only) and everything keeps working; reinstall can show it again.</p></div>
+          <div class="a"><p>Nothing is collected or uploaded: no analytics, no accounts, no trackers. The app's only network request is its anonymous GitHub Releases update check (Stable/Beta channel, on by default; <b>Settings → General → Check for updates</b> turns it off), which sends no account, token or usage data and nothing about you or your games. Diagnostics are exported manually through the share sheet. On a mainland-China iPhone, iOS can still show its "allow wireless data" alert on the first text input — a known system quirk. Choose <em>Don't Allow</em> (or Wi-Fi only) and the game and every other feature keep working; the update check follows that permission and reinstall can show it again.</p></div>
         </details>
         <details>
           <summary>Where are saves and game data stored?</summary>
