@@ -19,4 +19,4 @@
 - [ ] pymobiledevice3 11.65→11.69（测试工具）；WDA runner profile 2026-12-11 前重签
 - [ ] media-kit/press 如仍含 0.5.3 卡片，更新或移除
 - [ ] KBR 偶发孤立 present spike 观察（非阻塞）
-- [ ] 0.5.5 发布门（tag/Release 需用户批准）
+- [ ] 0.5.5 发布门（tag/Release 需用户批准）；规划见 .internal/0.5.5-plan.md
