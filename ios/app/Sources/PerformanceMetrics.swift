@@ -30,9 +30,9 @@ enum PerformanceMetrics {
     /// The first sample establishes a baseline; subsequent samples measure the
     /// change in task thread CPU time over monotonic wall time.
     static func processCPUPercent() -> Int? {
-        var info = task_thread_times_info()
+        var info = task_thread_times_info_data_t()
         var count = mach_msg_type_number_t(
-            MemoryLayout<task_thread_times_info>.size / MemoryLayout<natural_t>.size
+            MemoryLayout<task_thread_times_info_data_t>.size / MemoryLayout<natural_t>.size
         )
         let result = withUnsafeMutablePointer(to: &info) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
