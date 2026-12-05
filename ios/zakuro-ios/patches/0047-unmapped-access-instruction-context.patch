@@ -4,7 +4,7 @@ diff --git a/crates/zakuro-cpu/src/lib.rs b/crates/zakuro-cpu/src/lib.rs
 @@ -14,4 +14,6 @@
  pub trait Bus {
 +    /// records the instruction currently accessing the bus, for fault diagnostics
-+    fn set_cpu_context(&mut self, _pc: u32, _opcode: u32, _thumb: bool) {}
++    fn set_cpu_context(&mut self, _pc: u32, _opcode: u32, _thumb: bool, _base_reg: u8, _base_value: u32) {}
      fn read8(&mut self, addr: u32) -> u8;
      fn read16(&mut self, addr: u32) -> u16;
      fn read32(&mut self, addr: u32) -> u32;
@@ -12,57 +12,67 @@ diff --git a/crates/zakuro-cpu/src/lib.rs b/crates/zakuro-cpu/src/lib.rs
          if self.cpsr.thumb {
              let addr = self.regs[PC];
              let opcode = bus.fetch16(addr) as u32;
-+            bus.set_cpu_context(addr, opcode, true);
++            bus.set_cpu_context(addr, opcode, true, 0xFF, 0);
              self.regs[PC] = addr.wrapping_add(4);
              let exit = thumb::execute(self, bus, opcode);
-@@ -318,5 +321,6 @@
+@@ -318,5 +321,8 @@
          } else {
              let addr = self.regs[PC];
              let opcode = bus.fetch32(addr);
-+            bus.set_cpu_context(addr, opcode, false);
++            let base_reg = ((opcode >> 16) & 0xF) as usize;
++            let base_value = if base_reg == PC { addr.wrapping_add(8) } else { self.regs[base_reg] };
++            bus.set_cpu_context(addr, opcode, false, base_reg as u8, base_value);
              self.regs[PC] = addr.wrapping_add(8);
              let exit = arm::execute(self, bus, opcode);
 diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
 --- a/crates/zakuro-core/src/memory/mod.rs
 +++ b/crates/zakuro-core/src/memory/mod.rs
-@@ -89,4 +89,8 @@
+@@ -89,4 +89,10 @@
      /// accesses to unmapped pages so far, all of them
      faulted: u64,
 +    /// last interpreted guest instruction, used to identify the source of an unmapped access
 +    last_cpu_pc: u32,
 +    last_cpu_opcode: u32,
 +    last_cpu_thumb: bool,
++    last_cpu_base_reg: u8,
++    last_cpu_base_value: u32,
  
      /// while a loop's watched for changing nothing, what each byte the cpu wrote held b4 its first write, see crate::idle
-@@ -209,5 +213,8 @@
+@@ -209,5 +213,10 @@
              faults: BTreeMap::new(),
              faulted: 0,
 +            last_cpu_pc: 0,
 +            last_cpu_opcode: 0,
 +            last_cpu_thumb: false,
++            last_cpu_base_reg: 0xFF,
++            last_cpu_base_value: 0,
              write_log: None,
              watched: zakuro_common::hash::IntMap::default(),
              watches: 0,
-@@ -799,6 +806,11 @@
+@@ -799,6 +806,13 @@
          let count = self.faults.entry(page).or_insert(0);
          *count += 1;
          if *count == 1 {
 -            log::warn!("access to unmapped guest address 0x{addr:08X}");
 +            let state = if self.last_cpu_thumb { "Thumb" } else { "ARM" };
 +            log::warn!(
-+                "access to unmapped guest address 0x{addr:08X} from {state} instruction at 0x{:08X} (opcode 0x{:08X})",
++                "access to unmapped guest address 0x{addr:08X} from {state} instruction at 0x{:08X} (opcode 0x{:08X}, base R{}=0x{:08X})", 
 +                self.last_cpu_pc,
 +                self.last_cpu_opcode,
++                self.last_cpu_base_reg,
++                self.last_cpu_base_value,
 +            );
          }
      }
-@@ -865,3 +877,10 @@
+@@ -865,3 +877,12 @@
  impl Bus for Memory {
 +    #[inline(always)]
-+    fn set_cpu_context(&mut self, pc: u32, opcode: u32, thumb: bool) {
++    fn set_cpu_context(&mut self, pc: u32, opcode: u32, thumb: bool, base_reg: u8, base_value: u32) {
 +        self.last_cpu_pc = pc;
 +        self.last_cpu_opcode = opcode;
 +        self.last_cpu_thumb = thumb;
++        self.last_cpu_base_reg = base_reg;
++        self.last_cpu_base_value = base_value;
 +    }
 +
      #[inline(always)]
