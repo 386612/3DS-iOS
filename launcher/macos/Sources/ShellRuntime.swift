@@ -49,16 +49,14 @@ enum ShellRuntime {
     /// Pinned ROM-free shell template that carries the verified framework
     /// (shell 0.5.0 build 1, Metal HUD + Documents file sharing enabled).
     static let pinnedTemplateRelativePath = "out/shell/3ds2apple-shell.ipa"
-    /// Final 0.5.2 shell IPA from main f654862
-    /// (CFBundleShortVersionString 0.5.2, package label 0.5.2; includes the
-    /// Zakuro runtime with patches 0001-0034: console settings and profile,
-    /// per-camera pictures and live camera frames, amiibo nfc:u emulation with
-    /// plaintext dumps, New 3DS mode, 10x internal resolution, the 0.5.0
-    /// settings UI and the restored in-game Edit layout entry). The shell uses
-    /// the runtime's built-in character set by default, and accepts a
-    /// user-supplied console shared font at runtime (never bundled).
-    static let pinnedTemplateBytes: Int64 = 7_904_862
-    static let pinnedTemplateSHA256 = "242ef2b31b5d6b0f7cd235e736e1c60b9b3fdaaba483e7ecd61dac66f07cb75d"
+    /// Final 0.6.0 release shell IPA (task-16 build from main ced5c65).
+    /// (CFBundleShortVersionString 0.6.0, CFBundleVersion 1, package label
+    /// 0.6.0; includes the Zakuro runtime with patches 0001-0034 and the same
+    /// MoltenVK 1.4.2 framework pinned above. The shell uses the runtime's
+    /// built-in character set by default, and accepts a user-supplied console
+    /// shared font at runtime (never bundled).
+    static let pinnedTemplateBytes: Int64 = 8_047_530
+    static let pinnedTemplateSHA256 = "23478edaef7ed701c9740a64d2c4f51aafddb7d5ec97a96e21643217b78775b5"
     /// The rebuilt shell identity the launcher is built against. The pinned
     /// template must report exactly these values; another shell build is refused.
     static let expectedShellVersion = "0.6.0"

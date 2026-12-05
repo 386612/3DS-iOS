@@ -21,7 +21,8 @@
 #                 THIRD_PARTY.md at the ZIP root, nothing else
 #   macOS zip     exactly 3ds2apple-launcher.app + LICENSE + NOTICE +
 #                 THIRD_PARTY.md at the top level; the .app keeps
-#                 Contents/Info.plist and Contents/MacOS/*
+#                 Contents/Info.plist and Contents/MacOS/*, and the Info.plist
+#                 version/bundle id match the expected release
 #   linux tar     one top-level directory 3ds2apple-launcher-linux-x64/ whose
 #                 first-level subdirectories are only Shell/, Bin/, ThirdParty/,
 #                 tools/ and licenses/; the launcher executable at the package
@@ -41,7 +42,9 @@
 #   linux tar     PINS-local-aot.json is valid JSON, its recompiler sha256 equals
 #                 the actual Bin/3dsrecomp digest and its llvm field carries the
 #                 pinned LLVM version 23.1.7
-#   linux tar     the launcher binary embeds the expected release version: like the
+#   linux tar     the launcher binary embeds the expected release version and its
+#                 --version output is 3ds2apple-launcher-linux/<ver> (platform
+#                 product line; 0.6 task-10): like the
 #                 Windows single-file exe, the Linux .NET single-file bundle keeps
 #                 deps.json as plain UTF-8 and its entry project key is
 #                 "3ds2apple-launcher/<ver>"; a stale --skip-publish bundle (the
@@ -372,7 +375,7 @@ check_windows_zip() {
 }
 
 check_macos_zip() {
-  local zip="$1" entries roots expected count
+  local zip="$1" expected_version="$2" entries roots expected count plist_version bundle_id
   if [ ! -f "$zip" ]; then
     fail "macOS zip: not a file: $zip"
     return
@@ -391,7 +394,25 @@ check_macos_zip() {
     fail "macOS zip: expected exactly 3ds2apple-launcher.app + LICENSE + NOTICE + THIRD_PARTY.md at the top level, found: $(printf '%s' "$roots" | tr '\n' ' ')"
   fi
   if grep -Fxq "3ds2apple-launcher.app/Contents/Info.plist" <<< "$entries"; then
-    pass "macOS zip: the .app has Contents/Info.plist"
+    # 0.6: the macOS launcher has no C# ProductName seam; its packaging identity
+    # is the Info.plist bundle id + MARKETING_VERSION (project.yml 0.6.0). Assert
+    # both in the existing PASS line so the release gate proves the macOS asset
+    # carries the expected release version rather than only listing the plist.
+    plist_version="$(unzip -p "$zip" "3ds2apple-launcher.app/Contents/Info.plist" 2>/dev/null \
+      | awk '/<key>CFBundleShortVersionString<\/key>/{getline; gsub(/.*<string>|<\/string>.*/,""); print; exit}')"
+    bundle_id="$(unzip -p "$zip" "3ds2apple-launcher.app/Contents/Info.plist" 2>/dev/null \
+      | awk '/<key>CFBundleIdentifier<\/key>/{getline; gsub(/.*<string>|<\/string>.*/,""); print; exit}')"
+    if [ -z "$plist_version" ] || [ -z "$bundle_id" ]; then
+      fail "macOS zip: the .app Contents/Info.plist is missing CFBundleShortVersionString/CFBundleIdentifier"
+    elif [ -n "$expected_version" ] && [ "$plist_version" != "$expected_version" ]; then
+      fail "macOS zip: the .app Info.plist version is $plist_version, expected release version $expected_version"
+    elif [ "$bundle_id" != "com.kratos.3ds2apple.launcher" ]; then
+      fail "macOS zip: the .app Info.plist bundle id is $bundle_id, expected com.kratos.3ds2apple.launcher"
+    elif [ -n "$expected_version" ]; then
+      pass "macOS zip: the .app has Contents/Info.plist (version $plist_version, $bundle_id)"
+    else
+      pass "macOS zip: the .app has Contents/Info.plist"
+    fi
   else
     fail "macOS zip: the .app has no Contents/Info.plist"
   fi
@@ -422,8 +443,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tarfile
+import tempfile
 
 args = sys.argv[1:]
 tar_path, repo_root, expected_version, expected_llvm = args[0:4]
@@ -701,6 +725,43 @@ def deps_versions(rel):
     return found
 
 
+def launcher_platform_version():
+    """Run the packaged Linux launcher with --version (temp extraction only).
+
+    0.6 task-10: the product string is platform-specific, so the Linux tar must
+    report "3ds2apple-launcher-linux/<ver>" instead of the historical Windows
+    string. The binary is self-contained and prints the version before any UI
+    initialisation; it is executed from a private temp dir and always removed.
+    """
+    member = files.get("3ds2apple-launcher")
+    if member is None:
+        return None
+    temp_dir = tempfile.mkdtemp(prefix="verify-launcher-version-")
+    path = os.path.join(temp_dir, "3ds2apple-launcher")
+    try:
+        source = archive.extractfile(member)
+        if source is None:
+            return None
+        with source, open(path, "wb") as target:
+            shutil.copyfileobj(source, target)
+        os.chmod(path, 0o755)
+        result = subprocess.run(
+            [path, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            cwd=temp_dir,
+        )
+        output = (result.stdout or "").strip()
+        if result.returncode != 0 or not output:
+            return None
+        return output.splitlines()[-1].strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 launcher_versions = deps_versions("3ds2apple-launcher")
 if launcher_versions is not None:
     rows = sorted(launcher_versions)
@@ -708,10 +769,14 @@ if launcher_versions is not None:
         emit("FAIL", "the launcher binary does not embed a 3ds2apple-launcher/<ver> deps.json key")
     elif expected_version:
         wanted = '"3ds2apple-launcher/' + expected_version + '"'
-        if wanted in launcher_versions:
-            emit("PASS", "the launcher binary embeds launcher version " + expected_version + " (deps.json)")
-        else:
+        platform_line = "3ds2apple-launcher-linux/" + expected_version
+        reported_line = launcher_platform_version()
+        if wanted not in launcher_versions:
             emit("FAIL", "the launcher binary does not embed launcher version " + expected_version + " (found: " + ", ".join(rows) + ")")
+        elif reported_line == platform_line:
+            emit("PASS", "the launcher binary embeds launcher version " + expected_version + " (deps.json) and --version reports " + platform_line)
+        else:
+            emit("FAIL", "the launcher binary --version reports " + repr(reported_line) + ", expected " + platform_line)
     else:
         emit("SKIP", "the launcher binary embeds " + ", ".join(rows) + "; version not cross-checked (no expected release version)")
 
@@ -981,7 +1046,7 @@ main() {
   fi
   if [ -n "$macos_zip" ]; then
     macos_zip="$(resolve_path "$macos_zip")"
-    check_macos_zip "$macos_zip"
+    check_macos_zip "$macos_zip" "$expected_version"
   else
     skip "macOS zip: not requested"
   fi
