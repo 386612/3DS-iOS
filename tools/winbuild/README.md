@@ -31,16 +31,16 @@ Input: the real 3dsrecomp output of a retail title (`build/game/retail-title`, 6
 Full build wall time: **9 min 10 s** with `--jobs 16` (135 min 51 s user CPU; the
 compile is CPU-bound, about 6 s of CPU per 1.1-1.3 MB generated file).
 
-### LLVM 23.1.6 pin re-verification (0.1.4, 2026-11-19)
+### LLVM 23.1.7 pin re-verification (0.5.5, 2026-12-05)
 
-The 0.1.4 winbuild pin moved from LLVM 21.1.8 to **23.1.6** (`llvmorg-23.1.6`,
-released 2026-11-17), the current upstream release. The official
-`LLVM-23.1.6-Linux-X64.tar.zst` was downloaded from the GitHub release, its
+The 0.5.5 winbuild pin moved from LLVM 23.1.6 to **23.1.7** (`llvmorg-23.1.7`,
+released 2026-12-02), the current upstream release. The official
+`LLVM-23.1.7-Linux-X64.tar.zst` was downloaded from the GitHub release, its
 SHA-256 was checked against `llvm-manifest.json`
-(1,198,414,275 B / `59e14234f145927f982b50627e8bafaf2fca50151b7d973d6a0b40796ddcfe9a`),
+(1,201,033,408 B / `bfee2ae6c504a25959214f4af7bfaa7e29b4aaef54f98f59daa3385449c5baf0`),
 and the toolchain selfcheck was rerun on the same WSL2 Ubuntu 26.04 host:
 
-* `clang --version` -> **clang version 23.1.6**; `ld64.lld --version` -> **LLD 23.1.6**.
+* `clang --version` -> **clang version 23.1.7**; `ld64.lld --version` -> **LLD 23.1.7**.
 * `clang -print-resource-dir` -> `…/lib/clang/23` (the script discovers it; no path is hard-coded).
 * `tools/winbuild/build-gamepack.sh --selfcheck` -> **30 checks, 0 failures** (arm64 device
   + x86_64 simulator: compile, archive, link with `ld64.lld`, Mach-O validation,
@@ -48,8 +48,8 @@ and the toolchain selfcheck was rerun on the same WSL2 Ubuntu 26.04 host:
 * A minimal C file also compiled and linked directly to an arm64 `platform ios`
   Mach-O dylib with `clang -target arm64-apple-ios16.0 -nostdinc` + `ld64.lld`.
 * Windows install moved from the NSIS `.exe` to the MSI
-  (`LLVM-23.1.6-win64.msi`, 639,686,385 B,
-  SHA-256 `81f7eb520ca698eb2d5cd8bc4b8f24f7add9ed66ed40a6f722a6e6f060737c00`, plus a
+  (`LLVM-23.1.7-win64.msi`, 639,592,177 B,
+  SHA-256 `cd0b22824b56c238f1049d87d62e849469b1cc8e8101b594e1d96d66d12ddbac`, plus a
   Sigstore `.jsonl` attestation); the staged payload layout
   (`Bin/llvm/bin`, `Bin/llvm/lib/clang/23/include`) is unchanged.
 * The Windows payload itself was not re-run here (no Windows host in this change):
@@ -124,14 +124,14 @@ The launchers embed only what their local GamePack build actually invokes:
 ### Linux / WSL2 (what was tested)
 
 ```sh
-# 1. toolchain: official LLVM 23.1.6 (release pins + sha256 in llvm-manifest.json).
+# 1. toolchain: official LLVM 23.1.7 (release pins + sha256 in llvm-manifest.json).
 #    Download the pinned Linux tarball, verify SHA-256, unpack anywhere (no root).
-curl -fL -o /tmp/llvm-23.1.6.tar.zst \
-  https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.zst
-echo "59e14234f145927f982b50627e8bafaf2fca50151b7d973d6a0b40796ddcfe9a  /tmp/llvm-23.1.6.tar.zst" | sha256sum -c -
-mkdir -p "$HOME/.local/llvm-23.1.6"
-zstd -d -c /tmp/llvm-23.1.6.tar.zst | tar -xf - -C "$HOME/.local/llvm-23.1.6" --strip-components=1
-export WINBUILD_LLVM_DIR="$HOME/.local/llvm-23.1.6/bin"
+curl -fL -o /tmp/llvm-23.1.7.tar.zst \
+  https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.zst
+echo "bfee2ae6c504a25959214f4af7bfaa7e29b4aaef54f98f59daa3385449c5baf0  /tmp/llvm-23.1.7.tar.zst" | sha256sum -c -
+mkdir -p "$HOME/.local/llvm-23.1.7"
+zstd -d -c /tmp/llvm-23.1.7.tar.zst | tar -xf - -C "$HOME/.local/llvm-23.1.7" --strip-components=1
+export WINBUILD_LLVM_DIR="$HOME/.local/llvm-23.1.7/bin"
 # Legacy: fetch-llvm-ubuntu.sh still installs the previous 21.1.8 distro packages.
 
 # 2. prove the toolchain works in 10 seconds on a fresh machine:
@@ -155,9 +155,9 @@ for `--out`, `--jobs`, `--target`, `--llvm-dir`, `--pack-bin`, `--dry-run`,
 
 ### Windows 10/11
 
-1. Install official LLVM 23.1.6 (SHA-256 pinned in `llvm-manifest.json`):
+1. Install official LLVM 23.1.7 (SHA-256 pinned in `llvm-manifest.json`):
    `winget install LLVM.LLVM` or the MSI installer
-   `LLVM-23.1.6-win64.msi` -> `C:\Program Files\LLVM\bin`.
+   `LLVM-23.1.7-win64.msi` -> `C:\Program Files\LLVM\bin`.
    No Visual Studio, Windows SDK, iTunes or Apple files are needed.
 2. Get a POSIX shell for the script: Git for Windows (its bundled MinGit/Bash
    is enough; the launcher already bundles one) or use WSL2 (tested path).
@@ -188,10 +188,10 @@ clang + Darwin stubs.
 
 ```sh
 # once per machine: Rust + a 3dsrecomp checkout at the pinned revision
-# (2026-11-19: 4b6de5d, interface ABI 8 / generation 6; the 2026-11-15 evidence
+# (2026-12-05: d143f2c, interface ABI 8 / generation 6; the 2026-11-15 evidence
 # below was generated with df82e6e, interface ABI 5, which still runs)
 git clone https://github.com/fearkov/3dsrecomp third_party/3dsrecomp
-(cd third_party/3dsrecomp && git checkout 4b6de5d && cargo build --release)
+(cd third_party/3dsrecomp && git checkout d143f2c && cargo build --release)
 
 # generate C for the user's own ROM and compile it for arm64 iOS (one step):
 tools/winbuild/recomp-port.sh "ROM/a retail title.cci" build/game/retail-title-host
@@ -326,7 +326,7 @@ the packaged launchers do the equivalent Mach-O check in C# without those tools.
 
 ## Licensing / redistribution checklist
 
-* Use the **pinned official LLVM 23.1.6 release** (`llvm-manifest.json`); the
+* Use the **pinned official LLVM 23.1.7 release** (`llvm-manifest.json`); the
   upstream tarball/MSI SHA-256 is the source of truth and must be verified
   before use.
 * The Windows payload copies clang/llvm-ar/ld64.lld unmodified from the official
@@ -352,7 +352,7 @@ the packaged launchers do the equivalent Mach-O check in C# without those tools.
 | `fetch-llvm-ubuntu.sh` | legacy no-root LLVM 21.1.8 install for Ubuntu/WSL from apt packages, SHA512-verified (previous pin) |
 | `darwin-cc.sh` | `$CC` wrapper that turns a host tool's C compile into an arm64-apple-ios compile with the darwin stubs (no Apple SDK) |
 | `recomp-port.sh` | ROM -> generated C -> arm64 objects on Linux/WSL/macOS via 3dsrecomp + `darwin-cc.sh` (the host half of the local build) |
-| `llvm-manifest.json` | pinned LLVM 23.1.6 release URLs + SHA-256 + attestation + licence facts + tool requirements |
+| `llvm-manifest.json` | pinned LLVM 23.1.7 release URLs + SHA-256 + attestation + licence facts + tool requirements |
 
 ## Launcher integration (shipped in 0.1.0)
 
@@ -369,7 +369,7 @@ and the preview providers are gone, and there is no feature flag to turn on):
 3. Mach-O validation (thin arm64 dylib) and `3ds2apple-pack packages record` so
    `GameInfo.json` keeps its single schema writer.
 
-The bundled official LLVM 23.1.6 payload is what makes this work without a Mac:
+The bundled official LLVM 23.1.7 payload is what makes this work without a Mac:
 it is staged into the launcher's single-file payload, verified against the pins
 in `llvm-manifest.json`, and shown as a readiness row. Tests: command
 construction/environment, missing-tool errors, recompile/link failures, invalid

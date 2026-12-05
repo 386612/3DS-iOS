@@ -3,7 +3,7 @@
 # from Ubuntu's llvm-toolchain-21 packages (no apt install, no sudo).
 #
 # NOTE (0.1.4): this helper still pins Ubuntu 26.04's LLVM 21.1.8 packages, the
-# previous winbuild toolchain. The current pin is LLVM 23.1.6 (see
+# previous winbuild toolchain. The current pin is LLVM 23.1.7 (see
 # llvm-manifest.json): on Linux/WSL use the official Linux tarball or your
 # distro's LLVM 23 packages. This script is kept for reproducible older builds.
 #

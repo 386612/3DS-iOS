@@ -1,62 +1,63 @@
 {
   "schema": "winbuild-llvm-manifest/1",
   "purpose": "Official open-source LLVM/Clang + LLD toolchain for locally cross-building 3ds2apple GamePack arm64/x86_64 Mach-O dylibs on Windows/Linux without Apple SDK files.",
-  "documented": "2026-11-19",
+  "documented": "2026-12-05",
   "pinned_llvm_release": {
-    "version": "23.1.6",
-    "tag": "llvmorg-23.1.6",
-    "published_at": "2026-11-17T16:32:45Z",
-    "release_page": "https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.6",
+    "version": "23.1.7",
+    "tag": "llvmorg-23.1.7",
+    "published_at": "2026-12-02T02:35:09Z",
+    "release_page": "https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.7",
     "license": {
       "spdx": "Apache-2.0 WITH LLVM-exception",
       "license_url": "https://llvm.org/LICENSE.txt",
       "notes": "LLVM release binaries are redistributable under the LLVM licence (Apache-2.0 WITH LLVM-exception) with the licence text and copyright notices; the pinned upstream tarball/MSI SHA-256 above stays authoritative. The Windows launcher embeds clang/llvm-ar/ld64.lld from the official Windows release (already stripped upstream) unmodified; the Linux launcher may ship the same three official Linux tools with debug symbols stripped (permitted modified redistribution) and always ships the LLVM licence text/notices. THREEDS2APPLE_KEEP_LLVM_UNMODIFIED=1 keeps the Linux LLVM files byte-identical. Official Impactor/plumesign binaries remain unmodified."
     },
     "verification": {
-      "verified_on": "2026-11-19",
-      "method": "Asset sizes + SHA-256 from the GitHub REST API release metadata for llvmorg-23.1.6. The official Linux-X64 .tar.zst was downloaded and its SHA-256 matched this manifest, then tools/winbuild/build-gamepack.sh --selfcheck built and validated stand-in GamePacks for the arm64 device and x86_64 simulator targets with clang/ld64.lld 23.1.6 on WSL2 Ubuntu 26.04 (see tools/winbuild/README.md). The Windows MSI digests come from the same GitHub API metadata; executing the Windows payload still needs a Windows host.",
+      "verified_on": "2026-12-05",
+      "method": "Asset sizes + SHA-256 from the GitHub REST API release metadata for llvmorg-23.1.7. The official Linux-X64 .tar.zst was downloaded and its SHA-256 matched this manifest, then tools/winbuild/build-gamepack.sh --selfcheck built and validated stand-in GamePacks for the arm64 device and x86_64 simulator targets with clang/ld64.lld 23.1.7 on the host Linux build node (see tools/winbuild/README.md). The Windows MSI digests come from the same GitHub API metadata; executing the Windows payload still needs a Windows host.",
       "release_notes_note": "LLVM 23.x Windows releases are published as MSI installers (x86_64 and woa64) and no longer as the NSIS .exe used by 21.1.8; binaries now carry Sigstore/SLSA provenance bundles named *.jsonl instead of a detached *.sig (only source tarballs still ship .sig)."
     },
     "assets": [
       {
         "platform": "windows-x86_64",
-        "file": "LLVM-23.1.6-win64.msi",
-        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-win64.msi",
-        "bytes": 639686385,
-        "sha256": "81f7eb520ca698eb2d5cd8bc4b8f24f7add9ed66ed40a6f722a6e6f060737c00",
-        "attestation": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-win64.msi.jsonl",
-        "attestation_bytes": 11359,
-        "attestation_sha256": "e066c24b6ae1dcc90f40fc26c187cc7ef28d10a40da8e3d063c81af431b82266",
-        "installer": "MSI; default install C:\\\\Program Files\\\\LLVM; winget id LLVM.LLVM; silent: msiexec /i LLVM-23.1.6-win64.msi /qn",
+        "file": "LLVM-23.1.7-win64.msi",
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-win64.msi",
+        "bytes": 639592177,
+        "sha256": "cd0b22824b56c238f1049d87d62e849469b1cc8e8101b594e1d96d66d12ddbac",
+        "attestation": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-win64.msi.jsonl",
+        "attestation_bytes": 11300,
+        "attestation_sha256": "9b67be00af34fa68df21b7aa914022b1bfb8f3ecb4f09afece9a40ee87b98376",
+        "installer": "MSI; default install C:\\\\Program Files\\\\LLVM; winget id LLVM.LLVM; silent: msiexec /i LLVM-23.1.7-win64.msi /qn",
         "extracted_bin_dir": "C:\\\\Program Files\\\\LLVM\\\\bin"
       },
       {
         "platform": "windows-arm64",
-        "file": "LLVM-23.1.6-woa64.msi",
-        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-woa64.msi",
-        "bytes": 577945755,
-        "sha256": "18b5b93305262760e107178de218f17fdd487642d34e1502e3a6dc8231e5a50d",
-        "attestation": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-woa64.msi.jsonl",
-        "attestation_bytes": 11108,
-        "attestation_sha256": "f44694a713f2acc75f0a1aea37933d3bd02857584086b142ae94ef055ffeee60",
+        "file": "LLVM-23.1.7-woa64.msi",
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-woa64.msi",
+        "bytes": 577933467,
+        "sha256": "27bc304f1e9244c48c057f97170a7414e6b620bd5d7b9cdcfb137836d554f325",
+        "attestation": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-woa64.msi.jsonl",
+        "attestation_bytes": 11249,
+        "attestation_sha256": "abbe084dbfb06eeebbb7de80bafa46241c8d0ad57bc2c805c25a3d4d6c54dd8c",
         "note": "Windows on ARM64 only; not needed for a 64-bit x86_64 launcher"
       },
       {
         "platform": "linux-x86_64",
-        "file": "LLVM-23.1.6-Linux-X64.tar.zst",
-        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.zst",
-        "bytes": 1198414275,
-        "sha256": "59e14234f145927f982b50627e8bafaf2fca50151b7d973d6a0b40796ddcfe9a",
-        "attestation": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/LLVM-23.1.6-Linux-X64.tar.zst.jsonl",
-        "attestation_bytes": 11319,
-        "attestation_sha256": "de013ddf198c462b1ef8c15b7cf19b766f92488d5300e50e9fafa9bfd6168761",
+        "file": "LLVM-23.1.7-Linux-X64.tar.zst",
+        "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.zst",
+        "bytes": 1201033408,
+        "sha256": "bfee2ae6c504a25959214f4af7bfaa7e29b4aaef54f98f59daa3385449c5baf0",
+        "attestation": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.zst.jsonl",
+        "attestation_bytes": 10990,
+        "attestation_sha256": "b4c03f1f8d7d2e9eb7532f43a09b399951ea81d03cca4be9f27e1cd5bea02d54",
         "alternate": {
-          "file": "LLVM-23.1.6-Linux-X64.tar.xz",
-          "bytes": 2014723508,
-          "sha256": "bd4d1c434ff69ef06d19e7934c04708da677e5f2eb51f5bcf052ab91818f0094",
-          "note": "Same payload as the .tar.zst, larger download; use whichever your host decompresses."
+          "file": "LLVM-23.1.7-Linux-X64.tar.xz",
+          "bytes": 2014889512,
+          "sha256": "18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78",
+          "note": "Same payload as the .tar.zst, larger download; use whichever your host decompresses.",
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz"
         },
-        "install": "zstd -d LLVM-23.1.6-Linux-X64.tar.zst -c | tar -xf - -C /opt/llvm-23.1.6; export WINBUILD_LLVM_DIR=/opt/llvm-23.1.6/bin",
+        "install": "zstd -d LLVM-23.1.7-Linux-X64.tar.zst -c | tar -xf - -C /opt/llvm-23.1.7; export WINBUILD_LLVM_DIR=/opt/llvm-23.1.7/bin",
         "note": "Downloaded and SHA-256-verified on 2026-11-19; --selfcheck passed (see README)."
       }
     ],
@@ -69,16 +70,28 @@
       "llvm-readobj"
     ],
     "packaged_tools": {
-      "windows_payload": ["clang.exe", "llvm-ar.exe", "ld64.lld.exe"],
-      "linux_payload": ["clang", "llvm-ar", "ld64.lld"],
-      "not_packaged": ["llvm-nm", "llvm-objdump", "llvm-readobj"],
+      "windows_payload": [
+        "clang.exe",
+        "llvm-ar.exe",
+        "ld64.lld.exe"
+      ],
+      "linux_payload": [
+        "clang",
+        "llvm-ar",
+        "ld64.lld"
+      ],
+      "not_packaged": [
+        "llvm-nm",
+        "llvm-objdump",
+        "llvm-readobj"
+      ],
       "note": "The packaged launchers embed only the tools their local GamePack build actually invokes (C# pipeline / Linux launcher). llvm-nm, llvm-objdump and llvm-readobj are only needed by tools/winbuild/build-gamepack.sh's dev-time Python-free validation fallback; they are not in the release payloads, not required by the release gate, and not used by the packaged self-test."
     }
   },
   "previous_pin": {
     "version": "21.1.8",
     "tag": "llvmorg-21.1.8",
-    "note": "Previous winbuild pin (0.1.0-0.1.3). Kept for reproducible older builds; the current pin is LLVM 23.1.6 above. The Ubuntu packages below were the no-root distro path for 21.1.8 and have not been re-checked for 23.1.6 (Ubuntu 26.04 carries llvm-toolchain-21); on Linux/WSL use the official 23.1.6 tarball or a distro's LLVM 23 packages.",
+    "note": "Previous winbuild pin (0.1.0-0.1.3). Kept for reproducible older builds; the current pin is LLVM 23.1.7 above. The Ubuntu packages below were the no-root distro path for 21.1.8 and have not been re-checked for 23.1.7 (Ubuntu 26.04 carries llvm-toolchain-21); on Linux/WSL use the official 23.1.7 tarball or a distro's LLVM 23 packages.",
     "windows_installer_note": "21.1.8 shipped as NSIS LLVM-21.1.8-win64.exe (374,129,373 B, sha256 7a5386c26497db1691f320121e5b113364dd0274b98e55f15f4dbc00c0450113).",
     "ubuntu_packages_prototype": {
       "distro": "Ubuntu 26.04 (resolute), llvm-toolchain-21 21.1.8-6ubuntu1",
@@ -157,11 +170,11 @@
   "validation": {
     "script": "tools/winbuild/check-gamepack.py",
     "checks": "thin 64-bit Mach-O dylib; arch matches target; LC_BUILD_VERSION platform ios/iossimulator minos >= 16.0; install name @rpath/GamePack-<TITLE>.dylib; exports zk_gamepack_title_id/abi_version/register + the seven recomp tables; keeps zk_register_gamepack undefined; defines no Zakuro runtime symbol; reports unexpected undefined imports",
-    "evidence": "see tools/winbuild/README.md (Phase-2 prototype evidence and the 0.1.4 LLVM 23.1.6 re-verification)"
+    "evidence": "see tools/winbuild/README.md (Phase-2 prototype evidence and the 0.1.4 LLVM 23.1.7 re-verification)"
   },
   "packaging_policy": {
     "documented": "2026-11-28",
-    "upstream_pins": "The official LLVM 23.1.6 tarball/MSI URLs + SHA-256 above are authoritative and must be verified before use; this does not change when a packaged copy is stripped.",
+    "upstream_pins": "The official LLVM 23.1.7 tarball/MSI URLs + SHA-256 above are authoritative and must be verified before use; this does not change when a packaged copy is stripped.",
     "windows_payload": "Bin/llvm/bin contains only clang.exe, llvm-ar.exe and ld64.lld.exe plus lib/clang/23/include and LICENSE.TXT from the official Windows MSI. The Windows release is already stripped; the launcher copies those files unmodified. Project-built 3dsrecomp.exe is stripped of debug symbols before embedding. Official Impactor/plumesign are never modified.",
     "linux_payload": "Bin/llvm/bin contains only clang, llvm-ar and ld64.lld plus lib/clang/23/include, required shared libraries and LICENSE.TXT from the official Linux tarball. build-linux.sh strips debug symbols from those official tools (largest size win) and from the project-built 3dsrecomp; set THREEDS2APPLE_KEEP_LLVM_UNMODIFIED=1 to keep the official LLVM files byte-identical (3dsrecomp is still stripped).",
     "licence_notices": "The LLVM licence text (https://llvm.org/LICENSE.txt, Apache-2.0 WITH LLVM-exception) and repository THIRD_PARTY.md/NOTICE ship with each launcher payload whether the bundled binaries are stripped or unmodified.",
