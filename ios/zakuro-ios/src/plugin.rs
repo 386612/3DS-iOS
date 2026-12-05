@@ -137,7 +137,7 @@ pub enum ParseError {
     InvalidEmbeddedFunctionOffset,
     InvalidEmbeddedFunction,
     UnsupportedCompatibility,
-    EmulatorOnlyPlugin,
+    ConsoleOnlyPlugin,
     HomebrewNotAllowed,
     IncompatibleTitle,
     PluginTooLarge,
@@ -358,8 +358,8 @@ pub fn prepare_plugin(
 ) -> Result<PreparedPlugin, ParseError> {
     let header = parse_header(bytes)?;
     match header.info.compatibility() {
-        0 | 2 => {}
-        1 => return Err(ParseError::EmulatorOnlyPlugin),
+        1 | 2 => {}
+        0 => return Err(ParseError::ConsoleOnlyPlugin),
         _ => return Err(ParseError::UnsupportedCompatibility),
     }
     if is_homebrew && !header.info.allow_homebrew_load() {
@@ -503,13 +503,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_emulator_only_plugins() {
+    fn rejects_console_only_plugins() {
         let mut bytes = minimal_v3();
         let offset = INFO_OFFSET + 32;
         bytes[offset..offset + 4].copy_from_slice(&(1u32 << 4).to_le_bytes());
         assert_eq!(
             prepare_plugin(&bytes, 1, false),
-            Err(ParseError::EmulatorOnlyPlugin)
+            Err(ParseError::ConsoleOnlyPlugin)
         );
     }
 
