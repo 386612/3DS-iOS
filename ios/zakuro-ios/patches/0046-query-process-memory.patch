@@ -7,7 +7,7 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
          }
 +        0x7D => query_process_memory(system),
          _ => {
-@@ -258,3 +259,55 @@
+@@ -258,3 +259,57 @@
  }
  
 +/// svcQueryProcessMemory:
