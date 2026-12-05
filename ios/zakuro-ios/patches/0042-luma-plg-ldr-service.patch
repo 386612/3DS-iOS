@@ -36,7 +36,7 @@ new file mode 100644
 +use crate::kernel::sync::AddressArbiter;
 +use crate::System;
 +
-+const PLGLDR_VERSION: u32 = 0x0100_0300; // 1.0.3
++const PLGLDR_VERSION: u32 = 0x0100_0200; // 1.0.2 (matches current Luma3DS)
 +const CONFIG_WORDS: usize = 32;
 +const CONFIG_BYTES: usize = CONFIG_WORDS * 4;
 +const MAX_PATH_BYTES: usize = 256;
