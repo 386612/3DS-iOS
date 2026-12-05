@@ -21,8 +21,11 @@ executable plugin loader.
   bytes; the allocation formula also reserves one 0x1000-byte page.
 
 The public Rust API is in `ios/zakuro-ios/src/plugin.rs`:
-`parse_header` and `prepare_plugin`.
-
+`parse_header`, `prepare_plugin`, and `build_staging_image`. The staging
+builder creates a zero-filled image with CODE/RODATA/DATA/BSS offsets and the
+Luma guest address metadata. It intentionally does not set executable
+permissions: the Luma custom executable-load ARM routine must still run in a
+controlled guest context and its checksum must be verified before execution.
 An initial `plg:ldr` HLE patch is also present in
 `ios/zakuro-ios/patches/0042-luma-plg-ldr-service.patch`. It routes the service
 and implements loader state/version queries, load-parameter buffers, plugin
