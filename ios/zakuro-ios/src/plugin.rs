@@ -175,6 +175,68 @@ pub struct PreparedPlugin {
     pub requires_external_exe_load_function: bool,
 }
 
+/// Luma3DS's conventional guest virtual addresses. The plugin header occupies
+/// the first 0x100 bytes; the executable image begins immediately after it.
+pub const PLUGIN_HEADER_ADDRESS: u32 = 0x0700_0000;
+pub const PLUGIN_ENTRY_ADDRESS: u32 = 0x0700_0100;
+
+/// A bounded, zero-filled staging image for the Luma executable-load routine.
+///
+/// This is deliberately NOT marked executable: 3GX uses a custom ARM loader
+/// function (not generic ELF relocations) to process the contiguous image and
+/// verify its checksum. A runtime must execute that function in guest ARM
+/// context before calling PLUGIN_ENTRY_ADDRESS.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PluginStagingImage {
+    pub bytes: Vec<u8>,
+    pub code: Range<usize>,
+    pub rodata: Range<usize>,
+    pub data: Range<usize>,
+    pub bss: Range<usize>,
+    pub required_memory_bytes: u32,
+    pub plugin_header_address: u32,
+    pub executable_address: u32,
+    pub plugin_entry_address: u32,
+    pub embedded_exe_load_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
+    pub external_exe_load_required: bool,
+}
+
+/// Assemble the file-backed segments and zero-filled BSS into the memory layout
+/// consumed by the Luma executable-load routine. This only stages bytes; it
+/// does not perform relocations, run ARM code, map guest memory, or install hooks.
+pub fn build_staging_image(plugin: &PreparedPlugin) -> Result<PluginStagingImage, ParseError> {
+    let header_size = LUMA_PLUGIN_HEADER_SIZE as usize;
+    let code_start = header_size;
+    let code_end = code_start.checked_add(plugin.code.len()).ok_or(ParseError::RangeOverflow)?;
+    let rodata_end = code_end.checked_add(plugin.rodata.len()).ok_or(ParseError::RangeOverflow)?;
+    let data_end = rodata_end.checked_add(plugin.data.len()).ok_or(ParseError::RangeOverflow)?;
+    let bss_end = data_end.checked_add(plugin.bss_size as usize).ok_or(ParseError::RangeOverflow)?;
+    let required = plugin.header.executable.required_memory_bytes()? as usize;
+    if bss_end > required || required > plugin.memory_region_bytes as usize {
+        return Err(ParseError::PluginTooLarge);
+    }
+
+    let mut bytes = vec![0u8; required];
+    bytes[code_start..code_end].copy_from_slice(&plugin.code);
+    bytes[code_end..rodata_end].copy_from_slice(&plugin.rodata);
+    bytes[rodata_end..data_end].copy_from_slice(&plugin.data);
+    // BSS and the remaining reserve are already zero-filled.
+
+    Ok(PluginStagingImage {
+        bytes,
+        code: code_start..code_end,
+        rodata: code_end..rodata_end,
+        data: rodata_end..data_end,
+        bss: data_end..bss_end,
+        required_memory_bytes: required as u32,
+        plugin_header_address: PLUGIN_HEADER_ADDRESS,
+        executable_address: PLUGIN_ENTRY_ADDRESS,
+        plugin_entry_address: PLUGIN_ENTRY_ADDRESS,
+        embedded_exe_load_function: plugin.embedded_exe_load_function,
+        external_exe_load_required: plugin.requires_external_exe_load_function,
+    })
+}
+
 fn u16_at(bytes: &[u8], offset: usize) -> Result<u16, ParseError> {
     let end = offset.checked_add(2).ok_or(ParseError::RangeOverflow)?;
     let b = bytes.get(offset..end).ok_or(ParseError::TooShort)?;
