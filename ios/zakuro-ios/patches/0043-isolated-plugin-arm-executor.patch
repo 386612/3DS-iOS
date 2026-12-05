@@ -13,7 +13,7 @@ diff --git a/crates/zakuro-core/src/plugin_exec.rs b/crates/zakuro-core/src/plug
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/plugin_exec.rs
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,246 @@
 +//! Bounded, isolated ARM execution for guest-side plugin loader routines.
 +//!
 +//! This deliberately runs a fresh CPU instance against the system's guest
@@ -21,7 +21,7 @@ new file mode 100644
 +//! thread table, kernel handles, or AOT library. SVCs are rejected until a
 +//! plugin-specific syscall bridge is implemented.
 +
-+use zakuro_cpu::{Cpu, Exit};
++use zakuro_cpu::{Cpu, Exit, Mode};
 +
 +use crate::memory::{Memory, MemoryRegion, MemoryState, Permission};
 +
@@ -110,7 +110,69 @@ new file mode 100644
 +    }
 +}
 +
-+/// Stage and execute Luma's embedded executable-load routine in a temporary
++/// Run a Luma CustomBackdoor callback in supervisor mode with a private stack.
++/// The callback receives its three C arguments in r0-r2; r4 holds the function
++/// pointer as in the legacy Luma 3GX wrapper, and r5-r12 retain caller values.
++pub fn run_supervisor_callback(
++    memory: &mut Memory,
++    entry: u32,
++    stack_top: u32,
++    args: [u32; 4],
++    preserved_regs: [u32; 8],
++    instruction_budget: u32,
++) -> Result<PluginExecResult, PluginExecError> {
++    if entry == 0 || entry == RETURN_SENTINEL {
++        return Err(PluginExecError::InvalidEntry);
++    }
++    if stack_top < 4 || stack_top == RETURN_SENTINEL {
++        return Err(PluginExecError::InvalidStack);
++    }
++    if instruction_budget == 0 {
++        return Err(PluginExecError::InstructionBudgetExhausted);
++    }
++
++    let mut cpu = Cpu::new();
++    cpu.reset_to(entry, stack_top);
++    cpu.switch_mode(Mode::Supervisor);
++    cpu.regs[13] = stack_top;
++    cpu.regs[0..4].copy_from_slice(&args);
++    cpu.regs[4] = entry;
++    cpu.regs[5..13].copy_from_slice(&preserved_regs);
++    cpu.regs[14] = RETURN_SENTINEL;
++
++    for executed in 0..instruction_budget {
++        if cpu.regs[15] == RETURN_SENTINEL {
++            return Ok(PluginExecResult {
++                r0: cpu.regs[0],
++                r1: cpu.regs[1],
++                instructions: executed,
++            });
++        }
++        match cpu.step(memory) {
++            None => {}
++            Some(Exit::Supervisor(number)) => return Err(PluginExecError::GuestSvc(number)),
++            Some(Exit::Undefined { pc, opcode }) => {
++                return Err(PluginExecError::UndefinedInstruction { pc, opcode });
++            }
++            Some(Exit::Breakpoint { pc, imm }) => {
++                return Err(PluginExecError::Breakpoint { pc, imm });
++            }
++            Some(Exit::Halted) => return Err(PluginExecError::GuestHalted),
++            Some(Exit::Timeout) => return Err(PluginExecError::UnexpectedTimeout),
++        }
++    }
++    if cpu.regs[15] == RETURN_SENTINEL {
++        Ok(PluginExecResult {
++            r0: cpu.regs[0],
++            r1: cpu.regs[1],
++            instructions: instruction_budget,
++        })
++    } else {
++        Err(PluginExecError::InstructionBudgetExhausted)
++    }
++}
++
+++/// Stage and execute Luma's embedded executable-load routine in a temporary
 +/// two-page mapping. The first page is RX; the second is RW for its four-word
 +/// argument block and downward-growing stack. The mapping/allocation is
 +/// removed on every normal return path, including guest execution errors.
