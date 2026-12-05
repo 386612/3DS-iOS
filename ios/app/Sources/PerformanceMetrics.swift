@@ -48,14 +48,16 @@ enum PerformanceMetrics {
 
         cpuLock.lock()
         defer { cpuLock.unlock() }
-        defer {
-            previousCPUSeconds = cpuSeconds
-            previousWallTime = wallTime
+        guard let previousCPUSeconds, let previousWallTime else {
+            self.previousCPUSeconds = cpuSeconds
+            self.previousWallTime = wallTime
+            return nil
         }
-        guard let previousCPUSeconds, let previousWallTime else { return nil }
         let wallDelta = wallTime - previousWallTime
         guard wallDelta >= 0.1 else { return nil }
         let cpuDelta = max(0, cpuSeconds - previousCPUSeconds)
+        self.previousCPUSeconds = cpuSeconds
+        self.previousWallTime = wallTime
         let processorCount = max(ProcessInfo.processInfo.activeProcessorCount, 1)
         let percent = (cpuDelta / wallDelta / Double(processorCount)) * 100
         return min(max(Int(percent.rounded()), 0), 100)
