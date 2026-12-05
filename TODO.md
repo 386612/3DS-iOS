@@ -1,6 +1,6 @@
 # TODO
 
-> 当前已发布：**0.5.5**（2026-12-05，tag v0.5.5 / GitHub Latest）。下一版本：**0.5.6**（发布工程/归属文案修正，规划见 .internal/0.5.6-plan.md）。
+> 当前已发布：**0.5.5**（2026-12-05，tag v0.5.5 / GitHub Latest）。下一版本：**0.6**（0.5.6 发布工程已并入；规划见 .internal/0.6-plan.md）。
 
 ## 0.5.5 已发布（归档）
 
@@ -13,16 +13,22 @@
 - [x] 0.5.4 旧资产/证据/tmp/worktree 清理；agent 手册更新
 - [x] 发布后 CI fixture（LLVM 23.1.7）修正
 
-## 0.5.6（规划）
+## 0.6（0.5.6 发布工程已并入）
 
 - [x] 当前文案 LLVM 23.1.6→23.1.7（iOS About/Localizable、NOTICE、builder/launcher README/tools）
-- [ ] 0.5.6 shell 重建 + 三资产；About/NOTICE/THIRD_PARTY 一致
+- [ ] 0.6 shell 重建 + 三资产；About/NOTICE/THIRD_PARTY 一致
 - [ ] 发布 preflight：旧 LLVM 版本/许可文本检查；tag CI 绿色
 - [ ] pymobiledevice3 11.65→11.69；WDA profile 2026-12-11 前重签
-- [ ] docs/README/Pages/media-kit 0.5.6；agent 手册清理旧路径
-- [ ] 0.5.6 发布门（tag/Release 需用户批准）
+- [ ] docs/README/Pages/media-kit 0.6；agent 手册清理旧路径
+- [ ] 0.6 发布门（tag/Release 需用户批准）
 
-## 0.6 / 后续
+## 功能候选（0.6 只选一个主功能）
 
-- [ ] SkiaSharp 4.x：等 Avalonia 支持 SkiaSharp 4 native 后评估
-- [ ] 本地多人 / split-pack / 自定义 loader：0.6 候选，先可行性评估
+- [ ] **A. 本地多人（GitHub #12）**：maintainer 已承诺 0.6.0 研究；先做 UDS/本地无线协议与双设备可行性 spike + 最小握手原型，不承诺完整联机
+- [ ] **B. split-pack / 自定义 loader**：先定义需求/架构（大 pack 分片、内流式加载、IPA/pack 体积、自定义载入），再评估是否进 0.6
+- [ ] **C. SkiaSharp 4.x**：等 Avalonia 支持 SkiaSharp 4 native 后评估
+
+## 0.7 / 后续
+
+- [ ] 未选中的主功能（本地多人或 split-pack）转 0.7
+- [ ] 10x 分辨率保持关闭；CPU JIT/解释器不做
