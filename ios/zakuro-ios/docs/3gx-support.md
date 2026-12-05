@@ -1,8 +1,8 @@
 # 3GX support status
 
 This document tracks the implementation boundary for 3GX plugins in the iOS
-Zakuro runtime. The current code is a parser and preparation layer, not an
-executable plugin loader.
+Zakuro runtime. The current code is a parser, preparation layer, and an
+isolated ARM execution primitive; it is not yet an executable plugin loader.
 
 ## Implemented on 3gx-support
 
@@ -23,16 +23,29 @@ executable plugin loader.
 The public Rust API is in `ios/zakuro-ios/src/plugin.rs`:
 `parse_header`, `prepare_plugin`, and `build_staging_image`. The staging
 builder creates a zero-filled image with CODE/RODATA/DATA/BSS offsets and the
-Luma guest address metadata. It intentionally does not set executable
-permissions: the Luma custom executable-load ARM routine must still run in a
-controlled guest context and its checksum must be verified before execution.
-An initial `plg:ldr` HLE patch is also present in
-`ios/zakuro-ios/patches/0042-luma-plg-ldr-service.patch`. It routes the service
-and implements loader state/version queries, load-parameter buffers, plugin
-path output, menu-block state, a real kernel AddressArbiter handle, and storage
-of the guest swap/executable-load callback addresses and argument blocks.
-The patch is applied to the pinned Zakuro checkout by the existing build
-script; no workflow was added.
+Luma guest address metadata. It does not set executable permissions or run
+the Luma loader routine.
+
+Two core patches are now present:
+
+- `0042-luma-plg-ldr-service.patch` adds the initial `plg:ldr` HLE service.
+  It handles loader state/version queries, load-parameter buffers, plugin
+  path output, menu-block state, an AddressArbiter handle, and stores guest
+  swap/executable-load callback registrations. UI commands remain explicitly
+  unsupported, and stored callbacks are not invoked.
+- `0043-isolated-plugin-arm-executor.patch` adds
+  `zakuro_core::plugin_exec::run_arm_routine`. It runs a bounded ARM/Thumb
+  routine using a fresh CPU instance against guest memory, leaving the active
+  game's CPU registers, scheduler, kernel thread table, and AOT library alone.
+  It passes r0-r3 arguments, returns r0/r1, and fails closed on SVC, undefined
+  instruction, breakpoint, halt, or instruction-budget exhaustion.
+
+The executor is only a low-level primitive. It is not yet called by
+`prepare_plugin` or the service handler, does not allocate/map plugin memory,
+does not validate the Luma NOP sentinel or executable-load checksum, and has
+not been compiled or exercised against a real plugin. It also rejects SVCs
+rather than dispatching them into the live game kernel. Both patches are
+applied by the existing patch script; no workflow was added.
 
 ## Important format behavior
 
@@ -43,9 +56,10 @@ routine is expected to end with the ARM NOP sentinel within its 32-word slot;
 Luma installs it into its loader trampoline and checks the resulting image
 against the header's executable-load checksum.
 
-Therefore, extracting the segments is not enough to make a plugin runnable.
-The current preparation API deliberately does not execute this ARM routine or
-claim that the checksum has been verified.
+Therefore, extracting the segments and having an isolated ARM interpreter are
+not enough to make a plugin runnable. The execution primitive currently uses a
+host return sentinel in LR; it does not yet implement Luma's exact trampoline
+and checksum contract.
 
 The compatibility field is interpreted from the emulator's point of view:
 0 is console-only and rejected, 1 is emulator-only and accepted, and 2 is
@@ -54,8 +68,11 @@ loader, which rejects the emulator-only value.
 
 ## Runtime work still required
 
-1. Execute the embedded or externally supplied executable-load routine in a
-   controlled guest ARM context and verify the resulting checksum.
+1. Connect the isolated executor to the embedded or externally supplied
+   executable-load routine. Implement Luma's exact NOP-sentinel trampoline,
+   verify the resulting checksum, and define how external callbacks are
+   resolved. SVC handling remains disabled until a safe plugin-specific
+   syscall bridge exists.
 2. Allocate one contiguous guest FCRAM block, map the executable area at
    0x07000000, map the plugin heap at the header-selected heap VA, and construct
    the 0x100-byte Luma PluginHeader. The plugin entry is 0x07000100.
@@ -68,19 +85,19 @@ loader, which rejects the emulator-only value.
    revision exposes `Library::check(&mut Memory)`, which marks modified
    recompiled functions stale so execution can fall back to the interpreter.
    The ordering and cache behavior still need runtime verification.
-5. Complete the Luma `plg:ldr` contract. The initial HLE patch handles
-   state/version/path queries, returns a real kernel AddressArbiter handle,
-   and records swap/executable-load callback registrations. Menu/message
-   commands return an explicit unsupported result until an app UI bridge
-   exists. Registered callbacks are not invoked yet; plugin event/reply words
-   still need to be connected to the arbiter and tested with real plugins.
+5. Complete the Luma `plg:ldr` contract. Menu/message commands need an app UI
+   bridge. Registered swap/executable-load callbacks are not invoked yet;
+   plugin event/reply words still need to be connected to the arbiter and
+   tested with real plugins.
 6. Add plugin selection and diagnostics to the iOS app, then test representative
    plugins. Plugin APIs vary, so compatibility cannot be promised for every
    existing 3GX solely from a successful file parse.
 
 ## Safety boundary
 
-No plugin code is executed by the parser. Do not map or call an embedded ARM
-routine until the guest execution context, memory lifetime, timeout/fault
-handling, and cleanup path are implemented. A malformed plugin must fail
-validation before any guest memory is changed.
+The parser never executes plugin code. The isolated executor is deliberately
+bounded and does not dispatch guest SVCs into the live game kernel, but it
+shares guest memory with the caller. It must only be called after the staging
+image and stack have been mapped and validated. A malformed plugin must fail
+validation before any guest memory is changed; runtime integration still needs
+fault accounting, cleanup, and checksum verification.
