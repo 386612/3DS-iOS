@@ -50,6 +50,22 @@
 //    for an IPA exported for one game; a normal shell omits it and the home page
 //    is unchanged. The shell starts at most once per process and only when the
 //    pushed game data validated.
+//  - "updateFile" / "updateAOT" / "updateVersion" / "updateSha256" (optional,
+//    single-game IPA 0.6): the bundle-relative path of the decrypted update CIA
+//    the launcher embedded (GameData/<TITLEID>/update.cia), whether the AOT
+//    GamePack was compiled from that update, the update's raw console version
+//    and its SHA-256. "updateAOT" true is a semantic switch: the app must load
+//    that update or the AOT code cannot match (the launch gate refuses a
+//    missing/unreadable/mismatched update with a clear reason). false/absent
+//    means the pack is a plain base build; a bundled update is then not loaded.
+//  - "dlcFiles" (optional, single-game IPA 0.6) lists the decrypted DLC CIAs
+//    embedded in the app bundle: bundle-relative file path, full DLC title id
+//    (0004008C + the base game's low half), raw TMD version, size and SHA-256.
+//    "dlcDir" (optional) names the bundle-relative folder holding them
+//    (GameData/<TITLEID>/dlc); it is only used to discover the files when the
+//    list is absent. The files are read in place; DLC stays data only.
+//  - These fields describe data inside the signed app, not the
+//    Documents/Games push: GameInfo.json is still the push model's manifest.
 //
 //  A missing or unreadable GameCatalog.json is not an error: a base shell with
 //  no games has an empty library, and the home page explains that games are
@@ -57,6 +73,52 @@
 //
 
 import Foundation
+
+/// One decrypted DLC CIA embedded in a single-game IPA, as listed by the
+/// catalog's optional "dlcFiles". The file on disk is authoritative; these are
+/// the records the desktop export measured, used for the cheap size check and
+/// the background SHA-256 verification.
+struct GameCatalogDLCFile: Codable, Hashable {
+    /// Bundle-relative path, e.g. "GameData/0004000000055E00/dlc/0004008C00055E00.cia".
+    let file: String
+    /// Full DLC title id: 0004008C + the base game's low 32 bits.
+    let titleID: String?
+    /// Raw TMD title version (16-bit console version, e.g. 1056 = v1.1.0).
+    let version: Int?
+    /// Size in bytes.
+    let bytes: UInt64?
+    /// Lower-case hex SHA-256.
+    let sha256: String?
+
+    enum CodingKeys: String, CodingKey {
+        case file
+        case titleID
+        case version
+        case bytes
+        case sha256
+    }
+
+    init(file: String,
+         titleID: String? = nil,
+         version: Int? = nil,
+         bytes: UInt64? = nil,
+         sha256: String? = nil) {
+        self.file = file
+        self.titleID = titleID
+        self.version = version
+        self.bytes = bytes
+        self.sha256 = sha256
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        file = try container.decodeIfPresent(String.self, forKey: .file) ?? ""
+        titleID = try container.decodeIfPresent(String.self, forKey: .titleID)
+        version = try container.decodeIfPresent(Int.self, forKey: .version)
+        bytes = try container.decodeIfPresent(UInt64.self, forKey: .bytes)
+        sha256 = try container.decodeIfPresent(String.self, forKey: .sha256)
+    }
+}
 
 /// One game this build carries AOT code for, as written by the desktop build.
 struct GameCatalogGame: Codable, Hashable, Identifiable {
@@ -76,6 +138,23 @@ struct GameCatalogGame: Codable, Hashable, Identifiable {
     /// Bundle-relative path of the game data the pack runs, e.g.
     /// "Roms/0004000000055E00.cci". nil when this build does not bundle the ROM.
     let romFile: String?
+    /// Bundle-relative path of the decrypted update CIA embedded in a
+    /// single-game IPA (e.g. "GameData/<TITLEID>/update.cia"). nil when the
+    /// build carries no update data.
+    let updateFile: String?
+    /// Whether the AOT GamePack was compiled from the bundled update. true means
+    /// the game cannot start unless that update is loaded (AOT identity); false
+    /// means a plain base pack and the bundled update is not used.
+    let updateAOT: Bool
+    /// Raw console version of the bundled update (e.g. 4224).
+    let updateVersion: Int?
+    /// Lower-case hex SHA-256 of the bundled update CIA.
+    let updateSha256: String?
+    /// Decrypted DLC CIAs embedded in the app bundle (single-game IPA 0.6).
+    let dlcFiles: [GameCatalogDLCFile]?
+    /// Bundle-relative folder holding the bundled DLC files
+    /// (e.g. "GameData/<TITLEID>/dlc").
+    let dlcDir: String?
     /// ABI version of the GamePack dylib contract (AOTPackageLoader.hostABIVersion).
     let packABIVersion: Int?
     /// Optional override of the registration symbol the loader looks up.
@@ -87,6 +166,12 @@ struct GameCatalogGame: Codable, Hashable, Identifiable {
 
     var id: String { titleID }
 
+    /// Whether the catalog entry describes data inside the signed app bundle
+    /// (single-game IPA 0.6): an update CIA, DLC CIAs, or both.
+    var hasBundledData: Bool {
+        updateFile != nil || !(dlcFiles?.isEmpty ?? true)
+    }
+
     enum CodingKeys: String, CodingKey {
         case titleID
         case displayName
@@ -95,6 +180,12 @@ struct GameCatalogGame: Codable, Hashable, Identifiable {
         case aotVersion
         case packFile
         case romFile
+        case updateFile
+        case updateAOT
+        case updateVersion
+        case updateSha256
+        case dlcFiles
+        case dlcDir
         case packABIVersion
         case registrationSymbol
         case coverFile
@@ -109,6 +200,12 @@ struct GameCatalogGame: Codable, Hashable, Identifiable {
         aotVersion: Int? = nil,
         packFile: String? = nil,
         romFile: String? = nil,
+        updateFile: String? = nil,
+        updateAOT: Bool = false,
+        updateVersion: Int? = nil,
+        updateSha256: String? = nil,
+        dlcFiles: [GameCatalogDLCFile]? = nil,
+        dlcDir: String? = nil,
         packABIVersion: Int? = nil,
         registrationSymbol: String? = nil,
         coverFile: String? = nil,
@@ -121,6 +218,12 @@ struct GameCatalogGame: Codable, Hashable, Identifiable {
         self.aotVersion = aotVersion
         self.packFile = packFile
         self.romFile = romFile
+        self.updateFile = updateFile
+        self.updateAOT = updateAOT
+        self.updateVersion = updateVersion
+        self.updateSha256 = updateSha256
+        self.dlcFiles = dlcFiles
+        self.dlcDir = dlcDir
         self.packABIVersion = packABIVersion
         self.registrationSymbol = registrationSymbol
         self.coverFile = coverFile
@@ -143,6 +246,14 @@ struct GameCatalogGame: Codable, Hashable, Identifiable {
         aotVersion = try container.decodeIfPresent(Int.self, forKey: .aotVersion)
         packFile = try container.decodeIfPresent(String.self, forKey: .packFile)
         romFile = try container.decodeIfPresent(String.self, forKey: .romFile)
+        // Single-game IPA 0.6 in-bundle update/DLC. Every field is optional so
+        // a catalog from a 0.5.x (or base-only) build decodes unchanged.
+        updateFile = try container.decodeIfPresent(String.self, forKey: .updateFile)
+        updateAOT = try container.decodeIfPresent(Bool.self, forKey: .updateAOT) ?? false
+        updateVersion = try container.decodeIfPresent(Int.self, forKey: .updateVersion)
+        updateSha256 = try container.decodeIfPresent(String.self, forKey: .updateSha256)
+        dlcFiles = try container.decodeIfPresent([GameCatalogDLCFile].self, forKey: .dlcFiles)
+        dlcDir = try container.decodeIfPresent(String.self, forKey: .dlcDir)
         packABIVersion = try container.decodeIfPresent(Int.self, forKey: .packABIVersion)
         registrationSymbol = try container.decodeIfPresent(String.self, forKey: .registrationSymbol)
         coverFile = try container.decodeIfPresent(String.self, forKey: .coverFile)
@@ -305,6 +416,64 @@ struct GameCatalog: Codable {
                 coverFile = nil
             }
 
+            // Single-game IPA 0.6 in-bundle update/DLC: every path goes through
+            // the same untrusted-input rule as packFile/romFile, and a record the
+            // shell cannot trust is dropped instead of opened.
+            let updateFile = sanitizedBundlePath(game.updateFile,
+                                                 titleID: game.titleID,
+                                                 field: "updateFile")
+            var updateVersion = game.updateVersion
+            if let version = updateVersion, version < 1 || version > Int(UInt16.max) {
+                AppLog.log(
+                    "[3ds2apple] game catalog: %@ has an invalid updateVersion %ld; ignoring it",
+                    game.titleID,
+                    version
+                )
+                updateVersion = nil
+            }
+            let updateSha256 = sanitizedSHA256(game.updateSha256,
+                                               titleID: game.titleID,
+                                               field: "updateSha256")
+            if game.updateAOT && updateFile == nil {
+                AppLog.log(
+                    "[3ds2apple] game catalog: %@ says its AOT pack was built from an update, but it lists no usable updateFile; the launch gate will refuse this game",
+                    game.titleID
+                )
+            }
+            var dlcFiles: [GameCatalogDLCFile]? = nil
+            if let records = game.dlcFiles, !records.isEmpty {
+                var sanitizedRecords: [GameCatalogDLCFile] = []
+                var seenDLC = Set<String>()
+                for record in records {
+                    guard let safe = sanitizedDLCFile(record, titleID: game.titleID) else { continue }
+                    if let dlcTitleID = safe.titleID {
+                        guard !seenDLC.contains(dlcTitleID) else {
+                            AppLog.log(
+                                "[3ds2apple] game catalog: %@ lists DLC %@ twice; keeping the first entry",
+                                game.titleID,
+                                dlcTitleID
+                            )
+                            continue
+                        }
+                        seenDLC.insert(dlcTitleID)
+                    }
+                    sanitizedRecords.append(safe)
+                }
+                if sanitizedRecords.count > DLCContract.maxFiles {
+                    AppLog.log(
+                        "[3ds2apple] game catalog: %@ lists %ld bundled DLC files; the runtime accepts %ld",
+                        game.titleID,
+                        sanitizedRecords.count,
+                        DLCContract.maxFiles
+                    )
+                    sanitizedRecords = Array(sanitizedRecords.prefix(DLCContract.maxFiles))
+                }
+                dlcFiles = sanitizedRecords.isEmpty ? nil : sanitizedRecords
+            }
+            let dlcDir = sanitizedBundlePath(game.dlcDir,
+                                             titleID: game.titleID,
+                                             field: "dlcDir")
+
             games.append(GameCatalogGame(
                 titleID: game.titleID,
                 displayName: game.displayName,
@@ -313,6 +482,12 @@ struct GameCatalog: Codable {
                 aotVersion: game.aotVersion,
                 packFile: packFile,
                 romFile: romFile,
+                updateFile: updateFile,
+                updateAOT: game.updateAOT,
+                updateVersion: updateVersion,
+                updateSha256: updateSha256,
+                dlcFiles: dlcFiles,
+                dlcDir: dlcDir,
                 packABIVersion: game.packABIVersion,
                 registrationSymbol: game.registrationSymbol,
                 coverFile: coverFile,
@@ -357,5 +532,86 @@ struct GameCatalog: Codable {
             )
             return .empty
         }
+    }
+
+    // MARK: - Bundled update/DLC sanitizing (single-game IPA 0.6)
+
+    /// A trimmed bundle-relative path, or nil when the catalog value is empty or
+    /// could escape the app bundle (logged, never opened).
+    private static func sanitizedBundlePath(_ raw: String?,
+                                            titleID: String,
+                                            field: String) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard AOTPackageLoader.isValidRelativePath(trimmed) else {
+            AppLog.log(
+                "[3ds2apple] game catalog: %@ has an invalid %@ '%@' (must be a relative path inside the app bundle); ignoring it",
+                titleID,
+                field,
+                trimmed
+            )
+            return nil
+        }
+        return trimmed
+    }
+
+    /// 64 lower-case hex digits, nil for anything else (logged). The value is a
+    /// comparison target only, never a path or a command.
+    private static func sanitizedSHA256(_ raw: String?,
+                                        titleID: String,
+                                        field: String) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return nil }
+        guard trimmed.count == 64, trimmed.allSatisfy({ $0.isHexDigit }) else {
+            AppLog.log(
+                "[3ds2apple] game catalog: %@ has an invalid %@ (not a 64-digit hex SHA-256); ignoring it",
+                titleID,
+                field
+            )
+            return nil
+        }
+        return trimmed
+    }
+
+    /// One catalog DLC record made safe: a bad path drops the entry; bad
+    /// optional identity fields are dropped but the file stays listed.
+    private static func sanitizedDLCFile(_ raw: GameCatalogDLCFile,
+                                         titleID: String) -> GameCatalogDLCFile? {
+        guard let file = sanitizedBundlePath(raw.file, titleID: titleID, field: "dlcFiles[].file") else {
+            return nil
+        }
+        var dlcTitleID: String? = nil
+        if let rawTitleID = raw.titleID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawTitleID.isEmpty {
+            if let normalized = normalizedTitleID(rawTitleID) {
+                dlcTitleID = normalized
+            } else {
+                AppLog.log(
+                    "[3ds2apple] game catalog: %@ has a DLC record with an invalid titleID '%@'; keeping the file without it",
+                    titleID,
+                    rawTitleID
+                )
+            }
+        }
+        var version: Int? = raw.version
+        if let value = version, value < 0 || value > Int(UInt16.max) {
+            AppLog.log(
+                "[3ds2apple] game catalog: %@ has a DLC record with an invalid version %ld; keeping the file without it",
+                titleID,
+                value
+            )
+            version = nil
+        }
+        let bytes: UInt64? = (raw.bytes ?? 0) > 0 ? raw.bytes : nil
+        let sha256 = sanitizedSHA256(raw.sha256,
+                                     titleID: titleID,
+                                     field: "dlcFiles[].sha256")
+        return GameCatalogDLCFile(file: file,
+                                  titleID: dlcTitleID,
+                                  version: version,
+                                  bytes: bytes,
+                                  sha256: sha256)
     }
 }

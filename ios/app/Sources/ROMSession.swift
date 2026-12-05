@@ -63,11 +63,16 @@ struct GameLaunch {
     /// Documents/data/<save namespace> (the title ID by default): the
     /// runtime's battery-save directory.
     let dataDirectory: URL
-    /// Optional decrypted update CIA beside the ROM (nil for the base game).
+    /// Optional decrypted update CIA: the launcher-pushed one beside the ROM
+    /// (0.4.1), else the one bundled inside a single-game IPA (0.6). nil for a
+    /// plain base game, and for a bundled update the catalog marks updateAOT
+    /// false (loading it would break the AOT match).
     let updateURL: URL?
-    /// Decrypted DLC CIAs in Documents/Games/<TITLEID>/dlc/ (0.4.1). Empty for a
-    /// game without DLC; the launch then clears the runtime's DLC setting so a
-    /// previous game's files can never leak into this load.
+    /// Decrypted DLC CIAs: the launcher-pushed Documents/Games/<TITLEID>/dlc/
+    /// files (0.4.1) first, the single-game IPA's in-bundle files (0.6) as the
+    /// fallback. Empty for a game without DLC; the launch then clears the
+    /// runtime's DLC setting so a previous game's files can never leak into this
+    /// load.
     let dlcFiles: [InstalledDLC]
     /// System/Graphics settings for this load (0.5.0-beta1): region, country,
     /// language, clock, birthday, texture sampling and the right-eye switch. The
@@ -782,8 +787,12 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             entry: game,
             cartridgeURL: cartridgeURL,
             dataDirectory: dataDirectory,
-            updateURL: game.pushedData?.updateURL,
-            dlcFiles: game.pushedData?.dlc ?? [],
+            // Pushed data first, the signed app bundle as the fallback
+            // (single-game IPA 0.6). The bundled update is used only when the
+            // catalog says the AOT pack was built from it; both kinds of DLC
+            // are data only and are read in place.
+            updateURL: AOTPackageLoader.launchUpdateURL(for: game),
+            dlcFiles: AOTPackageLoader.launchDLCFiles(for: game),
             systemSettings: systemSettings,
             cameraFrames: cameraFrames,
             amiiboPath: amiiboPath,

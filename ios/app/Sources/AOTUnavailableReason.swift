@@ -25,12 +25,31 @@ enum AOTUnavailableReason: Equatable {
     case linkedTitleMismatch(expected: String, linked: String)
     /// The catalog expects static AOT code but the binary has none.
     case noLinkedCode
+    /// The catalog says its AOT pack was built from a bundled update, but the
+    /// app bundle does not contain (or cannot use) that update. The path is the
+    /// catalog's updateFile.
+    case bundledUpdateMissing(String)
+    /// The bundled update exists but failed the cheap identity check (CIA/TMD/
+    /// NCCH header, version, or a cached SHA-256 mismatch); the detail is
+    /// user-facing and already localized.
+    case bundledUpdateInvalid(String)
 
     /// The pack is present in the bundle but dlopen/registration/title/ABI
     /// validation failed. This is a load failure, not a missing AOT build.
     var isPackageLoadFailure: Bool {
         if case .packageInvalid = self { return true }
         return false
+    }
+
+    /// The game is blocked by the bundled update data (single-game IPA 0.6):
+    /// the AOT pack was built from that update, so without a usable update the
+    /// runtime's AOT check could never match. The UI shows the update-specific
+    /// copy, not the missing-AOT or pack-load-failure copy.
+    var isBundledUpdateFailure: Bool {
+        switch self {
+        case .bundledUpdateMissing, .bundledUpdateInvalid: return true
+        default: return false
+        }
     }
 
     /// One localized technical sentence for logs and diagnostics. The UI uses
@@ -51,6 +70,10 @@ enum AOTUnavailableReason: Equatable {
             return L10n.format("The AOT code linked into this app is for title %@, not %@. Rebuild the app for this game.", linked, expected)
         case .noLinkedCode:
             return L10n.tr("This app contains no linked AOT code. Build the game on your computer and install that build.")
+        case .bundledUpdateMissing(let path):
+            return L10n.format("The app's AOT code was built from an update, but the update data “%@” is missing from the app bundle.", path)
+        case .bundledUpdateInvalid(let detail):
+            return L10n.format("The app's AOT code was built from an update, but the app's update data cannot be used: %@", detail)
         }
     }
 
@@ -58,7 +81,7 @@ enum AOTUnavailableReason: Equatable {
     /// build" notice; a pack that exists but failed to load gets its own
     /// load-failure title.
     var userNoticeTitle: String {
-        if isPackageLoadFailure {
+        if isPackageLoadFailure || isBundledUpdateFailure {
             return L10n.tr("This game cannot be started")
         }
         return L10n.tr("No AOT build for this game")
@@ -69,6 +92,9 @@ enum AOTUnavailableReason: Equatable {
     var userNoticeMessage: String {
         if isPackageLoadFailure {
             return L10n.tr("The game pack failed to load. Quit and reopen the app, then try again.")
+        }
+        if isBundledUpdateFailure {
+            return L10n.tr("The app's update data does not match its AOT build, so the game cannot start. Install the single-game app built by the desktop launcher again.")
         }
         return localizedMessage
     }

@@ -153,6 +153,23 @@ enum AutoLaunch {
         case .unavailable(let reason):
             diagnosticsLine = "failed (no runnable AOT code for \(entry.titleID))"
             AutoLaunchState.shared.markFailed(reason.userNoticeMessage)
+            AppLog.log(
+                "[3ds2apple] auto launch: %@ (%@) is not runnable in this build: %@",
+                entry.title,
+                entry.titleID,
+                reason.localizedMessage
+            )
+            // Single-game IPA 0.6: the AOT pack was built from an update this
+            // app cannot prove it has. Starting the runtime could only fail its
+            // AOT check, so stop on the launch screen with the clear reason.
+            if reason.isBundledUpdateFailure {
+                AppLog.log(
+                    "[3ds2apple] auto launch: %@ (%@) stopped before the runtime: the app's bundled update data is not usable",
+                    entry.title,
+                    entry.titleID
+                )
+                return
+            }
         }
         AppLog.log(
             "[3ds2apple] auto launch: starting %@ (%@); AOT %@, game data from %@",
