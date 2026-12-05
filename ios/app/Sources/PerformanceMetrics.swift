@@ -2,24 +2,18 @@ import Darwin
 import Foundation
 
 /// Live numbers for the in-game performance overlay.
-///
-/// Every accessor is optional: when the platform does not expose a metric the
-/// overlay skips that line instead of printing a fake value (battery
-/// temperature is the public example on iOS).
 enum PerformanceMetrics {
-    /// Resident memory of this process from Mach's task info. This is the
-    /// "app memory usage" the overlay reports.
+    private static let cpuLock = NSLock()
+    private static var previousCPUSeconds: Double?
+    private static var previousWallTime: Double?
+
+    /// Resident memory of this process from Mach's task info.
     static func residentMemoryBytes() -> UInt64? {
         var info = mach_task_basic_info()
         var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)
         let result = withUnsafeMutablePointer(to: &info) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
-                task_info(
-                    mach_task_self_,
-                    task_flavor_t(MACH_TASK_BASIC_INFO),
-                    rebound,
-                    &count
-                )
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), rebound, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
@@ -30,6 +24,50 @@ enum PerformanceMetrics {
     static func availableMemoryBytes() -> UInt64? {
         let bytes = os_proc_available_memory()
         return bytes > 0 ? UInt64(bytes) : nil
+    }
+
+    /// App-process CPU use as a percentage of the device's total CPU capacity.
+    /// The first sample establishes a baseline; subsequent samples measure the
+    /// change in task thread CPU time over monotonic wall time.
+    static func processCPUPercent() -> Int? {
+        var info = task_thread_times_info()
+        var count = mach_msg_type_number_t(
+            MemoryLayout<task_thread_times_info>.size / MemoryLayout<natural_t>.size
+        )
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+                task_info(mach_task_self_, task_flavor_t(TASK_THREAD_TIMES_INFO), rebound, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+
+        let user = Double(info.user_time.seconds) + Double(info.user_time.microseconds) / 1_000_000
+        let system = Double(info.system_time.seconds) + Double(info.system_time.microseconds) / 1_000_000
+        let cpuSeconds = user + system
+        let wallTime = ProcessInfo.processInfo.systemUptime
+
+        cpuLock.lock()
+        defer { cpuLock.unlock() }
+        defer {
+            previousCPUSeconds = cpuSeconds
+            previousWallTime = wallTime
+        }
+        guard let previousCPUSeconds, let previousWallTime else { return nil }
+        let wallDelta = wallTime - previousWallTime
+        guard wallDelta >= 0.1 else { return nil }
+        let cpuDelta = max(0, cpuSeconds - previousCPUSeconds)
+        let processorCount = max(ProcessInfo.processInfo.activeProcessorCount, 1)
+        let percent = (cpuDelta / wallDelta / Double(processorCount)) * 100
+        return min(max(Int(percent.rounded()), 0), 100)
+    }
+
+    /// Estimated emulated-GPU command workload relative to one 60 Hz frame
+    /// budget. This measures the emulator's software command-processing time,
+    /// not the physical Metal GPU's utilization.
+    static func emulatedGPUWorkloadPercent(commandMilliseconds: Double) -> Int? {
+        guard commandMilliseconds.isFinite, commandMilliseconds >= 0 else { return nil }
+        let frameBudgetMilliseconds = 1000.0 / 60.0
+        return min(max(Int((commandMilliseconds / frameBudgetMilliseconds * 100).rounded()), 0), 100)
     }
 
     static func megabytes(_ bytes: UInt64) -> Int {
