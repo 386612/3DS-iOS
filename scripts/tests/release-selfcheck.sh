@@ -310,7 +310,7 @@ make_linux_stage() {
   local stage="$1" shell_version="${2:-$VERSION}" launcher_version="${3:-$VERSION}" ipa_sha ipa_bytes recomp_sha
   local root="$stage/$LINUX_TOP_DIR"
   rm -rf "$stage"
-  mkdir -p "$root/Shell" "$root/Bin/llvm/bin" "$root/Bin/llvm/lib/clang/23.1.6/include" \
+  mkdir -p "$root/Shell" "$root/Bin/llvm/bin" "$root/Bin/llvm/lib/clang/23.1.7/include" \
     "$root/ThirdParty/Impactor" "$root/tools/winbuild/darwin-stubs" \
     "$root/tools/winbuild/include" "$root/licenses"
   printf '#!/bin/sh\n# synthetic 3ds2apple Linux launcher for release-selfcheck\n# single-file deps.json key: "3ds2apple-launcher/%s"\nexit 0\n' "$launcher_version" > "$root/3ds2apple-launcher"
@@ -330,7 +330,7 @@ EOF
   printf 'synthetic 3dsrecomp Linux build for release-selfcheck\n' > "$root/Bin/3dsrecomp"
   recomp_sha="$(hash_file "$root/Bin/3dsrecomp")"
   cat > "$root/PINS-local-aot.json" <<EOF
-{"schema":"3ds2apple-linux-local-aot/1","llvm":"clang version 23.1.6 (synthetic release-selfcheck)","ld64":"LLD 23.1.6 (synthetic release-selfcheck)","recompiler":"$recomp_sha","note":"synthetic release-selfcheck payload"}
+{"schema":"3ds2apple-linux-local-aot/1","llvm":"clang version 23.1.7 (synthetic release-selfcheck)","ld64":"LLD 23.1.7 (synthetic release-selfcheck)","recompiler":"$recomp_sha","note":"synthetic release-selfcheck payload"}
 EOF
   printf 'synthetic 3ds2apple-pack CLI for release-selfcheck\n' > "$root/Bin/3ds2apple-pack"
   printf 'synthetic devpush for release-selfcheck\n' > "$root/Bin/devpush"
@@ -342,7 +342,7 @@ EOF
   printf 'synthetic clang binary for release-selfcheck\n' > "$root/Bin/llvm/bin/clang"
   printf 'synthetic llvm-ar binary for release-selfcheck\n' > "$root/Bin/llvm/bin/llvm-ar"
   printf 'synthetic ld64.lld binary for release-selfcheck\n' > "$root/Bin/llvm/bin/ld64.lld"
-  printf 'synthetic clang resource header for release-selfcheck\n' > "$root/Bin/llvm/lib/clang/23.1.6/include/stddef.h"
+  printf 'synthetic clang resource header for release-selfcheck\n' > "$root/Bin/llvm/lib/clang/23.1.7/include/stddef.h"
   printf '/* synthetic Darwin stub for release-selfcheck */\n' > "$root/tools/winbuild/darwin-stubs/synthetic_stub.h"
   printf '/* synthetic zk_gamepack_shim.c for release-selfcheck */\n' > "$root/tools/winbuild/zk_gamepack_shim.c"
   printf '#pragma once\n/* synthetic zakuro_gamepack.h for release-selfcheck */\n' > "$root/tools/winbuild/include/zakuro_gamepack.h"
