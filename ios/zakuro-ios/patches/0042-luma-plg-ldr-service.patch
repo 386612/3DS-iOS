@@ -1,0 +1,261 @@
+diff --git a/crates/zakuro-core/src/services/mod.rs b/crates/zakuro-core/src/services/mod.rs
+index 0000000..0000000 100644
+--- a/crates/zakuro-core/src/services/mod.rs
++++ b/crates/zakuro-core/src/services/mod.rs
+@@ -19,6 +19,7 @@ pub mod nfc;
++pub mod plg_ldr;
+ pub mod shared_font;
+@@ -42,6 +43,7 @@ pub struct ServiceState {
+     pub dlp: dlp::DlpState,
++    pub plg_ldr: plg_ldr::PlgLdrState,
+@@ -91,6 +93,7 @@ pub fn handle_request(system: &mut System, target: Target) {
+         "nfc:u" | "nfc:m" => nfc::handle(system, &buffer, header),
++        "plg:ldr" => plg_ldr::handle(system, &buffer, header),
+         "cecd:u" | "cecd:s" => cecd::handle(system, &buffer, header),
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -0,0 +1,231 @@
++//! HLE for the Luma3DS plugin-loader IPC contract.
++//!
++//! This implements the guest-visible control and registration commands. UI
++//! presentation and invocation of registered guest callbacks remain runtime
++//! integration work; unsupported UI requests fail explicitly rather than
++//! pretending that a menu or message was shown.
++
++use crate::kernel::ipc::{CommandBuffer, Descriptor, Header};
++use crate::kernel::object::KObject;
++use crate::kernel::sync::AddressArbiter;
++use crate::System;
++
++const PLGLDR_VERSION: u32 = 0x0100_0300; // 1.0.3
++const CONFIG_WORDS: usize = 32;
++const CONFIG_BYTES: usize = CONFIG_WORDS * 4;
++const MAX_PATH_BYTES: usize = 256;
++
++#[derive(serde::Serialize, serde::Deserialize)]
++pub struct PlgLdrState {
++    enabled: bool,
++    path: String,
++    no_flash: bool,
++    memory_strategy: u8,
++    low_title_id: u32,
++    config: [u32; CONFIG_WORDS],
++    swap_save_function: u32,
++    swap_load_function: u32,
++    swap_args: [u32; 4],
++    swap_path: String,
++    exe_load_function: u32,
++    exe_load_args: [u32; 4],
++    menu_blocked: bool,
++    arbiter_handle: Option<u32>,
++}
++
++impl Default for PlgLdrState {
++    fn default() -> Self {
++        Self {
++            enabled: true,
++            path: String::new(),
++            no_flash: false,
++            memory_strategy: 0,
++            low_title_id: 0,
++            config: [0; CONFIG_WORDS],
++            swap_save_function: 0,
++            swap_load_function: 0,
++            swap_args: [0; 4],
++            swap_path: String::new(),
++            exe_load_function: 0,
++            exe_load_args: [0; 4],
++            menu_blocked: false,
++            arbiter_handle: None,
++        }
++    }
++}
++
++fn reply_error(system: &mut System, buffer: &CommandBuffer, command: u16, code: u32) {
++    buffer.reply_error(&mut system.memory, command, code);
++}
++
++fn read_guest_bytes(system: &mut System, address: u32, size: usize) -> Vec<u8> {
++    let mut bytes = vec![0; size];
++    system.memory.read_bytes(address, &mut bytes);
++    bytes
++}
++
++fn read_guest_words<const N: usize>(system: &mut System, address: u32) -> [u32; N] {
++    let bytes = read_guest_bytes(system, address, N * 4);
++    let mut words = [0; N];
++    for (index, word) in words.iter_mut().enumerate() {
++        let offset = index * 4;
++        *word = u32::from_le_bytes([
++            bytes[offset],
++            bytes[offset + 1],
++            bytes[offset + 2],
++            bytes[offset + 3],
++        ]);
++    }
++    words
++}
++
++fn read_guest_string(system: &mut System, address: u32, size: usize) -> String {
++    let bytes = read_guest_bytes(system, address, size);
++    let end = bytes.iter().position(|&byte| byte == 0).unwrap_or(bytes.len());
++    String::from_utf8_lossy(&bytes[..end]).into_owned()
++}
++
++fn descriptor_size(raw: u32) -> Option<u32> {
++    match Descriptor::parse(raw) {
++        Descriptor::MappedBuffer { size, .. } | Descriptor::StaticBuffer { size, .. } => Some(size),
++        _ => None,
++    }
++}
++
++fn ensure_buffer(raw: u32, minimum: u32) -> bool {
++    descriptor_size(raw).is_some_and(|size| size >= minimum)
++}
++
++pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bool {
++    let command = header.command_id();
++    let invalid = crate::kernel::ipc::Header::new(command, 1, 0);
++    let _ = invalid;
++    match command {
++        // IsPluginLoaderEnabled
++        2 if header.normal_params() == 0 && header.translate_params() == 0 => {
++            let enabled = system.services.plg_ldr.enabled as u32;
++            buffer.reply(&mut system.memory, command, &[enabled]);
++        }
++        // SetPluginLoaderState
++        3 if header.normal_params() == 1 && header.translate_params() == 0 => {
++            system.services.plg_ldr.enabled = buffer.get(&mut system.memory, 1) != 0;
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        // SetPluginLoadParameters: the guest supplies a 256-byte path and 32 config words.
++        4 if header.normal_params() == 2
++            && header.translate_params() == 4
++            && ensure_buffer(buffer.get(&mut system.memory, 3), MAX_PATH_BYTES as u32)
++            && ensure_buffer(buffer.get(&mut system.memory, 5), CONFIG_BYTES as u32) =>
++        {
++            let flags = buffer.get(&mut system.memory, 1);
++            let low_title_id = buffer.get(&mut system.memory, 2);
++            let path_address = buffer.get(&mut system.memory, 4);
++            let config_address = buffer.get(&mut system.memory, 6);
++            let path = read_guest_string(system, path_address, MAX_PATH_BYTES);
++            let config = read_guest_words::<CONFIG_WORDS>(system, config_address);
++            let state = &mut system.services.plg_ldr;
++            state.no_flash = flags & 0xFF != 0;
++            state.memory_strategy = ((flags >> 8) & 0xFF) as u8;
++            state.low_title_id = low_title_id;
++            state.config = config;
++            if !path.is_empty() {
++                state.path = path;
++            }
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        // DisplayMenu, DisplayMessage and DisplayErrMessage need an app UI bridge.
++        5 | 6 | 7 => {
++            reply_error(system, buffer, command, zakuro_common::result::errors::UNIMPLEMENTED.0);
++        }
++        // GetVersion
++        8 if header.normal_params() == 0 && header.translate_params() == 0 => {
++            buffer.reply(&mut system.memory, command, &[PLGLDR_VERSION]);
++        }
++        // GetArbiter. Keep a service-owned handle and return a distinct guest handle.
++        9 if header.normal_params() == 0 && header.translate_params() == 0 => {
++            let server_handle = if let Some(handle) = system.services.plg_ldr.arbiter_handle {
++                handle
++            } else {
++                let object = system.kernel.objects.insert(KObject::AddressArbiter(
++                    AddressArbiter::default(),
++                ));
++                let handle = system.kernel.handles.create(
++                    &mut system.kernel.objects,
++                    object,
++                    "plg:ldr AddressArbiter",
++                );
++                system.services.plg_ldr.arbiter_handle = Some(handle);
++                handle
++            };
++            let Some(object) = system.kernel.handles.resolve(server_handle) else {
++                reply_error(system, buffer, command, zakuro_common::result::errors::INVALID_HANDLE.0);
++                return true;
++            };
++            let guest_handle = system.kernel.handles.duplicate_object(
++                &mut system.kernel.objects,
++                object,
++                "plg:ldr AddressArbiter client",
++            );
++            buffer.reply_with_handle(&mut system.memory, command, guest_handle);
++        }
++        // GetPluginPath
++        10 if header.normal_params() == 0
++            && header.translate_params() == 2
++            && ensure_buffer(buffer.get(&mut system.memory, 1), 255) =>
++        {
++            let address = buffer.get(&mut system.memory, 2);
++            let path = system.services.plg_ldr.path.as_bytes();
++            let count = path.len().min(254);
++            let mut output = vec![0; 255];
++            output[..count].copy_from_slice(&path[..count]);
++            system.memory.write_bytes(address, &output);
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        // SetRosalinaMenuBlock
++        11 if header.normal_params() == 1 && header.translate_params() == 0 => {
++            system.services.plg_ldr.menu_blocked =
++                buffer.get(&mut system.memory, 1) != 0;
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        // SetSwapSettings. Store guest callback addresses and arguments for the
++        // plugin runtime to invoke later; this handler never calls guest code.
++        12 if header.normal_params() == 2
++            && header.translate_params() == 4
++            && ensure_buffer(buffer.get(&mut system.memory, 3), 16)
++            && descriptor_size(buffer.get(&mut system.memory, 5)).is_some() =>
++        {
++            let save = buffer.get(&mut system.memory, 1);
++            let load = buffer.get(&mut system.memory, 2);
++            let args_address = buffer.get(&mut system.memory, 4);
++            let path_descriptor = buffer.get(&mut system.memory, 5);
++            let path_address = buffer.get(&mut system.memory, 6);
++            let path_size = descriptor_size(path_descriptor).unwrap_or(0).min(256) as usize;
++            let args = read_guest_words::<4>(system, args_address);
++            let path = read_guest_string(system, path_address, path_size);
++            let state = &mut system.services.plg_ldr;
++            state.swap_save_function = save;
++            state.swap_load_function = load;
++            state.swap_args = args;
++            if !path.is_empty() {
++                state.swap_path = path;
++            }
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        // SetExeLoadSettings. Store the guest callback and its four arguments.
++        13 if header.normal_params() == 1
++            && header.translate_params() == 2
++            && ensure_buffer(buffer.get(&mut system.memory, 2), 16) =>
++        {
++            let function = buffer.get(&mut system.memory, 1);
++            let args_address = buffer.get(&mut system.memory, 3);
++            let args = read_guest_words::<4>(system, args_address);
++            let state = &mut system.services.plg_ldr;
++            state.exe_load_function = function;
++            state.exe_load_args = args;
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        // ClearPluginLoadParameters (extension used by newer Luma clients).
++        14 if header.normal_params() == 0 && header.translate_params() == 0 => {
++            let state = &mut system.services.plg_ldr;
++            state.path.clear();
++            state.no_flash = false;
++            state.memory_strategy = 0;
++            state.low_title_id = 0;
++            state.config = [0; CONFIG_WORDS];
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        _ => {
++            reply_error(system, buffer, command, zakuro_common::result::errors::UNIMPLEMENTED.0);
++        }
++    }
++    true
++}
