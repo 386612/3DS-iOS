@@ -65,9 +65,12 @@ loader, which rejects the emulator-only value.
    revision exposes `Library::check(&mut Memory)`, which marks modified
    recompiled functions stale so execution can fall back to the interpreter.
    The ordering and cache behavior still need runtime verification.
-5. Implement the Luma `plg:ldr` service contract and event/reply synchronization.
-   The service includes version/path queries, menu and message requests,
-   swap-function registration, and executable-load-function registration.
+5. Complete the Luma `plg:ldr` contract. The initial HLE patch handles
+   state/version/path queries, returns a real kernel AddressArbiter handle,
+   and records swap/executable-load callback registrations. Menu/message
+   commands return an explicit unsupported result until an app UI bridge
+   exists. Registered callbacks are not invoked yet; plugin event/reply words
+   still need to be connected to the arbiter and tested with real plugins.
 6. Add plugin selection and diagnostics to the iOS app, then test representative
    plugins. Plugin APIs vary, so compatibility cannot be promised for every
    existing 3GX solely from a successful file parse.
