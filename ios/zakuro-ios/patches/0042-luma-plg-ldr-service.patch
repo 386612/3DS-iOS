@@ -22,7 +22,7 @@ diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/plg_ldr.rs
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,327 @@
 +//! HLE for the Luma3DS plugin-loader IPC contract.
 +//!
 +//! This implements the guest-visible control and registration commands. UI
@@ -237,10 +237,24 @@ new file mode 100644
 +            }
 +            buffer.reply(&mut system.memory, command, &[]);
 +        }
-+        // Acknowledge menu/message requests with the default selection/no-op.
-+        // The app UI bridge is not wired yet, but plugins can continue instead
-+        // of receiving an IPC error or waiting forever.
-+        5 | 6 | 7 => {
++        // DisplayMenu: preserve the plugin's current item states and return
++        // the exact output descriptor/pointer shape expected by Luma.
++        5 if header.normal_params() == 1
++            && header.translate_params() == 8
++            && ensure_buffer(buffer.get(&mut system.memory, 2), buffer.get(&mut system.memory, 1)) =>
++        {
++            let states_descriptor = buffer.get(&mut system.memory, 2);
++            let states_pointer = buffer.get(&mut system.memory, 3);
++            buffer.set(&mut system.memory, 0, Header::new(5, 1, 2).0);
++            buffer.set(&mut system.memory, 1, 0);
++            buffer.set(&mut system.memory, 2, states_descriptor);
++            buffer.set(&mut system.memory, 3, states_pointer);
++        }
++        // DisplayMessage and DisplayErrMessage are accepted without a UI.
++        6 if header.normal_params() == 0 && header.translate_params() == 4 => {
++            buffer.reply(&mut system.memory, command, &[]);
++        }
++        7 if header.normal_params() == 1 && header.translate_params() == 4 => {
 +            buffer.reply(&mut system.memory, command, &[]);
 +        }
 +        // GetVersion
@@ -328,17 +342,6 @@ new file mode 100644
 +            let state = &mut system.services.plg_ldr;
 +            state.exe_load_function = function;
 +            state.exe_load_args = args;
-+            buffer.reply(&mut system.memory, command, &[]);
-+        }
-+        // ClearPluginLoadParameters (extension used by newer Luma clients).
-+        14 if header.normal_params() == 0 && header.translate_params() == 0 => {
-+            let state = &mut system.services.plg_ldr;
-+            state.path.clear();
-+            state.no_flash = false;
-+            state.persistent = false;
-+            state.memory_strategy = 0;
-+            state.low_title_id = 0;
-+            state.config = [0; CONFIG_WORDS];
 +            buffer.reply(&mut system.memory, command, &[]);
 +        }
 +        _ => {
