@@ -16,6 +16,7 @@ use zakuro_core::plugin_memory::{
 use zakuro_core::services::{fs, plg_ldr};
 use zakuro_core::System;
 
+const MAGIC_V1: u64 = 0x3130_3030_2458_4733;
 const MAGIC_V2: u64 = 0x3230_3030_2458_4733;
 const MAGIC_V3: u64 = 0x3330_3030_2458_4733;
 const HEADER_V2_SIZE: usize = 0x94;
@@ -39,6 +40,7 @@ const MEMORY_REGION_BYTES: [u32; 4] = [
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FormatVersion {
+    V1,
     V2,
     V3,
 }
@@ -155,6 +157,8 @@ pub enum ParseError {
     TooShort,
     BadMagic,
     InvalidHeaderSize,
+    /// V1 can be parsed, but its legacy game-entry ABI is not wired to the current runtime.
+    LegacyV1ExecutionUnsupported,
     RangeOverflow,
     RangeOutOfBounds,
     InvalidSegmentLayout,
@@ -366,15 +370,81 @@ fn read_embedded_function(
     Ok(words)
 }
 
-/// Parse a 3GX v2/v3 header and validate every known file-backed range.
+/// Parse the legacy packed 3GX v1 header.
 ///
-/// V2 uses a 0x94-byte header and starts its info block at 0x0c. V3 adds
-/// headerSize/reserved at 0x0c and starts the info block at 0x10.
+/// V1 stores file offsets in fields that were pointer-typed in the original
+/// 32-bit 3DS loader. Its executable is a single code blob; it has no v2/v3
+/// segment descriptors, compatibility flags, or embedded loader descriptors.
+fn parse_v1_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
+    const HEADER_SIZE: usize = 0x3c;
+    if bytes.len() < HEADER_SIZE {
+        return Err(ParseError::TooShort);
+    }
+    let api_version = u32_at(bytes, 8)?;
+    let executable = Executable {
+        code: FileRange { offset: u32_at(bytes, 16)?, size: u32_at(bytes, 12)? },
+        rodata: FileRange { offset: 0, size: 0 },
+        data: FileRange { offset: 0, size: 0 },
+        bss_size: 0,
+        exe_load_func_offset: 0,
+        swap_save_func_offset: 0,
+        swap_load_func_offset: 0,
+    };
+    if executable.code.size != 0 {
+        executable.code.checked(bytes.len())?;
+    }
+    let info = PluginInfo {
+        author: read_range_pair(bytes, 20)?,
+        title: read_range_pair(bytes, 28)?,
+        summary: read_range_pair(bytes, 36)?,
+        description: read_range_pair(bytes, 44)?,
+        // V1 has no flags word. Keep all v2/v3-only flags clear.
+        flags: 0,
+        exe_load_checksum: 0,
+        built_in_load_exe_args: [0; 4],
+        built_in_swap_save_load_args: [0; 4],
+    };
+    for range in [&info.author, &info.title, &info.summary, &info.description] {
+        if range.size != 0 {
+            range.checked(bytes.len())?;
+        }
+    }
+    let target_title_ids = FileRange {
+        size: u32_at(bytes, 52)?,
+        offset: u32_at(bytes, 56)?,
+    };
+    if target_title_ids.size != 0 {
+        target_title_ids.checked_counted_u32(bytes.len())?;
+    }
+    Ok(PluginHeader {
+        version: FormatVersion::V1,
+        api_version,
+        header_size: HEADER_SIZE as u16,
+        info,
+        executable,
+        target_title_ids,
+        symbol_count: 0,
+        symbol_table_offset: 0,
+        symbol_name_table_offset: 0,
+        built_in_data: FileRange { offset: 0, size: 0 },
+    })
+}
+
+/// Parse a 3GX v1/v2/v3 header and validate every known file-backed range.
+///
+/// V1 has a packed 0x3c-byte header with a single code range. V2 uses a
+/// 0x94-byte header and starts its info block at 0x10. V3 adds built-in data.
 pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
-    if bytes.len() < 16 {
+    if bytes.len() < 8 {
         return Err(ParseError::TooShort);
     }
     let magic = u64::from_le_bytes(bytes[0..8].try_into().map_err(|_| ParseError::TooShort)?);
+    if magic == MAGIC_V1 {
+        return parse_v1_header(bytes);
+    }
+    if bytes.len() < 16 {
+        return Err(ParseError::TooShort);
+    }
     let version = match magic {
         MAGIC_V2 => FormatVersion::V2,
         MAGIC_V3 => FormatVersion::V3,
@@ -525,6 +595,11 @@ pub fn prepare_plugin(
     is_homebrew: bool,
 ) -> Result<PreparedPlugin, ParseError> {
     let header = parse_header(bytes)?;
+    if header.version == FormatVersion::V1 {
+        // V1's original loader uses a different PluginHeader, heap mapping,
+        // and game-entry trampoline. Do not execute it through the v2/v3 path.
+        return Err(ParseError::LegacyV1ExecutionUnsupported);
+    }
     match header.info.compatibility() {
         1 | 2 => {}
         0 => return Err(ParseError::ConsoleOnlyPlugin),
@@ -809,6 +884,36 @@ mod tests {
         assert_eq!(executable(0xF00).required_memory_bytes().unwrap(), 0x2000);
         assert_eq!(executable(0xF01).required_memory_bytes().unwrap(), 0x2000);
         assert_eq!(executable(0x1F00).required_memory_bytes().unwrap(), 0x3000);
+    }
+
+    fn minimal_v1() -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x40];
+        bytes[0..8].copy_from_slice(&MAGIC_V1.to_le_bytes());
+        bytes[8..12].copy_from_slice(&1u32.to_le_bytes());
+        bytes[12..16].copy_from_slice(&4u32.to_le_bytes());
+        bytes[16..20].copy_from_slice(&0x3cu32.to_le_bytes());
+        bytes[0x3c..0x40].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
+        bytes
+    }
+
+    #[test]
+    fn parses_legacy_v1_single_code_range() {
+        let bytes = minimal_v1();
+        let parsed = parse_header(&bytes).unwrap();
+        assert_eq!(parsed.version, FormatVersion::V1);
+        assert_eq!(parsed.api_version, 1);
+        assert_eq!(parsed.header_size, 0x3c);
+        assert_eq!(parsed.executable.code, FileRange { offset: 0x3c, size: 4 });
+        assert_eq!(parsed.executable.rodata.size, 0);
+        assert_eq!(parsed.target_title_ids.size, 0);
+    }
+
+    #[test]
+    fn v1_is_not_sent_through_the_v2_v3_execution_path() {
+        assert_eq!(
+            prepare_plugin(&minimal_v1(), 1, false),
+            Err(ParseError::LegacyV1ExecutionUnsupported)
+        );
     }
 
     #[test]
