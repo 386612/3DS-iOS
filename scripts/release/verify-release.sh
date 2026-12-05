@@ -40,7 +40,7 @@
 #                 sha256 == the actual Shell/3ds2apple-shell.ipa entry
 #   linux tar     PINS-local-aot.json is valid JSON, its recompiler sha256 equals
 #                 the actual Bin/3dsrecomp digest and its llvm field carries the
-#                 pinned LLVM version 23.1.6
+#                 pinned LLVM version 23.1.7
 #   linux tar     the launcher binary embeds the expected release version: like the
 #                 Windows single-file exe, the Linux .NET single-file bundle keeps
 #                 deps.json as plain UTF-8 and its entry project key is
@@ -117,11 +117,11 @@ LINUX_REQUIRED=(
 LINUX_SHELL_IPA="Shell/3ds2apple-shell.ipa"
 LINUX_SHELL_IPA_FILE="3ds2apple-shell.ipa"
 # Exact LLVM pin staged into the Linux local-AOT payload (tools/winbuild/README.md
-# "LLVM 23.1.6 pin": the official llvmorg-23.1.6 release). PINS-local-aot.json
+# "LLVM 23.1.7 pin": the official llvmorg-23.1.7 release). PINS-local-aot.json
 # must report this version in its "llvm" field. Bump this constant together with
 # the pin in tools/winbuild (do not relax it to a range: the release policy pins
 # one verified toolchain).
-EXPECTED_LLVM_VERSION="23.1.6"
+EXPECTED_LLVM_VERSION="23.1.7"
 
 PASS_COUNT=0
 FAIL_COUNT=0
