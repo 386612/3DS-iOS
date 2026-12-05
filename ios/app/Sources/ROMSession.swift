@@ -2520,6 +2520,21 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
         system = handle
         framePresenter = usedPresenter
+
+        // Optional Luma 3GX plugin: load after the game image/AOT library is
+        // ready but before the first frame can execute the game's entry point.
+        // The bridge uses Documents/Plugins/<TITLEID>.3gx and the same serial
+        // runtime queue as every other zk_* call.
+        do {
+            if let pluginName = try PluginBridge.loadIfPresent(
+                system: handle,
+                titleID: launch.entry.titleID
+            ) {
+                AppLog.log("[3ds2apple] 3GX plugin loaded: %@", pluginName)
+            }
+        } catch {
+            AppLog.log("[3ds2apple] 3GX plugin not loaded: %@", error.localizedDescription)
+        }
         if presenter != nil, usedPresenter == nil {
             // The presented load failed but the plain one worked, so the
             // presenter/device path is what broke: do not retry it on every
