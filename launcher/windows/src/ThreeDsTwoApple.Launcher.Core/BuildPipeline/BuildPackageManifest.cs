@@ -22,7 +22,33 @@ public enum BuildCacheImportStatus
     Missing,
 }
 
-/// <summary>Manifest v1 fields read from a .32a (builder/pack/src/builds.rs).</summary>
+/// <summary>Schema-2 update block read from a .32a manifest.</summary>
+/// <remarks>
+/// The update data is the decrypted update CIA the AOT GamePack was compiled
+/// from: <see cref="AotPackSha256"/> must equal the manifest pack SHA-256. The
+/// update identity is authoritative in the manifest; the packaged GameInfo.json
+/// is never used as the identity source.
+/// </remarks>
+public sealed record BuildPackageUpdateInfo(
+    string File,
+    string TitleID,
+    int Version,
+    int ContentCount,
+    long ContentZeroBytes,
+    long Bytes,
+    string Sha256,
+    string AotPackSha256);
+
+/// <summary>Schema-2 decrypted DLC entry read from a .32a manifest (data-only).</summary>
+public sealed record BuildPackageDlcInfo(
+    string File,
+    string TitleID,
+    int Version,
+    int ContentCount,
+    long Bytes,
+    string Sha256);
+
+/// <summary>Manifest v1/v2 fields read from a .32a (builder/pack/src/builds.rs).</summary>
 public sealed record BuildPackageManifestInfo(
     string Format,
     int SchemaVersion,
@@ -45,10 +71,18 @@ public sealed record BuildPackageManifestInfo(
     bool RomIncluded,
     string? RomSha256,
     long? RomBytes,
-    string SourceLauncherVersion)
+    string SourceLauncherVersion,
+    BuildPackageUpdateInfo? Update = null,
+    IReadOnlyList<BuildPackageDlcInfo>? Dlc = null)
 {
     public string BuildOptionsMarker =>
         "opt=" + OptLevel + ";lto=" + (Lto ? 1 : 0) + ";fastmath=" + (FastMath ? 1 : 0);
+
+    /// <summary>Whether the manifest carries schema-2 update/DLC payload data.</summary>
+    public bool HasPayload => Update is not null || (Dlc is { Count: > 0 });
+
+    /// <summary>Sum of the carried update/DLC bytes (0 for a schema-1 manifest).</summary>
+    public long PayloadBytes => (Update?.Bytes ?? 0) + (Dlc?.Sum(dlc => dlc.Bytes) ?? 0);
 }
 
 /// <summary>
@@ -62,8 +96,34 @@ public static class BuildPackageManifestReader
 {
     public const string ManifestEntryName = "manifest.json";
     public const string BuildFormat = "3ds2apple-build";
-    public const int SupportedSchemaVersion = 1;
+
+    /// <summary>Oldest manifest schema this reader accepts (no payload data).</summary>
+    public const int MinSupportedSchemaVersion = 1;
+
+    /// <summary>Newest manifest schema this reader accepts (schema-2 update/DLC payloads).</summary>
+    public const int MaxSupportedSchemaVersion = 2;
+
+    /// <summary>Current schema version written by the pack CLI.</summary>
+    public const int SupportedSchemaVersion = MaxSupportedSchemaVersion;
+
+    /// <summary>Fixed update entry name carried by a schema-2 package.</summary>
+    public const string UpdateEntryFileName = "update.cia";
+
+    /// <summary>DLC directory prefix inside a schema-2 package.</summary>
+    public const string DlcDirectoryName = "dlc";
+
     private const int MaxManifestBytes = 1_048_576;
+    private const int MaxDlcFiles = 64;
+    private const ulong BaseTitlePrefix = 0x0004_0000;
+    private const ulong UpdateTitlePrefix = 0x0004_000E;
+    private const ulong DlcTitlePrefix = 0x0004_008C;
+
+    /// <summary>True for a canonical 16 upper-case hex title id.</summary>
+    public static bool IsCanonicalTitleId(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && value.Length == 16
+        && value == value.ToUpperInvariant()
+        && value.All(Uri.IsHexDigit);
 
     /// <summary>True for a 64 lower-case hex SHA-256 (the builder's canonical form).</summary>
     public static bool IsSha256(string? value) =>
@@ -114,15 +174,18 @@ public static class BuildPackageManifestReader
                 error = "unsupported build manifest format " + (format ?? "(missing)");
                 return false;
             }
-            if (schemaVersion != SupportedSchemaVersion)
+            if (schemaVersion is not { } manifestSchema
+                || manifestSchema < MinSupportedSchemaVersion
+                || manifestSchema > MaxSupportedSchemaVersion)
             {
-                error = "unsupported build manifest schemaVersion " + (schemaVersion?.ToString() ?? "(missing)");
+                error = "unsupported build manifest schemaVersion " + (schemaVersion?.ToString() ?? "(missing)")
+                    + " (this launcher understands " + MinSupportedSchemaVersion + " or " + MaxSupportedSchemaVersion + ")";
                 return false;
             }
             var titleId = NormalizeTitleId(Text(root, "titleID"));
-            if (titleId.Length == 0)
+            if (!IsCanonicalTitleId(titleId))
             {
-                error = "the build manifest has no titleID";
+                error = "the build manifest has no valid titleID";
                 return false;
             }
             var pack = Object(root, "pack");
@@ -133,6 +196,22 @@ public static class BuildPackageManifestReader
             if (packBytes <= 0 || !IsSha256(packSha))
             {
                 error = "the build manifest pack reference is incomplete";
+                return false;
+            }
+            // Schema 2 is a payload increment over v1: it is valid only when it
+            // actually carries update/DLC data, and a v1 manifest must not hide it.
+            BuildPackageUpdateInfo? update = null;
+            IReadOnlyList<BuildPackageDlcInfo>? dlc = null;
+            if (manifestSchema == MinSupportedSchemaVersion)
+            {
+                if (root.TryGetProperty("update", out _) || root.TryGetProperty("dlc", out _))
+                {
+                    error = "build manifest schemaVersion 1 must not carry update/DLC payload fields";
+                    return false;
+                }
+            }
+            else if (!TryReadPayload(root, titleId, packSha!, out update, out dlc, out error))
+            {
                 return false;
             }
             var buildOptions = Object(root, "buildOptions");
@@ -177,7 +256,9 @@ public static class BuildPackageManifestReader
                 Boolean(rom, "included") ?? false,
                 Text(rom, "sha256"),
                 Long(rom, "bytes"),
-                Text(sourceLauncher, "version") ?? string.Empty);
+                Text(sourceLauncher, "version") ?? string.Empty,
+                update,
+                dlc);
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
@@ -276,6 +357,148 @@ public static class BuildPackageManifestReader
 
     private static string NormalizeTitleId(string? titleId) =>
         (titleId ?? string.Empty).Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// Read and validate the schema-2 update/DLC payload block.
+    /// The manifest is the authoritative update identity: the update's
+    /// `aotPackSha256` must equal the pack SHA-256 and every DLC title id must
+    /// belong to the base game. Validation mirrors builder/pack/src/builds.rs.
+    /// </summary>
+    private static bool TryReadPayload(
+        JsonElement root,
+        string titleId,
+        string packSha256,
+        out BuildPackageUpdateInfo? update,
+        out IReadOnlyList<BuildPackageDlcInfo>? dlc,
+        out string? error)
+    {
+        update = null;
+        dlc = null;
+        error = null;
+        if (!TryParseTitleId(titleId, out var baseTitle))
+        {
+            error = "the build manifest titleID is not a title id";
+            return false;
+        }
+        var hasUpdate = root.TryGetProperty("update", out var updateElement)
+                        && updateElement.ValueKind == JsonValueKind.Object;
+        var dlcElement = root.TryGetProperty("dlc", out var dlcArray) && dlcArray.ValueKind == JsonValueKind.Array
+            ? dlcArray
+            : (JsonElement?)null;
+        var hasDlc = dlcElement is { } array && array.GetArrayLength() > 0;
+        if (!hasUpdate && !hasDlc)
+        {
+            error = "build manifest schemaVersion 2 requires an update or DLC payload";
+            return false;
+        }
+        if (hasUpdate)
+        {
+            var file = Text(updateElement, "file") ?? string.Empty;
+            if (!string.Equals(file, UpdateEntryFileName, StringComparison.Ordinal))
+            {
+                error = "manifest update.file must be '" + UpdateEntryFileName + "'";
+                return false;
+            }
+            var updateTitleText = Text(updateElement, "titleID");
+            if (updateTitleText is null
+                || !IsCanonicalTitleId(updateTitleText)
+                || !TryParseTitleId(updateTitleText, out var updateTitle)
+                || (updateTitle >> 32) != UpdateTitlePrefix
+                || (updateTitle & 0xFFFF_FFFF) != (baseTitle & 0xFFFF_FFFF))
+            {
+                error = "manifest update.titleID is not an update title of this base game";
+                return false;
+            }
+            var version = Integer(updateElement, "version") ?? 0;
+            var contentCount = Integer(updateElement, "contentCount") ?? 0;
+            var contentZeroBytes = Long(updateElement, "contentZeroBytes") ?? 0;
+            var bytes = Long(updateElement, "bytes") ?? 0;
+            var sha = Text(updateElement, "sha256");
+            var aotPackSha = Text(updateElement, "aotPackSha256");
+            if (version is < 1 or > 0xFFFF || contentCount < 1 || contentZeroBytes <= 0 || bytes <= 0
+                || !IsSha256(sha) || !IsSha256(aotPackSha))
+            {
+                error = "manifest update payload is incomplete or invalid";
+                return false;
+            }
+            if (!string.Equals(aotPackSha, packSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                error = "manifest update.aotPackSha256 does not match the GamePack; the update data must be the update the pack was built from";
+                return false;
+            }
+            update = new BuildPackageUpdateInfo(
+                UpdateEntryFileName,
+                updateTitleText,
+                version,
+                contentCount,
+                contentZeroBytes,
+                bytes,
+                sha!,
+                aotPackSha!);
+        }
+        if (dlcElement is { } array2)
+        {
+            var count = array2.GetArrayLength();
+            if (count < 1 || count > MaxDlcFiles)
+            {
+                error = "manifest dlc entries are outside 1.." + MaxDlcFiles;
+                return false;
+            }
+            var entries = new List<BuildPackageDlcInfo>(count);
+            string? previousTitle = null;
+            foreach (var entry in array2.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object)
+                {
+                    error = "manifest dlc entry is not an object";
+                    return false;
+                }
+                var file = Text(entry, "file") ?? string.Empty;
+                var dlcTitleText = Text(entry, "titleID");
+                if (dlcTitleText is null
+                    || !IsCanonicalTitleId(dlcTitleText)
+                    || !TryParseTitleId(dlcTitleText, out var dlcTitle)
+                    || (dlcTitle >> 32) != DlcTitlePrefix
+                    || (dlcTitle & 0xFFFF_FFFF) != (baseTitle & 0xFFFF_FFFF))
+                {
+                    error = "manifest dlc.titleID is not a DLC title of this base game";
+                    return false;
+                }
+                if (!string.Equals(file, DlcDirectoryName + "/" + dlcTitleText + ".cia", StringComparison.Ordinal))
+                {
+                    error = "manifest dlc.file must be 'dlc/<DLC_TITLEID>.cia'";
+                    return false;
+                }
+                var version = Integer(entry, "version") ?? 0;
+                var contentCount = Integer(entry, "contentCount") ?? 0;
+                var bytes = Long(entry, "bytes") ?? 0;
+                var sha = Text(entry, "sha256");
+                if (version is < 0 or > 0xFFFF || contentCount < 1 || bytes <= 0 || !IsSha256(sha))
+                {
+                    error = "manifest dlc payload is incomplete or invalid";
+                    return false;
+                }
+                if (previousTitle is not null
+                    && string.CompareOrdinal(previousTitle, dlcTitleText) >= 0)
+                {
+                    error = "manifest dlc entries must be unique and sorted by titleID";
+                    return false;
+                }
+                previousTitle = dlcTitleText;
+                entries.Add(new BuildPackageDlcInfo(file, dlcTitleText, version, contentCount, bytes, sha!));
+            }
+            dlc = entries;
+        }
+        return true;
+    }
+
+    private static bool TryParseTitleId(string? value, out ulong titleId)
+    {
+        titleId = 0;
+        return value is { Length: 16 }
+               && ulong.TryParse(value, System.Globalization.NumberStyles.HexNumber,
+                   System.Globalization.CultureInfo.InvariantCulture, out titleId);
+    }
 
     private static JsonElement? Object(JsonElement? parent, string name)
     {

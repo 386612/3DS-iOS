@@ -153,42 +153,81 @@ implemented by the runtime in `ios/zakuro-ios`; a pack registers itself with
 package the desktop launchers expose as **Export .32a / Import .32a**. It is a
 ZIP container named `<build-slug>.32a` with these root entries:
 
-    manifest.json                  schema v1, the single source of truth (first entry)
+    manifest.json                  schema v1/v2, the single source of truth (first entry)
     GamePack-<TITLEID>.dylib       real arm64 Mach-O GamePack
     GameInfo.json                  package manifest as exported (records the bundled ROM)
     cover.png                      optional SMDH cover
     GameRom.<ext>                  optional copy of the user's ROM
+    update.cia                     optional decrypted update CIA (schema v2 only)
+    dlc/<DLC_TITLEID>.cia          optional decrypted DLC CIA, data-only (schema v2 only)
 
-manifest schema v1 fields: `format` (`3ds2apple-build`), `schemaVersion` (1),
+**manifest schema v1** fields: `format` (`3ds2apple-build`), `schemaVersion` (1),
 `titleID`, `displayName`, `productCode`, `aotVersion`, `appVersion`, `builtAt`
 (ISO-8601 UTC), `platform`, `toolchain` (`clang`, `llvm`), `buildOptions`
 (`optLevel` O1|O2|O3|Oz, `lto`, `fastMath`), `pack` (`file`, `bytes`,
 `sha256`, `format` `gamepack-macho`, `abiVersion`), `gameInfoSha256`,
 optional `coverSha256`, `rom` (`included`, optional `file`/`bytes`/`sha256`)
-and `sourceLauncher` (`os`, `version`).
+and `sourceLauncher` (`os`, `version`). A v1 manifest must not carry the v2
+payload fields.
+
+**Schema v2 is a pure increment**, written only when an update and/or DLC payload
+is carried; readers accept v1 and v2. It adds:
+
+- `update` (optional object): `file` (fixed `update.cia`), `titleID`
+  (`0004000E` + the base game's low 32 bits), `version` (raw TMD version ≥ 1),
+  `contentCount`, `contentZeroBytes`, `bytes`, `sha256` and
+  `aotPackSha256`, which **must equal `pack.sha256`**: the update data is the
+  update the AOT GamePack was compiled from. The manifest is the authoritative
+  update identity; the packaged `GameInfo.json` is not.
+- `dlc` (optional array, 1..64, unique and sorted by `titleID`): each entry has
+  `file` (fixed `dlc/<DLC_TITLEID>.cia`), `titleID` (`0004008C` + the base
+  game's low 32 bits), `version`, `contentCount`, `bytes` and `sha256`.
+  DLC is data-only and is never compiled. A base game has a single DLC title id,
+  so 0.6 launchers carry one DLC CIA per game; the array is kept for a future
+  format extension.
+- A schema-v2 manifest without payload data is refused, as is a v1 manifest that
+  contains `update`/`dlc` fields.
 
     target/debug/3ds2apple-pack --out out builds export --title-id <TITLEID>
     target/debug/3ds2apple-pack --out out builds export --all
+    # schema v2: carry the decrypted update the GamePack was built from + one DLC
+    target/debug/3ds2apple-pack --out out builds export --title-id <TITLEID> \
+        --update <update.cia> --aot-update <TITLEID>:<VERSION>:<SHA256> --dlc <dlc.cia>
     target/debug/3ds2apple-pack --out out builds list --json
     target/debug/3ds2apple-pack --out out builds import <file>.32a [--replace]
 
 Export writes atomically into `<out>/builds/` and bundles the user's ROM when it
 can find one (the package's `GameRom.<ext>`, the queued ROM path, then
 `<out>/launcher-roms` or `<out>/../launcher-roms`); without a ROM the export
-still succeeds with a warning that deploying it needs the original ROM. Import
-validates the ZIP structure, manifest schema/version, title ID, pack SHA-256 +
-Mach-O magic, `GameInfo.json` hash/shape and every optional payload hash before
-installing into `<out>/packages/<TITLEID>/`; an existing package is only
-replaced with `--replace`, and unrelated files in it are never deleted.
+still succeeds with a warning that deploying it needs the original ROM.
+`--update`/`--aot-update`/`--dlc` need exactly one explicit `--title-id`;
+the CLI cross-checks the update identity against the CIA it reads (encrypted,
+wrong title family/base game and identity mismatches are refused) and reuses the
+`update inspect`/`dlc inspect` validators. Before writing, the export refuses a
+package that cannot fit the **ZIP32** container: no ZIP64, so every entry and the
+whole archive must stay below 4 GiB.
 
-The bundled ROM entry is written with **deflate level 1** (`ZipCompression::Fast`,
-`ROM_ENTRY_COMPRESSION` in `builder/pack/src/builds.rs`) while the manifest,
-`GameInfo.json`, `cover.png` and GamePack entries keep the previous level-6
-default. A user ROM is already compressed data, so this trades a small size
-increase for much less export CPU: measured on 303–714 MB ROMs, export time drops
-about **55–65 %** for roughly **+1.2–4.6 %** more `.32a` bytes. The trade-off is
-one constant to flip back to `Default`, and the ZIP reader accepts stored and
-deflated entries either way, so old and new CLIs import each other's packages.
+Import validates the ZIP structure, manifest schema/version (1 or 2), title ID,
+pack SHA-256 + Mach-O magic, `GameInfo.json` hash/shape and every optional
+payload hash before installing into `<out>/packages/<TITLEID>/`; an existing
+package is only replaced with `--replace`, and unrelated files in it are never
+deleted. Schema-v2 payloads are recovered into the package directory
+(`packages/<TITLEID>/update.cia`, `packages/<TITLEID>/dlc/<TITLEID>.cia`); a
+desktop launcher then moves them to its single workspace copy and removes the
+package-directory copies. Import is transactional: the previous managed files are
+moved aside, `GameInfo.json` is written last and any failure restores them; a
+crash left-over backup is recovered by the next import.
+
+The game-data entries (ROM, update CIA, DLC CIA) are written with **deflate
+level 1** (`ZipCompression::Fast`, `PAYLOAD_ENTRY_COMPRESSION` in
+`builder/pack/src/builds.rs`) while the manifest, `GameInfo.json`, `cover.png`
+and GamePack entries keep the previous level-6 default. A user ROM and a decrypted
+CIA are already compressed data, so this trades a small size increase for much
+less export CPU: measured on 303–714 MB ROMs, export time drops about
+**55–65 %** for roughly **+1.2–4.6 %** more `.32a` bytes. The trade-off is one
+constant to flip back to `Default`, and the ZIP reader accepts stored and
+deflated entries either way, so old and new CLIs import each other's packages
+(the new CLI only writes v2 when payload flags are passed).
 
 **A .32a can contain the user's game data.** It is user data like `out/`: keep it
 in the gitignored launcher workspace, never commit or upload it.

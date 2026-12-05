@@ -339,7 +339,9 @@ struct BuildsExportArgs {
     #[arg(long = "aot-update", value_name = "TITLEID:VERSION:SHA256")]
     aot_update: Option<String>,
     /// Optional decrypted DLC CIA carried inside the package (schema v2,
-    /// repeatable, data-only; 1..=64 files). Requires one explicit --title-id.
+    /// data-only). 0.6 launchers record one DLC CIA per game (a base game has a
+    /// single DLC title id); the manifest keeps a dlc[] array for a future
+    /// extension. Requires one explicit --title-id.
     #[arg(long, value_name = "FILE")]
     dlc: Vec<PathBuf>,
 }

@@ -697,6 +697,8 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _exportDialogVisible;
     private bool _exportFormatIpa;
     private string _exportDestination = string.Empty;
+    private bool _carryBuildPackagePayload;
+    private BuildPackagePayloadEstimate? _buildPackagePayloadEstimate;
     private string _refreshSigningStatus = string.Empty;
     private readonly List<AotOptLevelOption> _aotOptLevelOptions = new();
 
@@ -984,6 +986,74 @@ public sealed partial class MainViewModel : ObservableObject
         ? "library.export.warningsIpa"
         : "library.export.warningsBuildPackage");
 
+    /// <summary>Checkbox label: carry the game's update/DLC data inside the .32a.</summary>
+    public string ExportCarryPayloadLabel => Loc.T("library.export.carryPayload");
+
+    /// <summary>
+    /// Whether the .32a export should carry the decrypted update/DLC data. Defaults
+    /// to checked when the game has payload data the .32a can carry; the check only
+    /// has an effect for the "Finished build package" format.
+    /// </summary>
+    public bool CarryBuildPackagePayload
+    {
+        get => _carryBuildPackagePayload;
+        set
+        {
+            if (SetProperty(ref _carryBuildPackagePayload, value))
+            {
+                OnPropertyChanged(nameof(ExportPayloadSummary));
+            }
+        }
+    }
+
+    /// <summary>True when this game has update/DLC data a schema-v2 .32a could carry.</summary>
+    public bool CanCarryBuildPackagePayload => _buildPackagePayloadEstimate?.HasPayload == true;
+
+    /// <summary>
+    /// One-line payload/size preview under the export dialog's checkbox. The size is
+    /// an estimate (GamePack + game data + update + DLC, entries are already
+    /// compressed); the .32a container is ZIP32 and cannot exceed 4 GiB.
+    /// </summary>
+    public string ExportPayloadSummary
+    {
+        get
+        {
+            if (_exportFormatIpa)
+            {
+                return string.Empty;
+            }
+            var estimate = _buildPackagePayloadEstimate;
+            if (estimate is null || !estimate.HasPayload)
+            {
+                return Loc.T(estimate is { UpdateImported: true }
+                    ? "library.export.payloadUpdateNotBuilt"
+                    : "library.export.payloadNone");
+            }
+            if (!_carryBuildPackagePayload)
+            {
+                return Loc.T("library.export.payloadNotCarried");
+            }
+            var packBytes = _exportRow?.Entry.Pack?.Bytes ?? 0;
+            var romBytes = _exportRow?.Entry.Build?.RomBytes ?? 0;
+            var totalBytes = packBytes + romBytes + estimate.PayloadBytes;
+            if (estimate.UpdateImported && !estimate.UpdateEligible)
+            {
+                // The update is imported but the current GamePack was built from the
+                // base game; only the (independent, data-only) DLC can be carried.
+                return Loc.T("library.export.payloadDlcOnly",
+                    estimate.DlcCount,
+                    FormatBytes(estimate.DlcBytes),
+                    FormatBytes(totalBytes));
+            }
+            return Loc.T("library.export.payloadEstimate",
+                FormatBytes(totalBytes),
+                FormatBytes(packBytes),
+                FormatBytes(romBytes),
+                FormatBytes(estimate.UpdateBytes),
+                FormatBytes(estimate.DlcBytes));
+        }
+    }
+
     public bool CanConfirmExport => _exportDialogVisible && !IsBusy && !string.IsNullOrWhiteSpace(_exportDestination);
 
     /// <summary>Library card "Export": open the format/location dialog for one built game.</summary>
@@ -996,6 +1066,8 @@ public sealed partial class MainViewModel : ObservableObject
         _exportRow = row;
         _exportFormatIpa = false;
         _exportDestination = DefaultBuildPackageDestination();
+        _buildPackagePayloadEstimate = BuildPackageService.EstimatePayload(row.Entry);
+        _carryBuildPackagePayload = _buildPackagePayloadEstimate.HasPayload;
         _exportDialogVisible = true;
         RaiseExportDialogProperties();
     }
@@ -1042,6 +1114,10 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsExportDestinationFolder));
         OnPropertyChanged(nameof(ExportDialogTitle));
         OnPropertyChanged(nameof(ExportWarnings));
+        OnPropertyChanged(nameof(ExportCarryPayloadLabel));
+        OnPropertyChanged(nameof(CanCarryBuildPackagePayload));
+        OnPropertyChanged(nameof(CarryBuildPackagePayload));
+        OnPropertyChanged(nameof(ExportPayloadSummary));
         OnPropertyChanged(nameof(CanConfirmExport));
         RaiseCommandStates();
     }
@@ -2158,7 +2234,12 @@ public sealed partial class MainViewModel : ObservableObject
     // --- library build packages (.32a) -------------------------------------
 
     /// <summary>Export one game as a .32a build package into the chosen folder (default workspace/export/32a).</summary>
-    public async Task ExportBuildPackageAsync(GameRow row, string? outputDirectory = null)
+    /// <param name="includePayload">
+    /// When true, ask the pack CLI to write a schema-v2 package carrying the game's
+    /// decrypted update/DLC data (the update only when it is the AOT pack's source).
+    /// Defaults to the export dialog's "carry payload" checkbox.
+    /// </param>
+    public async Task ExportBuildPackageAsync(GameRow row, string? outputDirectory = null, bool? includePayload = null)
     {
         if (IsBusy)
         {
@@ -2170,7 +2251,12 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var compatibility = _buildCompatibility ?? await _services.BuildCompatibility.ResolveAsync().ConfigureAwait(true);
             _buildCompatibility = compatibility;
-            var outcome = await service.ExportAsync(new[] { row.TitleID }, compatibility, outputDirectory: outputDirectory).ConfigureAwait(true);
+            var carryPayload = includePayload ?? _carryBuildPackagePayload;
+            var outcome = await service.ExportAsync(
+                new[] { row.TitleID },
+                compatibility,
+                outputDirectory: outputDirectory,
+                includePayload: carryPayload).ConfigureAwait(true);
             if (!outcome.Ok)
             {
                 var detail = outcome.Errors.Count > 0 ? string.Join("; ", outcome.Errors) : outcome.Error ?? "no build package was written";
@@ -2180,10 +2266,21 @@ public sealed partial class MainViewModel : ObservableObject
                 return;
             }
             var package = outcome.Packages[0];
-            SetBuildPackageStatus(Loc.T("library.buildPackage.exported", package.Path), warning: false);
+            var carriedPayload = package.UpdateIncluded || package.DlcCount > 0;
+            SetBuildPackageStatus(
+                Loc.T(carriedPayload ? "library.buildPackage.exportedWithPayload" : "library.buildPackage.exported", package.Path),
+                warning: false);
             Log("exported build package " + package.TitleID + " -> " + package.Path
                 + " (" + package.Bytes + " bytes, sha256 " + package.Sha256
-                + ", rom " + (package.RomIncluded ? "included" : "not included") + ")");
+                + ", rom " + (package.RomIncluded ? "included" : "not included")
+                + ", update " + (package.UpdateIncluded && package.UpdateVersion is { } updateVersion
+                    ? TitleVersionFormatter.Format((uint)Math.Max(0, updateVersion)) ?? "yes"
+                    : "none")
+                + ", dlc " + package.DlcCount + " file(s) " + FormatBytes(package.DlcBytes) + ")");
+            foreach (var warning in outcome.WarningList)
+            {
+                Log("build package: " + warning);
+            }
             if (!package.RomIncluded)
             {
                 Log("warning: the .32a does not contain game data; deploy it together with the original ROM.");
@@ -2271,8 +2368,17 @@ public sealed partial class MainViewModel : ObservableObject
                 BuildCacheImportStatus.Mismatch => Loc.T("library.buildPackage.cacheMismatch"),
                 _ => Loc.T("library.buildPackage.cacheMissing"),
             };
+            var payloadNote = outcome.Payload is { HasPayload: true } landed
+                ? " " + Loc.T("library.buildPackage.importedPayload",
+                    landed.UpdateLanded
+                        ? TitleVersionFormatter.Format((uint)Math.Max(0, landed.UpdateVersion)) ?? "update"
+                        : Loc.T("common.none"),
+                    FormatBytes(landed.UpdateBytes),
+                    landed.DlcFiles,
+                    FormatBytes(landed.DlcBytes))
+                : string.Empty;
             SetBuildPackageStatus(
-                Loc.T("library.buildPackage.imported", package.DisplayName, package.PackageDir) + " " + cacheNote,
+                Loc.T("library.buildPackage.imported", package.DisplayName, package.PackageDir) + " " + cacheNote + payloadNote,
                 warning: outcome.BuildCacheStatus != BuildCacheImportStatus.Recorded);
             Log("build cache after .32a import: " + cacheNote
                 + (string.IsNullOrWhiteSpace(outcome.BuildCacheDetail) ? string.Empty : " (" + outcome.BuildCacheDetail + ")"));
@@ -2545,6 +2651,14 @@ public sealed partial class MainViewModel : ObservableObject
             OpenExportDialog(row);
         }
     }
+
+    /// <summary>Human-readable byte size for the export/import payload summaries.</summary>
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.00} GiB",
+        >= 1L << 20 => $"{bytes / (double)(1L << 20):0.0} MiB",
+        _ => $"{bytes} B",
+    };
 
     private void SetBuildPackageStatus(string text, bool warning)
     {
