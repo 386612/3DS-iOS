@@ -94,7 +94,7 @@ public sealed class BuildPackageServiceTests
         using var temp = new TempDir();
         var (workspace, cli, runner) = Create(temp, _ => new ProcessResult(0, ExportJson(Path.Combine(temp.Path, "builds")), string.Empty, false, true));
         var service = new BuildPackageService(workspace, cli);
-        var compatibility = BuildCompatibility.Create("rev", "23.1.6", "23.1.6");
+        var compatibility = BuildCompatibility.Create("rev", "23.1.7", "23.1.7");
 
         var outcome = await service.ExportAsync(new[] { TitleID }, compatibility);
 
@@ -124,7 +124,7 @@ public sealed class BuildPackageServiceTests
         Assert.Contains("--app-version", arguments);
         Assert.Contains("--launcher-version", arguments);
         Assert.Contains("--toolchain-clang", arguments);
-        Assert.Contains("23.1.6", arguments);
+        Assert.Contains("23.1.7", arguments);
         Assert.DoesNotContain("--lto", arguments);
         Assert.DoesNotContain("--fast-math", arguments);
     }
@@ -336,8 +336,8 @@ public sealed class BuildPackageServiceTests
         }
     }
 
-    private const string ManifestClang = "clang version 23.1.6";
-    private const string ManifestLlvm = "LLD 23.1.6";
+    private const string ManifestClang = "clang version 23.1.7";
+    private const string ManifestLlvm = "LLD 23.1.7";
     private const string ManifestGamePackSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     private const string ManifestRomSha = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
     private const string ManifestGameInfoSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
