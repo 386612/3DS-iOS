@@ -1298,3 +1298,8 @@
 "Applies while paused" = "暂停时生效";
 "(unnamed)" = "（未命名）";
 "The game pack failed to load. Quit and reopen the app, then try again." = "游戏包载入失败，请完全退出并重开 App 后重试。";
+
+"Show CPU usage" = "显示 CPU 使用率";
+"Show the app’s CPU usage as a percentage of total device CPU capacity." = "以设备总 CPU 容量的百分比显示此应用的 CPU 使用率。";
+"Show GPU workload estimate" = "显示 GPU 负载估算";
+"Estimate the emulated GPU command workload against a 60 fps frame budget. This is not physical Metal GPU utilization." = "根据 60 fps 的单帧时间预算估算模拟 GPU 命令处理负载，并非设备 Metal GPU 的实际使用率。";
