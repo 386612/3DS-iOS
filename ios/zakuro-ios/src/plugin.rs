@@ -7,11 +7,10 @@
 use std::ffi::{c_char, c_void, CStr};
 use std::ops::Range;
 
-use zakuro_core::memory::MemoryRegion;
 use zakuro_core::plugin_exec::run_embedded_exe_loader;
 use zakuro_core::plugin_memory::{
     find_free_guest_region, install_game_entry_hook, map_plugin_image,
-    unmap_plugin_image, PluginHeaderConfig, PLUGIN_ENTRY_ADDRESS,
+    unmap_plugin_image, PluginHeaderConfig,
 };
 use zakuro_core::services::{fs, plg_ldr};
 use zakuro_core::System;
