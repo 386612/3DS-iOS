@@ -258,7 +258,7 @@ new file mode 100644
 +    // stmfd/mrs/save CPSR, restore original entry words, push their address,
 +    // call 0x07000100, restore registers/CPSR, and branch to the game entry.
 +    let words = [
-+        0xE92D_1FFF, // stmfd sp!, {r0-r12}
++        0xE92D_5FFF, // stmfd sp!, {r0-r12, lr}; preserve the game's entry LR
 +        0xE10F_0000, // mrs r0, cpsr
 +        0xE92D_0001, // stmfd sp!, {r0}
 +        0xE59F_0038, // ldr r0, [pc, #56] -> saved instruction pair
@@ -274,7 +274,7 @@ new file mode 100644
 +        0xE28D_D004, // add sp, sp, #4
 +        0xE8BD_0001, // ldmfd sp!, {r0}
 +        0xE129_F000, // msr cpsr_fsxc, r0
-+        0xE8BD_1FFF, // ldmfd sp!, {r0-r12}
++        0xE8BD_5FFF, // ldmfd sp!, {r0-r12, lr}
 +        0xE59F_E00C, // ldr lr, [pc, #12] -> game entry
 +        0xE1A0_F00E, // mov pc, lr
 +        plugin.trampoline_address + 92,
