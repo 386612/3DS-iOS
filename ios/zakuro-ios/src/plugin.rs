@@ -318,6 +318,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_legacy_v2_info_at_its_original_offset() {
+        let mut bytes = vec![0u8; HEADER_V2_SIZE + 3];
+        bytes[0..8].copy_from_slice(&MAGIC_V2.to_le_bytes());
+        bytes[8..12].copy_from_slice(&2u32.to_le_bytes());
+        // In V2 the info block starts immediately after the 12-byte prefix.
+        bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
+        bytes[16..20].copy_from_slice(&(HEADER_V2_SIZE as u32).to_le_bytes());
+        bytes[HEADER_V2_SIZE..].copy_from_slice(b"abc");
+        let parsed = parse_header(&bytes).unwrap();
+        assert_eq!(parsed.info.author, FileRange {
+            offset: HEADER_V2_SIZE as u32,
+            size: 3,
+        });
+    }
+
+    #[test]
     fn rejects_bad_magic_and_truncated_header() {
         assert_eq!(parse_header(&[0; 32]), Err(ParseError::BadMagic));
         let mut bytes = minimal_v3();
