@@ -1,0 +1,577 @@
+diff --git a/crates/zakuro-gpu/src/backend/mod.rs b/crates/zakuro-gpu/src/backend/mod.rs
+index b60cb43..ecc5b20 100644
+--- a/crates/zakuro-gpu/src/backend/mod.rs
++++ b/crates/zakuro-gpu/src/backend/mod.rs
+@@ -98,6 +98,14 @@ pub enum ScreenLayout {
+     BottomOnly,
+     /// the top screen big, the bottom one small at its lower right
+     LargeTop,
++    /// the top screen big, the bottom one small at its upper right
++    LargeTopRight,
++    /// the top screen big on the left, the two screens small and stacked on the right: the small top screen above the small bottom one
++    Hybrid,
++    /// the top screen across the top, the bottom one below it at the same width
++    TopFullWidth,
++    /// the app's own two places, for its custom screen layout
++    Custom,
+ }
+
+ /// the orientation of both screens, north is up
+@@ -163,6 +171,11 @@ impl ScreenLayout {
+             ScreenLayout::TopOnly => (top_width, 240.0),
+             ScreenLayout::BottomOnly => (320.0, 240.0),
+             ScreenLayout::LargeTop => (top_width + LARGE_TOP_BOTTOM.0 as f32, 240.0),
++            ScreenLayout::LargeTopRight => (top_width + 320.0 / LARGE_TOP_RIGHT_BOTTOM_SCALE, 240.0),
++            ScreenLayout::Hybrid => (top_width + 320.0 / HYBRID_COLUMN_SCALE, 240.0),
++            ScreenLayout::TopFullWidth => (top_width, 240.0 + 240.0 * top_width / 320.0),
++            // the app's own places, so no fixed size
++            ScreenLayout::Custom => (0.0, 0.0),
+         }
+     }
+ }
+@@ -174,10 +187,26 @@ pub const TOP_WIDTH: f32 = 400.0;
+ /// the bottom screen's size next to the big top one, half the console's
+ const LARGE_TOP_BOTTOM: (u32, u32) = (160, 120);
+
++/// the small bottom screen of the large top right layout, the console's bottom at 1/2.25
++const LARGE_TOP_RIGHT_BOTTOM_SCALE: f32 = 2.25;
++
++/// the hybrid layout's right column, the console's bottom 1/1.8 wide: the two small screens then stack to the big top one's height
++const HYBRID_COLUMN_SCALE: f32 = 1.8;
++
+ /// figures out where the screens go in a window, keeping the 3DS's aspect ratio (or the top screen top_w wide),
+ /// rotating and centering them, scaled by a whole number when integer asks and the window has room
+ /// a screen that doesn't show has no place
+ pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool) -> (Option<Viewport>, Option<Viewport>) {
++    let (top, bottom, _) = layout_screens(window_width, window_height, arrangement, orientation, top_w, integer);
++    (top, bottom)
++}
++
++/// [`layout`], and the hybrid layout's small top screen beside the big one as a third place
++fn layout_screens(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_w: f32, integer: bool) -> (Option<Viewport>, Option<Viewport>, Option<Viewport>) {
++    // the custom layout's places come from the app, not from the arrangement
++    if arrangement == ScreenLayout::Custom {
++        return (None, None, None);
++    }
+     let (layout_width, layout_height) = arrangement.size_f(top_w);
+     let (total_width, total_height) = if matches!(orientation, ScreenOrientation::East | ScreenOrientation::West) {
+         (layout_height, layout_width)
+@@ -190,6 +219,16 @@ pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout,
+         scale = scale.floor();
+     }
+
++    // a small screen beside the big top one, a whole number of the top one's scale when the screens are scaled by whole numbers
++    let small_scale = |divisor: f32| {
++        let scale = scale / divisor;
++        if integer && scale >= 1.0 {
++            scale.floor()
++        } else {
++            scale
++        }
++    };
++
+     let top = (arrangement != ScreenLayout::BottomOnly).then_some(Viewport {
+         x: 0.0,
+         y: 0.0,
+@@ -222,6 +261,33 @@ pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout,
+                 height: 240.0 * small,
+             })
+         }
++        // the small bottom one at the top of the right side
++        ScreenLayout::LargeTopRight => {
++            let small = small_scale(LARGE_TOP_RIGHT_BOTTOM_SCALE);
++            Some(Viewport {
++                x: top_w * scale,
++                y: 0.0,
++                width: 320.0 * small,
++                height: 240.0 * small,
++            })
++        }
++        // the small bottom one under the small top one in the right column
++        ScreenLayout::Hybrid => {
++            let small = small_scale(HYBRID_COLUMN_SCALE);
++            Some(Viewport {
++                x: top_w * scale,
++                y: 240.0 * scale - 240.0 * small,
++                width: 320.0 * small,
++                height: 240.0 * small,
++            })
++        }
++        // the bottom one below the top one, as wide as it
++        ScreenLayout::TopFullWidth => Some(Viewport {
++            x: 0.0,
++            y: 240.0 * scale,
++            width: top_w * scale,
++            height: 240.0 * top_w / 320.0 * scale,
++        }),
+         ScreenLayout::TopOnly => None,
+         ScreenLayout::BottomOnly => Some(Viewport {
+             x: 0.0,
+@@ -229,7 +295,18 @@ pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout,
+             width: 320.0 * scale,
+             height: 240.0 * scale,
+         }),
++        ScreenLayout::Custom => None,
+     };
++    // the rest of the hybrid right column is the small top screen
++    let above = (arrangement == ScreenLayout::Hybrid).then(|| {
++        let small = small_scale(HYBRID_COLUMN_SCALE);
++        Viewport {
++            x: top_w * scale,
++            y: 0.0,
++            width: 320.0 * small,
++            height: 240.0 * scale - 240.0 * small,
++        }
++    });
+
+     let canvas_width = layout_width * scale;
+     let canvas_height = layout_height * scale;
+@@ -243,7 +320,7 @@ pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout,
+         };
+         Viewport { x, y, width, height }
+     };
+-    let (top, bottom) = (top.map(rotate), bottom.map(rotate));
++    let (top, bottom, above) = (top.map(rotate), bottom.map(rotate), above.map(rotate));
+
+     let mut offset_x = (window_width as f32 - total_width * scale) / 2.0;
+     let mut offset_y = (window_height as f32 - total_height * scale) / 2.0;
+@@ -257,7 +334,7 @@ pub fn layout(window_width: u32, window_height: u32, arrangement: ScreenLayout,
+         y: offset_y + viewport.y,
+         ..viewport
+     };
+-    (top.map(offset), bottom.map(offset))
++    (top.map(offset), bottom.map(offset), above.map(offset))
+ }
+
+ /// how the top screen's two pictures (one per eye) get shown when the title draws in 3D
+@@ -297,9 +374,22 @@ pub enum Shown {
+     Both,
+ }
+
++impl Shown {
++    /// the picture drawn into the same place once the app asks for the two
++    /// screens to trade places; the eyes' own pictures stay as they are
++    pub fn swapped(self) -> Shown {
++        match self {
++            Shown::Top => Shown::Bottom,
++            Shown::Bottom => Shown::Top,
++            right => right,
++        }
++    }
++}
++
+ /// the screens a frame draws, where and from which picture
+ /// the 3D shows when the title drew a picture for the right eye,
+ /// side by side shows the left one's twice otherwise so a 3D TV keeps its halves
++/// the hybrid layout's small top screen is a third place, drawn w/ the top screen's picture
+ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, orientation: ScreenOrientation, top_width: f32, integer: bool, stereo: Stereo, right: bool) -> Vec<(Viewport, Shown)> {
+     let screens = |(top, bottom): (Option<Viewport>, Option<Viewport>), eye: Shown| {
+         top.map(|viewport| (viewport, eye)).into_iter().chain(bottom.map(|viewport| (viewport, Shown::Bottom)))
+@@ -310,7 +400,10 @@ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, o
+         (true, true) => (Shown::Right, Shown::Top),
+     };
+     match stereo.mode {
+-        StereoMode::Off => screens(layout(window_width, window_height, arrangement, orientation, top_width, integer), Shown::Top).collect(),
++        StereoMode::Off => {
++            let (top, bottom, above) = layout_screens(window_width, window_height, arrangement, orientation, top_width, integer);
++            screens((top, bottom), Shown::Top).chain(above.map(|viewport| (viewport, Shown::Top))).collect()
++        }
+         StereoMode::Anaglyph | StereoMode::Interlaced => {
+             let top = if right { Shown::Both } else { Shown::Top };
+             screens(layout(window_width, window_height, arrangement, orientation, top_width, integer), top).collect()
+@@ -334,6 +427,29 @@ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, o
+     }
+ }
+
++/// where the custom layout puts the two screens: rectangles in normalised
++/// drawable pixels, `[left, top, width, height]` from the top left corner
++#[derive(Debug, Clone, Copy, PartialEq, Default)]
++pub struct CustomViewports {
++    /// the upper screen's rectangle
++    pub top: [f32; 4],
++    /// the lower screen's rectangle
++    pub bottom: [f32; 4],
++}
++
++/// places the two screens of the custom layout, the app's normalised rectangles
++/// scaled to the window; a rectangle w/ no size has no place
++pub fn place_custom(window_width: u32, window_height: u32, custom: CustomViewports) -> Vec<(Viewport, Shown)> {
++    let (window_width, window_height) = (window_width as f32, window_height as f32);
++    let place = |rect: [f32; 4], shown: Shown| {
++        let [x, y, width, height] = rect;
++        (width > 0.0 && height > 0.0).then(|| {
++            (Viewport { x: x * window_width, y: y * window_height, width: width * window_width, height: height * window_height }, shown)
++        })
++    };
++    place(custom.top, Shown::Top).into_iter().chain(place(custom.bottom, Shown::Bottom)).collect()
++}
++
+ #[derive(Debug, thiserror::Error)]
+ pub enum PresentError {
+     #[error("{0}")]
+@@ -361,6 +477,18 @@ pub trait Presenter {
+     /// how the screens are arranged from the next frame on
+     fn set_layout(&mut self, arrangement: ScreenLayout);
+
++    /// the custom layout's two places, from the next frame on; a backend w/o
++    /// custom places keeps the arrangement's own
++    fn set_custom_viewports(&mut self, _custom: CustomViewports) {}
++
++    /// how the custom layout turns each screen's picture inside its place, from
++    /// the next frame on; north is upright and the default
++    fn set_custom_rotation(&mut self, _rotation: ScreenOrientation) {}
++
++    /// swaps which screen's picture each place draws, from the next frame on;
++    /// the places stay put, so presets look exactly as before while this is off
++    fn set_screen_swap(&mut self, _swap: bool) {}
++
+     /// sets the orientation of both screens
+     fn set_orientation(&mut self, orientation: ScreenOrientation);
+
+@@ -382,6 +510,27 @@ mod tests {
+         (viewport.x, viewport.y, viewport.width, viewport.height)
+     }
+
++    /// the same corners within a hundredth of a pixel, for the layouts at fractional sizes
++    fn close(actual: (f32, f32, f32, f32), expected: (f32, f32, f32, f32)) -> bool {
++        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
++        near(actual.0, expected.0) && near(actual.1, expected.1) && near(actual.2, expected.2) && near(actual.3, expected.3)
++    }
++
++    /// the two screens' corners, where they show, within a hundredth of a pixel
++    fn close_layout(
++        actual: (Option<(f32, f32, f32, f32)>, Option<(f32, f32, f32, f32)>),
++        expected: (Option<(f32, f32, f32, f32)>, Option<(f32, f32, f32, f32)>),
++    ) -> bool {
++        let screen = |actual: Option<(f32, f32, f32, f32)>, expected: Option<(f32, f32, f32, f32)>| {
++            match (actual, expected) {
++                (None, None) => true,
++                (Some(actual), Some(expected)) => close(actual, expected),
++                _ => false,
++            }
++        };
++        screen(actual.0, expected.0) && screen(actual.1, expected.1)
++    }
++
+     #[test]
+     fn layout_keeps_the_aspect_ratio_and_centers() {
+         // a window exactly 400x480 needs no scaling or offset
+@@ -433,14 +582,107 @@ mod tests {
+             (ScreenLayout::Stacked, (Some((100.0, 20.0, 800.0, 480.0)), Some((180.0, 500.0, 640.0, 480.0)))),
+             (ScreenLayout::SideBySide, (Some((140.0, 380.0, 400.0, 240.0)), Some((540.0, 380.0, 320.0, 240.0)))),
+             (ScreenLayout::LargeTop, (Some((220.0, 380.0, 400.0, 240.0)), Some((620.0, 500.0, 160.0, 120.0)))),
++            // the new layouts are at fractional sizes, so are their places
++            (ScreenLayout::LargeTopRight, (Some((228.0, 380.0, 400.0, 240.0)), Some((628.0, 380.0, 142.222, 106.667)))),
++            (ScreenLayout::Hybrid, (Some((211.0, 380.0, 400.0, 240.0)), Some((611.0, 486.667, 177.778, 133.333)))),
++            (ScreenLayout::TopFullWidth, (Some((300.0, 230.0, 400.0, 240.0)), Some((300.0, 470.0, 400.0, 300.0)))),
+             (ScreenLayout::TopOnly, (Some((100.0, 260.0, 800.0, 480.0)), None)),
+             (ScreenLayout::BottomOnly, (None, Some((20.0, 140.0, 960.0, 720.0)))),
+         ] {
+             let (top, bottom) = layout(1000, 1000, arrangement, ScreenOrientation::North, TOP_WIDTH, true);
+-            assert_eq!((top.map(bounds), bottom.map(bounds)), expected, "{arrangement:?}");
++            let actual = (top.map(bounds), bottom.map(bounds));
++            assert!(close_layout(actual, expected), "{arrangement:?}: expected {expected:?}, got {actual:?}");
+         }
+     }
+
++    /// the large top right layout: the big top screen on the left, the small bottom screen at the top right
++    #[test]
++    fn the_large_top_right_screen_sits_small_at_the_upper_right() {
++        assert_eq!(ScreenLayout::LargeTopRight.size(TOP_WIDTH), (543, 240));
++        let (top, bottom) = layout(543, 240, ScreenLayout::LargeTopRight, ScreenOrientation::North, TOP_WIDTH, false);
++        let actual = (top.map(bounds), bottom.map(bounds));
++        assert!(close_layout(actual, (Some((0.389, 0.0, 400.0, 240.0)), Some((400.389, 0.0, 142.222, 106.667)))), "got {actual:?}");
++    }
++
++    /// the hybrid layout: the big top screen on the left, the small top screen over the small bottom one at the right
++    #[test]
++    fn the_hybrid_layout_stacks_the_small_screens_at_the_right() {
++        assert_eq!(ScreenLayout::Hybrid.size(TOP_WIDTH), (578, 240));
++        let (top, bottom) = layout(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false);
++        let actual = (top.map(bounds), bottom.map(bounds));
++        assert!(close_layout(actual, (Some((0.111, 0.0, 400.0, 240.0)), Some((400.111, 106.667, 177.778, 133.333)))), "got {actual:?}");
++        let bottom = bottom.unwrap();
++
++        // the small top screen is a third place, drawn w/ the top screen's picture
++        let places = place(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, true);
++        assert_eq!(places.len(), 3);
++        let shown: Vec<_> = places.iter().map(|(_, shown)| *shown).collect();
++        assert_eq!(shown, [Shown::Top, Shown::Bottom, Shown::Top]);
++        let small = bounds(places[2].0);
++        assert!(close(small, (400.111, 0.0, 177.778, 106.667)), "got {small:?}");
++        // the small screens share the right column, and it adds up to the big screen's height
++        assert!((small.0 - bottom.x).abs() < 0.01, "got {small:?} and {bottom:?}");
++        assert!((small.3 - bottom.y).abs() < 0.01, "got {small:?} and {bottom:?}");
++        assert!((bottom.y + bottom.height - 240.0).abs() < 0.01, "got {bottom:?}");
++
++        // turned a quarter, the extra place turns w/ the others
++        let places = place(240, 578, ScreenLayout::Hybrid, ScreenOrientation::East, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false);
++        let small = bounds(places[2].0);
++        assert!(close(small, (133.333, 400.111, 106.667, 177.778)), "got {small:?}");
++
++        // a 3D picture takes the extra place away, like the other layouts
++        let stereo = place(578, 240, ScreenLayout::Hybrid, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Anaglyph, swap: false }, false);
++        assert_eq!(stereo.len(), 2);
++    }
++
++    /// the top full width layout: the top screen across the top, the bottom one under it at the same width
++    #[test]
++    fn the_top_full_width_layout_stacks_equal_width_screens() {
++        assert_eq!(ScreenLayout::TopFullWidth.size(TOP_WIDTH), (400, 540));
++        let (top, bottom) = layout(400, 540, ScreenLayout::TopFullWidth, ScreenOrientation::North, TOP_WIDTH, false);
++        let actual = (top.map(bounds), bottom.map(bounds));
++        assert!(close_layout(actual, (Some((0.0, 0.0, 400.0, 240.0)), Some((0.0, 240.0, 400.0, 300.0)))), "got {actual:?}");
++        // a wider top screen takes the bottom one w/ it
++        assert_eq!(ScreenLayout::TopFullWidth.size(560.0), (560, 660));
++        let (_, bottom) = layout(560, 660, ScreenLayout::TopFullWidth, ScreenOrientation::North, 560.0, false);
++        let bottom = bounds(bottom.unwrap());
++        assert!(close(bottom, (0.0, 240.0, 560.0, 420.0)), "got {bottom:?}");
++        // the two screens present through the same places
++        let places = place(400, 540, ScreenLayout::TopFullWidth, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, true);
++        assert_eq!(places.iter().map(|(_, shown)| *shown).collect::<Vec<_>>(), [Shown::Top, Shown::Bottom]);
++    }
++
++    /// the custom layout has no fixed places: the app's rectangles make them
++    #[test]
++    fn the_custom_layout_takes_its_places_from_the_app() {
++        assert_eq!(ScreenLayout::Custom.size(TOP_WIDTH), (0, 0));
++        let (top, bottom) = layout(800, 480, ScreenLayout::Custom, ScreenOrientation::North, TOP_WIDTH, false);
++        assert!(top.is_none() && bottom.is_none());
++        let places = place(800, 480, ScreenLayout::Custom, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, false);
++        assert!(places.is_empty());
++    }
++
++    /// the app's two rectangles, scaled to the window, the upper one first
++    #[test]
++    fn the_custom_layout_places_the_apps_rectangles() {
++        let custom = CustomViewports {
++            top: [0.0, 0.0, 0.5, 1.0],
++            bottom: [0.5, 0.25, 0.25, 0.5],
++        };
++        let places = place_custom(800, 480, custom);
++        let shown: Vec<_> = places.iter().map(|(_, shown)| *shown).collect();
++        assert_eq!(shown, [Shown::Top, Shown::Bottom]);
++        assert_eq!(bounds(places[0].0), (0.0, 0.0, 400.0, 480.0));
++        assert_eq!(bounds(places[1].0), (400.0, 120.0, 200.0, 240.0));
++
++        // a rectangle w/ no size has no place, like a screen that doesn't show
++        let places = place_custom(800, 480, CustomViewports { top: [0.0, 0.0, 0.0, 1.0], bottom: [0.0, 0.0, 1.0, 1.0] });
++        assert_eq!(places.len(), 1);
++        assert_eq!(places[0].1, Shown::Bottom);
++        // nothing shows until the app sets them
++        assert!(place_custom(800, 480, CustomViewports::default()).is_empty());
++    }
++
+     #[test]
+     fn the_large_top_screen_takes_most_of_the_window() {
+         // the bottom screen at half size sits at the top one's lower right
+@@ -571,4 +813,36 @@ mod tests {
+         assert_eq!(top.unwrap().width, 1200.0);
+         assert_eq!((bottom.unwrap().width, bottom.unwrap().height), (320.0, 240.0));
+     }
++
++    /// swapping screens trades the pictures drawn in the places, not the places
++    #[test]
++    fn swapping_screens_trades_the_pictures() {
++        assert_eq!(Shown::Top.swapped(), Shown::Bottom);
++        assert_eq!(Shown::Bottom.swapped(), Shown::Top);
++        // the right eye's own pictures don't swap (the console's 3D is the top screen)
++        assert_eq!(Shown::Right.swapped(), Shown::Right);
++        assert_eq!(Shown::Both.swapped(), Shown::Both);
++
++        // a preset's places stay exactly where they are, w/ only the pictures trading
++        let off = place(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, Stereo { mode: StereoMode::Off, swap: false }, true);
++        let on: Vec<_> = off.iter().map(|(viewport, shown)| (*viewport, shown.swapped())).collect();
++        let shown = |places: &[(Viewport, Shown)]| places.iter().map(|(_, shown)| *shown).collect::<Vec<_>>();
++        let bounds = |places: &[(Viewport, Shown)]| places.iter().map(|(viewport, _)| *viewport).collect::<Vec<_>>();
++        assert_eq!(shown(&off), [Shown::Top, Shown::Bottom]);
++        assert_eq!(shown(&on), [Shown::Bottom, Shown::Top]);
++        assert_eq!(bounds(&off), bounds(&on));
++    }
++
++    /// the custom layout's rotation is the same clockwise quarter turns as the presets
++    #[test]
++    fn the_custom_rotation_turns_the_picture_clockwise() {
++        for (rotation, degrees) in [
++            (ScreenOrientation::North, 0),
++            (ScreenOrientation::East, 90),
++            (ScreenOrientation::South, 180),
++            (ScreenOrientation::West, 270),
++        ] {
++            assert_eq!(rotation.clockwise_angle(), degrees, "{rotation:?}");
++        }
++    }
+ }
+diff --git a/crates/zakuro-gpu/src/backend/vulkan.rs b/crates/zakuro-gpu/src/backend/vulkan.rs
+index 2fac461..45f7051 100644
+--- a/crates/zakuro-gpu/src/backend/vulkan.rs
++++ b/crates/zakuro-gpu/src/backend/vulkan.rs
+@@ -8,7 +8,7 @@ use ash::vk;
+ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+
+ use super::vulkan_overlay::OverlayPainter;
+-use super::{place, GpuScreen, Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
++use super::{place, place_custom, CustomViewports, GpuScreen, Overlay, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
+ use crate::raster::hardware::{can_render, render_device};
+ use crate::SharedDevice;
+
+@@ -123,6 +123,12 @@ pub struct VulkanPresenter {
+     overlay: Option<OverlayPainter>,
+     window: (u32, u32),
+     arrangement: ScreenLayout,
++    /// the custom layout's two places, until the app gives them again
++    custom: CustomViewports,
++    /// the custom layout's own rotation, north is upright
++    custom_rotation: ScreenOrientation,
++    /// the app asked for the two screens' pictures to trade places
++    swap: bool,
+     orientation: ScreenOrientation,
+     top_width: f32,
+     filter: ScreenFilter,
+@@ -402,6 +408,9 @@ impl VulkanPresenter {
+             overlay: Some(overlay),
+             window: size,
+             arrangement: ScreenLayout::default(),
++            custom: CustomViewports::default(),
++            custom_rotation: ScreenOrientation::default(),
++            swap: false,
+             orientation: ScreenOrientation::default(),
+             top_width: super::TOP_WIDTH,
+             filter: ScreenFilter::default(),
+@@ -763,8 +772,19 @@ impl VulkanPresenter {
+                     Some((self.gpu_sets[self.frame][index], [x, y, width, height, left, top, right, bottom]))
+                 }
+             };
+-            let places = place(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right);
++            let custom = self.arrangement == ScreenLayout::Custom;
++            let places = if custom {
++                // the app gives the custom layout both places itself, in window pixels already
++                place_custom(self.extent.width, self.extent.height, self.custom)
++            } else {
++                place(self.extent.width, self.extent.height, self.arrangement, self.orientation, self.top_width, self.integer, self.stereo, right)
++            };
++            // the custom layout turns each picture inside the app's place; the
++            // presets turn the whole arrangement, viewports included, above
++            let angle = if custom { self.custom_rotation } else { self.orientation };
+             for (viewport, shown) in places {
++                // the app's Swap screens button trades the pictures, not the places
++                let shown = if self.swap { shown.swapped() } else { shown };
+                 let index = match shown {
+                     Shown::Top | Shown::Both => 0,
+                     Shown::Bottom => 1,
+@@ -788,7 +808,7 @@ impl VulkanPresenter {
+                 set_viewport(device, command_buffer, viewport, self.extent);
+                 device.cmd_bind_pipeline(command_buffer, vk::PipelineBindPoint::GRAPHICS, pipeline);
+                 device.cmd_bind_descriptor_sets(command_buffer, vk::PipelineBindPoint::GRAPHICS, layout, 0, &[set], &[]);
+-                device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::VERTEX, VERT_CONSTANTS_OFFSET, &self.orientation.clockwise_angle().to_le_bytes());
++                device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::VERTEX, VERT_CONSTANTS_OFFSET, &angle.clockwise_angle().to_le_bytes());
+                 device.cmd_push_constants(command_buffer, layout, vk::ShaderStageFlags::FRAGMENT, FRAG_CONSTANTS_OFFSET, &constants);
+                 device.cmd_draw(command_buffer, 3, 1, 0, 0);
+             }
+@@ -946,6 +966,18 @@ impl Presenter for VulkanPresenter {
+         self.arrangement = arrangement;
+     }
+
++    fn set_custom_viewports(&mut self, custom: CustomViewports) {
++        self.custom = custom;
++    }
++
++    fn set_custom_rotation(&mut self, rotation: ScreenOrientation) {
++        self.custom_rotation = rotation;
++    }
++
++    fn set_screen_swap(&mut self, swap: bool) {
++        self.swap = swap;
++    }
++
+     fn set_orientation(&mut self, orientation: ScreenOrientation) {
+         self.orientation = orientation;
+     }
+diff --git a/crates/zakuro-gpu/src/instance.rs b/crates/zakuro-gpu/src/instance.rs
+index 057d0e7..e8d7fc8 100644
+--- a/crates/zakuro-gpu/src/instance.rs
++++ b/crates/zakuro-gpu/src/instance.rs
+@@ -1,4 +1,4 @@
+-//! the system's Vulkan library and an instance of it, on any host incl macOS,
++//! the system's Vulkan library and an instance of it, on any host incl macOS and iOS,
+ //! where Vulkan is MoltenVK over Metal and only shows up to an instance that asks for portable drivers
+
+ use ash::vk;
+@@ -15,6 +15,15 @@ const MACOS_LIBRARIES: [&str; 4] = [
+     "/usr/local/lib/libMoltenVK.dylib",
+ ];
+
++/// where an iOS app keeps MoltenVK: as a framework it embeds, whose install
++/// name is `@rpath/MoltenVK.framework/MoltenVK`, or as a dylib of its own.
++/// `ZAKURO_VULKAN_LIBRARY` names another path first.
++#[cfg(target_os = "ios")]
++const IOS_LIBRARIES: [&str; 2] = [
++    "@executable_path/Frameworks/MoltenVK.framework/MoltenVK",
++    "@rpath/libMoltenVK.dylib",
++];
++
+ /// the MoltenVK Zakuro.app ships w/, in its Frameworks folder, it asks nothing of the computer
+ #[cfg(target_os = "macos")]
+ fn bundled() -> Option<std::path::PathBuf> {
+@@ -33,6 +42,14 @@ pub(crate) fn entry() -> Result<ash::Entry, ash::LoadingError> {
+             return Ok(entry);
+         }
+     }
++    // a path the app chose wins: an iOS host points at the MoltenVK it
++    // embeds with it, and a mac at a copy the list below does not name
++    if let Some(path) = std::env::var_os("ZAKURO_VULKAN_LIBRARY") {
++        // SAFETY: a Vulkan library at a path of its own
++        if let Ok(entry) = unsafe { ash::Entry::load_from(&path) } {
++            return Ok(entry);
++        }
++    }
+     // safe bc loading the system's Vulkan library is the documented way to start
+     let error = match unsafe { ash::Entry::load() } {
+         Ok(entry) => return Ok(entry),
+@@ -45,6 +62,13 @@ pub(crate) fn entry() -> Result<ash::Entry, ash::LoadingError> {
+             return Ok(entry);
+         }
+     }
++    #[cfg(target_os = "ios")]
++    for path in IOS_LIBRARIES {
++        // SAFETY: as above, a Vulkan library at a path of its own
++        if let Ok(entry) = unsafe { ash::Entry::load_from(path) } {
++            return Ok(entry);
++        }
++    }
+     Err(error)
+ }
+
+diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
+index 2b4a1e9..3b2f603 100644
+--- a/crates/zakuro-gpu/src/lib.rs
++++ b/crates/zakuro-gpu/src/lib.rs
+@@ -24,7 +24,7 @@ pub mod texture;
+ use format::ColorFormat;
+ pub use interpolation::Matches;
+ use registers::*;
+-pub use backend::{layout, place, GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
++pub use backend::{layout, place, place_custom, CustomViewports, GpuScreen, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, Shown, Stereo, StereoMode, Viewport};
+ pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
+ #[cfg(feature = "vulkan")]
+ pub use device::SharedDevice;
+diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
+index 617c3c5..2afa708 100644
+--- a/crates/zakuro-gpu/src/raster/hardware.rs
++++ b/crates/zakuro-gpu/src/raster/hardware.rs
+@@ -717,8 +717,13 @@ fn save_pipeline_cache(device: &ash::Device, cache: vk::PipelineCache, path: &st
+     }
+ }
+
+-/// how long the compiler thread waits between keeping what it compiled, a run that ends badly loses no more than that
+-const SAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
++/// how long the compiler thread waits between keeping what it compiled, a
++/// run that does not end well losing no more than that. a game's first run
++/// compiles its pipelines over the first seconds of play and can be killed at
++/// any point, so the wait is short enough to keep most of a first session
++/// (the runtime keeps the cache again when it is dropped, which a clean
++/// Unload or a move to the background does).
++const SAVE_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+ /// how much a surface holds the latest of some of its rows of memory, among those over the same rows,
+ /// what the GPU drew there and guest memory lacks first,

@@ -4,7 +4,7 @@ index 0fc1b40..e62ebbf 100644
 +++ b/crates/zakuro-core/src/camera.rs
 @@ -22,11 +22,23 @@ pub enum Fit {
  }
- 
+
  /// where the cameras get pictures from
 +///
 +/// The console's cameras are indexed the way the cam service names them:
@@ -25,12 +25,12 @@ index 0fc1b40..e62ebbf 100644
 +        self.picture()
 +    }
  }
- 
+
  /// a picture that never changes, a file's
 @@ -111,6 +123,15 @@ mod tests {
          assert_eq!(scaled[4 * 2 + 3], [3, 2, 7]);
      }
- 
+
 +    /// a frontend with one picture for all cameras serves it for each camera index by default
 +    #[test]
 +    fn one_picture_serves_every_camera_by_default() {
@@ -43,8 +43,35 @@ index 0fc1b40..e62ebbf 100644
      /// a square pic whole in a wide frame gets white on both sides, fill crops top and bottom instead
      #[test]
      fn whole_leaves_white_around_and_fill_cuts() {
+diff --git a/crates/zakuro-core/src/enhancements.rs b/crates/zakuro-core/src/enhancements.rs
+index c4ce1be..41b2ec3 100644
+--- a/crates/zakuro-core/src/enhancements.rs
++++ b/crates/zakuro-core/src/enhancements.rs
+@@ -2,8 +2,11 @@
+
+ use crate::cheats::Cheat;
+
+-/// the codes, game after game, title id and name, then each enhancement's name, build, author, notes and code
+-const LIST: &str = include_str!("enhancements.txt");
++/// the codes, game after game, title id and name, then each enhancement's name, build, author, notes and code.
++///
++/// Empty in the 3ds2apple iOS build: its own patch replaces the bundled table
++/// with nothing, so no community codes or title names ship inside the app.
++const LIST: &str = "";
+
+ /// one enhancement for a game
+ #[derive(Debug, Clone, PartialEq)]
+@@ -68,7 +71,7 @@ pub fn cheats(program_id: u64, build: &str, on: &[String]) -> Vec<Cheat> {
+         .collect()
+ }
+
+-#[cfg(test)]
++#[cfg(any())] // the data is gone in this build; its tests test the data
+ mod tests {
+     use super::*;
+
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
-index 5f4504b..1b4d9a5 100644
+index 5f4504b..02161cc 100644
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
 @@ -38,8 +38,18 @@ use services::ServiceState;
@@ -67,7 +94,20 @@ index 5f4504b..1b4d9a5 100644
      pub language: u8,
      pub slider_3d: f32,
      /// a lib 3dsrecomp built for the title, or a dir holding one named after its title id
-@@ -87,6 +97,11 @@ impl Default for Config {
+@@ -73,6 +83,12 @@ pub struct Config {
+     pub username: String,
+     /// the number telling this console apart over local wireless, config block 0x00090000
+     pub console_id: u64,
++    /// the console's MAC address, in the shared config page and the console Mii
++    pub mac: [u8; 6],
++    /// play coins written into the shared extra data's gamecoin.dat, 0-300 like the console
++    pub play_coins: u16,
++    /// steps recorded for every hour of the pedometer history, and 24 of them as the day's total
++    pub steps_per_hour: u16,
+     /// the game's Download Play child decrypted, a host sends it to guests, the card's copy is encrypted
+     pub dlp_child: Option<std::path::PathBuf>,
+     /// what a Download Play child runs w/, host addr and network passphrase, APT:GetWirelessRebootInfo's answer
+@@ -87,6 +103,11 @@ impl Default for Config {
              model: ConsoleModel::Old3ds,
              new3ds: false,
              region: services::cfg::REGION_USA,
@@ -79,10 +119,20 @@ index 5f4504b..1b4d9a5 100644
              language: services::cfg::LANGUAGE_ENGLISH,
              slider_3d: 0.0,
              recompiled: None,
-@@ -1058,15 +1073,27 @@ impl System {
+@@ -104,6 +125,9 @@ impl Default for Config {
+             interpolate: false,
+             username: "Zakuro".into(),
+             console_id: 0x5A4B_0000_0000_0001,
++            mac: [0x40, 0xF4, 0x07, 0x00, 0x00, 0x01],
++            play_coins: 42,
++            steps_per_hour: 0,
+             dlp_child: None,
+             wireless_reboot: None,
+             skip_idle_loops: true,
+@@ -1058,15 +1082,27 @@ impl System {
          self.gpu.write_external(offset, value);
      }
- 
+
 +    /// takes a screen's framebuffer config from GSP, SetBufferSwap
 +    ///
 +    /// a load that keeps the right eye out (config.disable_right_eye) drops the
@@ -109,10 +159,10 @@ index 5f4504b..1b4d9a5 100644
          self.gpu
              .set_framebuffer(screen, active, left, right, stride, format);
      }
-@@ -2595,6 +2622,24 @@ mod tests {
+@@ -2595,6 +2631,24 @@ mod tests {
          assert_eq!(system.cpu.regs[0], 0, "the wait's result, not the handle");
      }
- 
+
 +    /// a load asked to keep the right eye out never records its buffer or the
 +    /// stereo bits, so only the left eye can show
 +    #[test]
@@ -135,11 +185,11 @@ index 5f4504b..1b4d9a5 100644
      /// bit 5 set, bit 6 clear, and the title gave it one
      #[test]
 diff --git a/crates/zakuro-core/src/loader.rs b/crates/zakuro-core/src/loader.rs
-index 55a917b..2241ad9 100644
+index 55a917b..2805279 100644
 --- a/crates/zakuro-core/src/loader.rs
 +++ b/crates/zakuro-core/src/loader.rs
 @@ -111,8 +111,19 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
- 
+
      // the console's region follows the title's, so a european or japanese dump finds its localized files instead of the americas'
      config.region = crate::services::cfg::region_for_product_code(&title.ncch.product_code);
 +    // a region the app picked beats the one the product code gives, applied after it was put in
@@ -152,16 +202,26 @@ index 55a917b..2241ad9 100644
 +        config.slider_3d = 0.0;
 +    }
 +    let texture_sampling = config.texture_sampling;
- 
+
      let mut system = System::new(config);
 +    system.gpu.set_texture_sampling(texture_sampling);
      system.dlc = dlc;
      if let Some(data_dir) = &system.config.data_dir {
          let path = crate::cheats::path(data_dir, title.program_id());
-@@ -548,6 +559,29 @@ mod tests {
+@@ -330,7 +341,8 @@ fn map_special_pages(system: &mut System, app_bytes: u32) {
+     );
+     let slider = system.config.slider_3d;
+     let clock = system.boot_clock;
+-    memory::config::init_shared_page(system.memory.phys.shared_page_mut(), model, slider, clock);
++    let mac = system.config.mac;
++    memory::config::init_shared_page(system.memory.phys.shared_page_mut(), model, slider, clock, mac);
+
+     // both pages are readonly to the guest and live in AXI WRAM
+     system.memory.map(
+@@ -548,6 +560,29 @@ mod tests {
          assert!(!same_game(0x0004_0000_00AB_CD01, game), "another game does not match");
      }
- 
+
 +    /// an app's region override beats the one the title's product code gives,
 +    /// and keeping the right eye out forces the 3D slider down
 +    #[test]
@@ -188,6 +248,65 @@ index 55a917b..2241ad9 100644
      /// a game given its update runs the update's code and has its DLC, an update or DLC of another game gets left out
      #[test]
      fn a_game_runs_with_its_update_and_dlc() {
+diff --git a/crates/zakuro-core/src/memory/config.rs b/crates/zakuro-core/src/memory/config.rs
+index 12769f2..f688b3f 100644
+--- a/crates/zakuro-core/src/memory/config.rs
++++ b/crates/zakuro-core/src/memory/config.rs
+@@ -8,8 +8,8 @@ use crate::kernel::thread::{CPU_CLOCK_HZ, ticks_to_nanos};
+ /// seconds between the 3DS epoch (1900 01 01) and the unix one
+ const EPOCH_OFFSET_SECONDS: u64 = 2_208_988_800;
+
+-/// a plausible MAC, games only ever show it or hash it
+-pub const MAC_ADDRESS: [u8; 6] = [0x40, 0xF4, 0x07, 0x00, 0x00, 0x01];
++/// the MAC a config that never set one reports, games only ever show it or hash it
++pub const DEFAULT_MAC_ADDRESS: [u8; 6] = [0x40, 0xF4, 0x07, 0x00, 0x00, 0x01];
+
+ fn write_u32(page: &mut [u8], offset: usize, value: u32) {
+     page[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+@@ -59,7 +59,7 @@ pub fn init_config_mem(
+ }
+
+ /// live state
+-pub fn init_shared_page(page: &mut [u8], model: ConsoleModel, slider_3d: f32, clock: u64) {
++pub fn init_shared_page(page: &mut [u8], model: ConsoleModel, slider_3d: f32, clock: u64, mac: [u8; 6]) {
+     assert_eq!(page.len(), SHARED_PAGE_SIZE as usize);
+     page.fill(0);
+
+@@ -69,7 +69,7 @@ pub fn init_shared_page(page: &mut [u8], model: ConsoleModel, slider_3d: f32, cl
+
+     update_datetime(page, clock, 0);
+
+-    page[0x60..0x66].copy_from_slice(&MAC_ADDRESS);
++    page[0x60..0x66].copy_from_slice(&mac);
+     page[0x66] = 3; // full wifi signal
+     page[0x67] = 2; // wifi enabled and connected
+
+@@ -158,4 +158,12 @@ mod tests {
+         let clock = host_clock() as i64 - EPOCH_OFFSET_SECONDS as i64 * 1000;
+         assert!((clock - utc - offset).abs() < 1000);
+     }
++
++    /// the shared page reports the configured MAC, not a hardcoded one
++    #[test]
++    fn the_shared_page_carries_the_configured_mac() {
++        let mut page = vec![0u8; SHARED_PAGE_SIZE as usize];
++        init_shared_page(&mut page, ConsoleModel::Old3ds, 0.0, 3_900_000_000_000, [0x02, 0x11, 0x22, 0x33, 0x44, 0x55]);
++        assert_eq!(&page[0x60..0x66], &[0x02, 0x11, 0x22, 0x33, 0x44, 0x55]);
++    }
+ }
+diff --git a/crates/zakuro-core/src/services/apt.rs b/crates/zakuro-core/src/services/apt.rs
+index 28c8632..7f75c9d 100644
+--- a/crates/zakuro-core/src/services/apt.rs
++++ b/crates/zakuro-core/src/services/apt.rs
+@@ -323,7 +323,7 @@ pub fn handle(system: &mut System, buffer: &CommandBuffer, header: Header) -> bo
+             }
+             let result = if super::mii_selector::APPLET_IDS.contains(&applet) {
+                 log::info!("apt: the Mii selector picks the console's Mii");
+-                super::mii_selector::result()
++                super::mii_selector::result(&system.config)
+             } else {
+                 log::info!(
+                     "apt: library applet 0x{applet:03X} started with {} bytes, closing it right away",
 diff --git a/crates/zakuro-core/src/services/cam.rs b/crates/zakuro-core/src/services/cam.rs
 index 40efeae..c30b859 100644
 --- a/crates/zakuro-core/src/services/cam.rs
@@ -261,7 +380,7 @@ index 8021f9f..bbc016d 100644
 @@ -3,10 +3,14 @@
  use crate::kernel::ipc::{CommandBuffer, Header};
  use crate::System;
- 
+
 -/// region codes as cfg reports them
 +/// region codes as cfg reports them: the console's own destination list
  pub const REGION_JAPAN: u8 = 0;
@@ -271,13 +390,13 @@ index 8021f9f..bbc016d 100644
 +pub const REGION_CHINA: u8 = 4;
 +pub const REGION_KOREA: u8 = 5;
 +pub const REGION_TAIWAN: u8 = 6;
- 
+
  /// language codes
  pub const LANGUAGE_ENGLISH: u8 = 1;
 @@ -74,6 +78,24 @@ const STEREO_CAMERA_SETTINGS: [f32; 8] = [
      62.0, 289.0, 76.8, 46.08, 10.0, 5.0, 55.58, 21.57,
  ];
- 
+
 +/// the birthday cfg reports: the app's, 1/1 when it set none
 +fn birthday(system: &System) -> (u8, u8) {
 +    system.config.birthday
@@ -353,6 +472,269 @@ index 8021f9f..bbc016d 100644
 +        assert_eq!(country(&system), 82, "the app's country wins over the region's");
 +    }
  }
+diff --git a/crates/zakuro-core/src/services/fs.rs b/crates/zakuro-core/src/services/fs.rs
+index 9173140..365a931 100644
+--- a/crates/zakuro-core/src/services/fs.rs
++++ b/crates/zakuro-core/src/services/fs.rs
+@@ -312,8 +312,10 @@ fn open_host_archive(system: &System, archive_id: u32, path: &[u8]) -> Result<Ho
+         return Ok(archive);
+     }
+     let id = path.get(4..8).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()));
+-    if archive_id == ARCHIVE_SHARED_EXTDATA && id == PLAY_COINS && !archive.exists() {
+-        make_play_coins(&archive)?;
++    if archive_id == ARCHIVE_SHARED_EXTDATA && id == PLAY_COINS {
++        // the play coin file is the coin/steps source a console's home menu writes,
++        // refresh it from the app's settings on every open so a new load sees them
++        make_play_coins(&archive, system.config.play_coins, system.config.steps_per_hour)?;
+     }
+     if archive.exists() {
+         return Ok(archive);
+@@ -327,18 +329,30 @@ fn open_host_archive(system: &System, archive_id: u32, path: &[u8]) -> Result<Ho
+ /// the shared extra data w/ the play coins, every console has it and titles open it w/o ever creating it
+ const PLAY_COINS: u32 = 0xF000_000B;
+
+-/// makes the play coins' extra data like a console that never walked anywhere has it (couch potato), a magic,
+-/// 42 coins, no steps and the date they were last counted
+-fn make_play_coins(archive: &HostArchive) -> Result<(), ResultCode> {
+-    archive.format(FormatInfo::default())?;
++/// makes the play coins' extra data like the console's home menu writes it: the
++/// magic, the app's coin count, the app's steps (steps per hour times a day), no
++/// coins taken today and the date they were last counted
++fn make_play_coins(archive: &HostArchive, play_coins: u16, steps_per_hour: u16) -> Result<(), ResultCode> {
++    if !archive.exists() {
++        archive.format(FormatInfo::default())?;
++    }
++    let file = archive.resolve("gamecoin.dat")?;
++    std::fs::write(file, play_coin_data(play_coins, steps_per_hour)).map_err(|_| errors::FS_NOT_FORMATTED)
++}
++
++/// the 20-byte gamecoin.dat a console's home menu keeps: magic, coins, coins
++/// taken today, the steps at the last coin, the day's steps and the date
++fn play_coin_data(play_coins: u16, steps_per_hour: u16) -> Vec<u8> {
++    let steps = (steps_per_hour as u32).saturating_mul(24);
+     let mut coins = Vec::with_capacity(20);
+     coins.extend_from_slice(&0x4F00u32.to_le_bytes());
+-    coins.extend_from_slice(&42u16.to_le_bytes());
+-    coins.extend_from_slice(&[0; 10]);
++    coins.extend_from_slice(&play_coins.to_le_bytes());
++    coins.extend_from_slice(&0u16.to_le_bytes());
++    coins.extend_from_slice(&steps.to_le_bytes());
++    coins.extend_from_slice(&steps.to_le_bytes());
+     coins.extend_from_slice(&2014u16.to_le_bytes());
+     coins.extend_from_slice(&[12, 29]);
+-    let file = archive.resolve("gamecoin.dat")?;
+-    std::fs::write(file, coins).map_err(|_| errors::FS_NOT_FORMATTED)
++    coins
+ }
+
+ /// the writable archive an archive handle refers to
+@@ -1222,3 +1236,27 @@ fn decode_path(system: &mut System, path_type: u32, path_size: u32, path_ptr: u3
+
+ /// kept so the descriptor helper stays in scope for the mapped buffer replies above, they build their descriptors by hand
+ pub const _MAPPED_BUFFER_RW: u32 = Descriptor::static_buffer(0, 0);
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// gamecoin.dat carries the app's coins, their date and the app's steps, in
++    /// the console's 20-byte layout (3dbrew: Extdata, shared 0xf000000b)
++    #[test]
++    fn the_play_coin_file_carries_the_configured_coins_and_steps() {
++        let data = play_coin_data(123, 7);
++        assert_eq!(data.len(), 20);
++        assert_eq!(u32::from_le_bytes(data[0x0..0x4].try_into().unwrap()), 0x4F00);
++        assert_eq!(u16::from_le_bytes(data[0x4..0x6].try_into().unwrap()), 123);
++        assert_eq!(u16::from_le_bytes(data[0x6..0x8].try_into().unwrap()), 0, "no coins taken today");
++        assert_eq!(u32::from_le_bytes(data[0x8..0xC].try_into().unwrap()), 7 * 24, "a day's steps");
++        assert_eq!(u32::from_le_bytes(data[0xC..0x10].try_into().unwrap()), 7 * 24);
++        assert_eq!(u16::from_le_bytes(data[0x10..0x12].try_into().unwrap()), 2014);
++        assert_eq!(&data[0x12..0x14], &[12, 29]);
++
++        let zero = play_coin_data(0, 0);
++        assert_eq!(u16::from_le_bytes(zero[0x4..0x6].try_into().unwrap()), 0);
++        assert_eq!(u32::from_le_bytes(zero[0x8..0xC].try_into().unwrap()), 0);
++    }
++}
+diff --git a/crates/zakuro-core/src/services/mii_selector.rs b/crates/zakuro-core/src/services/mii_selector.rs
+index e643306..69eb903 100644
+--- a/crates/zakuro-core/src/services/mii_selector.rs
++++ b/crates/zakuro-core/src/services/mii_selector.rs
+@@ -1,7 +1,6 @@
+ //! the Mii selector, the library applet a title starts to get a Mii picked, for a save file or a racer
+ //! there's no list to pick from, so it picks the console's own Mii right away, the one Mii every console has
+
+-use crate::memory::config::MAC_ADDRESS;
+ use crate::services::cfg::CONSOLE_HASH;
+
+ /// the Mii selector's two applet ids, as a system applet and as a title
+@@ -19,10 +18,10 @@ const MII: usize = 0x0C;
+ const RESULT_SIZE: usize = 0x84;
+
+ /// what the selector hands back, a picked Mii, not a guest, the console's
+-pub fn result() -> Vec<u8> {
++pub fn result(config: &crate::Config) -> Vec<u8> {
+     let mut result = vec![0; RESULT_SIZE];
+     result[GUEST_MII_INDEX..GUEST_MII_INDEX + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+-    result[MII..MII + STORE_DATA_SIZE].copy_from_slice(&console_mii());
++    result[MII..MII + STORE_DATA_SIZE].copy_from_slice(&console_mii(config));
+     result
+ }
+
+@@ -30,7 +29,7 @@ pub fn result() -> Vec<u8> {
+ const MII_ID: u32 = 0x9000_0000 | (421 * 86_400 / 2);
+
+ /// the console's own Mii, named after the console's user like cfg names it, w/ the face a new male Mii starts w/
+-fn console_mii() -> [u8; STORE_DATA_SIZE] {
++fn console_mii(config: &crate::Config) -> [u8; STORE_DATA_SIZE] {
+     let mut mii = [0u8; STORE_DATA_SIZE];
+     // the format's version, then made on a 3DS
+     mii[0x00] = 3;
+@@ -39,9 +38,9 @@ fn console_mii() -> [u8; STORE_DATA_SIZE] {
+     mii[0x04..0x0C].copy_from_slice(&CONSOLE_HASH.to_le_bytes());
+     mii[0x0C..0x10].copy_from_slice(&MII_ID.to_be_bytes());
+     // w/ the console's MAC addr
+-    mii[0x10..0x16].copy_from_slice(&MAC_ADDRESS);
++    mii[0x10..0x16].copy_from_slice(&config.mac);
+     // male, no birthday and red as the fav color are all zero
+-    put_name(&mut mii[0x1A..0x2E], "Zakuro");
++    put_name(&mut mii[0x1A..0x2E], &config.username);
+     // height and build
+     mii[0x2E] = 64;
+     mii[0x2F] = 64;
+@@ -73,7 +72,7 @@ fn console_mii() -> [u8; STORE_DATA_SIZE] {
+         mii[0x3C + i * 2..0x3E + i * 2].copy_from_slice(&(halfword as u16).to_le_bytes());
+     }
+     // the user made it
+-    put_name(&mut mii[0x48..0x5C], "Zakuro");
++    put_name(&mut mii[0x48..0x5C], &config.username);
+     let checksum = crc16(&mii[..CHECKSUM]);
+     mii[CHECKSUM..].copy_from_slice(&checksum.to_be_bytes());
+     mii
+@@ -117,10 +116,10 @@ mod tests {
+     /// the answer reads as a picked Mii, w/ data a title's checks accept
+     #[test]
+     fn the_selector_answers_with_the_consoles_mii() {
+-        let result = result();
+-        assert_eq!(result.len(), RESULT_SIZE);
+-        assert_eq!(result[..8], [0; 8], "a Mii was picked, not a guest");
+-        let mii = &result[MII..MII + STORE_DATA_SIZE];
++        let answer = result(&crate::Config::default());
++        assert_eq!(answer.len(), RESULT_SIZE);
++        assert_eq!(answer[..8], [0; 8], "a Mii was picked, not a guest");
++        let mii = &answer[MII..MII + STORE_DATA_SIZE];
+         assert_eq!(mii[0], 3);
+         assert_eq!(u16::from_be_bytes([mii[CHECKSUM], mii[CHECKSUM + 1]]), crc16(&mii[..CHECKSUM]));
+         let name: Vec<u16> = mii[0x1A..0x2E].as_chunks::<2>().0.iter().map(|&u| u16::from_le_bytes(u)).collect();
+@@ -129,5 +128,14 @@ mod tests {
+         assert_eq!(u32::from_le_bytes(mii[0x34..0x38].try_into().unwrap()) >> 25 & 0x1F, 12);
+         // made on this console, Super Mario 3D Land's Mii library compares these eight bytes w/ the hash it got from cfg
+         assert_eq!(mii[0x04..0x0C], CONSOLE_HASH.to_le_bytes());
++
++        // a configured name and MAC reach the Mii the selector picks
++        let config = crate::Config { username: "Player".into(), mac: [0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE], ..crate::Config::default() };
++        let configured = result(&config);
++        let mii = &configured[MII..MII + STORE_DATA_SIZE];
++        assert_eq!(&mii[0x10..0x16], &[0x02, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE], "the configured MAC");
++        let name: Vec<u16> = mii[0x1A..0x2E].as_chunks::<2>().0.iter().map(|&u| u16::from_le_bytes(u)).collect();
++        assert_eq!(String::from_utf16_lossy(&name).trim_end_matches('\0'), "Player", "the configured name");
++        assert_eq!(u16::from_be_bytes([mii[CHECKSUM], mii[CHECKSUM + 1]]), crc16(&mii[..CHECKSUM]), "the checksum still matches");
+     }
+ }
+diff --git a/crates/zakuro-core/src/services/misc.rs b/crates/zakuro-core/src/services/misc.rs
+index 3ee7ced..f2869ce 100644
+--- a/crates/zakuro-core/src/services/misc.rs
++++ b/crates/zakuro-core/src/services/misc.rs
+@@ -31,16 +31,27 @@ pub fn handle(
+                 buffer.reply(&mut system.memory, command, &[0]);
+                 true
+             }
+-            // GetPedometerState / GetTotalStepCount
+-            0x0009 | 0x000C => {
++            // GetPedometerState, 0 = not recording; the step counts below still answer
++            0x0009 => {
+                 buffer.reply(&mut system.memory, command, &[0]);
+                 true
+             }
+-            // GetStepHistory(hours, start time, buffer), no steps in any of those hours (couch potato again)
++            // GetTotalStepCount: the app's steps per hour as a day's worth
++            0x000C => {
++                let total = (system.config.steps_per_hour as u32).saturating_mul(24);
++                buffer.reply(&mut system.memory, command, &[total]);
++                true
++            }
++            // GetStepHistory(hours, start time, buffer): the app's steps per hour in each entry
+             0x000B => {
+                 let hours = buffer.get(&mut system.memory, 1).min(0x8000);
+                 let pointer = buffer.get(&mut system.memory, 5);
+-                system.memory.write_bytes(pointer, &vec![0; hours as usize * 2]);
++                let steps = system.config.steps_per_hour;
++                let mut history = Vec::with_capacity(hours as usize * 2);
++                for _ in 0..hours {
++                    history.extend_from_slice(&steps.to_le_bytes());
++                }
++                system.memory.write_bytes(pointer, &history);
+                 buffer.reply(&mut system.memory, command, &[]);
+                 true
+             }
+@@ -273,3 +284,45 @@ fn write_content_info(system: &mut System, at: u32, content: &zakuro_fs::Content
+         system.memory.write32(at + offset, word);
+     }
+ }
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::kernel::ipc::Header;
++    use crate::services::tests::system_with_thread;
++    use crate::services::{handle_request, Target};
++
++    /// ptm:u answers the app's steps: the day's total is the hourly steps times
++    /// 24, and each history entry is the hourly steps
++    #[test]
++    fn the_step_commands_report_the_configured_steps() {
++        let (mut system, buffer) = system_with_thread();
++        system.config.steps_per_hour = 123;
++        let ptm = || Target::service("ptm:u".into(), 0);
++
++        // GetTotalStepCount
++        buffer.set(&mut system.memory, 0, Header::new(0x000C, 1, 0).0);
++        handle_request(&mut system, ptm());
++        assert_eq!(buffer.get(&mut system.memory, 2), 123 * 24);
++
++        // GetStepHistory(hours=3, start time u64, buffer)
++        let destination = 0x0800_0000u32;
++        let page = system.memory.phys.allocate(crate::memory::MemoryRegion::Base, 0x10000).unwrap();
++        system.memory.map(destination, page.addr, 0x10000, crate::memory::Permission::RW, crate::memory::MemoryState::Private);
++        buffer.set(&mut system.memory, 0, Header::new(0x000B, 3, 2).0);
++        buffer.set(&mut system.memory, 1, 3);
++        buffer.set(&mut system.memory, 2, 0);
++        buffer.set(&mut system.memory, 3, 0);
++        buffer.set(&mut system.memory, 4, 0);
++        buffer.set(&mut system.memory, 5, destination);
++        handle_request(&mut system, ptm());
++        let mut history = [0u8; 6];
++        system.memory.read_bytes(destination, &mut history);
++        assert_eq!(history, [123, 0, 123, 0, 123, 0], "three hours of the app's steps");
++
++        // with no steps configured the console is the couch potato it was
++        system.config.steps_per_hour = 0;
++        buffer.set(&mut system.memory, 0, Header::new(0x000C, 1, 0).0);
++        handle_request(&mut system, ptm());
++        assert_eq!(buffer.get(&mut system.memory, 2), 0);
++    }
++}
+diff --git a/crates/zakuro-core/src/services/mod.rs b/crates/zakuro-core/src/services/mod.rs
+index 2f4d552..91c5e9e 100644
+--- a/crates/zakuro-core/src/services/mod.rs
++++ b/crates/zakuro-core/src/services/mod.rs
+@@ -458,6 +458,6 @@ pub(crate) mod tests {
+         assert_eq!(reply, [0, 0x402, 10, 0x84]);
+         let mut answer = vec![0; 0x84];
+         system.memory.read_bytes(page + 0xC00, &mut answer);
+-        assert_eq!(answer, mii_selector::result());
++        assert_eq!(answer, mii_selector::result(&system.config));
+     }
+ }
 diff --git a/crates/zakuro-gpu/src/lib.rs b/crates/zakuro-gpu/src/lib.rs
 index 9b1d2f7..ea7dbc2 100644
 --- a/crates/zakuro-gpu/src/lib.rs
@@ -377,7 +759,7 @@ index 9b1d2f7..ea7dbc2 100644
 @@ -239,6 +242,15 @@ impl Gpu {
          }
      }
- 
+
 +    /// Sets how the host GPU samples the title's textures for the rasters it
 +    /// makes from here on: 0 what the game's registers ask (the default),
 +    /// 1 nearest (point sampling), 2 linear (bilinear filtering). The game's
@@ -388,7 +770,7 @@ index 9b1d2f7..ea7dbc2 100644
 +    }
 +
      // external registers
- 
+
      /// offset is the byte offset GSP uses, zero means 0x1EB00000
 @@ -706,6 +718,7 @@ impl Gpu {
              Some(device) => raster::hardware::Hardware::with_device(device, true, kept)?,
@@ -401,7 +783,7 @@ index 9b1d2f7..ea7dbc2 100644
 @@ -1512,6 +1525,19 @@ mod tests {
          }
      }
- 
+
 +    /// the app's texture sampling mode is kept, out of range values clamped
 +    #[test]
 +    fn texture_sampling_is_kept_for_the_rasterizer() {
@@ -425,7 +807,7 @@ index ba49ef4..08a8ae1 100644
 @@ -1874,6 +1874,17 @@ impl Filtering {
          }
      }
- 
+
 +    /// the app's sampling mode on top of the game's: 0 keeps what the draw's
 +    /// registers ask, 1 forces point sampling, 2 forces bilinear; the wrapping
 +    /// and the levels of detail the game asked for stay
