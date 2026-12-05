@@ -79,7 +79,7 @@ fi
 # after the build fails if it is missing.
 # shellcheck source=lib/zakuro-patches.sh
 source "$ROOT/scripts/lib/zakuro-patches.sh"
-apply_zakuro_patches "$ZAKURO_DIR"
+ZAKURO_STRICT_PATCHES=1 apply_zakuro_patches "$ZAKURO_DIR"
 
 # Pin the host's recomp-abi (and the build-only recomp3ds crate when the lock
 # has it) to the same 3dsrecomp revision the generated C comes from. A lock left
