@@ -607,6 +607,10 @@ pub unsafe extern "C" fn zk_plugin_load(
     // contract as every other zk_* function.
     let system = unsafe { &mut *(system as *mut System) };
     let bytes = unsafe { std::slice::from_raw_parts(data, length) };
+    if !plg_ldr::plugin_loader_enabled(system) {
+        super::set_last_error("The guest disabled the 3GX plugin loader");
+        return -10;
+    }
     if plg_ldr::plugin_already_loaded(system) {
         super::set_last_error("A 3GX plugin is already loaded for this title");
         return -9;
