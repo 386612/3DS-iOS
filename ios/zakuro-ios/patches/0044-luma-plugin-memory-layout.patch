@@ -12,7 +12,7 @@ diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/pl
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/plugin_memory.rs
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,303 @@
 +//! Luma-compatible guest memory layout for a 3GX plugin.
 +//!
 +//! The executable image is mapped at 0x07000000, the plugin heap is mapped
