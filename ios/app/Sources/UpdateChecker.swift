@@ -13,6 +13,13 @@
 //  notifications use UNUserNotificationCenter and ask for permission the first
 //  time an update is available; no server/APNs involvement.
 //
+//  Every successful check (manual refresh and the background pass) writes one
+//  line to the in-app log (AppLog -> Documents/logs/latest.log) with the
+//  channel, this build's version, the latest release version and the result, so
+//  a device session that finds (or misses) an update leaves the evidence on
+//  file. Failures keep their existing lines. The line never carries
+//  credentials, UDID or any other identifier.
+//
 
 import Foundation
 import UserNotifications
@@ -39,9 +46,17 @@ final class UpdateChecker: ObservableObject {
             let release = try await latestRelease(channel: channel)
             let latest = release.version
             let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-            status = Self.versionIsNewer(latest, than: current)
-                ? .available(latest)
-                : .upToDate(latest)
+            let isNewer = Self.versionIsNewer(latest, than: current)
+            // 0.6 P0 (task-11): log the successful manual check once, so a
+            // device session that finds an update has the versions on file.
+            AppLog.log(
+                "[3ds2apple] update check: channel=%@ current=%@ latest=%@ status=%@",
+                channel.rawValue,
+                current,
+                latest,
+                isNewer ? "available" : "upToDate"
+            )
+            status = isNewer ? .available(latest) : .upToDate(latest)
         } catch {
             AppLog.log("[3ds2apple] update check failed: %@", error.localizedDescription)
             status = .failed
@@ -61,6 +76,16 @@ final class UpdateChecker: ObservableObject {
             let release = try await latestRelease(channel: channel)
             let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             let isNewer = Self.versionIsNewer(release.version, than: current)
+            // 0.6 P0 (task-11): the daily background pass logs its result too;
+            // the 24-hour throttle and the notification de-duplication are
+            // unchanged, only the success line is new.
+            AppLog.log(
+                "[3ds2apple] background update check: channel=%@ current=%@ latest=%@ status=%@",
+                channel.rawValue,
+                current,
+                release.version,
+                isNewer ? "available" : "upToDate"
+            )
             defaults.set(Date(), forKey: Keys.lastBackgroundCheck)
             if isNewer {
                 status = .available(release.version)
