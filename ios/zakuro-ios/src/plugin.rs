@@ -457,12 +457,11 @@ fn convert_legacy_v1(bytes: &[u8]) -> Result<Vec<u8>, ParseError> {
         0xE3A06000, 0xE3A07000, 0xE3A02001, 0xE1CD60F0, 0xE5950004,
         0, 0xEAFFFFE7, 0xE3540004, 0x1AFFFFE5, 0xEF000009, 0,
     ];
-    const PLG_LDR_INIT: [u32; 23] = [
+    const PLG_LDR_INIT: [u32; 22] = [
         0xE92D4070, 0xEE1D5F70, 0xE59F403C, 0xE28F103C, 0xE1A00004,
         0, 0xE3A03809, 0xE5940000, 0xE5853080, 0xEF000032, 0xE3500000,
         0xA595308C, 0xA5843004, 0xE3A03407, 0xE5932018, 0xE5842008,
         0xE593301C, 0xE584300C, 0xE8BD8070, 0, 0x3A676C70, 0x0072646C,
-        0,
     ];
     const INIT_EX: [u32; 5] = [0xE52DE004, 0, 0, 0, 0xE49DF004];
     const CONVERT_HEADER: [u32; 4] = [0xE3A03407, 0xE5932014, 0xE5832018, 0xE12FFF1E];
@@ -518,7 +517,7 @@ fn convert_legacy_v1(bytes: &[u8]) -> Result<Vec<u8>, ParseError> {
             let mut matches = true;
             for (index, (expected, mask)) in pattern.iter().enumerate() {
                 let actual = u32_at(bytes, offset + index * 4)?;
-                if (actual & !mask) != (expected & !mask) {
+                if (actual & !*mask) != (*expected & !*mask) {
                     matches = false;
                     break;
                 }
@@ -1233,6 +1232,59 @@ mod tests {
         assert_eq!(parsed.executable.code, FileRange { offset: 0x3c, size: 4 });
         assert_eq!(parsed.executable.rodata.size, 0);
         assert_eq!(parsed.target_title_ids.size, 0);
+    }
+
+    fn convertible_v1() -> Vec<u8> {
+        let code_offset = 0x3cusize;
+        let code_size = 0x3000usize;
+        let mut bytes = vec![0u8; code_offset + code_size];
+        bytes[0..8].copy_from_slice(&MAGIC_V1.to_le_bytes());
+        bytes[8..12].copy_from_slice(&1u32.to_le_bytes());
+        bytes[12..16].copy_from_slice(&(code_size as u32).to_le_bytes());
+        bytes[16..20].copy_from_slice(&(code_offset as u32).to_le_bytes());
+
+        let loop_pattern = [
+            0xE59D3014, 0xE1CD80F0, 0xE58D3038, 0xE59D3018,
+            0xE3A02002, 0xE58D303C, 0xE1A01004, 0xE3A03000,
+            0xE28D0020, 0xE58D5020, 0xEB000000, 0xE59D3020,
+            0xE3530000, 0x1A00000B, 0xEB000000, 0xEAFFFFEF,
+        ];
+        let arbitrate_pattern = [
+            0xE92D0030, 0xE59D4008, 0xE59D500C,
+            0xEF000022, 0xE8BD0030, 0xE12FFF1E,
+        ];
+        let connect_pattern = [
+            0xE52D0004, 0xEF00002D, 0xE49D3004,
+            0xE5831000, 0xE12FFF1E,
+        ];
+        let write_words = |dst: &mut [u8], offset: usize, words: &[u32]| {
+            for (index, word) in words.iter().enumerate() {
+                let start = offset + index * 4;
+                dst[start..start + 4].copy_from_slice(&word.to_le_bytes());
+            }
+        };
+        let loop_rel = 0x800usize;
+        let kernel_init_rel = loop_rel - 181 * 4;
+        let from = 0x0700_0100u32 + kernel_init_rel as u32;
+        let to = 0x0700_0100u32 + 0x2000;
+        let branch_delta = to as i64 - (from as i64 + 8);
+        let branch = 0xEB00_0000 | (((branch_delta >> 2) as u32) & 0x00FF_FFFF);
+        bytes[code_offset + kernel_init_rel..code_offset + kernel_init_rel + 4]
+            .copy_from_slice(&branch.to_le_bytes());
+        write_words(&mut bytes, code_offset + loop_rel, &loop_pattern);
+        write_words(&mut bytes, code_offset + 0x1000, &arbitrate_pattern);
+        write_words(&mut bytes, code_offset + 0x1200, &connect_pattern);
+        bytes
+    }
+
+    #[test]
+    fn v1_with_recognized_legacy_abi_is_converted_to_v2() {
+        let prepared = prepare_plugin(&convertible_v1(), 1, false).unwrap();
+        assert_eq!(prepared.header.version, FormatVersion::V2);
+        assert_eq!(prepared.header.info.compatibility(), 2);
+        assert!(prepared.embedded_exe_load_function.is_some());
+        assert!(prepared.embedded_swap_save_function.is_some());
+        assert!(prepared.code.len() > 0x3000);
     }
 
     #[test]
