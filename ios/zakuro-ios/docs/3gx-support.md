@@ -43,8 +43,9 @@ passes `is_homebrew = false`.
 - AOT invalidation after installing the hook and again after the plugin entry
   returns, so changed game functions fall back to Zakuro's interpreter.
 - `plg:ldr` HLE commands 2–14, including loader state, load parameters,
-  version, arbiter handle, plugin path, swap/executable callback registration
-  storage and the official ClearPluginLoadParameters command. `DisplayMenu`
+  version (reported as Luma `SYSTEM_VERSION(1, 0, 3)`), arbiter handle, plugin
+  path, swap/executable callback registration storage and the official
+  ClearPluginLoadParameters command. `DisplayMenu`
   returns Luma's mapped read/write descriptor shape; menu/message commands do
   not display app UI.
 - The new service state has a serde default so older save states can omit it.
