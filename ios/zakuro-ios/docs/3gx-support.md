@@ -18,7 +18,8 @@ passes `is_homebrew = false`.
 
 ## Implemented
 
-- 3GX v2/v3 header parsing, bounds validation, title compatibility checks,
+- 3GX v2/v3 header parsing (including preservation of the exact 32-bit API
+  version field), bounds validation, title compatibility checks,
   target-title IDs, metadata, CODE/RODATA/DATA/BSS and built-in data extraction.
 - Luma memory-region sizes (2, 5 and 10 MiB), page-rounded executable size and
   64 KiB physical block alignment.
