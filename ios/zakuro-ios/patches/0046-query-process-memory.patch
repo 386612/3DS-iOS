@@ -1,7 +1,7 @@
 diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
 --- a/crates/zakuro-core/src/kernel/svc.rs
 +++ b/crates/zakuro-core/src/kernel/svc.rs
-@@ -88,6 +88,7 @@
+@@ -88,3 +88,4 @@
          0x2D => connect_to_port(system),
          0x32 => send_sync_request(system),
 +        0x33 => open_process(system),
@@ -12,7 +12,7 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
          }
 +        0xA0 => map_process_memory_ex(system),
          _ => {
-@@ -258,3 +260,91 @@
+@@ -258,4 +260,101 @@
  }
  
 +/// svcOpenProcess: r0 = Handle* output, r1 = process ID.
