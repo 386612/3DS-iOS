@@ -21,8 +21,8 @@ passes `is_homebrew = false`.
 - 3GX v2/v3 header parsing (including preservation of the exact 32-bit API
   version field), bounds validation, title compatibility checks,
   target-title IDs, metadata, CODE/RODATA/DATA/BSS and built-in data extraction.
-- Luma memory-region sizes (2, 5 and 10 MiB), page-rounded executable size and
-  64 KiB physical block alignment.
+- Luma memory-region sizes (2, 5 and 10 MiB), correctly rounded-up executable
+  allocation size at page boundaries, and 64 KiB physical block alignment.
 - Guest mapping for the Luma plugin header at `0x07000000`, plugin entry at
   `0x07000100`, exact `heapVA`/`heapSize` layout, and guest event/reply words.
   The heap begins immediately after Luma's page-rounded executable block;
@@ -36,16 +36,18 @@ passes `is_homebrew = false`.
   header's `exeLoadChecksum`.
 - A read-only guest `FSFile` handle for the 3GX built-in-data subfile, passed
   through `PluginHeader.builtinDataFileHandle`.
-- A guest startup trampoline in a separate mapped page. It restores
-  the original first two game instructions, calls `0x07000100` with their
-  address on the stack, then returns to the original game entry at
-  `0x00100000`.
+- A guest startup trampoline in a separate mapped page. It preserves the
+  game's entry registers and LR, restores the original first two instructions,
+  calls `0x07000100` with their address on the stack, then returns to the
+  original game entry at `0x00100000`.
 - AOT invalidation after installing the hook and again after the plugin entry
   returns, so changed game functions fall back to Zakuro's interpreter.
 - `plg:ldr` HLE commands 2–14, including loader state, load parameters,
   version, arbiter handle, plugin path, swap/executable callback registration
-  storage and the official ClearPluginLoadParameters command. Menu/message
-  commands return valid IPC shapes but do not display app UI.
+  storage and the official ClearPluginLoadParameters command. `DisplayMenu`
+  returns Luma's mapped read/write descriptor shape; menu/message commands do
+  not display app UI.
+- The new service state has a serde default so older save states can omit it.
 
 ## Known limitations
 
