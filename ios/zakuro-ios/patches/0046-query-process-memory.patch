@@ -1,67 +1,115 @@
 diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
 --- a/crates/zakuro-core/src/kernel/svc.rs
 +++ b/crates/zakuro-core/src/kernel/svc.rs
-@@ -100,4 +100,5 @@
+@@ -88,6 +88,7 @@
+         0x2D => connect_to_port(system),
+         0x32 => send_sync_request(system),
++        0x33 => open_process(system),
+         0x35 => get_process_id(system),
+@@ -100,4 +101,5 @@
          0x54..=0x56 => {
              system.cpu.regs[0] = 0;
          }
-+        0x7D => query_process_memory(system),
++        0xA0 => map_process_memory_ex(system),
          _ => {
-@@ -258,3 +259,57 @@
+@@ -258,3 +260,91 @@
  }
  
-+/// svcQueryProcessMemory:
-+/// r0 = MemoryInfo*, r1 = PageInfo*, r2 = process handle, r3 = guest address.
++/// svcOpenProcess: r0 = Handle* output, r1 = process ID.
 +///
-+/// Zakuro currently models one guest process. Accept zero as the current
-+/// process pseudo-handle as well as libctru's CURRENT_PROCESS alias; this also
-+/// covers legacy 3GX plugins which pass zero here.
-+fn query_process_memory(system: &mut System) {
-+    let info_address = system.cpu.regs[0];
-+    let page_info_address = system.cpu.regs[1];
-+    let process_handle = system.cpu.regs[2];
-+    let address = system.cpu.regs[3];
-+
-+    if process_handle != 0 && process_handle != CURRENT_PROCESS {
-+        system.cpu.regs[0] = invalid_handle(system, process_handle, "svcQueryProcessMemory");
++/// This runtime has one guest process. PID 0 is accepted as the current
++/// process alias used by the legacy plugin-loader path.
++fn open_process(system: &mut System) {
++    let output = system.cpu.regs[0];
++    let process_id = system.cpu.regs[1];
++    if output & 3 != 0 || !system.memory.is_writable(output, 4) {
++        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    }
++    if process_id != 0 && process_id != system.kernel.process_id {
++        log::warn!("svcOpenProcess: unsupported process id 0x{process_id:X}");
++        system.cpu.regs[0] = errors::INVALID_HANDLE.0;
 +        return;
 +    }
 +
-+    let Some(info_end) = info_address.checked_add(16) else {
++    let object = system.kernel.process_object();
++    let handle = system.kernel.handles.create(
++        &mut system.kernel.objects,
++        object,
++        "Process",
++    );
++    system.memory.write32(output, handle);
++    system.cpu.regs[0] = 0;
++}
++
++/// Whether a guest handle resolves to this runtime's sole emulated process.
++fn is_process_handle(system: &mut System, handle: u32) -> bool {
++    let Some(object) = system.kernel.resolve(handle) else {
++        return false;
++    };
++    matches!(system.kernel.objects.get(object), Some(KObject::Process))
++}
++
++/// Luma3DS svcMapProcessMemoryEx:
++/// r0 = destination process, r1 = destination VA,
++/// r2 = source process, r3 = source VA, r4 = size, r5 = flags.
++///
++/// Zakuro currently has one process address space. The zero-flag operation
++/// therefore aliases the source physical pages at the requested destination.
++/// Private mapping flags are rejected until their distinct semantics exist.
++fn map_process_memory_ex(system: &mut System) {
++    let destination_process = system.cpu.regs[0];
++    let destination = system.cpu.regs[1];
++    let source_process = system.cpu.regs[2];
++    let source = system.cpu.regs[3];
++    let size = system.cpu.regs[4];
++    let flags = system.cpu.regs[5];
++
++    if !is_process_handle(system, destination_process) {
++        system.cpu.regs[0] = invalid_handle(system, destination_process, "svcMapProcessMemoryEx");
++        return;
++    }
++    if !is_process_handle(system, source_process) {
++        system.cpu.regs[0] = invalid_handle(system, source_process, "svcMapProcessMemoryEx");
++        return;
++    }
++    if flags != 0 {
++        log::warn!("svcMapProcessMemoryEx: unsupported flags 0x{flags:X}");
++        system.cpu.regs[0] = errors::UNIMPLEMENTED.0;
++        return;
++    }
++    if size == 0
++        || size > 0x1000_0000
++        || destination & 0xFFF != 0
++        || source & 0xFFF != 0
++        || size & 0xFFF != 0
++    {
++        system.cpu.regs[0] = errors::MISALIGNED_SIZE.0;
++        return;
++    }
++    if destination.checked_add(size).is_none()
++        || source.checked_add(size).is_none()
++        || !system.memory.is_readable(source, size)
++    {
 +        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
 +        return;
-+    };
-+    let Some(page_info_end) = page_info_address.checked_add(4) else {
-+        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
-+        return;
-+    };
-+    if info_address & 3 != 0
-+        || page_info_address & 3 != 0
-+        || (info_address..info_end).step_by(4).any(|at| system.memory.mapping_at(at).is_none())
-+        || (page_info_address..page_info_end).step_by(4).any(|at| system.memory.mapping_at(at).is_none())
++    }
++    let destination_pages = size / 0x1000;
++    if (0..destination_pages)
++        .any(|page| system.memory.mapping_at(destination + page * 0x1000).is_some())
 +    {
 +        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
 +        return;
 +    }
 +
-+    let info = system.memory.query(address);
-+    let words = [info.base, info.size, info.permission, info.state];
-+    for (index, word) in words.into_iter().enumerate() {
-+        let at = info_address + index as u32 * 4;
-+        if !system.memory.write32_privileged(at, word) {
-+            system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
-+            return;
-+        }
-+    }
-+
-+    // PageInfo::LOCKED is bit 0. The emulator's Locked mapping state is the
-+    // corresponding guest-visible condition; CHANGED is not tracked yet.
-+    let page_flags = u32::from(info.state == MemoryState::Locked as u32);
-+    if !system.memory.write32_privileged(page_info_address, page_flags) {
++    if system.memory.mirror(destination, source, size) {
++        log::debug!(
++            "svcMapProcessMemoryEx: 0x{source:08X} -> 0x{destination:08X} (0x{size:X})"
++        );
++        system.cpu.regs[0] = 0;
++    } else {
 +        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
-+        return;
 +    }
-+    system.cpu.regs[0] = 0;
 +}
 +
  /// svcCreateMemoryBlock, r0 = other permission, r1 = addr, r2 = size, r3 = own permission, handle comes back in r1
