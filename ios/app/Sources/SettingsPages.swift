@@ -1553,3 +1553,5 @@ func resolutionCaption(for renderScale: Int) -> String {
     }
     return L10n.format("%ldx is %ld×%ld.", renderScale, 400 * renderScale, 240 * renderScale)
 }
+
+// CPU/GPU performance overlay preferences are exposed as standard settings toggles.
