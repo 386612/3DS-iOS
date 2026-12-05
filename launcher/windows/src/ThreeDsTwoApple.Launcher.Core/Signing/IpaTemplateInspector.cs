@@ -27,6 +27,18 @@ public static class ShellTemplateRules
     public const int MinimumBuild = 1;
     public const int RequiredCatalogSchemaVersion = 2;
 
+    /// <summary>
+    /// First shell version that understands the single-game IPA's bundle update/DLC
+    /// data (GameData/ + the GameCatalog updateFile/updateAOT/dlcFiles fields). An
+    /// older shell ignores those fields, so an update-aware GamePack would not run;
+    /// the exporter refuses to embed payload data into an older template.
+    /// </summary>
+    public const string BundleDataMinimumVersion = "0.6.0";
+
+    /// <summary>Whether a shell template version can run a single-game IPA with bundle data.</summary>
+    public static bool AllowsBundledGameData(string? version) =>
+        VersionAtLeast(version, BundleDataMinimumVersion);
+
     public static (bool Ok, string? Error, string? Fix) ValidateManifest(ShellManifest manifest) =>
         Validate(manifest.Version, manifest.Build, "manifest");
 
@@ -111,6 +123,7 @@ public static class IpaTemplateInspector
     public const string InfoPlistName = "Info.plist";
     public const string GameCatalogName = "GameCatalog.json";
     public const string RomsDirectory = "Roms/";
+    public const string GameDataDirectory = "GameData/";
 
     public static TemplateInspection Inspect(string ipaPath, bool requireEmptyCatalog)
     {
@@ -196,6 +209,18 @@ public static class IpaTemplateInspector
             if (hasRoms)
             {
                 return Fail("The IPA contains a Roms/ directory with files; game data must stay out of the signed app.", "Use the ROM-free template; ROM data is pushed separately.");
+            }
+            if (requireEmptyCatalog)
+            {
+                // A 0.6 single-game IPA adds GameData/<TITLEID>/ after this inspection;
+                // a template that already contains it is stale/patched and must not be reused.
+                var hasGameData = archive.Entries.Any(e =>
+                    e.FullName.StartsWith(appRoot + GameDataDirectory, StringComparison.OrdinalIgnoreCase)
+                    && !e.FullName.EndsWith("/", StringComparison.Ordinal));
+                if (hasGameData)
+                {
+                    return Fail("The shell template contains a GameData/ directory with files; a template must be bundle-data-free.", "Use the ROM-free 0.6 template; update/DLC data is embedded per single-game export.");
+                }
             }
             return new TemplateInspection(true, new TemplateIdentity(version, build, schemaVersion, gameCount, false, packageVersion), null, null);
         }

@@ -703,6 +703,63 @@ enum SelfCheckCore {
                archiveArgs.contains("--zlibCompressionLevel") && archiveArgs.contains("1") && archiveArgs.contains("/tmp/selfcheck.ipa"),
                String(describing: archiveArgs))
 
+        // 21. Single-game IPA 0.6 bundle data: 0.6+ shell-template gate, the iOS
+        // catalogue field contract (no renames), the GameData/ layout and the
+        // 2 GiB warning / 4 GiB confirmation thresholds.
+        expect("single-game IPA: shell 0.5.5 cannot carry bundle update/DLC data",
+               !SingleGameIpaExporter.shellVersionAllowsBundleData("0.5.5"))
+        expect("single-game IPA: shell 0.6.0+ carries bundle update/DLC data",
+               SingleGameIpaExporter.shellVersionAllowsBundleData("0.6.0")
+               && SingleGameIpaExporter.shellVersionAllowsBundleData("v0.6.1"))
+        let bundleUpdate = SingleGameIpaUpdateFile(
+            path: "/tmp/update.cia",
+            titleID: "0004000E00055E00",
+            version: 4224,
+            bytes: 24,
+            sha256: String(repeating: "b", count: 64)
+        )
+        let bundleDlc = SingleGameIpaDlcFile(
+            path: "/tmp/dlc.cia",
+            titleID: "0004008C00055E00",
+            version: 0,
+            bytes: 20,
+            sha256: String(repeating: "c", count: 64)
+        )
+        let bundlePayload = SingleGameIpaBundlePayload(update: bundleUpdate, dlcFiles: [bundleDlc])
+        let bundleFields = SingleGameIpaExporter.catalogBundleFields(
+            titleID: "0004000000055E00",
+            bundleData: bundlePayload
+        )
+        let dlcFileFields = bundleFields["dlcFiles"] as? [[String: Any]] ?? []
+        expect("single-game IPA: catalogue bundle fields follow the iOS contract",
+               (bundleFields["updateFile"] as? String) == "GameData/0004000000055E00/update.cia"
+               && (bundleFields["updateAOT"] as? Bool) == true
+               && (bundleFields["updateVersion"] as? NSNumber)?.intValue == 4224
+               && (bundleFields["updateSha256"] as? String) == bundleUpdate.sha256
+               && (bundleFields["dlcDir"] as? String) == "GameData/0004000000055E00/dlc"
+               && dlcFileFields.count == 1
+               && (dlcFileFields[0]["file"] as? String) == "GameData/0004000000055E00/dlc/0004008C00055E00.cia"
+               && (dlcFileFields[0]["titleID"] as? String) == "0004008C00055E00"
+               && (dlcFileFields[0]["bytes"] as? NSNumber)?.int64Value == 20,
+               String(describing: bundleFields))
+        expect("single-game IPA: no payload emits no catalogue bundle fields",
+               SingleGameIpaExporter.catalogBundleFields(titleID: "0004000000055E00", bundleData: .none).isEmpty)
+        let warningSize = SingleGameIpaExporter.estimateBytes(
+            templateBytes: 8 << 20, packBytes: 64 << 20, romBytes: 2 << 30, bundleData: .none)
+        let confirmSize = SingleGameIpaExporter.estimateBytes(
+            templateBytes: 8 << 20, packBytes: 64 << 20, romBytes: 4 << 30, bundleData: .none)
+        expect("single-game IPA: 2 GiB warns and 4 GiB needs confirmation",
+               warningSize > SingleGameIpaExporter.warningIpaBytes
+               && warningSize < SingleGameIpaExporter.confirmIpaBytes
+               && confirmSize > SingleGameIpaExporter.confirmIpaBytes)
+        expect("single-game IPA: GameData paths are canonical",
+               SingleGameIpaExporter.updateRelativePath(titleID: "0004000000055e00")
+                   == "GameData/0004000000055E00/update.cia"
+               && SingleGameIpaExporter.dlcRelativePath(
+                       titleID: "0004000000055e00",
+                       dlcTitleID: "0004008c00055e00")
+                   == "GameData/0004000000055E00/dlc/0004008C00055E00.cia")
+
         return checks
     }
 

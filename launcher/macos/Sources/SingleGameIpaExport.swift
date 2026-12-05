@@ -27,6 +27,46 @@ struct SingleGameIpaExportResult: Equatable {
     var romBytes: Int64 = 0
     /// Bundle-relative path of the embedded data (Roms/<TITLEID>.<ext>).
     var romRelativePath: String = ""
+    /// Estimated final IPA size (template + pack + ROM + bundle data).
+    var estimatedBytes: Int64 = 0
+    /// True when the embedded update is the AOT GamePack's source.
+    var updateIncluded: Bool = false
+    /// Number of embedded decrypted DLC CIAs.
+    var dlcCount: Int = 0
+    /// Sum of the embedded update/DLC bytes.
+    var bundleDataBytes: Int64 = 0
+}
+
+/// One decrypted update CIA to embed in the single-game IPA (0.6 bundle data).
+/// It must be the update the AOT GamePack was compiled from.
+struct SingleGameIpaUpdateFile: Equatable {
+    var path: String
+    var titleID: String
+    var version: Int
+    var bytes: Int64
+    var sha256: String
+}
+
+/// One decrypted DLC CIA to embed in the single-game IPA (data-only).
+struct SingleGameIpaDlcFile: Equatable {
+    var path: String
+    var titleID: String
+    var version: Int
+    var bytes: Int64
+    var sha256: String
+}
+
+/// Optional update/DLC data a single-game IPA carries (0.6 GameData/ layout).
+struct SingleGameIpaBundlePayload: Equatable {
+    var update: SingleGameIpaUpdateFile?
+    var dlcFiles: [SingleGameIpaDlcFile]
+
+    static let none = SingleGameIpaBundlePayload(update: nil, dlcFiles: [])
+
+    var hasPayload: Bool { update != nil || !dlcFiles.isEmpty }
+    var payloadBytes: Int64 {
+        (update?.bytes ?? 0) + dlcFiles.reduce(Int64(0)) { $0 + max(0, $1.bytes) }
+    }
 }
 
 /// Composes the unsigned single-game IPA on this Mac. The launcher only
@@ -53,6 +93,92 @@ final class SingleGameIpaExporter {
         "Roms/" + titleID.uppercased() + "." + extensionName.lowercased()
     }
 
+    /// 0.6 single-game IPA bundle data: GameData/<TITLEID>/{update.cia,dlc/}.
+    static let gameDataDirectoryName = "GameData"
+    /// First shell template version that understands bundle update/DLC data.
+    static let bundleDataMinimumShellVersion = "0.6.0"
+    /// A single-game IPA above this estimated size warns the user (2 GiB).
+    static let warningIpaBytes: Int64 = 2 * 1024 * 1024 * 1024
+    /// A single-game IPA above this estimated size needs explicit confirmation (4 GiB).
+    static let confirmIpaBytes: Int64 = 4 * 1024 * 1024 * 1024
+    /// Maximum DLC CIAs one IPA may embed (the runtime's load limit).
+    static let maxBundledDlcFiles = 64
+
+    static func gameDataRelativePath(titleID: String) -> String {
+        gameDataDirectoryName + "/" + titleID.uppercased()
+    }
+
+    static func updateRelativePath(titleID: String) -> String {
+        gameDataRelativePath(titleID: titleID) + "/update.cia"
+    }
+
+    static func dlcDirectoryRelativePath(titleID: String) -> String {
+        gameDataRelativePath(titleID: titleID) + "/dlc"
+    }
+
+    static func dlcRelativePath(titleID: String, dlcTitleID: String) -> String {
+        dlcDirectoryRelativePath(titleID: titleID) + "/" + dlcTitleID.uppercased() + ".cia"
+    }
+
+    /// Whether the shell template version can run a single-game IPA with bundle
+    /// update/DLC data (0.6+); older shells ignore the catalogue fields.
+    static func shellVersionAllowsBundleData(_ version: String?) -> Bool {
+        guard let version, let candidate = semverCore(version), let minimum = semverCore(bundleDataMinimumShellVersion) else {
+            return false
+        }
+        if candidate.major != minimum.major { return candidate.major > minimum.major }
+        if candidate.minor != minimum.minor { return candidate.minor > minimum.minor }
+        return candidate.patch >= minimum.patch
+    }
+
+    private static func semverCore(_ version: String) -> (major: Int, minor: Int, patch: Int)? {
+        var text = version.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.hasPrefix("v") || text.hasPrefix("V") { text.removeFirst() }
+        if let plus = text.firstIndex(of: "+") { text = String(text[..<plus]) }
+        if let dash = text.firstIndex(of: "-") { text = String(text[..<dash]) }
+        let parts = text.split(separator: ".").compactMap { Int($0) }
+        guard parts.count >= 3 else { return nil }
+        return (parts[0], parts[1], parts[2])
+    }
+
+    /// Estimated final IPA size: template + pack + ROM + bundle data, plus a
+    /// small (2% + 1 MiB) overhead, matching the Windows launcher's estimate.
+    static func estimateBytes(
+        templateBytes: Int64,
+        packBytes: Int64,
+        romBytes: Int64,
+        bundleData: SingleGameIpaBundlePayload?
+    ) -> Int64 {
+        let total = max(0, templateBytes) + max(0, packBytes) + max(0, romBytes) + (bundleData?.payloadBytes ?? 0)
+        return total + total / 50 + (1 << 20)
+    }
+
+    /// Catalogue fields the iOS shell's schema-2 contract expects for bundle data.
+    /// Field names are fixed: updateFile/updateAOT/updateVersion/updateSha256,
+    /// dlcFiles[file,titleID,version,bytes,sha256] and dlcDir.
+    static func catalogBundleFields(titleID: String, bundleData: SingleGameIpaBundlePayload) -> [String: Any] {
+        var fields: [String: Any] = [:]
+        if let update = bundleData.update {
+            fields["updateFile"] = updateRelativePath(titleID: titleID)
+            fields["updateAOT"] = true
+            fields["updateVersion"] = update.version
+            fields["updateSha256"] = update.sha256.lowercased()
+        }
+        if !bundleData.dlcFiles.isEmpty {
+            fields["dlcFiles"] = bundleData.dlcFiles.map { dlc in
+                [
+                    "file": dlcRelativePath(titleID: titleID, dlcTitleID: dlc.titleID),
+                    "titleID": dlc.titleID.uppercased(),
+                    "version": dlc.version,
+                    "bytes": dlc.bytes,
+                    "sha256": dlc.sha256.lowercased(),
+                ] as [String: Any]
+            }
+            fields["dlcDir"] = dlcDirectoryRelativePath(titleID: titleID)
+        }
+        return fields
+    }
+
     /// ditto arguments for the unsigned single-game IPA. Level 1 (Fastest) matches
     /// the Windows/Linux single-game compression policy; ditto exposes the level for
     /// the whole PKZip archive, so shell/pack entries also use level 1 (unlike the
@@ -74,6 +200,8 @@ final class SingleGameIpaExporter {
         version: String,
         outputDirectory: String,
         outputFileName: String? = nil,
+        bundleData: SingleGameIpaBundlePayload? = nil,
+        allowLargeIpa: Bool = false,
         writeCatalog: (String, String) async throws -> Void,
         onLine: @escaping (LogLevel, String) -> Void
     ) async throws -> SingleGameIpaExportResult {
@@ -117,6 +245,30 @@ final class SingleGameIpaExporter {
         let romRelative = Self.romRelativePath(titleID: titleID, extensionName: romExtension)
         let romAttributes = try? fileManager.attributesOfItem(atPath: romPath)
         let romBytes = (romAttributes?[.size] as? NSNumber)?.int64Value ?? 0
+        // 0.6 bundle data: validate the update/DLC files against the launcher state
+        // and gate a >4 GiB IPA behind an explicit confirmation before composing.
+        let resolvedBundle = bundleData ?? .none
+        try validateBundlePayload(titleID: titleID, bundleData: resolvedBundle)
+        let templateAttributes = try? fileManager.attributesOfItem(atPath: shellTemplateIpaPath)
+        let templateBytes = (templateAttributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let packAttributes = try? fileManager.attributesOfItem(atPath: packPath)
+        let packBytes = (packAttributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let estimatedBytes = Self.estimateBytes(
+            templateBytes: templateBytes,
+            packBytes: packBytes,
+            romBytes: romBytes,
+            bundleData: resolvedBundle
+        )
+        if estimatedBytes > Self.confirmIpaBytes && !allowLargeIpa {
+            throw LauncherFailure(
+                code: "ipa_size_confirmation_required",
+                message: "The single-game IPA would be about " + FileProbe.formatBytes(estimatedBytes)
+                    + " (over 4 GiB). Signing and installing a package this large takes much longer; confirm the export to continue.",
+                hint: "Confirm the large IPA export, or export without update/DLC data.",
+                detail: String(estimatedBytes),
+                exitCode: nil
+            )
+        }
         try? fileManager.createDirectory(atPath: outputDirectory, withIntermediateDirectories: true)
         let staging = (outputDirectory as NSString)
             .appendingPathComponent(".single-game-" + String(UUID().uuidString.prefix(8)))
@@ -157,6 +309,29 @@ final class SingleGameIpaExporter {
                 exitCode: nil
             )
         }
+        let shellVersion = Self.shellTemplateVersion(appRoot: appRoot)
+        if resolvedBundle.hasPayload {
+            guard Self.shellVersionAllowsBundleData(shellVersion) else {
+                throw LauncherFailure(
+                    code: "shell_too_old",
+                    message: "Bundled update/DLC data needs a 0.6+ shell template; this shell is "
+                        + (shellVersion ?? "unknown") + ".",
+                    hint: "Rebuild the 0.6 shell template, or export the IPA without update/DLC data.",
+                    detail: shellTemplateIpaPath,
+                    exitCode: nil
+                )
+            }
+            let templateGameData = (appRoot as NSString).appendingPathComponent(Self.gameDataDirectoryName)
+            if fileManager.fileExists(atPath: templateGameData) {
+                throw LauncherFailure(
+                    code: "template_invalid",
+                    message: "The shell template contains a GameData/ directory with files; a template must be bundle-data-free.",
+                    hint: "Use the ROM-free 0.6 template; update/DLC data is embedded per single-game export.",
+                    detail: templateGameData,
+                    exitCode: nil
+                )
+            }
+        }
 
         // 0.2.2-beta4: rename the home-screen app to the game and localize it from
         // the SMDH displayNames (en.lproj + every language; base Info.plist = English).
@@ -184,12 +359,40 @@ final class SingleGameIpaExporter {
         }
         try fileManager.copyItem(atPath: romPath, toPath: embeddedRom)
 
+        // 0.6 bundle data: GameData/<TITLEID>/update.cia + dlc/<DLC_TITLEID>.cia.
+        // The template was checked to be GameData-free above; a stale directory is
+        // replaced, the payload files are copied from the validated sources.
+        if resolvedBundle.hasPayload {
+            let gameData = (appRoot as NSString).appendingPathComponent(Self.gameDataDirectoryName)
+            let titleData = (gameData as NSString).appendingPathComponent(titleID.uppercased())
+            if fileManager.fileExists(atPath: gameData) {
+                try? fileManager.removeItem(atPath: gameData)
+            }
+            try fileManager.createDirectory(atPath: titleData, withIntermediateDirectories: true)
+            if let update = resolvedBundle.update {
+                try fileManager.copyItem(
+                    atPath: update.path,
+                    toPath: (titleData as NSString).appendingPathComponent("update.cia")
+                )
+            }
+            if !resolvedBundle.dlcFiles.isEmpty {
+                let dlcDirectory = (titleData as NSString).appendingPathComponent("dlc")
+                try fileManager.createDirectory(atPath: dlcDirectory, withIntermediateDirectories: true)
+                for dlc in resolvedBundle.dlcFiles {
+                    try fileManager.copyItem(
+                        atPath: dlc.path,
+                        toPath: (dlcDirectory as NSString).appendingPathComponent(dlc.titleID.uppercased() + ".cia")
+                    )
+                }
+            }
+        }
+
         let catalogPath = (appRoot as NSString).appendingPathComponent("GameCatalog.json")
         try await writeCatalog(catalogPath, romRelative)
         guard let catalogData = try? Data(contentsOf: URL(fileURLWithPath: catalogPath)),
-              let catalogObject = (try? JSONSerialization.jsonObject(with: catalogData)) as? [String: Any],
+              var catalogObject = (try? JSONSerialization.jsonObject(with: catalogData)) as? [String: Any],
               (catalogObject["autoLaunch"] as? Bool) == true,
-              let catalogGames = catalogObject["games"] as? [[String: Any]],
+              var catalogGames = catalogObject["games"] as? [[String: Any]],
               catalogGames.count == 1,
               (catalogGames[0]["romFile"] as? String) == romRelative else {
             throw LauncherFailure(
@@ -199,6 +402,45 @@ final class SingleGameIpaExporter {
                 detail: catalogPath,
                 exitCode: nil
             )
+        }
+        if resolvedBundle.hasPayload {
+            // The field names are the iOS shell's schema-2 contract; do not rename.
+            for (key, value) in Self.catalogBundleFields(titleID: titleID, bundleData: resolvedBundle) {
+                catalogGames[0][key] = value
+            }
+            catalogObject["games"] = catalogGames
+            let rewritten = try JSONSerialization.data(
+                withJSONObject: catalogObject,
+                options: [.sortedKeys, .prettyPrinted]
+            )
+            try rewritten.write(to: URL(fileURLWithPath: catalogPath), options: .atomic)
+            if resolvedBundle.update != nil {
+                guard (catalogGames[0]["updateFile"] as? String) == Self.updateRelativePath(titleID: titleID),
+                      (catalogGames[0]["updateAOT"] as? Bool) == true,
+                      ((catalogGames[0]["updateSha256"] as? String) ?? "").lowercased()
+                        == (resolvedBundle.update?.sha256 ?? "").lowercased() else {
+                    throw LauncherFailure(
+                        code: "catalog_bundle_invalid",
+                        message: "The single-game GameCatalog.json does not describe the embedded update correctly.",
+                        hint: "This is a launcher bug; retry the export and include the log when reporting.",
+                        detail: catalogPath,
+                        exitCode: nil
+                    )
+                }
+            }
+            if !resolvedBundle.dlcFiles.isEmpty {
+                guard (catalogGames[0]["dlcDir"] as? String) == Self.dlcDirectoryRelativePath(titleID: titleID),
+                      let dlcFiles = catalogGames[0]["dlcFiles"] as? [[String: Any]],
+                      dlcFiles.count == resolvedBundle.dlcFiles.count else {
+                    throw LauncherFailure(
+                        code: "catalog_bundle_invalid",
+                        message: "The single-game GameCatalog.json does not describe the embedded DLC correctly.",
+                        hint: "This is a launcher bug; retry the export and include the log when reporting.",
+                        detail: catalogPath,
+                        exitCode: nil
+                    )
+                }
+            }
         }
 
         var warnings: [String] = []
@@ -276,6 +518,61 @@ final class SingleGameIpaExporter {
         warnings.append("This IPA contains your own game data (" + romRelative + ", "
             + FileProbe.formatBytes(romBytes) + "). Keep it local, never upload or share it, and sign it yourself (Sideloadly/AltStore).")
 
+        // 0.6 bundle-data structure gate: the declared update/DLC files exist at
+        // the exact GameData/ paths, have the expected sizes and no undeclared
+        // entry sits beside them.
+        var bundleDataBytes: Int64 = 0
+        if resolvedBundle.hasPayload {
+            let gameData = (appRoot as NSString).appendingPathComponent(Self.gameDataDirectoryName)
+            let titleData = (gameData as NSString).appendingPathComponent(titleID.uppercased())
+            var declaredFiles: [String: Int64] = [:]
+            if let update = resolvedBundle.update {
+                declaredFiles["update.cia"] = update.bytes
+            }
+            for dlc in resolvedBundle.dlcFiles {
+                declaredFiles["dlc/" + dlc.titleID.uppercased() + ".cia"] = dlc.bytes
+            }
+            for (relative, expected) in declaredFiles {
+                let path = (titleData as NSString).appendingPathComponent(relative)
+                let attributes = try? fileManager.attributesOfItem(atPath: path)
+                let bytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+                if bytes <= 0 || bytes != expected {
+                    throw LauncherFailure(
+                        code: "bundle_embed_failed",
+                        message: "The embedded update/DLC data is incomplete (" + relative + ": "
+                            + String(bytes) + " of " + String(expected) + " bytes).",
+                        hint: "Check free disk space in the portable data folder and retry.",
+                        detail: path,
+                        exitCode: nil
+                    )
+                }
+            }
+            let present = (try? fileManager.subpathsOfDirectory(atPath: titleData)) ?? []
+            let presentFiles = Set(present.filter { relative in
+                var isDirectory: ObjCBool = false
+                let path = (titleData as NSString).appendingPathComponent(relative)
+                return fileManager.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
+            })
+            let declared = Set(declaredFiles.keys)
+            if presentFiles != declared {
+                throw LauncherFailure(
+                    code: "bundle_embed_failed",
+                    message: "The embedded GameData/ entries do not match the catalogue.",
+                    hint: "This is a launcher bug; retry the export and include the log when reporting.",
+                    detail: presentFiles.sorted().joined(separator: ","),
+                    exitCode: nil
+                )
+            }
+            bundleDataBytes = resolvedBundle.payloadBytes
+            warnings.append("This IPA carries the game's decrypted update/DLC data under "
+                + Self.gameDataDirectoryName + "/" + titleID.uppercased()
+                + " (data only; the update is the AOT pack's source, DLC is never executed).")
+        }
+        if estimatedBytes > Self.warningIpaBytes {
+            warnings.append("The estimated single-game IPA size is " + FileProbe.formatBytes(estimatedBytes)
+                + " (over 2 GiB); signing and installing will take longer than a ROM-only package.")
+        }
+
         let defaultName = Self.outputFileName(displayName: displayName, titleID: titleID)
         let fileName = (outputFileName?.isEmpty == false) ? outputFileName! : defaultName
         if !fileName.lowercased().hasSuffix(".ipa") {
@@ -288,17 +585,23 @@ final class SingleGameIpaExporter {
             )
         }
         let outputPath = (outputDirectory as NSString).appendingPathComponent(fileName)
-        if fileManager.fileExists(atPath: outputPath) {
-            try? fileManager.removeItem(atPath: outputPath)
+        // .part first: an interrupted/failed compose never replaces a good IPA.
+        let partialPath = outputPath + ".part"
+        try? fileManager.removeItem(atPath: partialPath)
+        var committed = false
+        defer {
+            if !committed {
+                try? fileManager.removeItem(atPath: partialPath)
+            }
         }
-        let archiveArguments = Self.archiveArguments(outputPath: outputPath)
+        let archiveArguments = Self.archiveArguments(outputPath: partialPath)
         onLine(.command, "ditto " + archiveArguments.joined(separator: " "))
         let zip = try await run(
             "/usr/bin/ditto",
             archiveArguments,
             workingDirectory: templateRoot
         )
-        if !zip.succeeded || !fileManager.fileExists(atPath: outputPath) {
+        if !zip.succeeded || !fileManager.fileExists(atPath: partialPath) {
             throw LauncherFailure(
                 code: "ipa_zip_failed",
                 message: "Could not zip the single-game IPA.",
@@ -307,11 +610,20 @@ final class SingleGameIpaExporter {
                 exitCode: zip.exitCode
             )
         }
-        let data = try Data(contentsOf: URL(fileURLWithPath: outputPath))
+        let data = try Data(contentsOf: URL(fileURLWithPath: partialPath))
         let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        if fileManager.fileExists(atPath: outputPath) {
+            try? fileManager.removeItem(atPath: outputPath)
+        }
+        try fileManager.moveItem(atPath: partialPath, toPath: outputPath)
+        committed = true
         onLine(.success, "single-game IPA: " + outputPath + " (" + FileProbe.formatBytes(Int64(data.count))
             + ", sha256 " + sha + ", " + String(replacedIcons) + " icon(s), embedded game data "
-            + romRelative + " " + FileProbe.formatBytes(romBytes) + ") - contains the user's own game data; keep it local, sign it yourself")
+            + romRelative + " " + FileProbe.formatBytes(romBytes)
+            + ", update " + (resolvedBundle.update != nil ? "included" : "none")
+            + ", dlc " + String(resolvedBundle.dlcFiles.count) + " file(s) "
+            + FileProbe.formatBytes(bundleDataBytes) + ", estimated " + FileProbe.formatBytes(estimatedBytes)
+            + ") - contains the user's own game data; keep it local, sign it yourself")
         return SingleGameIpaExportResult(
             ipaPath: outputPath,
             sha256: sha,
@@ -319,12 +631,164 @@ final class SingleGameIpaExporter {
             replacedIcons: replacedIcons,
             warnings: warnings,
             romBytes: romBytes,
-            romRelativePath: romRelative
+            romRelativePath: romRelative,
+            estimatedBytes: estimatedBytes,
+            updateIncluded: resolvedBundle.update != nil,
+            dlcCount: resolvedBundle.dlcFiles.count,
+            bundleDataBytes: bundleDataBytes
         )
     }
 
     private func run(_ executable: String, _ arguments: [String], workingDirectory: String?) async throws -> CommandResult {
         let spec = CommandSpec(executable: executable, arguments: arguments, workingDirectory: workingDirectory)
         return try await runner.run(spec, onLine: nil)
+    }
+
+    // MARK: - 0.6 bundle data
+
+    /// Read CFBundleShortVersionString from the template app's Info.plist.
+    static func shellTemplateVersion(appRoot: String) -> String? {
+        let plistPath = (appRoot as NSString).appendingPathComponent("Info.plist")
+        guard let data = FileManager.default.contents(atPath: plistPath),
+              let propertyList = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let plist = propertyList as? [String: Any] else {
+            return nil
+        }
+        return plist["CFBundleShortVersionString"] as? String
+    }
+
+    /// Validate the bundle payload files against the launcher state (size + SHA-256)
+    /// and the update/DLC title families before anything is composed.
+    private func validateBundlePayload(titleID: String, bundleData: SingleGameIpaBundlePayload) throws {
+        let baseTitle = titleID.uppercased()
+        if let update = bundleData.update {
+            if !Self.isUpdateTitle(update.titleID, of: baseTitle) {
+                throw LauncherFailure(
+                    code: "bundle_update_invalid",
+                    message: "The update titleID " + update.titleID + " is not an update of base title " + baseTitle + ".",
+                    hint: "Re-import the update from its matching base game's card.",
+                    detail: update.path,
+                    exitCode: nil
+                )
+            }
+            if update.version <= 0 || update.version > 0xFFFF {
+                throw LauncherFailure(
+                    code: "bundle_update_invalid",
+                    message: "The update version must be 1..65535.",
+                    hint: "Re-import the update.",
+                    detail: update.path,
+                    exitCode: nil
+                )
+            }
+            try validatePayloadFile(update.path, bytes: update.bytes, sha256: update.sha256, what: "update CIA")
+        }
+        if bundleData.dlcFiles.count > Self.maxBundledDlcFiles {
+            throw LauncherFailure(
+                code: "bundle_dlc_invalid",
+                message: "A single-game IPA may embed at most " + String(Self.maxBundledDlcFiles) + " DLC files.",
+                hint: "Re-import the DLC; 0.6 launchers keep one DLC CIA per game.",
+                detail: String(bundleData.dlcFiles.count),
+                exitCode: nil
+            )
+        }
+        var seenTitles = Set<String>()
+        for dlc in bundleData.dlcFiles {
+            let dlcTitle = dlc.titleID.uppercased()
+            if !Self.isDlcTitle(dlcTitle, of: baseTitle) {
+                throw LauncherFailure(
+                    code: "bundle_dlc_invalid",
+                    message: "The DLC titleID " + dlcTitle + " is not downloadable content of base title " + baseTitle + ".",
+                    hint: "Re-import the DLC from its matching base game's card.",
+                    detail: dlc.path,
+                    exitCode: nil
+                )
+            }
+            if !seenTitles.insert(dlcTitle).inserted {
+                throw LauncherFailure(
+                    code: "bundle_dlc_invalid",
+                    message: "The DLC title " + dlcTitle + " was passed more than once.",
+                    hint: "This is a launcher bug; retry the export.",
+                    detail: dlc.path,
+                    exitCode: nil
+                )
+            }
+            if dlc.version < 0 || dlc.version > 0xFFFF {
+                throw LauncherFailure(
+                    code: "bundle_dlc_invalid",
+                    message: "The DLC version must be 0..65535 (" + dlcTitle + ").",
+                    hint: "Re-import the DLC.",
+                    detail: dlc.path,
+                    exitCode: nil
+                )
+            }
+            try validatePayloadFile(dlc.path, bytes: dlc.bytes, sha256: dlc.sha256, what: "DLC CIA")
+        }
+    }
+
+    private func validatePayloadFile(_ path: String, bytes expectedBytes: Int64, sha256 expectedSha256: String, what: String) throws {
+        guard fileManager.fileExists(atPath: path) else {
+            throw LauncherFailure(
+                code: "bundle_payload_missing",
+                message: "The " + what + " to embed is missing.",
+                hint: "Re-import the update/DLC, or export the IPA without bundle data.",
+                detail: path,
+                exitCode: nil
+            )
+        }
+        let attributes = try? fileManager.attributesOfItem(atPath: path)
+        let bytes = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let sha = (try? Self.sha256File(path)) ?? ""
+        if bytes != expectedBytes || sha.lowercased() != expectedSha256.lowercased() {
+            throw LauncherFailure(
+                code: "bundle_payload_changed",
+                message: "The " + what + " changed since the launcher state was recorded (SHA-256/size mismatch).",
+                hint: "Re-import the update/DLC and export again.",
+                detail: path,
+                exitCode: nil
+            )
+        }
+    }
+
+    /// Streaming SHA-256 of a file (multi-GB CIAs never load into memory).
+    private static func sha256File(_ path: String) throws -> String {
+        guard let handle = FileHandle(forReadingAtPath: path) else {
+            throw LauncherFailure(
+                code: "bundle_payload_unreadable",
+                message: "Could not read the update/DLC file to embed.",
+                hint: "Re-import the update/DLC and retry.",
+                detail: path,
+                exitCode: nil
+            )
+        }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 4 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func parseTitleID(_ value: String) -> UInt64? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count == 16, let parsed = UInt64(trimmed, radix: 16) else {
+            return nil
+        }
+        return parsed
+    }
+
+    private static func isUpdateTitle(_ titleID: String, of baseTitleID: String) -> Bool {
+        guard let update = parseTitleID(titleID), let baseGame = parseTitleID(baseTitleID) else {
+            return false
+        }
+        return (update >> 32) == 0x0004_000E
+            && (update & 0xFFFF_FFFF) == (baseGame & 0xFFFF_FFFF)
+    }
+
+    private static func isDlcTitle(_ titleID: String, of baseTitleID: String) -> Bool {
+        guard let dlc = parseTitleID(titleID), let baseGame = parseTitleID(baseTitleID) else {
+            return false
+        }
+        return (dlc >> 32) == 0x0004_008C
+            && (dlc & 0xFFFF_FFFF) == (baseGame & 0xFFFF_FFFF)
     }
 }

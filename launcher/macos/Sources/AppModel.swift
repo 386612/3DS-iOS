@@ -841,9 +841,24 @@ final class AppModel: ObservableObject {
             setBuildPackageStatus(strings.ipaExportFailed(resolved.error ?? strings.ipaNeedsRom), warning: true)
             return
         }
+        let template = settings.repoRoot + "/" + ShellRuntime.pinnedTemplateRelativePath
+        // 0.6 bundle data: the update is embedded only when it is the current AOT
+        // GamePack's source (aotPackSha256 == packSha256); DLC is data-only.
+        // A >4 GiB IPA needs an explicit confirmation before anything is composed.
+        let bundlePayload = ipaBundlePayload(for: game)
+        let estimatedBytes = SingleGameIpaExporter.estimateBytes(
+            templateBytes: FileProbe.size(template) ?? 0,
+            packBytes: FileProbe.size(packPath) ?? 0,
+            romBytes: FileProbe.size(romSource) ?? 0,
+            bundleData: bundlePayload
+        )
+        var allowLargeIpa = false
+        if estimatedBytes > SingleGameIpaExporter.confirmIpaBytes {
+            guard confirmLargeIpaExport(bytes: estimatedBytes) else { return }
+            allowLargeIpa = true
+        }
         guard beginBusy() else { return }
         defer { endBusy() }
-        let template = settings.repoRoot + "/" + ShellRuntime.pinnedTemplateRelativePath
         let outputDirectory: String
         let outputFileName: String?
         if let savePath, !savePath.isEmpty {
@@ -857,42 +872,104 @@ final class AppModel: ObservableObject {
         let packBackend = pack
         let titleID = game.titleID
         appendLog(.command, "ipa", "single-game IPA: template " + template + ", pack " + packPath
-            + ", embedded game data " + romSource)
-        do {
-            let exporter = SingleGameIpaExporter(runner: runner)
-            let result = try await exporter.export(
-                shellTemplateIpaPath: template,
-                packPath: packPath,
-                titleID: titleID,
-                displayName: game.displayName,
-                displayNames: game.displayNames,
-                coverPath: game.coverPath,
-                romPath: romSource,
-                version: LauncherInfo.version,
-                outputDirectory: outputDirectory,
-                outputFileName: outputFileName,
-                writeCatalog: { catalogOut, romFile in
-                    try await packBackend.writeAutoLaunchCatalog(titleID: titleID, romFile: romFile, catalogOut: catalogOut)
-                },
-                onLine: { [weak self] level, line in
-                    Task { @MainActor in self?.appendLog(level, "ipa", line) }
+            + ", embedded game data " + romSource
+            + ", update " + (bundlePayload.update != nil ? "included" : "none")
+            + ", dlc " + String(bundlePayload.dlcFiles.count) + " file(s)"
+            + ", estimated " + FileProbe.formatBytes(estimatedBytes))
+        while true {
+            do {
+                let exporter = SingleGameIpaExporter(runner: runner)
+                let result = try await exporter.export(
+                    shellTemplateIpaPath: template,
+                    packPath: packPath,
+                    titleID: titleID,
+                    displayName: game.displayName,
+                    displayNames: game.displayNames,
+                    coverPath: game.coverPath,
+                    romPath: romSource,
+                    version: LauncherInfo.version,
+                    outputDirectory: outputDirectory,
+                    outputFileName: outputFileName,
+                    bundleData: bundlePayload,
+                    allowLargeIpa: allowLargeIpa,
+                    writeCatalog: { catalogOut, romFile in
+                        try await packBackend.writeAutoLaunchCatalog(titleID: titleID, romFile: romFile, catalogOut: catalogOut)
+                    },
+                    onLine: { [weak self] level, line in
+                        Task { @MainActor in self?.appendLog(level, "ipa", line) }
+                    }
+                )
+                settings.recordInstallableIpa(result.ipaPath)
+                if result.updateIncluded || result.dlcCount > 0 {
+                    setBuildPackageStatus(strings.ipaExportedWithPayload(result.ipaPath), warning: false)
+                } else {
+                    setBuildPackageStatus(strings.ipaExported(result.ipaPath), warning: false)
                 }
-            )
-            settings.recordInstallableIpa(result.ipaPath)
-            setBuildPackageStatus(strings.ipaExported(result.ipaPath), warning: false)
-            appendLog(.success, "ipa", "exported unsigned single-game IPA " + result.ipaPath
-                + " (" + FileProbe.formatBytes(result.bytes) + ", sha256 " + result.sha256
-                + ", icons replaced " + String(result.replacedIcons)
-                + ", embedded game data " + result.romRelativePath + " " + FileProbe.formatBytes(result.romBytes)
-                + ") - contains the user's own game data; sign it yourself (Sideloadly/AltStore), keep it local, never upload it")
-            for warning in result.warnings {
-                appendLog(.warn, "ipa", warning)
+                appendLog(.success, "ipa", "exported unsigned single-game IPA " + result.ipaPath
+                    + " (" + FileProbe.formatBytes(result.bytes) + ", sha256 " + result.sha256
+                    + ", icons replaced " + String(result.replacedIcons)
+                    + ", embedded game data " + result.romRelativePath + " " + FileProbe.formatBytes(result.romBytes)
+                    + ", update " + (result.updateIncluded ? "included" : "none")
+                    + ", dlc " + String(result.dlcCount) + " file(s) " + FileProbe.formatBytes(result.bundleDataBytes)
+                    + ", estimated " + FileProbe.formatBytes(result.estimatedBytes)
+                    + ") - contains the user's own game data; sign it yourself (Sideloadly/AltStore), keep it local, never upload it")
+                for warning in result.warnings {
+                    appendLog(.warn, "ipa", warning)
+                }
+                return
+            } catch {
+                let failure = error.launcherFailure()
+                if failure.code == "ipa_size_confirmation_required", !allowLargeIpa {
+                    let bytes = Int64(failure.detail ?? "") ?? estimatedBytes
+                    if confirmLargeIpaExport(bytes: bytes) {
+                        allowLargeIpa = true
+                        continue
+                    }
+                    return
+                }
+                setBuildPackageStatus(strings.ipaExportFailed(failure.message), warning: true)
+                appendLog(.error, "ipa", "single-game IPA export failed: " + failure.message + " " + failure.hint)
+                return
             }
-        } catch {
-            let failure = error.launcherFailure()
-            setBuildPackageStatus(strings.ipaExportFailed(failure.message), warning: true)
-            appendLog(.error, "ipa", "single-game IPA export failed: " + failure.message + " " + failure.hint)
         }
+    }
+
+    /// Build the single-game IPA bundle payload from the library entry: the update
+    /// only when it is the current AOT GamePack's source, DLC independently.
+    private func ipaBundlePayload(for game: GameEntry) -> SingleGameIpaBundlePayload {
+        var update: SingleGameIpaUpdateFile? = nil
+        if let info = game.update,
+           let packSha = game.packSha256,
+           let aotPackSha = info.aotPackSha256,
+           aotPackSha.caseInsensitiveCompare(packSha) == .orderedSame {
+            update = SingleGameIpaUpdateFile(
+                path: info.ciaPath,
+                titleID: info.updateTitleID,
+                version: Int(info.version),
+                bytes: info.bytes,
+                sha256: info.sha256
+            )
+        }
+        let dlcFiles = game.dlc.map { info in
+            SingleGameIpaDlcFile(
+                path: info.ciaPath,
+                titleID: info.dlcTitleID,
+                version: Int(info.version),
+                bytes: info.bytes,
+                sha256: info.sha256
+            )
+        }
+        return SingleGameIpaBundlePayload(update: update, dlcFiles: dlcFiles)
+    }
+
+    /// Explicit confirmation for a >4 GiB single-game IPA (default: do not export).
+    private func confirmLargeIpaExport(bytes: Int64) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = strings.ipaSizeConfirmTitle
+        alert.informativeText = strings.ipaSizeConfirmBody(FileProbe.formatBytes(bytes))
+        alert.addButton(withTitle: strings.ipaSizeConfirmContinue)
+        alert.addButton(withTitle: strings.ipaSizeConfirmCancel)
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
 
