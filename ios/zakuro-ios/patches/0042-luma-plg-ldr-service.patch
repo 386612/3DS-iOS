@@ -22,7 +22,7 @@ diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/plg_ldr.rs
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,324 @@
 +//! HLE for the Luma3DS plugin-loader IPC contract.
 +//!
 +//! This implements the guest-visible control and registration commands. UI
@@ -335,6 +335,7 @@ new file mode 100644
 +            let state = &mut system.services.plg_ldr;
 +            state.path.clear();
 +            state.no_flash = false;
++            state.persistent = false;
 +            state.memory_strategy = 0;
 +            state.low_title_id = 0;
 +            state.config = [0; CONFIG_WORDS];
