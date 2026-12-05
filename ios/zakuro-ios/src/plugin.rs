@@ -1,12 +1,15 @@
-//! Read-only parser and structural validator for Luma3DS 3GX plugin files.
+//! Bounded 3GX v2/v3 parsing and load-plan preparation.
 //!
-//! This module deliberately does not map or execute plugin code. It establishes
-//! a bounded, version-aware representation before the runtime loader is added.
+//! This module stops before guest-memory mapping or execution. Luma3DS reads
+//! the CODE/RODATA/DATA image and invokes an embedded or externally supplied
+//! executable-load routine; it does not apply a generic ELF relocation table.
+//! Embedded routines are ARM code and must not run until Zakuro has a controlled
+//! guest execution path.
 
 use std::ops::Range;
 
-const MAGIC_V2: u64 = 0x3230_3030_2458_4733; // "3GX$0002"
-const MAGIC_V3: u64 = 0x3330_3030_2458_4733; // "3GX$0003"
+const MAGIC_V2: u64 = 0x3230_3030_2458_4733;
+const MAGIC_V3: u64 = 0x3330_3030_2458_4733;
 const HEADER_V2_SIZE: usize = 0x94;
 const HEADER_V3_SIZE: usize = 0x9c;
 const INFO_OFFSET: usize = 0x10;
@@ -14,36 +17,45 @@ const EXECUTABLE_OFFSET: usize = 0x58;
 const TARGETS_OFFSET: usize = 0x80;
 const SYMBOLS_OFFSET: usize = 0x88;
 const BUILTIN_DATA_OFFSET: usize = 0x94;
-const EMBEDDED_FUNCTION_SIZE: usize = 32 * 4;
+const EMBEDDED_FUNCTION_WORDS: usize = 32;
+const EMBEDDED_FUNCTION_SIZE: usize = EMBEDDED_FUNCTION_WORDS * 4;
+const ARM_NOP: u32 = 0xE320_F000;
+const MEMORY_REGION_BYTES: [u32; 4] = [
+    5 * 1024 * 1024,
+    2 * 1024 * 1024,
+    10 * 1024 * 1024,
+    5 * 1024 * 1024,
+];
 
-/// Supported on-disk 3GX generations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FormatVersion {
     V2,
     V3,
 }
 
-/// A validated file range, represented as a half-open byte interval.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FileRange {
     pub offset: u32,
+    // For target_title_ids the header stores a count, not a byte length.
     pub size: u32,
 }
 
 impl FileRange {
     fn checked(&self, file_len: usize) -> Result<Range<usize>, ParseError> {
         let start = self.offset as usize;
-        let end = start
-            .checked_add(self.size as usize)
-            .ok_or(ParseError::RangeOverflow)?;
+        let end = start.checked_add(self.size as usize).ok_or(ParseError::RangeOverflow)?;
         if end > file_len {
             return Err(ParseError::RangeOutOfBounds);
         }
         Ok(start..end)
     }
+
+    fn checked_counted_u32(&self, file_len: usize) -> Result<Range<usize>, ParseError> {
+        let byte_len = self.size.checked_mul(4).ok_or(ParseError::RangeOverflow)?;
+        Self { offset: self.offset, size: byte_len }.checked(file_len)
+    }
 }
 
-/// Parsed metadata needed by the future plugin manager.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PluginInfo {
     pub author: FileRange,
@@ -56,7 +68,28 @@ pub struct PluginInfo {
     pub built_in_swap_save_load_args: [u32; 4],
 }
 
-/// Executable segments are stored contiguously in the 3GX file.
+impl PluginInfo {
+    pub fn memory_region_index(&self) -> usize {
+        ((self.flags >> 2) & 3) as usize
+    }
+
+    pub fn memory_region_bytes(&self) -> u32 {
+        MEMORY_REGION_BYTES[self.memory_region_index()]
+    }
+
+    // 0 = console, 1 = emulator-only, 2 = console + emulator.
+    pub fn compatibility(&self) -> u32 {
+        (self.flags >> 4) & 3
+    }
+
+    pub fn events_self_managed(&self) -> bool { self.flags & (1 << 6) != 0 }
+    pub fn swap_not_needed(&self) -> bool { self.flags & (1 << 7) != 0 }
+    pub fn use_private_memory(&self) -> bool { self.flags & (1 << 8) != 0 }
+    pub fn allow_homebrew_load(&self) -> bool { self.flags & (1 << 9) != 0 }
+    pub fn has_embedded_exe_load_function(&self) -> bool { self.flags & 1 != 0 }
+    pub fn has_embedded_swap_functions(&self) -> bool { self.flags & 2 != 0 }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Executable {
     pub code: FileRange,
@@ -70,15 +103,16 @@ pub struct Executable {
 
 impl Executable {
     pub fn file_size(&self) -> Result<u32, ParseError> {
-        self.code
-            .size
-            .checked_add(self.rodata.size)
+        self.code.size.checked_add(self.rodata.size)
             .and_then(|n| n.checked_add(self.data.size))
             .ok_or(ParseError::RangeOverflow)
     }
+
+    pub fn image_size(&self) -> Result<u32, ParseError> {
+        self.file_size()?.checked_add(self.bss_size).ok_or(ParseError::RangeOverflow)
+    }
 }
 
-/// Header fields needed for compatibility checks and later loading.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PluginHeader {
     pub version: FormatVersion,
@@ -92,26 +126,52 @@ pub struct PluginHeader {
     pub built_in_data: FileRange,
 }
 
-/// Errors are intentionally specific so malformed files can be diagnosed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ParseError {
     TooShort,
     BadMagic,
-    UnsupportedVersion,
     InvalidHeaderSize,
     RangeOverflow,
     RangeOutOfBounds,
     InvalidSegmentLayout,
     InvalidEmbeddedFunctionOffset,
+    InvalidEmbeddedFunction,
+    UnsupportedCompatibility,
+    EmulatorOnlyPlugin,
+    HomebrewNotAllowed,
+    IncompatibleTitle,
+    PluginTooLarge,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PreparedPlugin {
+    pub header: PluginHeader,
+    pub author: String,
+    pub title: String,
+    pub summary: String,
+    pub description: String,
+    pub target_title_ids: Vec<u32>,
+    pub code: Vec<u8>,
+    pub rodata: Vec<u8>,
+    pub data: Vec<u8>,
+    pub bss_size: u32,
+    pub built_in_data: Vec<u8>,
+    pub embedded_exe_load_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
+    pub embedded_swap_save_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
+    pub embedded_swap_load_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
+    pub memory_region_bytes: u32,
+    pub requires_external_exe_load_function: bool,
 }
 
 fn u16_at(bytes: &[u8], offset: usize) -> Result<u16, ParseError> {
-    let b = bytes.get(offset..offset + 2).ok_or(ParseError::TooShort)?;
+    let end = offset.checked_add(2).ok_or(ParseError::RangeOverflow)?;
+    let b = bytes.get(offset..end).ok_or(ParseError::TooShort)?;
     Ok(u16::from_le_bytes([b[0], b[1]]))
 }
 
 fn u32_at(bytes: &[u8], offset: usize) -> Result<u32, ParseError> {
-    let b = bytes.get(offset..offset + 4).ok_or(ParseError::TooShort)?;
+    let end = offset.checked_add(4).ok_or(ParseError::RangeOverflow)?;
+    let b = bytes.get(offset..end).ok_or(ParseError::TooShort)?;
     Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
@@ -122,26 +182,47 @@ fn read_range_pair(bytes: &[u8], offset: usize) -> Result<FileRange, ParseError>
     })
 }
 
-/// Parse and validate a 3GX header and every file-backed range it references.
+fn file_string(bytes: &[u8], range: &FileRange) -> Result<String, ParseError> {
+    if range.size == 0 {
+        return Ok(String::new());
+    }
+    let slice = &bytes[range.checked(bytes.len())?];
+    let end = slice.iter().position(|&byte| byte == 0).unwrap_or(slice.len());
+    Ok(String::from_utf8_lossy(&slice[..end]).into_owned())
+}
+
+fn read_embedded_function(
+    bytes: &[u8],
+    offset: u32,
+) -> Result<[u32; EMBEDDED_FUNCTION_WORDS], ParseError> {
+    let range = FileRange { offset, size: EMBEDDED_FUNCTION_SIZE as u32 }
+        .checked(bytes.len())
+        .map_err(|_| ParseError::InvalidEmbeddedFunctionOffset)?;
+    let mut words = [0u32; EMBEDDED_FUNCTION_WORDS];
+    for (index, word) in words.iter_mut().enumerate() {
+        *word = u32_at(bytes, range.start + index * 4)?;
+    }
+    if !words.contains(&ARM_NOP) {
+        return Err(ParseError::InvalidEmbeddedFunction);
+    }
+    Ok(words)
+}
+
+/// Parse a 3GX v2/v3 header and validate every known file-backed range.
 ///
-/// This is a structural parser only: it does not trust title IDs, execute
-/// embedded ARM routines, relocate symbols, or allocate guest memory.
+/// V2 uses a 0x94-byte header and starts its info block at 0x0c. V3 adds
+/// headerSize/reserved at 0x0c and starts the info block at 0x10.
 pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
     if bytes.len() < 16 {
         return Err(ParseError::TooShort);
     }
-
-    let magic = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
+    let magic = u64::from_le_bytes(bytes[0..8].try_into().map_err(|_| ParseError::TooShort)?);
     let version = match magic {
         MAGIC_V2 => FormatVersion::V2,
         MAGIC_V3 => FormatVersion::V3,
         _ => return Err(ParseError::BadMagic),
     };
 
-    // V2 predates the headerSize/reserved words. Its metadata begins at
-    // 0x0c, while V3 inserts those four bytes and begins metadata at 0x10.
-    // Normalize V2 into the V3 in-memory layout so all subsequent offsets
-    // are shared without misreading the first four bytes of its info block.
     let declared_header_size = match version {
         FormatVersion::V2 => HEADER_V2_SIZE as u16,
         FormatVersion::V3 => u16_at(bytes, 12)?,
@@ -152,15 +233,12 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
         return Err(ParseError::InvalidHeaderSize);
     }
 
-    // V2 ends at 0x94. Fields introduced after that point are zero-filled,
-    // matching Luma3DS's backwards-compatible header reader.
     let mut normalized = [0u8; HEADER_V3_SIZE];
     match version {
         FormatVersion::V2 => {
             normalized[..12].copy_from_slice(&bytes[..12]);
             normalized[12..14].copy_from_slice(&declared_header_size.to_le_bytes());
-            normalized[16..HEADER_V3_SIZE.min(HEADER_V2_SIZE + 4)]
-                .copy_from_slice(&bytes[12..HEADER_V2_SIZE]);
+            normalized[16..HEADER_V2_SIZE + 4].copy_from_slice(&bytes[12..HEADER_V2_SIZE]);
         }
         FormatVersion::V3 => {
             let copy_len = (declared_header_size as usize).min(HEADER_V3_SIZE);
@@ -220,30 +298,19 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
         size: u32_at(&normalized, BUILTIN_DATA_OFFSET + 4)?,
     };
 
-    // Validate all ranges before any caller can slice or copy file data.
     for range in [&info.author, &info.title, &info.summary, &info.description] {
         if range.size != 0 {
             range.checked(bytes.len())?;
         }
     }
     if target_title_ids.size != 0 {
-        let expected = target_title_ids
-            .size
-            .checked_mul(4)
-            .ok_or(ParseError::RangeOverflow)?;
-        FileRange {
-            offset: target_title_ids.offset,
-            size: expected,
-        }
-        .checked(bytes.len())?;
+        target_title_ids.checked_counted_u32(bytes.len())?;
     }
-    if executable.file_size()? != 0 {
-        let total = executable.file_size()?;
-        FileRange {
-            offset: executable.code.offset,
-            size: total,
-        }
-        .checked(bytes.len())?;
+
+    let executable_file_size = executable.file_size()?;
+    if executable_file_size != 0 {
+        FileRange { offset: executable.code.offset, size: executable_file_size }
+            .checked(bytes.len())?;
         let code_end = executable.code.offset.checked_add(executable.code.size)
             .ok_or(ParseError::RangeOverflow)?;
         let rodata_end = code_end.checked_add(executable.rodata.size)
@@ -252,29 +319,22 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
             return Err(ParseError::InvalidSegmentLayout);
         }
     }
+    executable.image_size()?;
+
     if built_in_data.size != 0 {
         built_in_data.checked(bytes.len())?;
     }
-
-    // Luma reads each enabled embedded routine as 32 ARM instructions.
-    for (enabled, offset) in [
-        (info.flags & 1 != 0, executable.exe_load_func_offset),
-        (info.flags & 2 != 0, executable.swap_save_func_offset),
-        (info.flags & 2 != 0, executable.swap_load_func_offset),
-    ] {
-        if enabled {
-            FileRange {
-                offset,
-                size: EMBEDDED_FUNCTION_SIZE as u32,
-            }
-            .checked(bytes.len())
-            .map_err(|_| ParseError::InvalidEmbeddedFunctionOffset)?;
-        }
+    if info.has_embedded_exe_load_function() {
+        read_embedded_function(bytes, executable.exe_load_func_offset)?;
+    }
+    if info.has_embedded_swap_functions() {
+        read_embedded_function(bytes, executable.swap_save_func_offset)?;
+        read_embedded_function(bytes, executable.swap_load_func_offset)?;
     }
 
-    // Keep the on-disk version word available for diagnostics and reject
-    // unknown values only after the magic has identified the format family.
-    let _format_revision = u32_at(&normalized, 8)?;
+    // The symbol table's entry encoding is not used by Luma's segment-copy
+    // path. Preserve its metadata until the exact symbol ABI is implemented.
+    let _symbol_metadata = (symbol_count, symbol_table_offset, symbol_name_table_offset);
 
     Ok(PluginHeader {
         version,
@@ -286,6 +346,83 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
         symbol_table_offset,
         symbol_name_table_offset,
         built_in_data,
+    })
+}
+
+/// Check title and compatibility flags, then materialize the file-backed image.
+/// This does not map memory, execute ARM payloads, or install game hooks.
+pub fn prepare_plugin(
+    bytes: &[u8],
+    title_id: u32,
+    is_homebrew: bool,
+) -> Result<PreparedPlugin, ParseError> {
+    let header = parse_header(bytes)?;
+    match header.info.compatibility() {
+        0 | 2 => {}
+        1 => return Err(ParseError::EmulatorOnlyPlugin),
+        _ => return Err(ParseError::UnsupportedCompatibility),
+    }
+    if is_homebrew && !header.info.allow_homebrew_load() {
+        return Err(ParseError::HomebrewNotAllowed);
+    }
+
+    let target_range = header.target_title_ids.checked_counted_u32(bytes.len())?;
+    let mut target_title_ids = Vec::with_capacity(header.target_title_ids.size as usize);
+    for chunk in bytes[target_range].chunks_exact(4) {
+        target_title_ids.push(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+    }
+    if !target_title_ids.is_empty() && !target_title_ids.contains(&title_id) {
+        return Err(ParseError::IncompatibleTitle);
+    }
+
+    let executable = &header.executable;
+    let image_size = executable.image_size()?;
+    if image_size > header.info.memory_region_bytes() {
+        return Err(ParseError::PluginTooLarge);
+    }
+
+    let code = executable.code.checked(bytes.len())?;
+    let rodata = executable.rodata.checked(bytes.len())?;
+    let data = executable.data.checked(bytes.len())?;
+    let built_in_data = if header.built_in_data.size == 0 {
+        Vec::new()
+    } else {
+        bytes[header.built_in_data.checked(bytes.len())?].to_vec()
+    };
+
+    let embedded_exe_load_function = if header.info.has_embedded_exe_load_function() {
+        Some(read_embedded_function(bytes, executable.exe_load_func_offset)?)
+    } else {
+        None
+    };
+    let (embedded_swap_save_function, embedded_swap_load_function) =
+        if header.info.has_embedded_swap_functions() {
+            (
+                Some(read_embedded_function(bytes, executable.swap_save_func_offset)?),
+                Some(read_embedded_function(bytes, executable.swap_load_func_offset)?),
+            )
+        } else {
+            (None, None)
+        };
+
+    let requires_external_exe_load_function = embedded_exe_load_function.is_none();
+    Ok(PreparedPlugin {
+        author: file_string(bytes, &header.info.author)?,
+        title: file_string(bytes, &header.info.title)?,
+        summary: file_string(bytes, &header.info.summary)?,
+        description: file_string(bytes, &header.info.description)?,
+        target_title_ids,
+        code: bytes[code].to_vec(),
+        rodata: bytes[rodata].to_vec(),
+        data: bytes[data].to_vec(),
+        bss_size: executable.bss_size,
+        built_in_data,
+        embedded_exe_load_function,
+        embedded_swap_save_function,
+        embedded_swap_load_function,
+        memory_region_bytes: header.info.memory_region_bytes(),
+        requires_external_exe_load_function,
+        header,
     })
 }
 
@@ -301,6 +438,13 @@ mod tests {
         bytes
     }
 
+    fn minimal_v2() -> Vec<u8> {
+        let mut bytes = vec![0u8; HEADER_V2_SIZE];
+        bytes[0..8].copy_from_slice(&MAGIC_V2.to_le_bytes());
+        bytes[8..12].copy_from_slice(&2u32.to_le_bytes());
+        bytes
+    }
+
     #[test]
     fn parses_minimal_v3_header() {
         let parsed = parse_header(&minimal_v3()).unwrap();
@@ -309,24 +453,13 @@ mod tests {
     }
 
     #[test]
-    fn accepts_legacy_v2_header() {
-        let mut bytes = vec![0u8; HEADER_V2_SIZE];
-        bytes[0..8].copy_from_slice(&MAGIC_V2.to_le_bytes());
-        bytes[8..12].copy_from_slice(&2u32.to_le_bytes());
-        bytes[12..14].copy_from_slice(&(HEADER_V2_SIZE as u16).to_le_bytes());
-        assert_eq!(parse_header(&bytes).unwrap().version, FormatVersion::V2);
-    }
-
-    #[test]
-    fn reads_legacy_v2_info_at_its_original_offset() {
-        let mut bytes = vec![0u8; HEADER_V2_SIZE + 3];
-        bytes[0..8].copy_from_slice(&MAGIC_V2.to_le_bytes());
-        bytes[8..12].copy_from_slice(&2u32.to_le_bytes());
-        // In V2 the info block starts immediately after the 12-byte prefix.
+    fn accepts_legacy_v2_header_and_original_info_offset() {
+        let mut bytes = minimal_v2();
         bytes[12..16].copy_from_slice(&3u32.to_le_bytes());
         bytes[16..20].copy_from_slice(&(HEADER_V2_SIZE as u32).to_le_bytes());
-        bytes[HEADER_V2_SIZE..].copy_from_slice(b"abc");
+        bytes.extend_from_slice(b"abc");
         let parsed = parse_header(&bytes).unwrap();
+        assert_eq!(parsed.version, FormatVersion::V2);
         assert_eq!(parsed.info.author, FileRange {
             offset: HEADER_V2_SIZE as u32,
             size: 3,
@@ -344,9 +477,74 @@ mod tests {
     #[test]
     fn rejects_out_of_bounds_plugin_strings() {
         let mut bytes = minimal_v3();
-        // authorLen=8, authorMsg=0x1000
         bytes[INFO_OFFSET..INFO_OFFSET + 4].copy_from_slice(&8u32.to_le_bytes());
         bytes[INFO_OFFSET + 4..INFO_OFFSET + 8].copy_from_slice(&0x1000u32.to_le_bytes());
         assert_eq!(parse_header(&bytes), Err(ParseError::RangeOutOfBounds));
+    }
+
+    #[test]
+    fn empty_target_list_matches_any_title() {
+        let prepared = prepare_plugin(&minimal_v3(), 0x1234_5678, false).unwrap();
+        assert!(prepared.target_title_ids.is_empty());
+    }
+
+    #[test]
+    fn title_restrictions_are_enforced() {
+        let mut bytes = minimal_v3();
+        bytes.extend_from_slice(&0x1234_5678u32.to_le_bytes());
+        bytes[TARGETS_OFFSET..TARGETS_OFFSET + 4].copy_from_slice(&1u32.to_le_bytes());
+        bytes[TARGETS_OFFSET + 4..TARGETS_OFFSET + 8]
+            .copy_from_slice(&(HEADER_V3_SIZE as u32).to_le_bytes());
+        assert!(prepare_plugin(&bytes, 0x1234_5678, false).is_ok());
+        assert_eq!(
+            prepare_plugin(&bytes, 0x8765_4321, false),
+            Err(ParseError::IncompatibleTitle)
+        );
+    }
+
+    #[test]
+    fn rejects_emulator_only_plugins() {
+        let mut bytes = minimal_v3();
+        let offset = INFO_OFFSET + 32;
+        bytes[offset..offset + 4].copy_from_slice(&(1u32 << 4).to_le_bytes());
+        assert_eq!(
+            prepare_plugin(&bytes, 1, false),
+            Err(ParseError::EmulatorOnlyPlugin)
+        );
+    }
+
+    #[test]
+    fn decodes_memory_and_runtime_flags() {
+        let mut bytes = minimal_v3();
+        let flags = (2u32 << 2) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9);
+        let offset = INFO_OFFSET + 32;
+        bytes[offset..offset + 4].copy_from_slice(&flags.to_le_bytes());
+        let info = parse_header(&bytes).unwrap().info;
+        assert_eq!(info.memory_region_bytes(), 10 * 1024 * 1024);
+        assert!(info.events_self_managed());
+        assert!(info.swap_not_needed());
+        assert!(info.use_private_memory());
+        assert!(info.allow_homebrew_load());
+    }
+
+    #[test]
+    fn rejects_plugin_larger_than_declared_memory_region() {
+        let mut bytes = minimal_v3();
+        let code_size = 6 * 1024 * 1024u32;
+        let code_offset = HEADER_V3_SIZE as u32;
+        let code_end = code_offset + code_size;
+        bytes[EXECUTABLE_OFFSET..EXECUTABLE_OFFSET + 4]
+            .copy_from_slice(&code_offset.to_le_bytes());
+        bytes[EXECUTABLE_OFFSET + 4..EXECUTABLE_OFFSET + 8]
+            .copy_from_slice(&code_end.to_le_bytes());
+        bytes[EXECUTABLE_OFFSET + 8..EXECUTABLE_OFFSET + 12]
+            .copy_from_slice(&code_end.to_le_bytes());
+        bytes[EXECUTABLE_OFFSET + 12..EXECUTABLE_OFFSET + 16]
+            .copy_from_slice(&code_size.to_le_bytes());
+        bytes.resize(code_end as usize, 0);
+        assert_eq!(
+            prepare_plugin(&bytes, 1, false),
+            Err(ParseError::PluginTooLarge)
+        );
     }
 }
