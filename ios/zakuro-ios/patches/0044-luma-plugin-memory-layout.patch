@@ -194,7 +194,7 @@ new file mode 100644
 +
 +    // Copy the staged executable first, then clear the heap/event reserve.
 +    if !memory.write_physical(aligned_address, staging_image)
-+        || !memory.zero_physical(aligned_address + executable_size, heap_size)
++        || (heap_size != 0 && !memory.zero_physical(aligned_address + executable_size, heap_size))
 +    {
 +        memory.phys.free(block);
 +        memory.phys.free(trampoline_block);
