@@ -20,6 +20,8 @@ const BUILTIN_DATA_OFFSET: usize = 0x94;
 const EMBEDDED_FUNCTION_WORDS: usize = 32;
 const EMBEDDED_FUNCTION_SIZE: usize = EMBEDDED_FUNCTION_WORDS * 4;
 const ARM_NOP: u32 = 0xE320_F000;
+const LUMA_PLUGIN_HEADER_SIZE: u32 = 0x100;
+const LUMA_PLUGIN_PAGE_RESERVE: u32 = 0x1000;
 const MEMORY_REGION_BYTES: [u32; 4] = [
     5 * 1024 * 1024,
     2 * 1024 * 1024,
@@ -110,6 +112,16 @@ impl Executable {
 
     pub fn image_size(&self) -> Result<u32, ParseError> {
         self.file_size()?.checked_add(self.bss_size).ok_or(ParseError::RangeOverflow)
+    }
+
+    /// Luma3DS's page-rounded executable allocation, including its 0x100-byte
+    /// PluginHeader and one 0x1000-byte guard/reserve page.
+    pub fn required_memory_bytes(&self) -> Result<u32, ParseError> {
+        LUMA_PLUGIN_HEADER_SIZE
+            .checked_add(self.image_size()?)
+            .and_then(|n| n.checked_add(LUMA_PLUGIN_PAGE_RESERVE))
+            .map(|n| n & !0xFFF)
+            .ok_or(ParseError::RangeOverflow)
     }
 }
 
@@ -376,8 +388,8 @@ pub fn prepare_plugin(
     }
 
     let executable = &header.executable;
-    let image_size = executable.image_size()?;
-    if image_size > header.info.memory_region_bytes() {
+    let required_memory = executable.required_memory_bytes()?;
+    if required_memory > header.info.memory_region_bytes() {
         return Err(ParseError::PluginTooLarge);
     }
 
@@ -506,11 +518,19 @@ mod tests {
     fn rejects_console_only_plugins() {
         let mut bytes = minimal_v3();
         let offset = INFO_OFFSET + 32;
-        bytes[offset..offset + 4].copy_from_slice(&(1u32 << 4).to_le_bytes());
+        bytes[offset..offset + 4].copy_from_slice(&0u32.to_le_bytes());
         assert_eq!(
             prepare_plugin(&bytes, 1, false),
             Err(ParseError::ConsoleOnlyPlugin)
         );
+    }
+
+    #[test]
+    fn emulator_only_plugins_are_accepted() {
+        let mut bytes = minimal_v3();
+        let offset = INFO_OFFSET + 32;
+        bytes[offset..offset + 4].copy_from_slice(&(1u32 << 4).to_le_bytes());
+        assert!(prepare_plugin(&bytes, 1, false).is_ok());
     }
 
     #[test]
