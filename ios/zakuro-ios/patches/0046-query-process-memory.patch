@@ -6,14 +6,15 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
          0x32 => send_sync_request(system),
 +        0x33 => open_process(system),
          0x35 => get_process_id(system),
-@@ -100,4 +101,6 @@
+@@ -100,4 +101,7 @@
          0x54..=0x56 => {
              system.cpu.regs[0] = 0;
          }
 +        0x7D => query_process_memory(system),
++        0x80 => custom_backdoor(system),
 +        0xA0 => map_process_memory_ex(system),
          _ => {
-@@ -258,4 +261,134 @@
+@@ -258,4 +261,227 @@
  }
  
 +/// svcQueryProcessMemory: r0 = MemoryInfo*, r1 = PageInfo*, r2 = process handle, r3 = address.
@@ -84,30 +85,35 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +    matches!(system.kernel.objects.get(object), Some(KObject::Process))
 +}
 +
++/// Accept either a real process handle or Luma's current-process pseudo-handle.
++fn is_current_or_process_handle(system: &mut System, handle: u32) -> bool {
++    handle == CURRENT_PROCESS || is_process_handle(system, handle)
++}
++
 +/// Luma3DS svcMapProcessMemoryEx:
 +/// r0 = destination process, r1 = destination VA,
 +/// r2 = source process, r3 = source VA, r4 = size, r5 = flags.
 +///
-+/// Zakuro currently has one process address space. The zero-flag operation
-+/// therefore aliases the source physical pages at the requested destination.
-+/// Private mapping flags are rejected until their distinct semantics exist.
++/// The emulator has one process address space. The Luma current-process
++/// pseudo-handle and real handles for that process are both accepted.
++/// MAPEXFLAGS_PRIVATE (bit 0) selects PRIVATE; otherwise the mapping is SHARED.
 +fn map_process_memory_ex(system: &mut System) {
 +    let destination_process = system.cpu.regs[0];
 +    let destination = system.cpu.regs[1];
 +    let source_process = system.cpu.regs[2];
 +    let source = system.cpu.regs[3];
-+    let size = system.cpu.regs[4];
++    let size = system.cpu.regs[4] & !0xFFF;
 +    let flags = system.cpu.regs[5];
 +
-+    if !is_process_handle(system, destination_process) {
++    if !is_current_or_process_handle(system, destination_process) {
 +        system.cpu.regs[0] = invalid_handle(system, destination_process, "svcMapProcessMemoryEx");
 +        return;
 +    }
-+    if !is_process_handle(system, source_process) {
++    if !is_current_or_process_handle(system, source_process) {
 +        system.cpu.regs[0] = invalid_handle(system, source_process, "svcMapProcessMemoryEx");
 +        return;
 +    }
-+    if flags != 0 {
++    if flags & !1 != 0 {
 +        log::warn!("svcMapProcessMemoryEx: unsupported flags 0x{flags:X}");
 +        system.cpu.regs[0] = errors::UNIMPLEMENTED.0;
 +        return;
@@ -116,7 +122,6 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +        || size > 0x1000_0000
 +        || destination & 0xFFF != 0
 +        || source & 0xFFF != 0
-+        || size & 0xFFF != 0
 +    {
 +        system.cpu.regs[0] = errors::MISALIGNED_SIZE.0;
 +        return;
@@ -136,15 +141,104 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +        return;
 +    }
 +
-+    if system.memory.mirror(destination, source, size) {
-+        log::debug!(
-+            "svcMapProcessMemoryEx: 0x{source:08X} -> 0x{destination:08X} (0x{size:X})"
++    let state = if flags & 1 != 0 { MemoryState::Private } else { MemoryState::Shared };
++    let mut mapped = 0;
++    while mapped < size {
++        let source_at = source + mapped;
++        let Some(mapping) = system.memory.mapping_at(source_at).copied() else {
++            system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++            return;
++        };
++        let offset = source_at - mapping.base;
++        let chunk = (mapping.size - offset).min(size - mapped);
++        if chunk == 0 {
++            system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++            return;
++        }
++        system.memory.map(
++            destination + mapped,
++            mapping.paddr + offset,
++            chunk,
++            mapping.permission | Permission::RW,
++            state,
 +        );
-+        system.cpu.regs[0] = 0;
-+    } else {
++        mapped += chunk;
++    }
++
++    log::debug!(
++        "svcMapProcessMemoryEx: 0x{source:08X} -> 0x{destination:08X} (0x{size:X}, flags=0x{flags:X})"
++    );
++    system.cpu.regs[0] = 0;
++}
++/// Luma3DS svcCustomBackdoor (0x80): run the supplied callback with
++/// the three arguments from r1-r3, using an isolated supervisor CPU and stack.
++fn custom_backdoor(system: &mut System) {
++    let entry = system.cpu.regs[0];
++    let args = [system.cpu.regs[1], system.cpu.regs[2], system.cpu.regs[3], 0];
++    let mut preserved_regs = [0; 8];
++    preserved_regs.copy_from_slice(&system.cpu.regs[5..13]);
++    let code_address = entry & !1;
++
++    let Some(mapping) = system.memory.mapping_at(code_address).copied() else {
++        log::warn!("svcCustomBackdoor: callback 0x{entry:08X} is unmapped");
 +        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    };
++    if !mapping.permission.contains(Permission::EXECUTE) {
++        log::warn!("svcCustomBackdoor: callback 0x{entry:08X} is not executable");
++        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    }
++
++    const STACK_SIZE: u32 = 0x4000;
++    let Some(stack_base) = crate::plugin_memory::find_free_guest_region(&system.memory, STACK_SIZE) else {
++        system.cpu.regs[0] = errors::OUT_OF_MEMORY.0;
++        return;
++    };
++    let Some(stack) = system.memory.phys.allocate(crate::memory::MemoryRegion::Base, STACK_SIZE) else {
++        system.cpu.regs[0] = errors::OUT_OF_MEMORY.0;
++        return;
++    };
++    if !system.memory.zero_physical(stack.addr, stack.size) {
++        system.memory.phys.free(stack);
++        system.cpu.regs[0] = errors::OUT_OF_MEMORY.0;
++        return;
++    }
++
++    system.memory.map(
++        stack_base,
++        stack.addr,
++        STACK_SIZE,
++        Permission::RW,
++        MemoryState::Private,
++    );
++    let result = crate::plugin_exec::run_supervisor_callback(
++        &mut system.memory,
++        entry,
++        stack_base + STACK_SIZE,
++        args,
++        preserved_regs,
++        500_000,
++    );
++    system.memory.unmap(stack_base, STACK_SIZE);
++    system.memory.phys.free(stack);
++
++    match result {
++        Ok(result) => {
++            log::debug!(
++                "svcCustomBackdoor: callback 0x{entry:08X} returned 0x{:08X} ({} instructions)",
++                result.r0,
++                result.instructions
++            );
++            system.cpu.regs[0] = result.r0;
++        }
++        Err(error) => {
++            log::warn!("svcCustomBackdoor: callback 0x{entry:08X} failed: {error:?}");
++            system.cpu.regs[0] = errors::UNIMPLEMENTED.0;
++        }
 +    }
 +}
++
 +
  /// svcCreateMemoryBlock, r0 = other permission, r1 = addr, r2 = size, r3 = own permission, handle comes back in r1
  fn create_memory_block(system: &mut System) {
