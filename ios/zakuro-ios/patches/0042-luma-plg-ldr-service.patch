@@ -246,11 +246,14 @@ new file mode 100644
 +            && header.translate_params() == 8
 +            && ensure_buffer(buffer.get(&mut system.memory, 2), buffer.get(&mut system.memory, 1)) =>
 +        {
-+            let states_descriptor = buffer.get(&mut system.memory, 2);
++            let item_count = buffer.get(&mut system.memory, 1);
 +            let states_pointer = buffer.get(&mut system.memory, 3);
++            // Luma always returns a mapped RW buffer descriptor, even when
++            // the caller supplied a descriptor with a different permission.
++            let output_descriptor = (item_count << 4) | 0xC;
 +            buffer.set(&mut system.memory, 0, Header::new(5, 1, 2).0);
 +            buffer.set(&mut system.memory, 1, 0);
-+            buffer.set(&mut system.memory, 2, states_descriptor);
++            buffer.set(&mut system.memory, 2, output_descriptor);
 +            buffer.set(&mut system.memory, 3, states_pointer);
 +        }
 +        // DisplayMessage and DisplayErrMessage are accepted without a UI.
