@@ -125,7 +125,7 @@ new file mode 100644
 +        return Err(PluginMemoryError::InvalidImageSize);
 +    }
 +    if block_size & (PLUGIN_BLOCK_ALIGNMENT - 1) != 0
-+        || block_size <= executable_size
++        || block_size < executable_size
 +    {
 +        return Err(PluginMemoryError::InvalidBlockSize);
 +    }
@@ -179,7 +179,7 @@ new file mode 100644
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::TrampolineAddressOccupied);
 +    };
-+    let Some(trampoline_block) = memory.phys.allocate(region, PAGE_SIZE) else {
++    let Some(trampoline_block) = memory.phys.allocate(MemoryRegion::Base, PAGE_SIZE) else {
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::TrampolineAllocationFailed);
 +    };
