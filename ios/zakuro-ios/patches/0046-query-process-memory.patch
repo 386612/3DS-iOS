@@ -6,12 +6,16 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
          0x32 => send_sync_request(system),
 +        0x33 => open_process(system),
          0x35 => get_process_id(system),
-@@ -100,4 +101,7 @@
+@@ -100,4 +101,11 @@
          0x54..=0x56 => {
              system.cpu.regs[0] = 0;
          }
 +        0x7D => query_process_memory(system),
 +        0x80 => custom_backdoor(system),
++        // Luma cache maintenance has no separate guest cache in this interpreter.
++        0x92 | 0x94 => {
++            system.cpu.regs[0] = 0;
++        }
 +        0xA0 => map_process_memory_ex(system),
          _ => {
 @@ -258,4 +261,223 @@
