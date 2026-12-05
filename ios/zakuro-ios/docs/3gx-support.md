@@ -23,6 +23,14 @@ executable plugin loader.
 The public Rust API is in `ios/zakuro-ios/src/plugin.rs`:
 `parse_header` and `prepare_plugin`.
 
+An initial `plg:ldr` HLE patch is also present in
+`ios/zakuro-ios/patches/0042-luma-plg-ldr-service.patch`. It routes the service
+and implements loader state/version queries, load-parameter buffers, plugin
+path output, menu-block state, a real kernel AddressArbiter handle, and storage
+of the guest swap/executable-load callback addresses and argument blocks.
+The patch is applied to the pinned Zakuro checkout by the existing build
+script; no workflow was added.
+
 ## Important format behavior
 
 Luma3DS does not apply a generic ELF relocation table while loading a 3GX.
