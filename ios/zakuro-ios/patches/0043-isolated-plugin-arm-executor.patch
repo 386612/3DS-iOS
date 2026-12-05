@@ -1,0 +1,118 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1,6 +1,7 @@
+ //! the emulated console, cpu, HLE kernel and services, GPU, and the loop driving them all
++pub mod plugin_exec;
+ 
+ pub mod camera;
+ pub mod cheats;
+ pub mod enhancements;
+diff --git a/crates/zakuro-core/src/plugin_exec.rs b/crates/zakuro-core/src/plugin_exec.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/zakuro-core/src/plugin_exec.rs
+@@ -0,0 +1,112 @@
+//! Bounded, isolated ARM execution for guest-side plugin loader routines.
+//!
+//! This deliberately runs a fresh CPU instance against the system's guest
+//! memory. It does not borrow or modify the game's CPU registers, scheduler,
+//! thread table, kernel handles, or AOT library. SVCs are rejected until a
+//! plugin-specific syscall bridge is implemented.
+
+use zakuro_cpu::{Cpu, Exit};
+
+use crate::memory::Memory;
+
+/// Address used as LR by the host-side trampoline. Reaching it means BX LR
+/// returned from the guest routine; it is never fetched as an instruction.
+const RETURN_SENTINEL: u32 = 0xFFFF_FFFC;
+
+/// Why an isolated guest routine did not return normally.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginExecError {
+    InvalidEntry,
+    InvalidStack,
+    InstructionBudgetExhausted,
+    GuestSvc(u32),
+    UndefinedInstruction { pc: u32, opcode: u32 },
+    Breakpoint { pc: u32, imm: u32 },
+    GuestHalted,
+    UnexpectedTimeout,
+}
+
+/// Result of a bounded guest routine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PluginExecResult {
+    pub r0: u32,
+    pub r1: u32,
+    pub instructions: u32,
+}
+
+/// Run an ARM/Thumb guest routine without changing the active game CPU.
+///
+/// The routine shares guest memory with the game because loader callbacks
+/// must transform the staged plugin image in place. CPU registers, VFP state,
+/// CP15 state, cycle counter and exclusive monitor are private to this call.
+/// The routine must return through LR. SVCs fail closed; they are not
+/// dispatched into the game's kernel.
+///
+/// args are passed in r0-r3. instruction_budget is a hard instruction
+/// ceiling, not a wall-clock timeout.
+pub fn run_arm_routine(
+    memory: &mut Memory,
+    entry: u32,
+    stack_top: u32,
+    args: [u32; 4],
+    instruction_budget: u32,
+) -> Result<PluginExecResult, PluginExecError> {
+    if entry == 0 || entry == RETURN_SENTINEL {
+        return Err(PluginExecError::InvalidEntry);
+    }
+    if stack_top < 4 || stack_top == RETURN_SENTINEL {
+        return Err(PluginExecError::InvalidStack);
+    }
+    if instruction_budget == 0 {
+        return Err(PluginExecError::InstructionBudgetExhausted);
+    }
+
+    let mut cpu = Cpu::new();
+    cpu.reset_to(entry, stack_top);
+    cpu.regs[0..4].copy_from_slice(&args);
+    cpu.regs[14] = RETURN_SENTINEL;
+
+    for executed in 0..instruction_budget {
+        if cpu.regs[15] == RETURN_SENTINEL {
+            return Ok(PluginExecResult {
+                r0: cpu.regs[0],
+                r1: cpu.regs[1],
+                instructions: executed,
+            });
+        }
+
+        match cpu.step(memory) {
+            None => {}
+            Some(Exit::Supervisor(number)) => {
+                return Err(PluginExecError::GuestSvc(number));
+            }
+            Some(Exit::Undefined { pc, opcode }) => {
+                return Err(PluginExecError::UndefinedInstruction { pc, opcode });
+            }
+            Some(Exit::Breakpoint { pc, imm }) => {
+                return Err(PluginExecError::Breakpoint { pc, imm });
+            }
+            Some(Exit::Halted) => return Err(PluginExecError::GuestHalted),
+            Some(Exit::Timeout) => return Err(PluginExecError::UnexpectedTimeout),
+        }
+    }
+
+    if cpu.regs[15] == RETURN_SENTINEL {
+        Ok(PluginExecResult {
+            r0: cpu.regs[0],
+            r1: cpu.regs[1],
+            instructions: instruction_budget,
+        })
+    } else {
+        Err(PluginExecError::InstructionBudgetExhausted)
+    }
+}
