@@ -44,7 +44,7 @@ functional/parity reference and is not compiled here.
   `tools/winbuild/darwin-stubs`, the GamePack shim and headers), Deploy/Library can
   compile a user's ROM into a real arm64 iOS GamePack on this PC (3dsrecomp →
   clang `-target arm64-apple-ios16.0` → ld64.lld), then record/export a `.32a`.
-  No Apple SDK, macOS or Windows is used. The staged LLVM pin is the exact official 23.1.6 release; the actual version is
+  No Apple SDK, macOS or Windows is used. The staged LLVM pin is the exact official 23.1.7 release; the actual version is
   written to the payload's `PINS-local-aot.json` (no version is misreported).
 - **Update-aware matrix AOT (0.5.3)**: a game whose runtime loads `update.cia` must be
   compiled from that update, not the base ROM. The headless matrix path
@@ -122,7 +122,7 @@ The release payload additionally needs:
 - the macOS-built shell template (from the local macOS VM);
 - the Rust `3ds2apple-pack` and `devpush` Linux builds;
 - the official plumesign-linux binary (downloaded and pinned, never committed);
-- for `--local-aot`: the exact official LLVM 23.1.6 Linux toolchain (`clang`,
+- for `--local-aot`: the exact official LLVM 23.1.7 Linux toolchain (`clang`,
   `llvm-ar`, `ld64.lld`, `lib/clang/23/include`) and a Linux `3dsrecomp` release
   build (clone `third_party/3dsrecomp` at the pinned revision and
   `cargo build --release`).
@@ -136,7 +136,7 @@ The release payload additionally needs:
       --pack-bin  builder/target/release/3ds2apple-pack \
       --devpush-bin tools/devpush/target/release/devpush \
       --plumesign launcher/linux/vendor/plumesign-linux-x86_64 \
-      --llvm-dir third_party/llvm-23.1.6-linux/bin \
+      --llvm-dir third_party/llvm-23.1.7-linux/bin \
       --recompiler-bin third_party/3dsrecomp/target/release/3dsrecomp
 
 With `--payload` the script **rebuilds** `3ds2apple-pack`
@@ -207,12 +207,12 @@ The launcher provides no ROM, key, IPA or game asset and never uploads anything.
 5. After 7 days (free Apple ID), press Refresh signing; the app is overwrite-installed
    and existing Documents/saves stay intact.
 
-## Payload state (0.3.0)
+## Payload state
 
-The published 0.3.0 payload carries the exact official LLVM **23.1.6** toolchain
+The current payload carries the exact official LLVM **23.1.7** toolchain
 and the Linux `Bin/3dsrecomp`. `PINS-local-aot.json` records the actual staged
 versions and the recompiler SHA-256, and `scripts/release/verify-release.sh`
-pins LLVM 23.1.6 and cross-checks that digest against the shipped
+pins LLVM 23.1.7 and cross-checks that digest against the shipped
 `Bin/3dsrecomp`.
 
 Remaining follow-ups are not release blockers: AppImage/desktop-entry packaging

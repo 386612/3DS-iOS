@@ -31,7 +31,7 @@ a red destructive **Remove**; the advanced AOT build settings moved from Deploy 
 Settings. The user-facing package is a ZIP
 with exactly one self-contained exe (the 0.1.5 package: 157,455,106 B, SHA-256
 `e37a924e…b2e16`; the 0.1.4 package was 157,292,331 B; the package
-embeds the LLVM 23.1.6 Windows toolchain, which dominates its size).
+embeds the LLVM 23.1.7 Windows toolchain, which dominates its size).
 Synthetic (non-game) UI captures are in `docs/ui/v4-*.png` (rendered by the
 developer-only `--ui-smoke` mode); they still show the earlier two-button export flow,
 so the one-dialog Export/Import flow and the Settings build options need a screenshot
@@ -573,7 +573,7 @@ unlocked during install/push; the user's own legally acquired decrypted ROMs.
 Developer: .NET 10 SDK (NuGet once); optional Rust for 3ds2apple-pack /
 devpush; PowerShell 5.1+ for the packaging scripts.
 
-Real AOT builds run locally: 3dsrecomp + the official LLVM 23.1.6 toolchain and
+Real AOT builds run locally: 3dsrecomp + the official LLVM 23.1.7 toolchain and
 the hand-written Darwin stubs in tools/winbuild (see tools/winbuild/README.md). No Mac,
 no Xcode and no Build Agent are required; the old remote macOS Build Agent stack
 was deleted on 2026-11-16.
@@ -603,7 +603,7 @@ errors), **125/125 tests passed** (3 consecutive runs). The final single-file pa
 `3ds2apple-launcher.exe` (156,653,598 B, SHA-256
 `42568da15a6de4856b32e8e363c9410240de6f67abd023435c1e1f5360d74207`). It embeds the
 0.2.2/build-10 shell template (incl. MoltenVK framework), pinned official Impactor
-v2.7.3/plumesign, the Bin tool CLIs, 3dsrecomp.exe and the official LLVM 23.1.6 payload
+v2.7.3/plumesign, the Bin tool CLIs, 3dsrecomp.exe and the official LLVM 23.1.7 payload
 (326 embedded files, staged explicitly with `THREEDS2APPLE_LLVM_DIR`). Its clean-folder `--self-test` PASSes on the Linux/WSL host
 (first-run extraction exercised with an isolated HOME) and on real Windows 11 (all checks
 PASS, no warnings, shell template v0.2.2). Real Windows window captures in English and
