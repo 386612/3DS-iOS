@@ -175,7 +175,7 @@ mod cheats;
 mod dlc;
 mod gamepack;
 mod perf;
-mod plugin;
+pub mod plugin;
 mod presenter;
 mod savestate;
 mod settings;
