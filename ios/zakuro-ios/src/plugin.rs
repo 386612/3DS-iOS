@@ -787,6 +787,22 @@ mod tests {
     }
 
     #[test]
+    fn executable_allocation_rounds_up_at_page_boundaries() {
+        let executable = |code_size| Executable {
+            code: FileRange { offset: 0, size: code_size },
+            rodata: FileRange { offset: 0, size: 0 },
+            data: FileRange { offset: 0, size: 0 },
+            bss_size: 0,
+            exe_load_func_offset: 0,
+            swap_save_func_offset: 0,
+            swap_load_func_offset: 0,
+        };
+        assert_eq!(executable(0).required_memory_bytes().unwrap(), 0x2000);
+        assert_eq!(executable(0xF00).required_memory_bytes().unwrap(), 0x2000);
+        assert_eq!(executable(0xF01).required_memory_bytes().unwrap(), 0x3000);
+    }
+
+    #[test]
     fn parses_minimal_v3_header() {
         let parsed = parse_header(&minimal_v3()).unwrap();
         assert_eq!(parsed.version, FormatVersion::V3);
