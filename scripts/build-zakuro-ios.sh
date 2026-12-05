@@ -81,6 +81,30 @@ fi
 source "$ROOT/scripts/lib/zakuro-patches.sh"
 ZAKURO_STRICT_PATCHES=1 apply_zakuro_patches "$ZAKURO_DIR"
 
+# Apply the per-instruction hook observer after the patch stack. The pinned
+# upstream file is shifted by earlier local patches, so use the exact method
+# signature rather than a brittle unified-diff line number.
+python3 - "$ZAKURO_DIR/crates/zakuro-core/src/lib.rs" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+source = path.read_text()
+needle = "    pub fn step(&mut self, deadline: Option<u64>) -> StepOutcome {\n"
+observer = (
+    "        let pc = self.cpu.regs[15];\n"
+    "        services::plg_ldr::note_guest_pc(self, pc);\n"
+)
+if "services::plg_ldr::note_guest_pc(self, pc);" in source:
+    print("[3gx] System::step hook observer already present")
+elif needle not in source:
+    raise SystemExit("[3gx] could not locate System::step for AOT hook observer")
+else:
+    source = source.replace(needle, needle + observer, 1)
+    path.write_text(source)
+    print("[3gx] inserted System::step AOT hook observer")
+PY
+
 # Pin the host's recomp-abi (and the build-only recomp3ds crate when the lock
 # has it) to the same 3dsrecomp revision the generated C comes from. A lock left
 # on another revision still runs, because recomp-abi accepts every interface

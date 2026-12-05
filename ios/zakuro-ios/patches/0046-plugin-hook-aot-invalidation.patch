@@ -1,7 +1,0 @@
-diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
---- a/crates/zakuro-core/src/lib.rs
-+++ b/crates/zakuro-core/src/lib.rs
-@@ -423,1 +423,3 @@
-         if self.exited {
-+            let pc = self.cpu.regs[15];
-+            services::plg_ldr::note_guest_pc(self, pc);
