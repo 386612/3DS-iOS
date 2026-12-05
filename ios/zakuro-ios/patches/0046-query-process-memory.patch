@@ -1,16 +1,13 @@
 diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
 --- a/crates/zakuro-core/src/kernel/svc.rs
 +++ b/crates/zakuro-core/src/kernel/svc.rs
-@@ -69,6 +69,7 @@ pub fn dispatch(system: &mut System, number: u32) {
+@@ -100,4 +100,5 @@
          0x54..=0x56 => {
              system.cpu.regs[0] = 0;
          }
 +        0x7D => query_process_memory(system),
          _ => {
-             log::warn!(
-                 "unimplemented svc 0x{number:02X} at 0x{:08X}",
-@@ -196,6 +197,45 @@ fn query_memory(system: &mut System) {
-     system.cpu.regs[5] = 0;
+@@ -258,3 +259,55 @@
  }
  
 +/// svcQueryProcessMemory:
