@@ -1296,3 +1296,8 @@
 "Applies while paused" = "Applies while paused";
 "(unnamed)" = "(unnamed)";
 "The game pack failed to load. Quit and reopen the app, then try again." = "The game pack failed to load. Quit and reopen the app, then try again.";
+
+"Show CPU usage" = "Show CPU usage";
+"Show the app’s CPU usage as a percentage of total device CPU capacity." = "Show the app’s CPU usage as a percentage of total device CPU capacity.";
+"Show GPU workload estimate" = "Show GPU workload estimate";
+"Estimate the emulated GPU command workload against a 60 fps frame budget. This is not physical Metal GPU utilization." = "Estimate the emulated GPU command workload against a 60 fps frame budget. This is not physical Metal GPU utilization.";
