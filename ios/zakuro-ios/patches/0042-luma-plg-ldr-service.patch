@@ -22,7 +22,7 @@ diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/plg_ldr.rs
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,346 @@
 +//! HLE for the Luma3DS plugin-loader IPC contract.
 +//!
 +//! This implements the guest-visible control and registration commands. UI
@@ -43,6 +43,7 @@ new file mode 100644
 +#[derive(serde::Serialize, serde::Deserialize)]
 +pub struct PlgLdrState {
 +    enabled: bool,
++    use_user_load_parameters: bool,
 +    path: String,
 +    no_flash: bool,
 +    persistent: bool,
@@ -68,6 +69,7 @@ new file mode 100644
 +    fn default() -> Self {
 +        Self {
 +            enabled: true,
++            use_user_load_parameters: false,
 +            path: String::new(),
 +            no_flash: false,
 +            persistent: false,
@@ -227,6 +229,7 @@ new file mode 100644
 +            let path = read_guest_string(system, path_address, MAX_PATH_BYTES);
 +            let config = read_guest_words::<CONFIG_WORDS>(system, config_address);
 +            let state = &mut system.services.plg_ldr;
++            state.use_user_load_parameters = true;
 +            state.no_flash = flags & 0xFF != 0;
 +            state.memory_strategy = ((flags >> 8) & 0xFF) as u8;
 +            state.persistent = flags & (1 << 16) != 0;
@@ -348,7 +351,19 @@ new file mode 100644
 +            state.exe_load_args = args;
 +            buffer.reply(&mut system.memory, command, &[]);
 +        }
-+        _ => {
++        // Clear user load parameters (official Luma command 14).
++        14 if header.normal_params() == 0 && header.translate_params() == 0 => {
++            let state = &mut system.services.plg_ldr;
++            state.use_user_load_parameters = false;
++            state.path.clear();
++            state.no_flash = false;
++            state.persistent = false;
++            state.memory_strategy = 0;
++            state.low_title_id = 0;
++            state.config = [0; CONFIG_WORDS];
++            buffer.reply(&mut system.memory, command, &[]);
++        }
+++        _ => {
 +            reply_error(system, buffer, command, zakuro_common::result::errors::UNIMPLEMENTED.0);
 +        }
 +    }
