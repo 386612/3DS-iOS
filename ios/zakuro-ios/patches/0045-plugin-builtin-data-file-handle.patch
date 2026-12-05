@@ -1,20 +1,7 @@
 diff --git a/crates/zakuro-core/src/services/fs.rs b/crates/zakuro-core/src/services/fs.rs
 --- a/crates/zakuro-core/src/services/fs.rs
 +++ b/crates/zakuro-core/src/services/fs.rs
-@@ -965,14 +965,32 @@
- /// makes the session object a file or dir is reached thru
- fn make_session(system: &mut System, service: &str, id: u32) -> u32 {
-     let object = system
-         .kernel
-         .objects
-         .insert(KObject::ClientSession(ClientSession {
-             service: service.into(),
-             subhandle: id,
-         }));
-     system
-         .kernel
-         .handles
-         .create(&mut system.kernel.objects, object, service)
+@@ -978,2 +978,20 @@
  }
 +
 +/// Give a guest plugin a read-only FSFile handle backed by in-memory bytes.
@@ -34,3 +21,5 @@ diff --git a/crates/zakuro-core/src/services/fs.rs b/crates/zakuro-core/src/serv
 +    system.services.fs.files.remove(&file_id);
 +    system.kernel.handles.close(&mut system.kernel.objects, handle);
 +}
+
+ 
