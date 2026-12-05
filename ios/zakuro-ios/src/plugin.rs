@@ -172,8 +172,8 @@ pub struct PreparedPlugin {
     pub embedded_swap_save_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
     pub embedded_swap_load_function: Option<[u32; EMBEDDED_FUNCTION_WORDS]>,
     pub memory_region_bytes: u32,
-    /// Raw Luma memory-region selector (0..=3); the core allocator must map
-    /// this through the emulator's verified region policy, not guess from size.
+    /// Raw Luma memory-region-size selector (0..=3). This is not itself a
+    /// PhysicalMemory::MemoryRegion value; keep the format selector distinct.
     pub memory_region_index: usize,
     pub requires_external_exe_load_function: bool,
 }
@@ -197,8 +197,7 @@ pub struct PluginStagingImage {
     pub data: Range<usize>,
     pub bss: Range<usize>,
     pub required_memory_bytes: u32,
-    /// Original 2-bit Luma selector, preserved until the core allocation policy
-    /// has an explicit mapping for all four values.
+    /// Original 2-bit Luma memory-size selector, not a physical allocator region.
     pub memory_region_index: usize,
     pub plugin_header_address: u32,
     pub executable_address: u32,
