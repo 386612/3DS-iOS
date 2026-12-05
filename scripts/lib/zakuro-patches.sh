@@ -114,6 +114,14 @@ apply_zakuro_patches() {
     else
       ZAKURO_PATCHES_FAILED+=("$name")
       if [[ "${ZAKURO_STRICT_PATCHES:-0}" == "1" ]]; then
+        printf '[patches] Zakuro HEAD: ' >&2
+        git -C "$zakuro_dir" rev-parse HEAD >&2 || true
+        printf '[patches] lib.rs first lines:\n' >&2
+        sed -n '1,12p' "$zakuro_dir/crates/zakuro-core/src/lib.rs" | cat -vet >&2
+        printf '[patches] fs.rs add_file lines:\n' >&2
+        grep -n -B2 -A5 'add_file' "$zakuro_dir/crates/zakuro-core/src/services/fs.rs" | head -12 | cat -vet >&2
+        printf '[patches] System::step locations:\n' >&2
+        grep -n -A8 'pub fn step(&mut self, deadline' "$zakuro_dir/crates/zakuro-core/src/lib.rs" | cat -vet >&2
         printf '[patches] apply diagnostics for %s:\n' "$name" >&2
         git -C "$zakuro_dir" apply --check --verbose "$patch" || true
       fi
