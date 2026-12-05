@@ -31,7 +31,7 @@ pub struct FileRange {
 }
 
 impl FileRange {
-    fn checked(self, file_len: usize) -> Result<Range<usize>, ParseError> {
+    fn checked(&self, file_len: usize) -> Result<Range<usize>, ParseError> {
         let start = self.offset as usize;
         let end = start
             .checked_add(self.size as usize)
@@ -138,12 +138,15 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
         _ => return Err(ParseError::BadMagic),
     };
 
-    let declared_header_size = u16_at(bytes, 12)?;
-    let minimum_header_size = match version {
-        FormatVersion::V2 => HEADER_V2_SIZE,
-        FormatVersion::V3 => HEADER_V2_SIZE,
+    // V2 predates the headerSize/reserved words. Its metadata begins at
+    // 0x0c, while V3 inserts those four bytes and begins metadata at 0x10.
+    // Normalize V2 into the V3 in-memory layout so all subsequent offsets
+    // are shared without misreading the first four bytes of its info block.
+    let declared_header_size = match version {
+        FormatVersion::V2 => HEADER_V2_SIZE as u16,
+        FormatVersion::V3 => u16_at(bytes, 12)?,
     };
-    if (declared_header_size as usize) < minimum_header_size
+    if (declared_header_size as usize) < HEADER_V2_SIZE
         || (declared_header_size as usize) > bytes.len()
     {
         return Err(ParseError::InvalidHeaderSize);
@@ -152,8 +155,18 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
     // V2 ends at 0x94. Fields introduced after that point are zero-filled,
     // matching Luma3DS's backwards-compatible header reader.
     let mut normalized = [0u8; HEADER_V3_SIZE];
-    let copy_len = (declared_header_size as usize).min(HEADER_V3_SIZE);
-    normalized[..copy_len].copy_from_slice(&bytes[..copy_len]);
+    match version {
+        FormatVersion::V2 => {
+            normalized[..12].copy_from_slice(&bytes[..12]);
+            normalized[12..14].copy_from_slice(&declared_header_size.to_le_bytes());
+            normalized[16..HEADER_V3_SIZE.min(HEADER_V2_SIZE + 4)]
+                .copy_from_slice(&bytes[12..HEADER_V2_SIZE]);
+        }
+        FormatVersion::V3 => {
+            let copy_len = (declared_header_size as usize).min(HEADER_V3_SIZE);
+            normalized[..copy_len].copy_from_slice(&bytes[..copy_len]);
+        }
+    }
 
     let info = PluginInfo {
         author: read_range_pair(&normalized, INFO_OFFSET)?,
@@ -210,7 +223,7 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
     // Validate all ranges before any caller can slice or copy file data.
     for range in [&info.author, &info.title, &info.summary, &info.description] {
         if range.size != 0 {
-            range.clone().checked(bytes.len())?;
+            range.checked(bytes.len())?;
         }
     }
     if target_title_ids.size != 0 {
@@ -240,7 +253,7 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
         }
     }
     if built_in_data.size != 0 {
-        built_in_data.clone().checked(bytes.len())?;
+        built_in_data.checked(bytes.len())?;
     }
 
     // Luma reads each enabled embedded routine as 32 ARM instructions.
