@@ -24,7 +24,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Sources
-      # Localized text: Resources/en.lproj and Resources/zh-Hans.lproj each hold
+      # Localized text: Resources/en.lproj, Resources/zh-Hans.lproj and Resources/ja.lproj each hold
       # a Localizable.strings table. XcodeGen groups the two into one localized
       # resource and adds both languages to the project's known regions.
       - path: Resources
