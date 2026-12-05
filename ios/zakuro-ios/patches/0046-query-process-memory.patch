@@ -1,0 +1,71 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -69,6 +69,7 @@ pub fn dispatch(system: &mut System, number: u32) {
+         0x54..=0x56 => {
+             system.cpu.regs[0] = 0;
+         }
++        0x7D => query_process_memory(system),
+         _ => {
+             log::warn!(
+                 "unimplemented svc 0x{number:02X} at 0x{:08X}",
+@@ -196,6 +197,45 @@ fn query_memory(system: &mut System) {
+     system.cpu.regs[5] = 0;
+ }
+ 
++/// svcQueryProcessMemory:
++/// r0 = MemoryInfo*, r1 = PageInfo*, r2 = process handle, r3 = guest address.
++///
++/// Zakuro currently models one guest process. Accept zero as the current
++/// process pseudo-handle as well as libctru's CURRENT_PROCESS alias; this also
++/// covers legacy 3GX plugins which pass zero here.
++fn query_process_memory(system: &mut System) {
++    let info_address = system.cpu.regs[0];
++    let page_info_address = system.cpu.regs[1];
++    let process_handle = system.cpu.regs[2];
++    let address = system.cpu.regs[3];
++
++    if process_handle != 0 && process_handle != CURRENT_PROCESS {
++        system.cpu.regs[0] = invalid_handle(system, process_handle, "svcQueryProcessMemory");
++        return;
++    }
++
++    let Some(info_end) = info_address.checked_add(16) else {
++        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    };
++    let Some(page_info_end) = page_info_address.checked_add(4) else {
++        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    };
++    if info_address & 3 != 0
++        || page_info_address & 3 != 0
++        || (info_address..info_end).step_by(4).any(|at| system.memory.mapping_at(at).is_none())
++        || (page_info_address..page_info_end).step_by(4).any(|at| system.memory.mapping_at(at).is_none())
++    {
++        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    }
++
++    let info = system.memory.query(address);
++    let words = [info.base, info.size, info.permission, info.state];
++    for (index, word) in words.into_iter().enumerate() {
++        let at = info_address + index as u32 * 4;
++        if !system.memory.write32_privileged(at, word) {
++            system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++            return;
++        }
++    }
++
++    // PageInfo::LOCKED is bit 0. The emulator's Locked mapping state is the
++    // corresponding guest-visible condition; CHANGED is not tracked yet.
++    let page_flags = u32::from(info.state == MemoryState::Locked as u32);
++    if !system.memory.write32_privileged(page_info_address, page_flags) {
++        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    }
++    system.cpu.regs[0] = 0;
++}
++
+ /// svcCreateMemoryBlock, r0 = other permission, r1 = addr, r2 = size, r3 = own permission, handle comes back in r1
+ fn create_memory_block(system: &mut System) {
