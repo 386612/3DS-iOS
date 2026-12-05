@@ -55,13 +55,26 @@ jobs:
       - name: Build GamePackLoader tweak
         run: bash scripts/build-livecontainer-tweak.sh Loader
 
+      - name: Download MoltenVK for the presented Metal path
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        run: |
+          mkdir -p build/third_party
+          curl -fL --retry 3 \
+            https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-ios.tar \
+            -o build/third_party/MoltenVK-ios.tar
+          tar -C build/third_party -xf build/third_party/MoltenVK-ios.tar
+          test -d build/third_party/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework
+
       - name: Package unsigned IPA
         if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         run: |
-          scripts/package-ipa.sh \
-            ios/app/build/Release-iphoneos/3ds2apple.app \
-            3ds2apple-livecontainer-gamepack-loading \
-            --out-dir IPA
+          MVK="$(pwd)/build/third_party/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64"
+          MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" \
+            scripts/package-ipa.sh \
+              ios/app/build/Release-iphoneos/3ds2apple.app \
+              3ds2apple-livecontainer-gamepack-loading \
+              --out-dir IPA \
+              --require-moltenvk
 
       - name: Upload unsigned IPA
         if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
