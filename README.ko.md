@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="라이선스: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.3"><img src="https://img.shields.io/badge/release-v0.5.3-brightgreen" alt="최신 릴리스: v0.5.3"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.4"><img src="https://img.shields.io/badge/release-v0.5.4-brightgreen" alt="최신 릴리스: v0.5.4"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub 다운로드 수"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI 상태"></a>
@@ -31,13 +31,13 @@
 ## 다운로드
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS 런처 다운로드"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux 런처 다운로드"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub에서 모든 릴리스 보기"></a>
 </p>
 
-<p align="center"><sub><b>최신 안정 버전: v0.5.3</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
+<p align="center"><sub><b>최신 안정 버전: v0.5.4</b> · Windows 10/11 런처(검증된 경로) · macOS 13+ 런처(개발자 프리뷰, <a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> 참고) · Linux x86_64 런처(검증된 경로; 로컬 AOT 지원: 3dsrecomp + LLVM/LLD 23.1.6 내장) · iOS 앱은 런처가 사용자의 Apple ID로 구성·서명·설치하므로 별도의 iOS 다운로드는 없습니다.</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -82,7 +82,7 @@
   </tr>
   <tr>
     <td align="center" width="25%">🎛️<br><b>본체 프로필과 카메라</b><br><sub>System 페이지에서 게임이 보는 지역(제품 코드에서 자동, 또는 JPN/USA/EUR/AUS/CHN/KOR/TWN), 검색 가능한 국가/지역 목록, 12개 언어, 본체가 보고하는 생일, 기기 시계 또는 시뮬레이션 시계를 설정합니다. 세 카메라 각각 자신의 사진, 이 기기 카메라의 라이브 화면 또는 빈 프레임을 표시할 수 있고, System 페이지에는 New 3DS 모드도 있으며, 로그는 메시지마다 즉시 플러시할 수 있습니다.</sub></td>
-    <td align="center" width="25%">🖼️<br><b>그래픽을 직접 제어</b><br><sub>내부 해상도는 자동(화면 크기)·네이티브 400×240부터 10x까지(5x–10x는 매우 무거움), 텍스처 샘플링은 게임 제어·최근접·선형, 오른쪽 눈 렌더링 끄기, 게임별 커스텀 텍스처 켜기/끄기 페이지(빈 상태 포함), 디스크 셰이더 캐시.</sub></td>
+    <td align="center" width="25%">🖼️<br><b>그래픽을 직접 제어</b><br><sub>내부 해상도는 자동(화면 크기)·네이티브 400×240부터 8x까지(5x–8x는 매우 무거움), 텍스처 샘플링은 게임 제어·최근접·선형, 오른쪽 눈 렌더링 끄기, 게임별 커스텀 텍스처 켜기/끄기 페이지(빈 상태 포함), 디스크 셰이더 캐시.</sub></td>
     <td align="center" width="25%">🧭<br><b>레이아웃과 게임 내 메뉴</b><br><sub>가로 "큰 화면" 레이아웃은 작은 화면을 8개 위치에 배치할 수 있고, 세로 화면 레이아웃은 게임 내 메뉴에서 바로 열 수 있으며, 시계 방향 회전은 스위치입니다. 설정 → 레이아웃의 첫 행은 화면 방향이며, 게임 내 가로 화면 레이아웃 페이지는 설정과 같은 6지선 라디오 목록입니다. 화면 비율 설정은 제거되고 정수 배율은 유지됩니다.</sub></td>
     <td align="center" width="25%">🎮<br><b>모든 입력을 매핑</b><br><sub>자동 매핑으로 표준 레이아웃을 적용하거나 각 버튼, 서클 패드, C 스틱, 십자키 방향을 직접 바인딩할 수 있습니다. 화면 교체, 게임 종료, 일시정지/재개, 빠른 저장/불러오기, Turbo 핫키를 기록하고 콤보 버튼이 누를 버튼도 선택할 수 있습니다.</sub></td>
   </tr>
@@ -103,7 +103,7 @@
 
 모든 프리셋 배치는 GPU 프레젠터가 그립니다. Metal 경로이며 매 프레임 화면 리드백이 없습니다. **사용자 지정 레이아웃**은 두 화면을 임의의 사각형에 배치합니다. X/Y/너비/높이를 퍼센트로 편집할 수 있고(필드 아래 실시간 미리보기) 화면을 드래그할 수도 있습니다. 사용자 지정 레이아웃도 GPU 프레젠터가 그리며(임의 사각형, 회전, 상하 화면 교체) 느린 리드백 경로로 돌아가지 않습니다. 사용자 지정 레이아웃은 여전히 다음 게임 로드부터 적용됩니다.
 
-**화면 방향**은 자동·세로·가로를 설정하고, **화면을 시계 방향으로 회전**은 화면 안에서 그림을 돌립니다. 둘 다 즉시 적용되며 게임 내 메뉴와 공유됩니다. **내부 해상도**는 설정 → 그래픽에 있으며 자동(화면 크기), 네이티브(400×240), 2x–10x 중에서 고를 수 있습니다. 5× 이상은 GPU와 메모리에 매우 무겁지만, 변경은 게임 내 설정에서 일시정지 중에 적용되며 게임을 다시 시작할 필요가 없습니다. **정수 배율**은 프리셋용 설정 → 그래픽 옵션으로 남고, 예전 **화면 비율**(Fit / 4:3 / Stretch) 설정은 제거되었습니다. 렌더러는 계속 자동 선택됩니다.
+**화면 방향**은 자동·세로·가로를 설정하고, **화면을 시계 방향으로 회전**은 화면 안에서 그림을 돌립니다. 둘 다 즉시 적용되며 게임 내 메뉴와 공유됩니다. **내부 해상도**는 설정 → 그래픽에 있으며 자동(화면 크기), 네이티브(400×240), 2x–8x 중에서 고를 수 있습니다. 5× 이상은 GPU와 메모리에 매우 무겁지만, 변경은 게임 내 설정에서 일시정지 중에 적용되며 게임을 다시 시작할 필요가 없습니다. **정수 배율**은 프리셋용 설정 → 그래픽 옵션으로 남고, 예전 **화면 비율**(Fit / 4:3 / Stretch) 설정은 제거되었습니다. 렌더러는 계속 자동 선택됩니다.
 
 ## 렌더러 최적화(실험적)
 
@@ -170,7 +170,7 @@
 - **업데이트 채널** — Stable 또는 Beta 채널로 GitHub를 확인하며, 수동 또는 백그라운드(24시간에 최대 1회)로 확인하고 새 릴리스가 있으면 로컬 알림을 보냅니다.
 - **시스템** — 에뮬레이트된 본체 자체의 프로필: **지역**(게임 SMDH 제품 코드에서 자동, 또는 JPN / USA / EUR / AUS / CHN / KOR / TWN), 검색 가능한 **국가/지역** 목록(행에 현재 선택을 표시하며, 선택 전에는 **자동**), 12개 **언어**, 본체가 보고하는 **생일**(월/일), **시스템 시계 유형**——기기 시계 또는 고정 날짜/시간을 지정하는 시뮬레이션 시계——와 **New 3DS 모드** 스위치가 있으며, 이 값들은 게임을 다시 로드하면 적용됩니다. **폰트** 섹션에는 **Import font file**과, 설치된 경우의 **Uninstall font file**만 있습니다: 앱은 폰트를 포함하지 않으며, 3DS `shared_font.bin`을 가져오기 전에는 런타임 내장 문자 세트를 사용합니다. 가져오면 이를 덮어쓰고, 제거하면 내장 문자 세트로 돌아갑니다. 언어별 폰트 설정은 없으며 콘솔 폰트 파일은 포함하거나 배포하지 않습니다.
 - **카메라** — 세 카메라(내부·외부 왼쪽·외부 오른쪽)는 모두 **빈 화면**에서 시작하며, 각각 사진 라이브러리 **사진** 또는 이 기기 **카메라**의 라이브 화면도 고를 수 있고 **이미지 반전**(없음, 수평, 수직, 양방향)을 설정합니다. 라이브 화면에서는 **전면 / 후면**도 고를 수 있습니다(내부는 전면, 두 외부는 후면이 기본). 카메라 권한은 라이브 화면을 선택할 때만 요청되며, 페이지를 열 때나 상시 프롬프트로는 요청하지 않습니다. 거부되면 해당 카메라는 빈 화면으로 남고 설정 링크가 표시됩니다. 라이브 카메라는 게임 실행 중 약 12fps로 프레임을 보내고 게임이 종료되거나 앱이 백그라운드로 가면 멈춥니다. 이 기기는 동시에 하나의 실제 카메라만 캡처하므로 내부와 외부 카메라가 모두 라이브 카메라를 쓰면 후면 카메라가 우선합니다. 사진은 다음 게임 로드부터 적용됩니다.
-- **그래픽** — **내부 해상도**(자동 / 네이티브 400×240 / 2x–10x; 일시정지 중 적용, 게임 재시작 불필요), **텍스처 샘플링**(게임 제어, 또는 최근접/선형 강제), **오른쪽 눈 렌더링 끄기**(3D는 꺼짐), **커스텀 텍스처**(교체 팩이 설치된 게임을 나열하고 게임별 사용 스위치와 빈 상태를 보여 주는 하위 메뉴), **디스크 셰이더 캐시** 상태와 지우기, **정수 배율**, 여섯 가지 실험적 렌더러 스위치.
+- **그래픽** — **내부 해상도**(자동 / 네이티브 400×240 / 2x–8x; 일시정지 중 적용, 게임 재시작 불필요), **텍스처 샘플링**(게임 제어, 또는 최근접/선형 강제), **오른쪽 눈 렌더링 끄기**(3D는 꺼짐), **커스텀 텍스처**(교체 팩이 설치된 게임을 나열하고 게임별 사용 스위치와 빈 상태를 보여 주는 하위 메뉴), **디스크 셰이더 캐시** 상태와 지우기, **정수 배율**, 여섯 가지 실험적 렌더러 스위치. 9x/10x는 더 이상 제공되지 않으며 저장된 9x/10x는 안정성을 위해 8x로 마이그레이션됩니다.
 - **게임패드** — **자동 매핑 컨트롤러**로 표준 레이아웃을 적용하거나 **바인드** 시트에서 각 버튼, 서클 패드와 C 스틱 방향, 십자키 방향, L/R/ZL/ZR을 개별 기록(누르거나 움직여 입력, 지우기로 해제)할 수 있습니다. 핫키는 화면 교체, 게임 종료, 일시정지/재개, 빠른 저장, 빠른 불러오기, Turbo(토글/홀드), **콤보 버튼**을 지원하며 콤보 버튼이 누를 버튼은 "콤보 버튼 구성"에서 선택합니다.
 - **레이아웃** — **화면 방향**(자동 / 세로 / 가로), **가로 화면 레이아웃**, **화면을 시계 방향으로 회전**(게임 내 메뉴와 같은 스위치), **세로 화면 레이아웃**, **작은 화면 위치**, **가로 사용자 지정 레이아웃**과 **세로 사용자 지정 레이아웃**. 스킨 관리는 별도의 최상위 설정 분류이며 레이아웃 페이지의 행이 아닙니다. **화면 교체**는 이 페이지에서 빠졌지만 게임 내 메뉴, 핫키, 앱별 재정의에는 남아 있습니다.
 - **디버그** — AOT 상태, 코드 커버리지, 인터프리터/폴백 횟수에 더해 **메시지마다 로그 플러시**(세션 로그를 줄마다 즉시 기록). 진단 내보내기에도 같은 AOT 데이터가 들어가고, 인터프리터로만 동작하는 타이틀은 빨간 오류로 실행을 거부합니다.
@@ -383,7 +383,7 @@ macOS 설정과 서명 제한을 포함한 자세한 절차는 [시작하기](#�
 
 | 플랫폼 | 지원 |
 |---|---|
-| **iPhone / iPad** | iOS 16 이상. 앱 하나에 라이브러리, 새로워진 인게임 메뉴(네이티브 push/pop 하위 페이지 포함), 게임 내 레이아웃 편집과 전체 게임패드 매핑이 가능한 New 3DS 전체 컨트롤, 가로 6종/세로 3종 화면 레이아웃(8가지 작은 화면 위치 포함), 확장된 설정 페이지(본체 지역 / 국가 / 언어 / 시계 / 생일, New 3DS 모드, 사진과 실제 카메라를 쓰는 카메라, 직접 준비한 복호화 덤프로 쓰는 amiibo, 최대 10x 내부 해상도, 텍스처 샘플링과 사용자 지정 텍스처 켜기/끄기 페이지), 세이브 스테이트, 성능 오버레이, 앱별 설정, 자신의 치트 파일, 실험적 렌더러 최적화 6종이 들어갑니다. |
+| **iPhone / iPad** | iOS 16 이상. 앱 하나에 라이브러리, 새로워진 인게임 메뉴(네이티브 push/pop 하위 페이지 포함), 게임 내 레이아웃 편집과 전체 게임패드 매핑이 가능한 New 3DS 전체 컨트롤, 가로 6종/세로 3종 화면 레이아웃(8가지 작은 화면 위치 포함), 확장된 설정 페이지(본체 지역 / 국가 / 언어 / 시계 / 생일, New 3DS 모드, 사진과 실제 카메라를 쓰는 카메라, 직접 준비한 복호화 덤프로 쓰는 amiibo, 최대 8x 내부 해상도, 텍스처 샘플링과 사용자 지정 텍스처 켜기/끄기 페이지), 세이브 스테이트, 성능 오버레이, 앱별 설정, 자신의 치트 파일, 실험적 렌더러 최적화 6종이 들어갑니다. |
 | **Windows** | Windows 10/11 x64. 자체 완결형 단일 파일 런처. Mac 없이 빌드, 서명, 설치, 푸시가 가능하고 휴대용 `.32a` 빌드와 게임 데이터를 내장한 서명되지 않은 자체 완결형 단일 게임 IPA 내보내기, 설정 페이지에 고급 AOT 빌드 설정이 있습니다. **검증된 경로.** |
 | **macOS** | macOS 13+(Intel + Apple 실리콘). Xcode 서명을 쓰는 SwiftUI 런처. 패키지가 아직 자체 완결적이지 않고 실제 기기 설치가 메인테이너에 의해 검증되지 않았습니다. **개발자 프리뷰.** |
 | **Linux** | Linux x86_64 데스크톱(X11 또는 Wayland). Windows와 Avalonia UI·엔진을 공유하는 GUI 런처: ROM과 `.32a` 패키지 가져오기, 일치하는 패키지의 빌드 캐시 재사용, 내장 공식 plumesign-linux로 서명·덮어 설치, 내장 devpush와 usbmuxd로 게임 데이터 푸시를 지원합니다. **로컬 AOT 지원**: 내장 3dsrecomp + LLVM/LLD 23.1.6으로 GamePack을 빌드할 수 있고 `.32a` 가져오기와 빌드 캐시 재사용도 지원합니다. 메인테이너의 CachyOS x86_64 머신에서 종단 간 검증 완료. **검증된 경로.** |

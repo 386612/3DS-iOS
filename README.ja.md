@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="ライセンス: Apache-2.0"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.3"><img src="https://img.shields.io/badge/release-v0.5.3-brightgreen" alt="最新リリース: v0.5.3"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/tag/v0.5.4"><img src="https://img.shields.io/badge/release-v0.5.4-brightgreen" alt="最新リリース: v0.5.4"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases/latest"><img src="https://img.shields.io/badge/platforms-iOS%2016%2B%20%C2%B7%20Windows%2010%2F11%20%C2%B7%20macOS%2013%2B%20%C2%B7%20Linux%20x86__64-blue" alt="Platforms: iOS 16+, Windows 10/11, macOS 13+, Linux x86_64"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/github/downloads/HFYKratos/3ds2apple/total?label=downloads" alt="GitHub ダウンロード数"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/HFYKratos/3ds2apple/ci.yml?branch=main&label=CI" alt="CI の状態"></a>
@@ -31,13 +31,13 @@
 ## ダウンロード
 
 <p align="center">
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
-  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.3/3ds2apple-0.5.3-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows%20x64-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-macos-universal.zip"><img src="https://img.shields.io/badge/Download-macOS%20universal-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS ランチャーをダウンロード"></a>
+  <a href="https://github.com/HFYKratos/3ds2apple/releases/download/v0.5.4/3ds2apple-0.5.4-linux-x86_64.tar.gz"><img src="https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux ランチャーをダウンロード"></a>
   <a href="https://github.com/HFYKratos/3ds2apple/releases"><img src="https://img.shields.io/badge/All%20releases-GitHub-lightgrey?style=for-the-badge&logo=github&logoColor=white" alt="GitHub で全リリースを見る"></a>
 </p>
 
-<p align="center"><sub><b>最新の安定版: v0.5.3</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
+<p align="center"><sub><b>最新の安定版: v0.5.4</b> · Windows 10/11 ランチャー（検証済みの経路）· macOS 13+ ランチャー（開発者プレビュー、<a href="https://github.com/HFYKratos/3ds2apple/issues/1">#1</a> を参照）· Linux x86_64 ランチャー（検証済みの経路；ローカル AOT 対応：3dsrecomp + LLVM/LLD 23.1.6 を同梱）· iOS アプリはランチャーがあなた自身の Apple ID で構成・署名・インストールするため、iOS 単体のダウンロードはありません。</sub></p>
 
 <p align="center">
   <img src="docs/assets/hero.png" width="880" alt="3ds2apple hero image: the app on iPhone and the Windows, macOS and Linux launchers, on a dark grid background.">
@@ -82,7 +82,7 @@
   </tr>
   <tr>
     <td align="center" width="25%">🎛️<br><b>本体プロファイルとカメラ</b><br><sub>System ページで、ゲームが見るリージョン（製品コードから自動、または JPN/USA/EUR/AUS/CHN/KOR/TWN）、検索できる国・地域リスト、12 言語、本体が報告する誕生日、デバイスクロックまたは模擬時計を設定できます。3 つのカメラはそれぞれ自分の画像、このデバイスのカメラのライブ映像、または空白フレームを表示でき、System ページには New 3DS モードもあり、ログはメッセージごとに即時フラッシュできます。</sub></td>
-    <td align="center" width="25%">🖼️<br><b>グラフィックスを自分で制御</b><br><sub>内部解像度は自動（画面サイズ）・ネイティブ 400×240 から 10x まで（5x〜10x は非常に重い）、テクスチャサンプリングはゲーム制御・最近傍・リニアから選択、右目レンダリングの無効化、カスタムテクスチャのゲーム別オン/オフページ（空状態付き）、ディスクシェーダーキャッシュ。</sub></td>
+    <td align="center" width="25%">🖼️<br><b>グラフィックスを自分で制御</b><br><sub>内部解像度は自動（画面サイズ）・ネイティブ 400×240 から 8x まで（5x〜8x は非常に重い）、テクスチャサンプリングはゲーム制御・最近傍・リニアから選択、右目レンダリングの無効化、カスタムテクスチャのゲーム別オン/オフページ（空状態付き）、ディスクシェーダーキャッシュ。</sub></td>
     <td align="center" width="25%">🧭<br><b>レイアウトとゲーム内メニュー</b><br><sub>横画面「大画面」レイアウトは小画面を 8 つの位置に配置でき、縦画面レイアウトはゲーム内メニューから直接開け、時計回り回転はスイッチです。設定 → レイアウト の先頭は画面の向きで、ゲーム内の横画面レイアウトページは設定と同じ 6 択のラジオリストです。画面アスペクト設定は廃止、整数スケーリングは維持。</sub></td>
     <td align="center" width="25%">🎮<br><b>すべての入力をマッピング</b><br><sub>自動マップで標準レイアウトを適用するか、各ボタン、サークルパッド、C スティック、十字キーの方向を個別にバインドできます。画面入れ替え、ゲーム終了、一時停止/再開、クイックセーブ/ロード、Turbo のホットキーを記録し、コンボボタンが押すボタンも選択できます。</sub></td>
   </tr>
@@ -103,7 +103,7 @@
 
 プリセットの配置はすべて GPU プレゼンターが描画します。Metal 経路で毎フレームの画面リードバックはありません。**カスタムレイアウト**は 2 つの画面を任意の矩形に配置します。X/Y/幅/高さをパーセントで編集でき（フィールドの下にライブプレビュー）、画面をドラッグして編集することもできます。カスタムレイアウトも GPU プレゼンターが描画し（任意の矩形、回転、上下画面の入れ替え）、低速なリードバック経路には戻りません。カスタムレイアウトは引き続き次回のゲーム読み込みから適用されます。
 
-**画面の向き** は自動・縦・横を設定し、**画面を時計回りに回転** は画面内で絵を回転します。どちらも即時反映され、ゲーム内メニューと共有されます。**内部解像度** は設定 → グラフィックスにあり、自動（画面サイズ）、ネイティブ（400×240）、2x–10x から選べます。5× 以上は GPU とメモリに非常に重くなりますが、変更はゲーム内設定で一時停止中に反映され、ゲームの再起動は不要です。**整数スケーリング** はプリセット用の設定 → グラフィックス オプションとして残り、旧 **画面アスペクト**（Fit / 4:3 / Stretch）設定は廃止されました。レンダラーは引き続き自動選択です。
+**画面の向き** は自動・縦・横を設定し、**画面を時計回りに回転** は画面内で絵を回転します。どちらも即時反映され、ゲーム内メニューと共有されます。**内部解像度** は設定 → グラフィックスにあり、自動（画面サイズ）、ネイティブ（400×240）、2x–8x から選べます。5× 以上は GPU とメモリに非常に重くなりますが、変更はゲーム内設定で一時停止中に反映され、ゲームの再起動は不要です。**整数スケーリング** はプリセット用の設定 → グラフィックス オプションとして残り、旧 **画面アスペクト**（Fit / 4:3 / Stretch）設定は廃止されました。レンダラーは引き続き自動選択です。
 
 ## レンダラー最適化（実験的）
 
@@ -170,7 +170,7 @@
 - **アップデートチャンネル** — Stable / Beta チャンネルで GitHub を確認。手動またはバックグラウンド（24 時間に最大 1 回）で確認し、新リリースがあればローカル通知を出します。
 - **システム** — エミュレートされた本体自身のプロファイル：**リージョン**（ゲームの SMDH 製品コードから自動、または JPN / USA / EUR / AUS / CHN / KOR / TWN）、検索できる **国・地域** リスト（行には現在の選択、未選択時は**自動**を表示）、12 種類の **言語**、本体が報告する **誕生日**（月と日）、**システム時計の種類**——デバイスクロック、または固定日時を設定できる模擬時計——に加えて **New 3DS モード** スイッチがあり、これらはゲーム再読み込み後に反映されます。**フォント** セクションには **Import font file** と、インストール済みの場合の **Uninstall font file** だけがあります：アプリはフォントを同梱せず、3DS の `shared_font.bin` をインポートしていないときはランタイム内蔵の文字セットを使います。インポートするとそれを上書きし、アンインストールで内蔵文字セットに戻ります。言語別フォントの設定はなく、コンソールフォントは同梱・配布しません。
 - **カメラ** — 3 つのカメラ（内側・外側左・外側右）はすべて**空白**から始まり、それぞれ写真ライブラリの**画像**またはこのデバイスの**カメラ**のライブ映像も選べ、**画像の反転**（なし、左右、上下、両方）を設定できます。ライブ映像では **前面 / 背面** も選べます（内側は前面、外側 2 つは背面が既定）。カメラ権限はライブ映像を選んだときだけ要求され、ページを開いた時や常駐のプロンプトでは要求されません。拒否された場合はそのカメラが空白のまま設定へのリンクが表示されます。ライブカメラはゲーム実行中に約 12fps でフレームを送り、ゲーム終了またはアプリがバックグラウンドへ移ると停止します。このデバイスは同時に 1 つの実カメラしかキャプチャできないため、内側と外側の両方がライブカメラを使う場合は背面が優先されます。画像は次回ゲーム読み込みから反映されます。
-- **グラフィックス** — **内部解像度**（自動 / ネイティブ 400×240 / 2x–10x。一時停止中に反映、ゲームの再起動は不要）、**テクスチャサンプリング**（ゲーム制御、または最近傍/リニア強制）、**右目レンダリングの無効化**（3D はオフ）、**カスタムテクスチャ**（置換パックを入れたゲームを一覧し、各ゲームの有効スイッチと空状態を表示するサブメニュー）、**ディスクシェーダーキャッシュ** の状態とクリア、**整数スケーリング**、6 つの実験的レンダラースイッチ。
+- **グラフィックス** — **内部解像度**（自動 / ネイティブ 400×240 / 2x–8x。一時停止中に反映、ゲームの再起動は不要）、**テクスチャサンプリング**（ゲーム制御、または最近傍/リニア強制）、**右目レンダリングの無効化**（3D はオフ）、**カスタムテクスチャ**（置換パックを入れたゲームを一覧し、各ゲームの有効スイッチと空状態を表示するサブメニュー）、**ディスクシェーダーキャッシュ** の状態とクリア、**整数スケーリング**、6 つの実験的レンダラースイッチ。9x/10x は提供されなくなり、保存済みの 9x/10x は安定性のため 8x に移行されます。
 - **ゲームパッド** — **自動マップコントローラー** で標準レイアウトを適用するか、各ボタン、サークルパッドと C スティックの方向、十字キーの方向、L/R/ZL/ZR を **バインド** シートで個別に記録（押すか動かして入力、クリアで解除）できます。ホットキーは画面入れ替え、ゲーム終了、一時停止/再開、クイックセーブ、クイックロード、Turbo（トグル/ホールド）、**コンボボタン** に対応し、コンボボタンが押すボタンは「コンボボタンを設定」で選びます。
 - **レイアウト** — **画面の向き**（自動 / 縦 / 横）、**横画面レイアウト**、**画面を時計回りに回転**（ゲーム内メニューと同じスイッチ）、**縦画面レイアウト**、**小画面の位置**、**横画面カスタムレイアウト**と**縦画面カスタムレイアウト**。スキン管理は独立した最上位の設定カテゴリで、レイアウトページの行ではありません。**画面入れ替え** はこのページから外れましたが、ゲーム内メニュー・ホットキー・アプリ別上書きには残ります。
 - **デバッグ** — AOT の状態、コードカバレッジ、インタープリタ/フォールバック回数に加え、**各メッセージでログをフラッシュ**（セッションログを 1 行ごとに即座に書き出します）。診断エクスポートにも同じ AOT データが入り、インタープリタでしか動かないタイトルは赤いエラーで起動を拒否します。
@@ -383,7 +383,7 @@ macOS のセットアップと署名の制限を含む詳細な手順は[セッ�
 
 | プラットフォーム | サポート |
 |---|---|
-| **iPhone / iPad** | iOS 16 以降。1 つのアプリにライブラリ、刷新されたゲーム内メニュー（ネイティブ push/pop サブページ付き）、ゲーム内レイアウト編集とフルゲームパッドマッピング付きの New 3DS フルコントロール、横 6 種/縦 3 種の画面レイアウト（8 か所の小画面位置を含む）、拡張された設定ページ（本体のリージョン / 国 / 言語 / 時計 / 誕生日、New 3DS モード、画像と実カメラを使えるカメラ、自分で用意した復号ダンプで使う amiibo、最大 10x の内部解像度、テクスチャサンプリングとカスタムテクスチャのオン/オフページ）、セーブステート、パフォーマンスオーバーレイ、アプリ別設定、自分用のチートファイル、6 つの実験的なレンダラー最適化が入ります。 |
+| **iPhone / iPad** | iOS 16 以降。1 つのアプリにライブラリ、刷新されたゲーム内メニュー（ネイティブ push/pop サブページ付き）、ゲーム内レイアウト編集とフルゲームパッドマッピング付きの New 3DS フルコントロール、横 6 種/縦 3 種の画面レイアウト（8 か所の小画面位置を含む）、拡張された設定ページ（本体のリージョン / 国 / 言語 / 時計 / 誕生日、New 3DS モード、画像と実カメラを使えるカメラ、自分で用意した復号ダンプで使う amiibo、最大 8x の内部解像度、テクスチャサンプリングとカスタムテクスチャのオン/オフページ）、セーブステート、パフォーマンスオーバーレイ、アプリ別設定、自分用のチートファイル、6 つの実験的なレンダラー最適化が入ります。 |
 | **Windows** | Windows 10/11 x64。自己完結の単一ファイルランチャー。Mac なしでビルド、署名、インストール、プッシュができ、ポータブル `.32a` ビルドと、ゲームデータを内包した未署名の自己完結型単体ゲーム IPA のエクスポート、設定ページに高度な AOT ビルド設定があります。**検証済みの経路。** |
 | **macOS** | macOS 13+（Intel + Apple シリコン）。Xcode 署名を使う SwiftUI ランチャー。パッケージはまだ自己完結しておらず、実機へのインストールはメンテナーによって検証されていません。**開発者プレビュー。** |
 | **Linux** | Linux x86_64 デスクトップ（X11 または Wayland）。Windows と Avalonia UI・エンジンを共有する GUI ランチャー：ROM と `.32a` パッケージのインポート、一致するパッケージのビルドキャッシュ再利用、同梱の公式 plumesign-linux による署名・上書きインストール、同梱 devpush と usbmuxd によるゲームデータのプッシュに対応。**ローカル AOT 対応**：同梱の 3dsrecomp + LLVM/LLD 23.1.6 で GamePack をビルドでき、`.32a` のインポートとビルドキャッシュ再利用にも対応します。メンテナーの CachyOS x86_64 マシンでエンドツーエンド検証済み。**検証済みの経路。** |
