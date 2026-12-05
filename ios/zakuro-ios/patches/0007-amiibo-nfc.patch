@@ -13,156 +13,56 @@ index 36dd150..f3de9d4 100644
  recomp-abi.workspace = true
 diff --git a/crates/zakuro-core/src/amiibo.rs b/crates/zakuro-core/src/amiibo.rs
 new file mode 100644
-index 0000000..615a758
+index 0000000..6005d28
 --- /dev/null
 +++ b/crates/zakuro-core/src/amiibo.rs
-@@ -0,0 +1,450 @@
-+//! Amiibo tag data: the NTAG215 dump an App hands over, the user's own amiibo
-+//! master keys, and the AES-CTR + SHA256-HMAC crypto the 3DS NFC module does.
+@@ -0,0 +1,155 @@
++//! the amiibo tag a title reads through the NFC service
 +//!
-+//! The format and crypto follow the public documentation of the amiibo tag
-+//! (3dbrew: Amiibo, NFC Services, Process Services PXI) and the MIT-licensed
-+//! amiitool reference implementation (Marcos Del Sol Vives, javiMaD), rewritten
-+//! here for Rust. No key material is part of this file or the repository: the
-+//! app passes the user's own key file at run time, and tests build synthetic
-+//! keys and tags only.
-+//!
-+//! Layout of a retail 540-byte NTAG215 dump and the internal 520-byte form the
-+//! crypto works on is in `Amiibo` on 3dbrew; the important pieces:
-+//! - internal 0x000..0x008: mirror of tag 0x008..0x010
-+//! - internal 0x008..0x028: data HMAC (SHA256-HMAC)
-+//! - internal 0x028..0x02C: plaintext magic 0xA5, write counter, figure version
-+//! - internal 0x02C..0x1B4: encrypted settings (0xB0) and appdata (0xD8)
-+//! - internal 0x1B4..0x1D4: tag HMAC
-+//! - internal 0x1D4..0x1DC: 8 bytes of tag UID
-+//! - internal 0x1DC..0x208: plaintext identification block and its hash
++//! The runtime only ever sees an already decrypted tag: the App hands over a
++//! 540-byte dump that is either a full amiitool -d plaintext or wumiibo's
++//! identity-only bin. There is no key handling and no decryption here: an
++//! encrypted retail dump is refused by the layer above, with a message asking
++//! for a decrypted bin.
 +
-+use sha2::{Digest, Sha256};
-+
-+/// a retail amiibo NTAG215 dump: 135 pages of 4 bytes
++/// the whole decrypted file the App hands over: 520 bytes of internal plaintext
++/// followed by the tag's last configuration pages
 +pub const TAG_SIZE: usize = 540;
-+/// the internal, partly decrypted form the crypto works on
++/// the internal plaintext a title reads
 +pub const INTERNAL_SIZE: usize = 520;
-+/// the two master key blocks (data, tag), 80 bytes each, as amiitool's key file
-+pub const KEYS_SIZE: usize = 160;
-+/// the encrypted region: settings + appdata, starting at the plaintext magic
-+pub const ENCRYPTED_AT: usize = 0x02C;
-+pub const ENCRYPTED_LEN: usize = 0x188;
-+/// the data HMAC sits here in the internal form
-+pub const DATA_HMAC_AT: usize = 0x008;
-+/// the tag HMAC sits here in the internal form
-+pub const TAG_HMAC_AT: usize = 0x1B4;
-+/// the plaintext identification block (character/model) sits here
++/// the plaintext's identification block and the fields around it
 +pub const ID_BLOCK_AT: usize = 0x1DC;
-+/// the plaintext hash at the end of the id block, the last keygen input
 +pub const ID_HASH_AT: usize = 0x1E8;
-+/// the tag UID in the internal form
 +pub const UID_AT: usize = 0x1D4;
-+/// where the appdata starts and how big it is
 +pub const APP_DATA_AT: usize = 0x0DC;
 +pub const APP_DATA_LEN: usize = 0xD8;
-+/// where the amiibo settings start and how big they are
 +pub const SETTINGS_AT: usize = 0x02C;
 +pub const SETTINGS_LEN: usize = 0xB0;
 +
-+/// the errors reading or writing a tag can fail with
++/// the errors reading a tag can fail with; a decrypted tag always has its
++/// plaintext, the variants are kept so the callers' error paths stay simple
 +#[derive(Debug, Clone, PartialEq, Eq)]
 +pub enum AmiiboError {
-+    /// the key file is not 160 bytes
-+    KeysSize(usize),
-+    /// a master key block has more than 16 magic bytes
-+    MagicBytesSize(u8),
 +    /// the tag dump is not 540 bytes
 +    TagSize(usize),
-+    /// the tag HMAC did not check out: wrong keys, or a damaged dump
-+    TagHmac,
-+    /// the data HMAC did not check out: wrong keys, or a damaged dump
-+    DataHmac,
++    /// a tag with no decrypted plaintext (never made by the decrypted-only path)
++    NotDecrypted,
 +}
 +
 +impl std::fmt::Display for AmiiboError {
 +    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
 +        match self {
-+            AmiiboError::KeysSize(size) => write!(f, "the key file is {size} bytes, not 160"),
-+            AmiiboError::MagicBytesSize(size) => write!(f, "a master key block has {size} magic bytes, at most 16"),
 +            AmiiboError::TagSize(size) => write!(f, "the tag dump is {size} bytes, not 540"),
-+            AmiiboError::TagHmac => write!(f, "the tag HMAC does not check out (wrong keys or a damaged dump)"),
-+            AmiiboError::DataHmac => write!(f, "the data HMAC does not check out (wrong keys or a damaged dump)"),
++            AmiiboError::NotDecrypted => write!(f, "the tag has no decrypted plaintext"),
 +        }
 +    }
 +}
 +
-+/// one 80-byte master key block: hmac key, type string, magic bytes, xor pad
-+#[derive(Clone)]
-+struct MasterKeys {
-+    bytes: [u8; 80],
-+}
-+
-+impl MasterKeys {
-+    fn hmac_key(&self) -> &[u8; 16] {
-+        self.bytes[0..16].try_into().unwrap()
-+    }
-+    fn type_string(&self) -> &[u8; 14] {
-+        self.bytes[16..30].try_into().unwrap()
-+    }
-+    fn magic_bytes_size(&self) -> u8 {
-+        self.bytes[31]
-+    }
-+    fn magic_bytes(&self) -> &[u8; 16] {
-+        self.bytes[32..48].try_into().unwrap()
-+    }
-+    fn xor_pad(&self) -> &[u8; 32] {
-+        self.bytes[48..80].try_into().unwrap()
-+    }
-+}
-+
-+/// the user's own amiibo master keys: 160 bytes, the data block then the tag
-+/// block (the file amiitool calls `retail.bin`). Never part of the repository.
-+#[derive(Clone)]
-+pub struct Keys {
-+    data: MasterKeys,
-+    tag: MasterKeys,
-+}
-+
-+impl std::fmt::Debug for Keys {
-+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-+        // never print the key material
-+        f.write_str("Keys(<160 bytes hidden>)")
-+    }
-+}
-+
-+impl Keys {
-+    /// parses the 160-byte key file (data block, then tag block)
-+    pub fn from_bytes(bytes: &[u8]) -> Result<Keys, AmiiboError> {
-+        if bytes.len() != KEYS_SIZE {
-+            return Err(AmiiboError::KeysSize(bytes.len()));
-+        }
-+        let data = MasterKeys { bytes: bytes[0..80].try_into().unwrap() };
-+        let tag = MasterKeys { bytes: bytes[80..160].try_into().unwrap() };
-+        for keys in [&data, &tag] {
-+            if keys.magic_bytes_size() > 16 {
-+                return Err(AmiiboError::MagicBytesSize(keys.magic_bytes_size()));
-+            }
-+        }
-+        Ok(Keys { data, tag })
-+    }
-+
-+    /// the raw key file bytes, to hand to another Tag
-+    pub fn as_bytes(&self) -> [u8; KEYS_SIZE] {
-+        let mut out = [0u8; KEYS_SIZE];
-+        out[0..80].copy_from_slice(&self.data.bytes);
-+        out[80..160].copy_from_slice(&self.tag.bytes);
-+        out
-+    }
-+}
-+
-+/// an amiibo tag: the retail dump and the keys it can be decrypted with
++/// an amiibo tag, already decrypted: the internal plaintext is all the NFC
++/// service needs to answer a title, and writes only change it in memory
 +#[derive(Clone)]
 +pub struct Tag {
-+    dump: [u8; TAG_SIZE],
-+    keys: Keys,
-+    /// the last verified plaintext, kept so reads do not decrypt again
-+    plain: Option<Box<[u8; INTERNAL_SIZE]>>,
++    plain: Box<[u8; INTERNAL_SIZE]>,
 +}
 +
 +impl std::fmt::Debug for Tag {
@@ -171,309 +71,114 @@ index 0000000..615a758
 +    }
 +}
 +
++/// the layout a decrypted dump has: the 520-byte internal plaintext followed by
++/// the tag's last configuration pages, as amiitool -d and wumiibo write it
++pub fn plaintext_dump(dump: &[u8; TAG_SIZE]) -> [u8; INTERNAL_SIZE] {
++    let mut plain = [0u8; INTERNAL_SIZE];
++    plain.copy_from_slice(&dump[..INTERNAL_SIZE]);
++    plain
++}
++
++/// The signature wumiibo's identity-only ("generic") decrypted bins carry at
++/// 0x02: they are a 540-byte file with almost everything zero, the identity
++/// block filled in, and no keys at all.
++const WUMIIBO_MARKER: [u8; 2] = [0x0F, 0xE0];
++
++/// Is this one of wumiibo's identity-only decrypted bins? Its shape is strict on
++/// purpose: the marker at 0x02, the identity block's format version 2 at 0x1E3,
++/// a real character id, and every other byte zero (no page-4 magic 0xA5, no
++/// UID, no appdata or settings). An encrypted retail dump or an arbitrary
++/// 540-byte file has bytes elsewhere and is refused.
++pub fn wumiibo_identity_only(dump: &[u8; TAG_SIZE]) -> bool {
++    if dump[0x02..0x04] != WUMIIBO_MARKER {
++        return false;
++    }
++    // the identity block: a character id, at least, and the format version
++    let identity = &dump[ID_BLOCK_AT..ID_BLOCK_AT + 8];
++    if identity[7] != 2 || (u16::from_le_bytes([identity[0], identity[1]]) == 0) {
++        return false;
++    }
++    dump.iter().enumerate().all(|(at, &byte)| {
++        byte == 0 || (0x02..0x04).contains(&at) || (ID_BLOCK_AT..ID_BLOCK_AT + 8).contains(&at)
++    })
++}
++
++/// Does a 540-byte file look like a decrypted tag rather than an encrypted
++/// retail dump? Two forms are accepted: a full amiitool -d plaintext, which has
++/// the page-4 magic (0xA5, set when a console sets the amiibo up) at 0x28 and
++/// the identification block's format version (0x02) at 0x1E3, and wumiibo's
++/// identity-only bin (see wumiibo_identity_only). An encrypted retail dump's
++/// same bytes are ciphertext, not those, and is refused.
++pub fn looks_decrypted(dump: &[u8; TAG_SIZE]) -> bool {
++    let full = dump[0x28] == 0xA5 && dump[0x1E3] == 0x02;
++    full || wumiibo_identity_only(dump)
++}
++
++/// wumiibo gives an identity-only decrypted tag a random UID instead of the
++/// zero one its file carries; mix the time, a counter and the identity so two
++/// loads never share a UID.
++fn generated_uid(dump: &[u8; TAG_SIZE]) -> [u8; 8] {
++    use sha2::{Digest, Sha256};
++    use std::sync::atomic::{AtomicU64, Ordering};
++    static COUNTER: AtomicU64 = AtomicU64::new(0);
++    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
++    let nanos = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .map(|elapsed| elapsed.as_nanos() as u64)
++        .unwrap_or(0);
++    let mut hasher = Sha256::new();
++    hasher.update(nanos.to_le_bytes());
++    hasher.update(count.to_le_bytes());
++    hasher.update(&dump[ID_BLOCK_AT..ID_BLOCK_AT + 8]);
++    let digest = hasher.finalize();
++    let mut uid = [0u8; 8];
++    uid.copy_from_slice(&digest[..8]);
++    if uid.iter().all(|&byte| byte == 0) {
++        uid[0] = 1;
++    }
++    uid
++}
++
 +impl Tag {
-+    /// makes a tag from a 540-byte retail dump and the user's keys
-+    pub fn new(dump: [u8; TAG_SIZE], keys: Keys) -> Tag {
-+        Tag { dump, keys, plain: None }
++    /// makes a tag from a decrypted 540-byte dump: the first 520 bytes are the
++    /// internal plaintext, as amiitool's -d output and wumiibo's decrypted files
++    /// carry it. wumiibo's identity-only bins have no UID, so one is generated
++    /// for them (wumiibo does the same) and the appdata/settings stay zero for a
++    /// title to set up.
++    pub fn new_decrypted(dump: [u8; TAG_SIZE]) -> Tag {
++        let mut plain = plaintext_dump(&dump);
++        if wumiibo_identity_only(&dump) {
++            plain[UID_AT..UID_AT + 8].copy_from_slice(&generated_uid(&dump));
++        }
++        Tag { plain: Box::new(plain) }
 +    }
 +
-+    pub fn dump(&self) -> &[u8; TAG_SIZE] {
-+        &self.dump
-+    }
-+
-+    /// the 7-byte NFC UID from the dump's first pages
++    /// the 7-byte NFC UID from the internal UID block
 +    pub fn uid(&self) -> [u8; 7] {
 +        let mut uid = [0u8; 7];
-+        uid.copy_from_slice(&self.dump[0..7]);
++        uid.copy_from_slice(&self.plain[UID_AT..UID_AT + 7]);
 +        uid
 +    }
 +
-+    /// decrypts and verifies the tag, returning the internal plaintext; the
-+    /// result is kept so later reads are cheap
++    /// the tag's internal plaintext
 +    pub fn plaintext(&mut self) -> Result<&[u8; INTERNAL_SIZE], AmiiboError> {
-+        if self.plain.is_none() {
-+            let mut plain = [0u8; INTERNAL_SIZE];
-+            unpack(&self.keys, &self.dump, &mut plain)?;
-+            self.plain = Some(Box::new(plain));
-+        }
-+        Ok(self.plain.as_deref().unwrap())
++        Ok(&self.plain)
 +    }
 +
-+    /// writes appdata back into the plaintext and re-packs the dump (new
-+    /// HMACs), keeping the new dump for the next read; the write counters are
-+    /// left to the caller
++    /// writes appdata back into the plaintext; a decrypted tag keeps the change
++    /// in memory for the session (there is no encrypted dump to put it back
++    /// into). The write counters are left to the caller.
 +    pub fn store_plaintext(&mut self, plain: &[u8; INTERNAL_SIZE]) {
-+        let mut dump = [0u8; TAG_SIZE];
-+        pack(&self.keys, plain, &mut dump);
-+        self.dump = dump;
-+        self.plain = Some(Box::new(*plain));
++        self.plain = Box::new(*plain);
 +    }
-+}
-+
-+/// the 0x40-byte keygen input: write counter, the UID twice, the id hash
-+fn seed(internal: &[u8; INTERNAL_SIZE]) -> [u8; 0x40] {
-+    let mut seed = [0u8; 0x40];
-+    seed[0x00..0x02].copy_from_slice(&internal[0x29..0x2B]);
-+    seed[0x10..0x18].copy_from_slice(&internal[UID_AT..UID_AT + 8]);
-+    seed[0x18..0x20].copy_from_slice(&internal[UID_AT..UID_AT + 8]);
-+    seed[0x20..0x40].copy_from_slice(&internal[ID_HASH_AT..ID_HASH_AT + 0x20]);
-+    seed
-+}
-+
-+/// SHA256-HMAC over the pieces, a small helper around the sha2 crate
-+fn hmac_sha256(key: &[u8], data: &[&[u8]]) -> [u8; 32] {
-+    let mut ipad = [0x36u8; 64];
-+    let mut opad = [0x5Cu8; 64];
-+    for (i, byte) in key.iter().take(64).enumerate() {
-+        ipad[i] ^= byte;
-+        opad[i] ^= byte;
-+    }
-+    let mut inner = Sha256::new();
-+    inner.update(ipad);
-+    for piece in data {
-+        inner.update(piece);
-+    }
-+    let inner = inner.finalize();
-+    let mut outer = Sha256::new();
-+    outer.update(opad);
-+    outer.update(inner);
-+    outer.finalize().into()
-+}
-+
-+/// the HMAC-DRBG the NFC module uses to derive a tag's keys (3dbrew
-+/// Process Services PXI GenerateAmiiboKeyData): counter (big endian) followed by
-+/// the prepared seed, HMACed with the master block's hmac key, 32 bytes at a time
-+fn drbg(hmac_key: &[u8; 16], seed: &[u8]) -> [u8; 48] {
-+    let mut out = [0u8; 48];
-+    for (iteration, chunk) in out.chunks_mut(32).enumerate() {
-+        let counter = (iteration as u16).to_be_bytes();
-+        let bytes = hmac_sha256(hmac_key, &[&counter, seed]);
-+        chunk.copy_from_slice(&bytes[..chunk.len()]);
-+    }
-+    out
-+}
-+
-+/// derives a tag's AES key, AES IV and HMAC key from a master block and the seed
-+fn derive(master: &MasterKeys, seed: &[u8; 0x40]) -> ([u8; 16], [u8; 16], [u8; 16]) {
-+    let mut prepared = Vec::with_capacity(0x60);
-+    // the type string, NUL included when it fits in its 14 bytes
-+    let type_string = master.type_string();
-+    match type_string.iter().position(|byte| *byte == 0) {
-+        Some(nul) => prepared.extend_from_slice(&type_string[..=nul]),
-+        None => prepared.extend_from_slice(type_string),
-+    }
-+    let magic_size = master.magic_bytes_size() as usize;
-+    prepared.extend_from_slice(&seed[0..16 - magic_size]);
-+    prepared.extend_from_slice(&master.magic_bytes()[..magic_size]);
-+    prepared.extend_from_slice(&seed[0x10..0x20]);
-+    for i in 0..32 {
-+        prepared.push(seed[0x20 + i] ^ master.xor_pad()[i]);
-+    }
-+    let bytes = drbg(master.hmac_key(), &prepared);
-+    (
-+        bytes[0..16].try_into().unwrap(),
-+        bytes[16..32].try_into().unwrap(),
-+        bytes[32..48].try_into().unwrap(),
-+    )
-+}
-+
-+/// decrypts the internal form with AES-128-CTR, in place
-+fn ctr_xor(key: &[u8; 16], iv: &[u8; 16], data: &mut [u8]) {
-+    let mut counter: [u8; 16] = (*iv).into();
-+    let mut offset = 0;
-+    while offset < data.len() {
-+        let stream = aes128_encrypt(key, &counter);
-+        let take = (data.len() - offset).min(16);
-+        for i in 0..take {
-+            data[offset + i] ^= stream[i];
-+        }
-+        offset += take;
-+        // the CTR reaches over the crypto block only, but bump big-endian anyway
-+        for byte in counter.iter_mut().rev() {
-+            let (next, overflow) = byte.overflowing_add(1);
-+            *byte = next;
-+            if !overflow {
-+                break;
-+            }
-+        }
-+    }
-+}
-+
-+fn tag_to_internal(tag: &[u8; TAG_SIZE], internal: &mut [u8; INTERNAL_SIZE]) {
-+    internal[0x000..0x008].copy_from_slice(&tag[0x008..0x010]);
-+    internal[0x008..0x028].copy_from_slice(&tag[0x080..0x0A0]);
-+    internal[0x028..0x04C].copy_from_slice(&tag[0x010..0x034]);
-+    internal[0x04C..0x1B4].copy_from_slice(&tag[0x0A0..0x208]);
-+    internal[0x1B4..0x1D4].copy_from_slice(&tag[0x034..0x054]);
-+    internal[0x1D4..0x1DC].copy_from_slice(&tag[0x000..0x008]);
-+    internal[0x1DC..0x208].copy_from_slice(&tag[0x054..0x080]);
-+}
-+
-+fn internal_to_tag(internal: &[u8; INTERNAL_SIZE], tag: &mut [u8; TAG_SIZE]) {
-+    tag[0x000..0x008].copy_from_slice(&internal[0x1D4..0x1DC]);
-+    tag[0x008..0x010].copy_from_slice(&internal[0x000..0x008]);
-+    tag[0x010..0x034].copy_from_slice(&internal[0x028..0x04C]);
-+    tag[0x034..0x054].copy_from_slice(&internal[0x1B4..0x1D4]);
-+    tag[0x054..0x080].copy_from_slice(&internal[0x1DC..0x208]);
-+    tag[0x080..0x0A0].copy_from_slice(&internal[0x008..0x028]);
-+    tag[0x0A0..0x208].copy_from_slice(&internal[0x04C..0x1B4]);
-+    // the configuration pages at the end are not part of the crypto, the dump
-+    // keeps whatever it had; copy them from the caller's buffer in pack/unpack
-+}
-+
-+/// decrypts a retail dump into the internal plaintext and checks both HMACs
-+pub fn unpack(keys: &Keys, tag: &[u8; TAG_SIZE], plain: &mut [u8; INTERNAL_SIZE]) -> Result<(), AmiiboError> {
-+    let mut internal = [0u8; INTERNAL_SIZE];
-+    tag_to_internal(tag, &mut internal);
-+
-+    let seed = seed(&internal);
-+    let (data_key, data_iv, data_hmac) = derive(&keys.data, &seed);
-+    let (_tag_key, _tag_iv, tag_hmac) = derive(&keys.tag, &seed);
-+
-+    let mut decrypted = internal;
-+    ctr_xor(&data_key, &data_iv, &mut decrypted[ENCRYPTED_AT..ENCRYPTED_AT + ENCRYPTED_LEN]);
-+
-+    // tag HMAC over the last 0x34 bytes of the plaintext
-+    let computed_tag = hmac_sha256(&tag_hmac, &[&decrypted[0x1D4..0x208]]);
-+    if computed_tag != decrypted[TAG_HMAC_AT..TAG_HMAC_AT + 0x20] {
-+        return Err(AmiiboError::TagHmac);
-+    }
-+    decrypted[TAG_HMAC_AT..TAG_HMAC_AT + 0x20].copy_from_slice(&computed_tag);
-+
-+    // data HMAC over 0x29..0x208, the tag HMAC included
-+    let computed_data = hmac_sha256(&data_hmac, &[&decrypted[0x029..0x208]]);
-+    if computed_data != decrypted[DATA_HMAC_AT..DATA_HMAC_AT + 0x20] {
-+        return Err(AmiiboError::DataHmac);
-+    }
-+
-+    *plain = decrypted;
-+    plain[DATA_HMAC_AT..DATA_HMAC_AT + 0x20].copy_from_slice(&computed_data);
-+    plain[0x028..0x02C].copy_from_slice(&internal[0x028..0x02C]);
-+    Ok(())
-+}
-+
-+/// signs and encrypts the internal plaintext back into a retail dump
-+pub fn pack(keys: &Keys, plain: &[u8; INTERNAL_SIZE], tag: &mut [u8; TAG_SIZE]) {
-+    let internal = *plain;
-+    let seed = seed(&internal);
-+    let (data_key, data_iv, data_hmac) = derive(&keys.data, &seed);
-+    let (_tag_key, _tag_iv, tag_hmac) = derive(&keys.tag, &seed);
-+
-+    let mut out = internal;
-+    let tag_hmac_bytes = hmac_sha256(&tag_hmac, &[&out[0x1D4..0x208]]);
-+    out[TAG_HMAC_AT..TAG_HMAC_AT + 0x20].copy_from_slice(&tag_hmac_bytes);
-+    let data_hmac_bytes = hmac_sha256(
-+        &data_hmac,
-+        &[
-+            &out[0x029..0x1B4],
-+            &out[TAG_HMAC_AT..TAG_HMAC_AT + 0x20],
-+            &out[0x1D4..0x208],
-+        ],
-+    );
-+    out[DATA_HMAC_AT..DATA_HMAC_AT + 0x20].copy_from_slice(&data_hmac_bytes);
-+    // the magic/counter/version block stays plaintext, the rest gets encrypted
-+    ctr_xor(&data_key, &data_iv, &mut out[ENCRYPTED_AT..ENCRYPTED_AT + ENCRYPTED_LEN]);
-+    let mut packed = [0u8; TAG_SIZE];
-+    internal_to_tag(&out, &mut packed);
-+    // keep the configuration pages (the last pages after the crypto area) as
-+    // they were: they are not part of the sign/encrypt data
-+    packed[0x208..TAG_SIZE].copy_from_slice(&tag[0x208..TAG_SIZE]);
-+    *tag = packed;
-+}
-+
-+// --- AES-128, enough of it for the CTR mode above -------------------------
-+
-+const SBOX: [u8; 256] = [
-+    0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
-+    0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
-+    0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
-+    0x04, 0xc7, 0x23, 0xc3, 0x18, 0x96, 0x05, 0x9a, 0x07, 0x12, 0x80, 0xe2, 0xeb, 0x27, 0xb2, 0x75,
-+    0x09, 0x83, 0x2c, 0x1a, 0x1b, 0x6e, 0x5a, 0xa0, 0x52, 0x3b, 0xd6, 0xb3, 0x29, 0xe3, 0x2f, 0x84,
-+    0x53, 0xd1, 0x00, 0xed, 0x20, 0xfc, 0xb1, 0x5b, 0x6a, 0xcb, 0xbe, 0x39, 0x4a, 0x4c, 0x58, 0xcf,
-+    0xd0, 0xef, 0xaa, 0xfb, 0x43, 0x4d, 0x33, 0x85, 0x45, 0xf9, 0x02, 0x7f, 0x50, 0x3c, 0x9f, 0xa8,
-+    0x51, 0xa3, 0x40, 0x8f, 0x92, 0x9d, 0x38, 0xf5, 0xbc, 0xb6, 0xda, 0x21, 0x10, 0xff, 0xf3, 0xd2,
-+    0xcd, 0x0c, 0x13, 0xec, 0x5f, 0x97, 0x44, 0x17, 0xc4, 0xa7, 0x7e, 0x3d, 0x64, 0x5d, 0x19, 0x73,
-+    0x60, 0x81, 0x4f, 0xdc, 0x22, 0x2a, 0x90, 0x88, 0x46, 0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb,
-+    0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2, 0xd3, 0xac, 0x62, 0x91, 0x95, 0xe4, 0x79,
-+    0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c, 0x56, 0xf4, 0xea, 0x65, 0x7a, 0xae, 0x08,
-+    0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8, 0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a,
-+    0x70, 0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61, 0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e,
-+    0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf,
-+    0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16,
-+];
-+
-+const RCON: [u8; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
-+
-+fn aes128_expand_key(key: &[u8; 16]) -> [u8; 176] {
-+    let mut w = [0u8; 176];
-+    w[..16].copy_from_slice(key);
-+    for i in 4..44 {
-+        let mut temp = [w[(i - 1) * 4], w[(i - 1) * 4 + 1], w[(i - 1) * 4 + 2], w[(i - 1) * 4 + 3]];
-+        if i % 4 == 0 {
-+            temp.rotate_left(1);
-+            for byte in temp.iter_mut() {
-+                *byte = SBOX[*byte as usize];
-+            }
-+            temp[0] ^= RCON[i / 4 - 1];
-+        }
-+        for j in 0..4 {
-+            w[i * 4 + j] = w[(i - 4) * 4 + j] ^ temp[j];
-+        }
-+    }
-+    w
-+}
-+
-+fn xtime(value: u8) -> u8 {
-+    (value << 1) ^ (0x1B & ((value >> 7).wrapping_neg()))
-+}
-+
-+fn aes128_encrypt(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
-+    let w = aes128_expand_key(key);
-+    let mut state = *block;
-+    for round in 0..10 {
-+        if round > 0 {
-+            for i in 0..16 {
-+                state[i] = SBOX[state[i] as usize];
-+            }
-+            // shift rows
-+            let t = state;
-+            state[1] = t[5];
-+            state[5] = t[9];
-+            state[9] = t[13];
-+            state[13] = t[1];
-+            state[2] = t[10];
-+            state[6] = t[14];
-+            state[10] = t[2];
-+            state[14] = t[6];
-+            state[3] = t[15];
-+            state[7] = t[3];
-+            state[11] = t[7];
-+            state[15] = t[11];
-+            // mix columns
-+            for c in 0..4 {
-+                let i = c * 4;
-+                let (a0, a1, a2, a3) = (state[i], state[i + 1], state[i + 2], state[i + 3]);
-+                let all = a0 ^ a1 ^ a2 ^ a3;
-+                state[i] ^= all ^ xtime(a0 ^ a1);
-+                state[i + 1] ^= all ^ xtime(a1 ^ a2);
-+                state[i + 2] ^= all ^ xtime(a2 ^ a3);
-+                state[i + 3] ^= all ^ xtime(a3 ^ a0);
-+            }
-+        }
-+        let round_key = &w[round * 16..round * 16 + 16];
-+        for i in 0..16 {
-+            state[i] ^= round_key[i];
-+        }
-+    }
-+    state
 +}
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
-index 1b4d9a5..f50e16e 100644
+index 02161cc..6961aa7 100644
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
 @@ -1,5 +1,6 @@
  //! the emulated console, cpu, memory, HLE kernel and services, GPU, and the loop driving them all
- 
+
 +pub mod amiibo;
  pub mod camera;
  pub mod cheats;
@@ -488,7 +193,7 @@ index 1b4d9a5..f50e16e 100644
      /// 0 is japan, 1 usa, 2 europe; the loader puts the region of the title's product code in here
      pub region: u8,
      /// a region the app picked, which beats the one the title's product code gives; the loader applies it
-@@ -96,6 +100,7 @@ impl Default for Config {
+@@ -102,6 +106,7 @@ impl Default for Config {
          Config {
              model: ConsoleModel::Old3ds,
              new3ds: false,
@@ -497,7 +202,7 @@ index 1b4d9a5..f50e16e 100644
              region_override: None,
              country: 0,
 diff --git a/crates/zakuro-core/src/services/nfc.rs b/crates/zakuro-core/src/services/nfc.rs
-index bdd18ec..b095017 100644
+index bdd18ec..07d9120 100644
 --- a/crates/zakuro-core/src/services/nfc.rs
 +++ b/crates/zakuro-core/src/services/nfc.rs
 @@ -1,50 +1,217 @@
@@ -508,13 +213,13 @@ index bdd18ec..b095017 100644
 +//! reads/writes; with none loaded the reader works but no tag ever comes into
 +//! range, like before. All tag crypto happens here, in the console's NFC module;
 +//! the title only ever sees decrypted tag info and app data.
- 
+
 +use crate::amiibo;
  use crate::kernel::ipc::{CommandBuffer, Descriptor, Header};
  use crate::kernel::object::{KObject, ObjectId};
  use crate::kernel::sync::ResetType;
  use crate::System;
- 
+
 -/// the reader's states as GetTagState reports them
 +/// tag states as GetTagState reports them (3dbrew NFC:GetTagState)
  const NOT_INITIALIZED: u32 = 0;
@@ -524,10 +229,10 @@ index bdd18ec..b095017 100644
 +const TAG_OUT_OF_RANGE: u32 = 4;
 +const LOADED: u32 = 5;
 +const LOAD_FAILED: u32 = 6;
- 
+
  /// what CommunicationGetStatus reports once the reader is up
  const COMMUNICATION_READY: u32 = 2;
- 
+
 +/// the NFC module errors (3dbrew NFC services error codes)
 +const ERR_INVALID_STATE: u32 = 0xC8A17600;
 +const ERR_NO_AMIIBO_SETUP: u32 = 0xC8A17628;
@@ -554,7 +259,7 @@ index bdd18ec..b095017 100644
      /// the tag in range and out of range events
      events: Option<[ObjectId; 2]>,
  }
- 
+
 +/// the App's live amiibo tag, if it loaded one
 +fn tag(system: &mut System) -> Option<amiibo::Tag> {
 +    let store = system.config.amiibo.clone()?;
@@ -625,16 +330,16 @@ index bdd18ec..b095017 100644
 +            system.services.nfc.plain = None;
 +            system.services.nfc.app_data_open = false;
 +            system.services.nfc.communicating = false;
++            reply(system, &[]);
++        }
++        // StartCommunication
++        0x0003 => {
++            system.services.nfc.communicating = true;
              reply(system, &[]);
          }
 -        // StartCommunication, StopCommunication and ResetTagScanState
 -        0x0003 | 0x0004 | 0x0008 => reply(system, &[]),
 -        // StartTagScanning
-+        // StartCommunication
-+        0x0003 => {
-+            system.services.nfc.communicating = true;
-+            reply(system, &[]);
-+        }
 +        // StopCommunication
 +        0x0004 => {
 +            system.services.nfc.communicating = false;
@@ -899,7 +604,7 @@ index bdd18ec..b095017 100644
      }
      true
  }
- 
+
 +/// the GetTagInfo/GetTagInfo2 ID part: size, uninitialized byte, 2, the UID
 +fn tag_info_words(uid: [u8; 7]) -> Vec<u32> {
 +    let mut words = vec![7, 0x0002_0000];
@@ -1013,7 +718,7 @@ index bdd18ec..b095017 100644
  /// the events, made the first time a title asks for one
  fn events(system: &mut System) -> [ObjectId; 2] {
      if let Some(events) = system.services.nfc.events {
-@@ -85,3 +523,95 @@ fn events(system: &mut System) -> [ObjectId; 2] {
+@@ -85,3 +523,162 @@ fn events(system: &mut System) -> [ObjectId; 2] {
      system.services.nfc.events = Some(events);
      events
  }
@@ -1021,23 +726,11 @@ index bdd18ec..b095017 100644
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
-+    use crate::amiibo::Keys;
-+
-+    /// a synthetic key file (never real amiibo keys) and a synthetic plaintext
-+    fn synthetic_keys() -> Keys {
-+        let mut bytes = [0u8; amiibo::KEYS_SIZE];
-+        for (i, byte) in bytes.iter_mut().enumerate() {
-+            *byte = (i as u8).wrapping_mul(37).wrapping_add(11);
-+        }
-+        // keep the magic size within its 16 bytes for both blocks
-+        bytes[31] = 0x10;
-+        bytes[80 + 31] = 0x10;
-+        Keys::from_bytes(&bytes).expect("synthetic keys parse")
-+    }
++    use crate::amiibo::Tag;
 +
 +    fn synthetic_plain() -> [u8; amiibo::INTERNAL_SIZE] {
 +        let mut plain = [0u8; amiibo::INTERNAL_SIZE];
-+        // a plausible tag: uid, identification block, counts, some app data
++        // a plausible decrypted tag: uid, identification block, counts, app data
 +        for (i, byte) in plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter_mut().enumerate() {
 +            *byte = (i as u8) + 1;
 +        }
@@ -1056,39 +749,118 @@ index bdd18ec..b095017 100644
 +        plain
 +    }
 +
++    /// a full amiitool -d plaintext is all the runtime needs: no keys exist in
++    /// this path, the UID comes from the file and a title's write stays in memory
 +    #[test]
-+    fn a_synthetic_tag_packs_and_unpacks() {
-+        let keys = synthetic_keys();
++    fn a_decrypted_amiibo_loads_without_keys() {
 +        let plain = synthetic_plain();
-+        let mut tag = [0u8; amiibo::TAG_SIZE];
-+        amiibo::pack(&keys, &plain, &mut tag);
-+        let mut back = [0u8; amiibo::INTERNAL_SIZE];
-+        amiibo::unpack(&keys, &tag, &mut back).expect("the tag verifies");
-+        assert_eq!(back[amiibo::UID_AT..amiibo::UID_AT + 7], plain[amiibo::UID_AT..amiibo::UID_AT + 7], "uid round trips");
-+        assert_eq!(back[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], "id block round trips");
-+        assert_eq!(back[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN], plain[amiibo::APP_DATA_AT..amiibo::APP_DATA_AT + APP_DATA_LEN], "app data round trips");
-+        assert_eq!(back[amiibo::SETTINGS_AT], plain[amiibo::SETTINGS_AT], "settings round trip");
++        let mut file = [0u8; amiibo::TAG_SIZE];
++        file[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
++        assert!(amiibo::looks_decrypted(&file), "the synthetic plaintext layout is recognised");
++
++        let mut tag = Tag::new_decrypted(file);
++        assert_eq!(tag.uid(), [1, 2, 3, 4, 5, 6, 7], "the UID comes from the plaintext's internal UID block");
++        let read = tag.plaintext().expect("a decrypted tag has its plaintext");
++        assert_eq!(read[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8]);
++        assert_eq!(read[amiibo::APP_DATA_AT], plain[amiibo::APP_DATA_AT]);
++
++        let mut changed = *read;
++        changed[amiibo::APP_DATA_AT] = 0xEE;
++        tag.store_plaintext(&changed);
++        assert_eq!(tag.plaintext().unwrap()[amiibo::APP_DATA_AT], 0xEE);
++
++        let mut random = [0u8; amiibo::TAG_SIZE];
++        for (i, byte) in random.iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
++        }
++        assert!(!amiibo::looks_decrypted(&random), "arbitrary bytes do not look decrypted");
 +    }
 +
++    /// one of wumiibo's identity-only bins: 540 zero bytes with the 0x0FE0 marker
++    /// at 0x02 and the identity block filled in
++    fn wumiibo_bin(identity: [u8; 8]) -> [u8; amiibo::TAG_SIZE] {
++        let mut dump = [0u8; amiibo::TAG_SIZE];
++        dump[0x02] = 0x0F;
++        dump[0x03] = 0xE0;
++        dump[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8].copy_from_slice(&identity);
++        dump
++    }
++
++    /// Marth / Link / Toon Link identities from the user's wumiibo bin names
++    fn wumiibo_identities() -> [([u8; 8], &'static str); 3] {
++        [
++            ([0x21, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x02], "Marth 000000000b00"),
++            ([0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02], "Link 000000000400"),
++            ([0x01, 0x00, 0x01, 0x00, 0x00, 0x16, 0x00, 0x02], "Toon Link 000100001600"),
++        ]
++    }
++
++    /// wumiibo's identity-only bins are accepted as decrypted tags: their identity
++    /// reaches the plaintext, appdata/settings stay zero and a random UID is made
 +    #[test]
-+    fn a_damaged_tag_or_wrong_keys_do_not_verify() {
-+        let keys = synthetic_keys();
++    fn wumiibo_identity_only_bins_are_decrypted_tags() {
++        for (identity, name) in wumiibo_identities() {
++            let dump = wumiibo_bin(identity);
++            assert!(amiibo::looks_decrypted(&dump), "{name} is recognised as a decrypted bin");
++
++            let mut tag = Tag::new_decrypted(dump);
++            let uid = tag.uid();
++            assert!(uid.iter().any(|&byte| byte != 0), "{name} gets a random UID");
++            let plain = tag.plaintext().expect("a wumiibo bin has its plaintext");
++            assert_eq!(&plain[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8], &identity, "{name} identity");
++            assert_eq!(plain[amiibo::APP_DATA_AT], 0, "{name} appdata starts zero");
++            assert_eq!(plain[amiibo::SETTINGS_AT], 0, "{name} settings start zero");
++            assert!(plain[amiibo::UID_AT..amiibo::UID_AT + 8].iter().any(|&byte| byte != 0));
++
++            // two loads do not share a UID (wumiibo makes a new one each time)
++            let mut other = Tag::new_decrypted(wumiibo_bin(identity));
++            assert_ne!(other.uid(), uid, "{name} loads get different random UIDs");
++
++            // a title's appdata write stays on the in-memory tag
++            let mut changed = *plain;
++            changed[amiibo::APP_DATA_AT] = 0xEE;
++            tag.store_plaintext(&changed);
++            assert_eq!(tag.plaintext().unwrap()[amiibo::APP_DATA_AT], 0xEE);
++            assert_eq!(tag.uid(), uid, "the random UID survives the write");
++        }
++    }
++
++    /// the strict rule refuses random bytes and look-alikes with a bad identity
++    /// or extra data; there is no encrypted input path at all
++    #[test]
++    fn decrypted_detection_refuses_random_and_bad_identity() {
 +        let plain = synthetic_plain();
-+        let mut tag = [0u8; amiibo::TAG_SIZE];
-+        amiibo::pack(&keys, &plain, &mut tag);
-+        let mut plain_back = [0u8; amiibo::INTERNAL_SIZE];
-+        amiibo::unpack(&keys, &tag, &mut plain_back).expect("intact tag verifies");
++        let mut full = [0u8; amiibo::TAG_SIZE];
++        full[..amiibo::INTERNAL_SIZE].copy_from_slice(&plain);
++        assert!(amiibo::looks_decrypted(&full), "the full 0xA5 plaintext is accepted");
 +
-+        let mut damaged = tag;
-+        damaged[0x100] ^= 0x5A;
-+        assert!(amiibo::unpack(&keys, &damaged, &mut plain_back).is_err(), "a flipped byte fails");
++        let mut random = [0u8; amiibo::TAG_SIZE];
++        for (i, byte) in random.iter_mut().enumerate() {
++            *byte = (i as u8).wrapping_mul(53).wrapping_add(7);
++        }
++        assert!(!amiibo::looks_decrypted(&random), "random bytes are refused");
 +
-+        let wrong = {
-+            let mut bytes = synthetic_keys().as_bytes();
-+            bytes[0] ^= 1;
-+            Keys::from_bytes(&bytes).unwrap()
-+        };
-+        assert!(amiibo::unpack(&wrong, &tag, &mut plain_back).is_err(), "wrong keys fail");
++        let good = wumiibo_bin(wumiibo_identities()[0].0);
++        let mut no_marker = good;
++        no_marker[0x02] = 0;
++        no_marker[0x03] = 0;
++        assert!(!amiibo::looks_decrypted(&no_marker), "the 0x0FE0 marker is required");
++
++        let mut bad_version = good;
++        bad_version[amiibo::ID_BLOCK_AT + 7] = 1;
++        assert!(!amiibo::looks_decrypted(&bad_version), "the identity format version must be 2");
++
++        let mut no_identity = good;
++        no_identity[amiibo::ID_BLOCK_AT..amiibo::ID_BLOCK_AT + 8].fill(0);
++        assert!(!amiibo::looks_decrypted(&no_identity), "a zeroed identity is refused");
++
++        let mut extra_data = good;
++        extra_data[amiibo::APP_DATA_AT] = 0x11;
++        assert!(!amiibo::looks_decrypted(&extra_data), "a wumiibo look-alike with appdata is refused");
++
++        let mut nonzero_uid = good;
++        nonzero_uid[amiibo::UID_AT] = 1;
++        assert!(!amiibo::looks_decrypted(&nonzero_uid), "a wumiibo look-alike with a UID is refused");
 +    }
 +
 +    #[test]

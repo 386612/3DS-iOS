@@ -1,20 +1,67 @@
+diff --git a/crates/zakuro-core/src/services/fs.rs b/crates/zakuro-core/src/services/fs.rs
+index 0e0f752..9173140 100644
+--- a/crates/zakuro-core/src/services/fs.rs
++++ b/crates/zakuro-core/src/services/fs.rs
+@@ -1153,13 +1153,15 @@ fn read_file(system: &mut System, file_id: u32, offset: u64, size: u32, dest: u3
+                 return 0;
+             }
+             let count = (size as u64).min(total - offset) as usize;
+-            let start = (base + offset) as usize;
+-            let Some(slice) = image.data().get(start..start + count) else {
+-                log::warn!("fs: read past the end of the ROM image");
+-                return 0;
++            // the mapped prefix serves headers and most code; anything past it
++            // preads from the File, so a multi-GiB ROM never needs its whole map
++            let data = match image.read_at(base + offset, count) {
++                Ok(data) => data,
++                Err(error) => {
++                    log::warn!("fs: reading the ROM image failed, {error}");
++                    return 0;
++                }
+             };
+-            // copy thru a temp so the borrow of title doesn't overlap the mutable borrow of memory (borrowck things)
+-            let data = slice.to_vec();
+             system.write_from_service(dest, &data);
+             count as u32
+         }
+@@ -1179,6 +1181,14 @@ fn read_file(system: &mut System, file_id: u32, offset: u64, size: u32, dest: u3
+             count as u32
+         }
+         FileBacking::Layered(layered, image) => {
++            if image.data().len() as u64 != image.len() {
++                use std::sync::Once;
++                static WARNED: Once = Once::new();
++                WARNED.call_once(|| {
++                    log::warn!("fs: layered mods need the whole ROM mapped; this ROM is streamed, their reads fail");
++                });
++                return 0;
++            }
+             let mut data = vec![0u8; (size as u64).min(layered.len().saturating_sub(offset)) as usize];
+             let count = layered.read(image.data(), offset, &mut data);
+             system.write_from_service(dest, &data[..count]);
 diff --git a/crates/zakuro-fs/src/lib.rs b/crates/zakuro-fs/src/lib.rs
-index 9ab1ce9..ca3d3c8 100644
+index 673fc6a..ca3d3c8 100644
 --- a/crates/zakuro-fs/src/lib.rs
 +++ b/crates/zakuro-fs/src/lib.rs
-@@ -82,30 +82,65 @@ pub enum FsError {
+@@ -15,10 +15,11 @@ pub mod romfs_build;
+ #[cfg(any(test, feature = "testing"))]
+ pub mod testing;
+
++use std::io::{Read, Seek, SeekFrom};
+ use std::path::{Path, PathBuf};
+-use std::sync::Arc;
++use std::sync::{Arc, Mutex};
+
+-use memmap2::Mmap;
++use memmap2::{Mmap, MmapOptions};
+
+ pub use cia::{version_name, Cia, Content, TitleKind};
+ pub use exefs::ExeFs;
+@@ -81,15 +82,66 @@ pub enum FsError {
      PatchMismatch,
  }
- 
--/// how much of a ROM is mapped up front: enough for the NCSD/CIA headers, the
--/// NCCH/ExHeader and ExeFS, and the RomFS metadata of a game. Larger files are
--/// streamed from the File for everything past it, so a 2+ GiB ROM does not need
--/// its whole length mapped into the process (which a 2.2 GiB decrypted CIA did
--/// make zk_create fail on iOS with ENOMEM). Small files still map whole.
--const PREFIX_WINDOW: u64 = 256 * 1024 * 1024;
--
--/// a memory mapped ROM file, its first PREFIX_WINDOW bytes mapped and the rest
--/// read at thru read_at, so a multi-GiB ROM needs only a small map
+
+-/// a memory mapped ROM file, games are up to 4 GiB so nothing gets read eagerly
 +/// ROMs up to this size map whole, as before streaming did; larger ROMs use the
 +/// window cache below. 256 MiB is the size Plan A's single prefix had.
 +const FULL_MAP_LIMIT: u64 = 256 * 1024 * 1024;
@@ -55,83 +102,78 @@ index 9ab1ce9..ca3d3c8 100644
 +/// whole length mapped, which a 2.2 GiB CIA did make zk_create fail on iOS.
  pub struct RomImage {
      path: PathBuf,
--    /// for reads past the mapped prefix; the lock keeps RomImage Send + Sync
 +    /// for reads past the mapped windows and for mapping them; the lock keeps
 +    /// RomImage Send + Sync
-     file: Mutex<std::fs::File>,
++    file: Mutex<std::fs::File>,
 +    /// the whole file for a small ROM, else the pinned first window
      map: Mmap,
--    /// the file's length, the map's only when it is small
 +    /// the file's length, not just the mapped windows'
-     len: u64,
++    len: u64,
 +    /// windows past the first, for reads past it
 +    windows: Mutex<WindowCache>,
  }
- 
+
  impl std::fmt::Debug for RomImage {
      fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+-        f.debug_struct("RomImage").field("path", &self.path).field("len", &self.map.len()).finish()
 +        let cached = self.windows.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).windows.len();
-         f.debug_struct("RomImage")
-             .field("path", &self.path)
-             .field("len", &self.len)
-             .field("mapped", &self.map.len())
++        f.debug_struct("RomImage")
++            .field("path", &self.path)
++            .field("len", &self.len)
++            .field("mapped", &self.map.len())
 +            .field("cached", &cached)
-             .finish()
++            .finish()
      }
  }
-@@ -115,32 +150,35 @@ impl RomImage {
+
+@@ -97,25 +149,111 @@ impl RomImage {
+     pub fn open(path: impl AsRef<Path>) -> Result<RomImage, FsError> {
          let path = path.as_ref().to_path_buf();
          let file = std::fs::File::open(&path)?;
-         let len = file.metadata()?.len();
--        let window = len.min(PREFIX_WINDOW) as usize;
--        // safe bc the ROM is a regular file we only ever read, and the map is a
--        // prefix no longer than the file
--        let map = unsafe { MmapOptions::new().len(window).map(&file)? };
--        if len > window as u64 {
+-        // safe bc the ROM is a regular file we only ever read
+-        let map = unsafe { Mmap::map(&file)? };
+-        Ok(RomImage { path, map })
++        let len = file.metadata()?.len();
 +        let base = if len <= FULL_MAP_LIMIT { len } else { len.min(WINDOW_SIZE) };
 +        // safe bc the ROM is a regular file we only ever read, and the map is no
 +        // longer than the file
 +        let map = unsafe { MmapOptions::new().len(base as usize).map(&file)? };
 +        if len > FULL_MAP_LIMIT {
-             log::info!(
--                "ROM {} is {} MiB; mapping its first {} MiB and streaming reads past it",
++            log::info!(
 +                "ROM {} is {} MiB; mapping a pinned {} MiB metadata window and up to {} more {} MiB windows for reads",
-                 path.display(),
-                 len / (1024 * 1024),
--                window / (1024 * 1024)
++                path.display(),
++                len / (1024 * 1024),
 +                WINDOW_SIZE / (1024 * 1024),
 +                WINDOW_CACHE,
 +                WINDOW_SIZE / (1024 * 1024)
-             );
-         }
--        Ok(RomImage { path, file: Mutex::new(file), map, len })
++            );
++        }
 +        Ok(RomImage { path, file: Mutex::new(file), map, len, windows: Mutex::new(WindowCache::new()) })
      }
- 
+
      pub fn path(&self) -> &Path {
          &self.path
      }
- 
--    /// the mapped prefix of the ROM: the headers, ExeFS and RomFS metadata of a
--    /// game are in here; everything past it is read with read_at
+
 +    /// the mapped first window of the ROM: the headers, ExeFS and RomFS metadata
 +    /// of a game are in here (a small ROM is mapped whole); everything past it is
 +    /// read with read_at
      pub fn data(&self) -> &[u8] {
          &self.map
      }
- 
--    /// the file's length, not just the mapped prefix's
+
+-    pub fn len(&self) -> usize {
+-        self.map.len()
 +    /// the file's length, not just the mapped windows'
-     pub fn len(&self) -> u64 {
-         self.len
++    pub fn len(&self) -> u64 {
++        self.len
      }
-@@ -149,8 +187,15 @@ impl RomImage {
-         self.len == 0
-     }
- 
--    /// len bytes at offset, from the mapped prefix when they fit and pread from
--    /// the File otherwise; Err when the range runs past the end of the file
+
+     pub fn is_empty(&self) -> bool {
+-        self.map.is_empty()
++        self.len == 0
++    }
++
 +    /// how many windows are mapped besides the pinned first one (tests)
 +    #[cfg(test)]
 +    pub(crate) fn cached_windows(&self) -> usize {
@@ -141,21 +183,22 @@ index 9ab1ce9..ca3d3c8 100644
 +    /// len bytes at offset: a small ROM serves them from its whole map, a larger
 +    /// one from the pinned first window, a cached window (mapping and evicting as
 +    /// needed), or a pread when the range spans windows or is bigger than one
-     pub fn read_at(&self, offset: u64, len: usize) -> Result<Vec<u8>, FsError> {
-         let end = offset.checked_add(len as u64).ok_or(FsError::Truncated { offset: offset as usize, len: self.len as usize })?;
-         if end > self.len {
-@@ -159,9 +204,51 @@ impl RomImage {
-         if len == 0 {
-             return Ok(Vec::new());
-         }
++    pub fn read_at(&self, offset: u64, len: usize) -> Result<Vec<u8>, FsError> {
++        let end = offset.checked_add(len as u64).ok_or(FsError::Truncated { offset: offset as usize, len: self.len as usize })?;
++        if end > self.len {
++            return Err(FsError::Truncated { offset: offset as usize, len: self.len as usize });
++        }
++        if len == 0 {
++            return Ok(Vec::new());
++        }
 +        if self.len <= FULL_MAP_LIMIT {
 +            // a small ROM is mapped whole, like before the streaming work
 +            return Ok(self.map[offset as usize..end as usize].to_vec());
 +        }
-         if end <= self.map.len() as u64 {
++        if end <= self.map.len() as u64 {
 +            // the pinned first window holds the headers and metadata
-             return Ok(self.map[offset as usize..end as usize].to_vec());
-         }
++            return Ok(self.map[offset as usize..end as usize].to_vec());
++        }
 +        // a read bigger than one window, or one spanning two, goes to the File
 +        if len as u64 > WINDOW_SIZE {
 +            return self.pread(offset, len);
@@ -193,37 +236,58 @@ index 9ab1ce9..ca3d3c8 100644
 +    /// len bytes at offset read straight from the File, for ranges the windows
 +    /// do not take (bigger than one, or spanning two)
 +    fn pread(&self, offset: u64, len: usize) -> Result<Vec<u8>, FsError> {
-         let mut data = vec![0u8; len];
-         let mut file = self.file.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-         file.seek(SeekFrom::Start(offset))?;
-@@ -291,11 +378,16 @@ impl Title {
++        let mut data = vec![0u8; len];
++        let mut file = self.file.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++        file.seek(SeekFrom::Start(offset))?;
++        file.read_exact(&mut data)?;
++        Ok(data)
+     }
+ }
+
+@@ -240,11 +378,16 @@ impl Title {
              return Err(FsError::Encrypted(ncch.crypto_method()));
          }
- 
+
 -        let exheader_raw = &ncch_data[NcchHeader::SIZE..NcchHeader::SIZE + ExHeader::HASHED_SIZE];
 +        let exheader_raw = ncch_data
 +            .get(NcchHeader::SIZE..NcchHeader::SIZE + ExHeader::HASHED_SIZE)
 +            .ok_or(FsError::NoExecutablePartition)?;
          let exheader = ExHeader::parse(exheader_raw)?;
- 
+
          let exefs_offset = ncch_offset + ncch.exefs_offset;
 -        let exefs = ExeFs::parse(&data[exefs_offset as usize..])?;
 +        let exefs_data = data
 +            .get(exefs_offset as usize..)
 +            .ok_or_else(|| FsError::UnreadableRomFs("the ExeFS starts past the first mapped window".into()))?;
 +        let exefs = ExeFs::parse(exefs_data)?;
- 
+
          // a game reads its data from the RomFS, w/o one it stops on its first file
          let romfs = if ncch.has_romfs() {
-@@ -475,10 +567,26 @@ mod addon_tests {
+@@ -301,6 +444,13 @@ impl Title {
+         let Some(romfs) = &self.romfs else {
+             return Ok(None);
+         };
++        if self.image.data().len() as u64 != self.image.len() {
++            log::warn!(
++                "mods: layered mods need the whole ROM mapped, but this ROM is streamed through a                  {} MiB prefix; they are left out",
++                self.image.data().len() / (1024 * 1024)
++            );
++            return Ok(None);
++        }
+         let layered = layered::Layered::new(romfs, self.image.data(), dir)?;
+         let changes = layered.as_ref().map(|layered| layered.changes);
+         self.layered = layered.map(std::sync::Arc::new);
+@@ -415,4 +565,140 @@ mod addon_tests {
+         }
+         std::fs::remove_file(path).unwrap();
      }
- 
- 
 +
- #[cfg(test)]
- mod streaming_tests {
-     use super::*;
-     use std::io::{Seek, SeekFrom, Write};
++
++
++#[cfg(test)]
++mod streaming_tests {
++    use super::*;
++    use std::io::{Seek, SeekFrom, Write};
 +    use std::path::PathBuf;
 +    use std::sync::Arc;
 +
@@ -239,38 +303,27 @@ index 9ab1ce9..ca3d3c8 100644
 +        drop(file);
 +        path
 +    }
- 
-     /// a small ROM still maps whole and read_at serves its bytes like data()
-     #[test]
-@@ -488,6 +596,7 @@ mod streaming_tests {
-         let image = RomImage::open(&path).unwrap();
-         assert_eq!(image.len(), data.len() as u64);
-         assert_eq!(image.data(), &data[..]);
++
++    /// a small ROM still maps whole and read_at serves its bytes like data()
++    #[test]
++    fn a_small_rom_maps_whole_and_reads_at() {
++        let data: Vec<u8> = (0..10_000u32).map(|i| (i * 7) as u8).collect();
++        let path = crate::testing::write("stream", "small.cxi", &data);
++        let image = RomImage::open(&path).unwrap();
++        assert_eq!(image.len(), data.len() as u64);
++        assert_eq!(image.data(), &data[..]);
 +        assert_eq!(image.cached_windows(), 0, "no window cache for a whole map");
-         assert_eq!(image.read_at(0, 4).unwrap(), &data[..4]);
-         assert_eq!(image.read_at(9_996, 4).unwrap(), &data[9_996..]);
-         assert_eq!(image.read_at(4_000, 0).unwrap(), Vec::<u8>::new());
-@@ -496,51 +605,100 @@ mod streaming_tests {
-         std::fs::remove_file(path).unwrap();
-     }
- 
--    /// a file longer than the prefix maps only the prefix and read_at streams the
--    /// rest from the file, across the window boundary and at the end
++        assert_eq!(image.read_at(0, 4).unwrap(), &data[..4]);
++        assert_eq!(image.read_at(9_996, 4).unwrap(), &data[9_996..]);
++        assert_eq!(image.read_at(4_000, 0).unwrap(), Vec::<u8>::new());
++        assert!(image.read_at(10_000, 1).is_err(), "past the end");
++        assert!(image.read_at(u64::MAX, 2).is_err(), "overflowing range");
++        std::fs::remove_file(path).unwrap();
++    }
++
 +    /// a ROM bigger than the whole-map limit maps its first window and streams
 +    /// the rest through LRU windows, crossing window boundaries via the File
-     #[test]
--    #[ignore = "writes a 300 MiB sparse file; run explicitly for the streaming path"]
--    fn a_big_file_maps_a_prefix_and_streams_the_rest() {
--        let len = PREFIX_WINDOW + 44 * 1024 * 1024;
--        let path = std::env::temp_dir().join(format!("zakuro-stream-big-{}", std::process::id()));
--        let mut file = std::fs::File::create(&path).unwrap();
--        file.set_len(len).unwrap();
--        for (at, bytes) in [(0u64, b"HEAD"), (PREFIX_WINDOW - 2, b"EDGE"), (PREFIX_WINDOW + 10, b"TAIL"), (len - 4, b"LAST")] {
--            file.seek(SeekFrom::Start(at)).unwrap();
--            file.write_all(bytes).unwrap();
--        }
--        drop(file);
--
++    #[test]
 +    #[ignore = "writes a 384 MiB sparse file; run explicitly for the window cache"]
 +    fn a_big_file_uses_the_window_cache() {
 +        let len = WINDOW_SIZE * 6;
@@ -285,14 +338,11 @@ index 9ab1ce9..ca3d3c8 100644
 +            (len - 4, b"LAST"),
 +        ];
 +        let path = sparse_with_markers("big", len, &markers);
-         let image = RomImage::open(&path).unwrap();
-         assert_eq!(image.len(), len);
--        assert_eq!(image.data().len(), PREFIX_WINDOW as usize);
++        let image = RomImage::open(&path).unwrap();
++        assert_eq!(image.len(), len);
 +        assert_eq!(image.data().len(), WINDOW_SIZE as usize);
 +        assert_eq!(image.cached_windows(), 0);
-         assert_eq!(image.read_at(0, 4).unwrap(), b"HEAD");
--        assert_eq!(image.read_at(PREFIX_WINDOW - 2, 6).unwrap(), b"EDGE\0\0");
--        assert_eq!(image.read_at(PREFIX_WINDOW + 10, 4).unwrap(), b"TAIL");
++        assert_eq!(image.read_at(0, 4).unwrap(), b"HEAD");
 +        // the first window is pinned, the ones past it are cached
 +        assert_eq!(image.read_at(WINDOW_SIZE + 10, 2).unwrap(), b"W1");
 +        assert_eq!(image.cached_windows(), 1);
@@ -304,15 +354,11 @@ index 9ab1ce9..ca3d3c8 100644
 +        assert_eq!(image.read_at(WINDOW_SIZE - 2, 6).unwrap(), b"EDGE\0\0");
 +        // a window read after eviction still returns its bytes
 +        assert_eq!(image.read_at(WINDOW_SIZE + 10, 2).unwrap(), b"W1");
-         assert_eq!(image.read_at(len - 4, 4).unwrap(), b"LAST");
-         assert!(image.read_at(len - 2, 4).is_err(), "past the end");
-         std::fs::remove_file(path).unwrap();
-     }
- 
--    /// host acceptance check: a real multi-GiB decrypted ROM opens with only its
--    /// prefix mapped and its metadata parses; set ZAKURO_ROM_STREAM_TEST to the
--    /// ROM path. (The iOS target is the real acceptance; this catches format and
--    /// offset mistakes on the host.)
++        assert_eq!(image.read_at(len - 4, 4).unwrap(), b"LAST");
++        assert!(image.read_at(len - 2, 4).is_err(), "past the end");
++        std::fs::remove_file(path).unwrap();
++    }
++
 +    /// several threads reading through the window cache see the file's bytes,
 +    /// the mapped windows behind the Mutex stay consistent
 +    #[test]
@@ -353,32 +399,23 @@ index 9ab1ce9..ca3d3c8 100644
 +    /// host acceptance check: a real multi-GiB decrypted ROM opens with a window
 +    /// mapped and its metadata/ExeFS parse; set ZAKURO_ROM_STREAM_TEST to the ROM
 +    /// path. (The iOS target is the real acceptance.)
-     #[test]
-     #[ignore = "needs a >2 GiB decrypted ROM in ZAKURO_ROM_STREAM_TEST"]
-     fn a_real_big_rom_opens_and_parses() {
--        let path = std::path::PathBuf::from(std::env::var_os("ZAKURO_ROM_STREAM_TEST").expect("ZAKURO_ROM_STREAM_TEST is set"));
++    #[test]
++    #[ignore = "needs a >2 GiB decrypted ROM in ZAKURO_ROM_STREAM_TEST"]
++    fn a_real_big_rom_opens_and_parses() {
 +        let path = PathBuf::from(std::env::var_os("ZAKURO_ROM_STREAM_TEST").expect("ZAKURO_ROM_STREAM_TEST is set"));
-         let image = RomImage::open(&path).unwrap();
--        assert!(image.len() > PREFIX_WINDOW, "the test ROM should be bigger than the window");
--        assert_eq!(image.data().len(), PREFIX_WINDOW as usize);
++        let image = RomImage::open(&path).unwrap();
 +        assert!(image.len() > FULL_MAP_LIMIT, "the test ROM should be bigger than the whole-map limit");
 +        assert_eq!(image.data().len(), WINDOW_SIZE as usize);
-         let tail = image.read_at(image.len() - 16, 16).unwrap();
-         assert_eq!(tail.len(), 16);
--        let title = Title::load(&path).expect("the ROM metadata parses from the prefix");
++        let tail = image.read_at(image.len() - 16, 16).unwrap();
++        assert_eq!(tail.len(), 16);
 +        let title = Title::load(&path).expect("the ROM metadata parses from the first window");
-         assert_eq!(title.image().len(), image.len());
--        assert!(title.romfs.is_some(), "the RomFS metadata is in the prefix");
--        let code = title.code().expect("the ExeFS code is in the prefix");
--        assert!(!code.is_empty(), "the executable is in the prefix");
--        eprintln!("streamed ROM metadata: {}", title.describe());
++        assert_eq!(title.image().len(), image.len());
 +        assert!(title.romfs.is_some(), "the RomFS metadata is in the first window");
 +        let code = title.code().expect("the ExeFS code is in the first window");
 +        assert!(!code.is_empty(), "the executable is in the first window");
 +        log::info!("streamed ROM metadata: {}", title.describe());
-     }
++    }
  }
--}
 +
 +}
 \ No newline at end of file
