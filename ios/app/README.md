@@ -28,6 +28,22 @@ language gets English. Static text lives in `Resources/<lang>.lproj/
 Localizable.strings`; run-time text goes through the small `L10n` helper, so the
 views do not carry duplicated strings.
 
+## 3GX plugins (experimental)
+
+The app checks `Documents/Plugins/<TITLEID>.3gx` when a title starts. If it is
+not present, it checks `Documents/Plugins/default.3gx`. The `Plugins` folder
+is created automatically and is visible in the iOS Files app because
+`Documents` file sharing is enabled. Use the 16-character title ID from the
+game catalog as the filename, for example `00040000001AF400.3gx`.
+
+The current loader supports v2/v3 parsing, embedded Luma executable-load
+routines, checksum validation, built-in-data file handles and a guest startup
+hook. It does not yet support external executable-load callbacks, swap
+callbacks or plugin menu/message UI. Plugin ARM code is interpreted (no JIT),
+so speed and compatibility vary by plugin. A failed plugin load is logged and
+the game continues without that plugin. See
+`ios/zakuro-ios/docs/3gx-support.md` for implementation status and limits.
+
 ## App structure
 
 | Page | Contents |
