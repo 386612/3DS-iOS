@@ -17,6 +17,7 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +            system.cpu.regs[0] = 0;
 +        }
 +        0xA0 => map_process_memory_ex(system),
++        0xA1 => unmap_process_memory_ex(system),
          _ => {
 @@ -258,4 +261,223 @@
  }
@@ -94,20 +95,22 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +    handle == CURRENT_PROCESS || is_process_handle(system, handle)
 +}
 +
-+/// Luma3DS-3GX's legacy SVC 0xA0 ABI passes five arguments:
-+/// r0=destination process handle, r1=destination VA, r2=source process
-+/// handle, r3=source VA, r4=size. The kernel wrapper spills r4 to the
-+/// stack only to call the C implementation; it is not a sixth flags argument.
-+///
-+/// The emulator has one process address space. The Luma current-process
-+/// pseudo-handle and real handles for that process are both accepted.
-+/// The legacy 3GX ABI has no private/shared flags parameter, so mappings
-+/// use the shared mapping state expected by the original loader.
++/// svcMapProcessMemoryEx (0xA0) uses the Luma wrapper ABI.
++/// New callers pass r0=0xFFFFFFF2, r1=destination VA, r2=source process,
++/// r3=source VA, r4=size, r5=flags, and r6=destination process. The older
++/// wrapper passes the destination process directly in r0 and no flags.
 +fn map_process_memory_ex(system: &mut System) {
-+    let destination_process = system.cpu.regs[0];
++    const MAGIC: u32 = 0xFFFF_FFF2;
++    const PRIVATE: u32 = 1;
++    let (destination_process, flags) = if system.cpu.regs[0] == MAGIC {
++        (system.cpu.regs[6], system.cpu.regs[5])
++    } else {
++        (system.cpu.regs[0], 0)
++    };
 +    let destination = system.cpu.regs[1];
 +    let source_process = system.cpu.regs[2];
 +    let source = system.cpu.regs[3];
++    // Luma truncates the requested size to whole pages.
 +    let size = system.cpu.regs[4] & !0xFFF;
 +
 +    if !is_current_or_process_handle(system, destination_process) {
@@ -141,7 +144,10 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +        return;
 +    }
 +
-+    let state = MemoryState::Shared;
++    let state = if flags & PRIVATE != 0 { MemoryState::Private } else { MemoryState::Shared };
++    // Validate and collect the complete source range before mapping any page,
++    // so a bad later chunk cannot leave a partially mapped destination.
++    let mut chunks = Vec::new();
 +    let mut mapped = 0;
 +    while mapped < size {
 +        let source_at = source + mapped;
@@ -155,21 +161,44 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +            system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
 +            return;
 +        }
-+        system.memory.map(
-+            destination + mapped,
-+            mapping.paddr + offset,
-+            chunk,
-+            mapping.permission | Permission::RW,
-+            state,
-+        );
++        chunks.push((destination + mapped, mapping.paddr + offset, chunk, mapping.permission | Permission::RW));
 +        mapped += chunk;
 +    }
 +
++    for (destination_at, physical_at, chunk, permission) in chunks {
++        system.memory.map(destination_at, physical_at, chunk, permission, state);
++    }
 +    log::debug!(
-+        "svcMapProcessMemoryEx: 0x{source:08X} -> 0x{destination:08X} (0x{size:X})"
++        "svcMapProcessMemoryEx: 0x{source:08X} -> 0x{destination:08X} (0x{size:X}, flags 0x{flags:X})"
 +    );
 +    system.cpu.regs[0] = 0;
 +}
++
++/// svcUnmapProcessMemoryEx (0xA1): r0=process, r1=destination VA, r2=size.
++fn unmap_process_memory_ex(system: &mut System) {
++    let process = system.cpu.regs[0];
++    let destination = system.cpu.regs[1];
++    let size = system.cpu.regs[2] & !0xFFF;
++    if !is_current_or_process_handle(system, process) {
++        system.cpu.regs[0] = invalid_handle(system, process, "svcUnmapProcessMemoryEx");
++        return;
++    }
++    if size == 0 || destination & 0xFFF != 0 || destination.checked_add(size).is_none() {
++        system.cpu.regs[0] = errors::MISALIGNED_SIZE.0;
++        return;
++    }
++    let mut offset = 0;
++    while offset < size {
++        if system.memory.mapping_at(destination + offset).is_none() {
++            system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++            return;
++        }
++        offset += 0x1000;
++    }
++    system.memory.unmap(destination, size);
++    system.cpu.regs[0] = 0;
++}
++
 +/// Luma3DS svcCustomBackdoor (0x80): run the supplied callback with
 +/// the three arguments from r1-r3, using an isolated supervisor CPU and stack.
 +fn custom_backdoor(system: &mut System) {
