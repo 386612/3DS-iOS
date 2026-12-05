@@ -9,7 +9,7 @@ index 0000000..0000000 100644
  pub mod shared_font;
  pub mod host_archive;
  pub mod srv;
-@@ -82,3 +82,4 @@
+@@ -82,3 +82,5 @@
      pub uds: uds::UdsState,
      pub dlp: dlp::DlpState,
 +    #[serde(default)]
@@ -23,7 +23,7 @@ diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/services/plg_ldr.rs
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,349 @@
 +//! HLE for the Luma3DS plugin-loader IPC contract.
 +//!
 +//! This implements the guest-visible control and registration commands. UI
