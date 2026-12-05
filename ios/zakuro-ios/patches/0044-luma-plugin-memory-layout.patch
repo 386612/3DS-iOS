@@ -29,7 +29,6 @@ new file mode 100644
 +pub const GAME_ENTRY_ADDRESS: u32 = 0x0010_0000;
 +const PAGE_SIZE: u32 = 0x1000;
 +const PLUGIN_HEADER_MAGIC: u32 = 0x2458_4733;
-+const PLG_WAIT: u32 = u32::MAX;
 +const PLG_OK: u32 = 0;
 +const WAIT_FOR_REPLY_TIMEOUT: u64 = 10_000_000_000;
 +
@@ -109,8 +108,8 @@ new file mode 100644
 +/// block_size is the selected Luma memory region size (2, 5, or 10 MiB).
 +/// staging_image must already contain the 0x100-byte header hole followed
 +/// by CODE/RODATA/DATA/BSS, and its length must equal Luma's page-rounded
-+/// executable size. One final page is reserved for plg:ldr event/reply words;
-+/// the remaining pages are exposed as the plugin heap.
++/// executable size. One page immediately after the executable is reserved
++/// for the entry trampoline and plg:ldr event/reply words; the rest is heap.
 +pub fn map_plugin_image(
 +    memory: &mut Memory,
 +    region: MemoryRegion,
@@ -200,7 +199,8 @@ new file mode 100644
 +    }
 +
 +    let mut event_words = [0u8; 8];
-+    event_words[0..4].copy_from_slice(&PLG_WAIT.to_le_bytes());
++    // Luma clears the event word to PLG_OK before the plugin starts.
++    event_words[0..4].copy_from_slice(&PLG_OK.to_le_bytes());
 +    event_words[4..8].copy_from_slice(&PLG_OK.to_le_bytes());
 +    if !memory.write_physical(aligned_address + executable_size + 0x100, &event_words) {
 +        memory.phys.free(block);
