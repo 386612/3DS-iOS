@@ -109,6 +109,20 @@ new file mode 100644
 +    state.builtin_data_file_id = builtin_data_file_id;
 +}
 +
++/// Select the same FCRAM region Luma uses for the plugin block.
++pub fn selected_memory_region(system: &System) -> crate::memory::MemoryRegion {
++    if system.config.new3ds || system.services.plg_ldr.memory_strategy == 1 {
++        crate::memory::MemoryRegion::Application
++    } else {
++        crate::memory::MemoryRegion::System
++    }
++}
++
++/// The 32 configuration words passed through SetPluginLoadParameters.
++pub fn plugin_config(system: &System) -> [u32; CONFIG_WORDS] {
++    system.services.plg_ldr.config
++}
++
 +/// Observe the guest PC around the one-shot entry trampoline. Once the plugin
 +/// returns to the original game entry, re-check AOT code for plugin patches.
 +pub fn note_guest_pc(system: &mut System, pc: u32) {
