@@ -41,11 +41,14 @@ enum PluginBridge {
         }
 
         let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        let guestPath = url.lastPathComponent.lowercased() == "default.3gx"
+            ? "/luma/plugins/default.3gx"
+            : "/luma/plugins/\(titleID.uppercased())/\(url.lastPathComponent)"
         let result = data.withUnsafeBytes { rawBuffer -> Int32 in
             guard let bytes = rawBuffer.bindMemory(to: UInt8.self).baseAddress else {
                 return -1
             }
-            return url.path.withCString { path in
+            return guestPath.withCString { path in
                 zk_plugin_load(system, bytes, data.count, path, 0)
             }
         }
