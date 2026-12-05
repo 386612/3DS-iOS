@@ -107,6 +107,8 @@ final class InputState {
         overlayCStickY = 0
         touchX = nil
         touchY = nil
+        pendingTouchX = nil
+        pendingTouchY = nil
     }
 
     /// The on-screen Circle Pad vector, -1.0 ... 1.0 (0,0 on release). This is
