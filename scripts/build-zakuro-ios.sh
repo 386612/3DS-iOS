@@ -70,10 +70,10 @@ else
   fi
 fi
 
-# Apply the local patches (MoltenVK lookup on iOS, pipeline-cache save
-# interval, GPU execution timings and the renderer A/B switches). Idempotent: an
-# already patched checkout is left as it is, and a patch that no longer applies
-# is a warning, so a locally moved checkout can still be used for experiments.
+# Apply the local patches (MoltenVK, GPU diagnostics, and the Luma-compatible
+# 3GX plugin loader). Idempotent: an already patched checkout is left as it is,
+# and a patch that no longer applies is a warning, so a locally moved checkout
+# can still be used for experiments.
 # One of them is a compliance change, not a runtime feature: 0011 removes
 # upstream's bundled community cheat-code table from the build, and the check
 # after the build fails if it is missing.
