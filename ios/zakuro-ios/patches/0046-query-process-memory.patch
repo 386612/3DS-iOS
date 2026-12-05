@@ -114,3 +114,54 @@ diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kerne
 +
  /// svcCreateMemoryBlock, r0 = other permission, r1 = addr, r2 = size, r3 = own permission, handle comes back in r1
  fn create_memory_block(system: &mut System) {
+@@ -92,6 +92,7 @@
+         0x32 => send_sync_request(system),
+         0x33 => open_process(system),
+         0x35 => get_process_id(system),
+@@ -103,6 +104,7 @@
+         }
++        0x7D => query_process_memory(system),
+         0xA0 => map_process_memory_ex(system),
+         _ => {
+@@ -258,6 +260,140 @@
+ }
+ 
++/// svcQueryProcessMemory: r0 = MemoryInfo*, r1 = PageInfo*, r2 = process handle, r3 = address.
++///
++/// The legacy 3GX loader calls this with a zero process handle. This runtime
++/// emulates a single guest process, so zero and CURRENT_PROCESS both refer to
++/// that process; an explicit Process handle is accepted as well.
++fn query_process_memory(system: &mut System) {
++    let info_out = system.cpu.regs[0];
++    let page_out = system.cpu.regs[1];
++    let process = system.cpu.regs[2];
++    let address = system.cpu.regs[3];
++
++    let current_process = process == 0
++        || process == CURRENT_PROCESS
++        || is_process_handle(system, process);
++    if !current_process {
++        system.cpu.regs[0] = invalid_handle(system, process, "svcQueryProcessMemory");
++        return;
++    }
++    if info_out & 3 != 0
++        || page_out & 3 != 0
++        || !system.memory.is_writable(info_out, 16)
++        || !system.memory.is_writable(page_out, 4)
++    {
++        system.cpu.regs[0] = errors::INVALID_ADDRESS.0;
++        return;
++    }
++
++    let info = system.memory.query(address);
++    system.memory.write32(info_out, info.base);
++    system.memory.write32(info_out + 4, info.size);
++    system.memory.write32(info_out + 8, info.permission);
++    system.memory.write32(info_out + 12, info.state);
++    // PageInfo::flags: no page lock/change flags are tracked by this runtime.
++    system.memory.write32(page_out, 0);
++    system.cpu.regs[0] = 0;
++}
++
+ /// svcCreateMemoryBlock, r0 = other permission, r1 = addr, r2 = size, r3 = own permission, handle comes back in r1
+ fn create_memory_block(system: &mut System) {
