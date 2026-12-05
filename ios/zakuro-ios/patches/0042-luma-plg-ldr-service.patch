@@ -378,7 +378,7 @@ diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
 @@ -393,5 +393,6 @@
-         // branch thru an uninitialized func ptr lands on the null page, whose zero words decode as harmless no ops
+         // a branch thru an uninitialized func ptr lands on the null page, whose zero words decode as harmless no ops
          let pc = self.cpu.regs[15];
 +        crate::services::plg_ldr::note_guest_pc(self, pc);
          if !self.memory.is_executable(pc) {
