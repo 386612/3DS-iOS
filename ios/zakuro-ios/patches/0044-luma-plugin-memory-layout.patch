@@ -12,7 +12,7 @@ diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/pl
 new file mode 100644
 --- /dev/null
 +++ b/crates/zakuro-core/src/plugin_memory.rs
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,309 @@
 +//! Luma-compatible guest memory layout for a 3GX plugin.
 +//!
 +//! The executable image is mapped at 0x07000000, the plugin heap is mapped
@@ -42,6 +42,7 @@ new file mode 100644
 +    PhysicalWriteFailed,
 +    GameEntryUnmapped,
 +    TrampolineAddressOccupied,
++    TrampolineAllocationFailed,
 +}
 +
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +58,7 @@ new file mode 100644
 +#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 +pub struct PluginMemoryBlock {
 +    block: PhysicalBlock,
++    trampoline_block: PhysicalBlock,
 +    pub executable_size: u32,
 +    pub trampoline_address: u32,
 +    pub heap_address: u32,
@@ -123,7 +125,7 @@ new file mode 100644
 +        return Err(PluginMemoryError::InvalidImageSize);
 +    }
 +    if block_size & (PLUGIN_BLOCK_ALIGNMENT - 1) != 0
-+        || block_size <= executable_size + PAGE_SIZE
++        || block_size <= executable_size
 +    {
 +        return Err(PluginMemoryError::InvalidBlockSize);
 +    }
@@ -156,31 +158,31 @@ new file mode 100644
 +
 +    let prefix_size = aligned_address - allocation.addr;
 +    let suffix_size = allocation_end - block_end;
-+    let trampoline_address = PLUGIN_HEADER_ADDRESS.checked_add(executable_size)
-+        .ok_or(PluginMemoryError::AddressOverflow)?;
-+    let Some(heap_physical) = aligned_address.checked_add(executable_size + PAGE_SIZE) else {
++    let Some(heap_physical) = aligned_address.checked_add(executable_size) else {
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::AddressOverflow);
 +    };
 +    let heap_address = 0x0600_0000 | (heap_physical & 0x000F_FFFF);
-+    let heap_size = block_size - executable_size - PAGE_SIZE;
-+    let event_address = trampoline_address + 0x100;
-+    let Some(trampoline_end) = trampoline_address.checked_add(PAGE_SIZE) else {
-+        memory.phys.free(allocation);
-+        return Err(PluginMemoryError::AddressOverflow);
-+    };
-+    if heap_address & (PAGE_SIZE - 1) != 0 || event_address + 8 > trampoline_end || heap_address + heap_size > PLUGIN_HEADER_ADDRESS {
++    let heap_size = block_size - executable_size;
++    if heap_address & (PAGE_SIZE - 1) != 0 || heap_address + heap_size > PLUGIN_HEADER_ADDRESS {
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::InvalidBlockSize);
 +    }
 +
 +    if !range_is_free(memory, PLUGIN_HEADER_ADDRESS, executable_size)
-+        || !range_is_free(memory, trampoline_address, PAGE_SIZE)
 +        || !range_is_free(memory, heap_address, heap_size)
 +    {
 +        memory.phys.free(allocation);
 +        return Err(PluginMemoryError::GuestAddressOccupied);
 +    }
++    let Some(trampoline_address) = find_free_guest_region(memory, PAGE_SIZE) else {
++        memory.phys.free(allocation);
++        return Err(PluginMemoryError::TrampolineAddressOccupied);
++    };
++    let Some(trampoline_block) = memory.phys.allocate(region, PAGE_SIZE) else {
++        memory.phys.free(allocation);
++        return Err(PluginMemoryError::TrampolineAllocationFailed);
++    };
 +
 +    let block = PhysicalBlock { addr: aligned_address, size: block_size };
 +    if prefix_size != 0 {
@@ -192,24 +194,28 @@ new file mode 100644
 +
 +    // Copy the staged executable first, then clear the heap/event reserve.
 +    if !memory.write_physical(aligned_address, staging_image)
-+        || !memory.zero_physical(aligned_address + executable_size, PAGE_SIZE + heap_size)
++        || !memory.zero_physical(aligned_address + executable_size, heap_size)
 +    {
 +        memory.phys.free(block);
++        memory.phys.free(trampoline_block);
 +        return Err(PluginMemoryError::PhysicalWriteFailed);
 +    }
 +
++    let event_address = trampoline_address + 0x100;
 +    let mut event_words = [0u8; 8];
 +    // Luma clears the event word to PLG_OK before the plugin starts.
 +    event_words[0..4].copy_from_slice(&PLG_OK.to_le_bytes());
 +    event_words[4..8].copy_from_slice(&PLG_OK.to_le_bytes());
-+    if !memory.write_physical(aligned_address + executable_size + 0x100, &event_words) {
++    if !memory.write_physical(trampoline_block.addr + 0x100, &event_words) {
 +        memory.phys.free(block);
++        memory.phys.free(trampoline_block);
 +        return Err(PluginMemoryError::PhysicalWriteFailed);
 +    }
 +
 +    let header = encode_plugin_header(config, heap_address, heap_size, executable_size, event_address);
 +    if !memory.write_physical(aligned_address, &header) {
 +        memory.phys.free(block);
++        memory.phys.free(trampoline_block);
 +        return Err(PluginMemoryError::PhysicalWriteFailed);
 +    }
 +
@@ -217,10 +223,10 @@ new file mode 100644
 +    let executable_state = if config.use_private_memory { MemoryState::Private } else { MemoryState::Code };
 +    let heap_state = if config.use_private_memory { MemoryState::Private } else { MemoryState::Shared };
 +    memory.map(PLUGIN_HEADER_ADDRESS, aligned_address, executable_size, executable_permission, executable_state);
-+    memory.map(trampoline_address, aligned_address + executable_size, PAGE_SIZE, executable_permission, executable_state);
++    memory.map(trampoline_address, trampoline_block.addr, PAGE_SIZE, executable_permission, executable_state);
 +    memory.map(heap_address, heap_physical, heap_size, executable_permission, heap_state);
 +
-+    Ok(PluginMemoryBlock { block, executable_size, trampoline_address, heap_address, heap_size, event_address })
++    Ok(PluginMemoryBlock { block, trampoline_block, executable_size, trampoline_address, heap_address, heap_size, event_address })
 +}
 +
 +
@@ -239,8 +245,7 @@ new file mode 100644
 +        .ok_or(PluginMemoryError::GameEntryUnmapped)?;
 +    let game_physical = mapping.paddr.checked_add(offset)
 +        .ok_or(PluginMemoryError::AddressOverflow)?;
-+    let trampoline_physical = plugin.block.addr.checked_add(plugin.executable_size)
-+        .ok_or(PluginMemoryError::AddressOverflow)?;
++    let trampoline_physical = plugin.trampoline_block.addr;
 +
 +    let mut saved_bytes = [0u8; 8];
 +    memory.read_bytes(GAME_ENTRY_ADDRESS, &mut saved_bytes);
@@ -313,6 +318,7 @@ new file mode 100644
 +    memory.unmap(PLUGIN_HEADER_ADDRESS, plugin.executable_size);
 +    memory.unmap(plugin.trampoline_address, PAGE_SIZE);
 +    memory.unmap(plugin.heap_address, plugin.heap_size);
++    memory.phys.free(plugin.trampoline_block);
 +    memory.phys.free(plugin.block);
 +}
 +
