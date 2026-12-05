@@ -964,6 +964,20 @@ struct PerformanceOverlaySettingsView: View {
                     isOn: persistedBinding(settings, \.performanceOverlayShowAvailableMemory)
                 )
                 .accessibilityIdentifier("settings-performance-overlay-available-memory")
+
+                SettingsToggleRow(
+                    title: "Show CPU usage",
+                    description: "Show this app’s CPU usage as a percentage of total device CPU capacity.",
+                    isOn: persistedBinding(settings, \.performanceOverlayShowCPU)
+                )
+                .accessibilityIdentifier("settings-performance-overlay-cpu")
+
+                SettingsToggleRow(
+                    title: "Show GPU workload estimate",
+                    description: "Estimate the emulated GPU command workload against a 60 fps frame budget. This is not physical Metal GPU utilization.",
+                    isOn: persistedBinding(settings, \.performanceOverlayShowGPU)
+                )
+                .accessibilityIdentifier("settings-performance-overlay-gpu")
             } header: {
                 Text("Information")
             }
