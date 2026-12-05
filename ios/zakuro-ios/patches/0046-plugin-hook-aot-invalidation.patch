@@ -1,7 +1,7 @@
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
-@@ -422,1 +422,3 @@
-     pub fn step(&mut self, deadline: Option<u64>) -> StepOutcome {
+@@ -430,1 +430,3 @@
+         // fire the end of frame work on time even when a tool is stepping, else a title waiting on vblank never wakes
 +        let pc = self.cpu.regs[15];
 +        services::plg_ldr::note_guest_pc(self, pc);
