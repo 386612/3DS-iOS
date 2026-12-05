@@ -25,7 +25,7 @@ diff --git a/crates/zakuro-cpu/src/lib.rs b/crates/zakuro-cpu/src/lib.rs
 diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
 --- a/crates/zakuro-core/src/memory/mod.rs
 +++ b/crates/zakuro-core/src/memory/mod.rs
-@@ -89,4 +89,7 @@
+@@ -89,4 +89,8 @@
      /// accesses to unmapped pages so far, all of them
      faulted: u64,
 +    /// last interpreted guest instruction, used to identify the source of an unmapped access
@@ -34,7 +34,7 @@ diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memor
 +    last_cpu_thumb: bool,
  
      /// while a loop's watched for changing nothing, what each byte the cpu wrote held b4 its first write, see crate::idle
-@@ -209,6 +212,9 @@
+@@ -209,6 +213,9 @@
              faults: BTreeMap::new(),
              faulted: 0,
 +            last_cpu_pc: 0,
@@ -43,7 +43,7 @@ diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memor
              write_log: None,
              watched: zakuro_common::hash::IntMap::default(),
              watches: 0,
-@@ -799,6 +805,11 @@
+@@ -799,6 +806,11 @@
          let count = self.faults.entry(page).or_insert(0);
          *count += 1;
          if *count == 1 {
@@ -56,7 +56,7 @@ diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memor
 +            );
          }
      }
-@@ -865,3 +876,8 @@
+@@ -865,3 +877,8 @@
  impl Bus for Memory {
 +    #[inline(always)]
 +    fn set_cpu_context(&mut self, pc: u32, opcode: u32, thumb: bool) {
