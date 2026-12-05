@@ -1,10 +1,11 @@
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,7 @@
  //! the emulated console, cpu, memory, HLE kernel and services, GPU, and the loop driving them all
-+pub mod plugin_exec;
  
++pub mod plugin_exec;
+ pub mod amiibo;
  pub mod camera;
  pub mod cheats;
  pub mod enhancements;

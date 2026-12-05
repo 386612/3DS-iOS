@@ -1,7 +1,7 @@
 diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
 --- a/crates/zakuro-core/src/lib.rs
 +++ b/crates/zakuro-core/src/lib.rs
-@@ -347,7 +347,9 @@
+@@ -422,7 +422,9 @@
      pub fn step(&mut self, deadline: Option<u64>) -> StepOutcome {
          if self.exited {
              return StepOutcome::Exited;

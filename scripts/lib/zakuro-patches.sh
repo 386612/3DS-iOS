@@ -120,6 +120,8 @@ apply_zakuro_patches() {
         sed -n '1,12p' "$zakuro_dir/crates/zakuro-core/src/lib.rs" | cat -vet >&2
         printf '[patches] fs.rs add_file lines:\n' >&2
         grep -n -B2 -A5 'add_file' "$zakuro_dir/crates/zakuro-core/src/services/fs.rs" | head -12 | cat -vet >&2
+        printf '[patches] fs.rs make_session lines:\n' >&2
+        grep -n -B2 -A15 'fn make_session' "$zakuro_dir/crates/zakuro-core/src/services/fs.rs" | head -20 | cat -vet >&2
         printf '[patches] System::step locations:\n' >&2
         grep -n -A8 'pub fn step(&mut self, deadline' "$zakuro_dir/crates/zakuro-core/src/lib.rs" | cat -vet >&2
         printf '[patches] apply diagnostics for %s:\n' "$name" >&2
