@@ -267,7 +267,7 @@ new file mode 100644
 +        0xE8BD_0001, // ldmfd sp!, {r0}
 +        0xE129_F000, // msr cpsr_fsxc, r0
 +        0xE8BD_1FFF, // ldmfd sp!, {r0-r12}
-+        0xE59F_E004, // ldr lr, [pc, #4] -> game entry
++        0xE59F_E00C, // ldr lr, [pc, #12] -> game entry
 +        0xE1A0_F00E, // mov pc, lr
 +        plugin.trampoline_address + 92,
 +        GAME_ENTRY_ADDRESS,
