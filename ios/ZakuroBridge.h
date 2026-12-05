@@ -1167,6 +1167,32 @@ int32_t zk_profiler_start(zk_system_t system);
  */
 const char *zk_profiler_hot_spots(zk_system_t system, uint32_t count);
 
+/* ----------------------------------------------------------- 3GX plugins -- */
+
+/**
+ * Loads one 3GX v2/v3 plugin before the first emulated frame.
+ *
+ * The file is parsed and validated, its embedded Luma ARM loader is executed
+ * in a bounded interpreter context, and the plugin image is mapped into guest
+ * memory before the one-shot game-entry hook is installed. External executable
+ * loader callbacks and plugin swap callbacks are not supported yet.
+ *
+ * Call on the same serial queue as zk_run_frame, immediately after zk_create.
+ * data must remain readable for the duration of this synchronous call.
+ *
+ * @param system      Existing zk_create() handle.
+ * @param data        Complete .3gx file bytes.
+ * @param length      Number of bytes in data.
+ * @param path        NUL-terminated path returned by plg:ldr:GetPluginPath,
+ *                    or NULL to use "plugin.3gx".
+ * @param is_homebrew Non-zero when the current title is homebrew.
+ * @return 0 on success; negative values indicate validation, mapping,
+ *         executable-loader, checksum, or hook failure. Read zk_last_error()
+ *         on the same thread for details.
+ */
+int32_t zk_plugin_load(zk_system_t system, const uint8_t *data, size_t length,
+                       const char *path, int32_t is_homebrew);
+
 /* ------------------------------------------------ GamePack registration (AOT) -- */
 
 /*
