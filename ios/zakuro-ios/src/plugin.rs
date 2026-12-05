@@ -399,9 +399,14 @@ pub fn parse_header(bytes: &[u8]) -> Result<PluginHeader, ParseError> {
     let mut normalized = [0u8; HEADER_V3_SIZE];
     match version {
         FormatVersion::V2 => {
+            // V2 places PluginInfo at 0x0c, followed by a 4-byte alignment
+            // gap. The executable, targets, and symbol table retain their
+            // absolute V3 offsets. V2 has no built-in-data descriptor.
             normalized[..12].copy_from_slice(&bytes[..12]);
             normalized[12..14].copy_from_slice(&declared_header_size.to_le_bytes());
-            normalized[16..HEADER_V2_SIZE + 4].copy_from_slice(&bytes[12..HEADER_V2_SIZE]);
+            normalized[16..0x58].copy_from_slice(&bytes[0x0c..0x54]);
+            normalized[0x58..HEADER_V2_SIZE]
+                .copy_from_slice(&bytes[0x58..HEADER_V2_SIZE]);
         }
         FormatVersion::V3 => {
             let copy_len = (declared_header_size as usize).min(HEADER_V3_SIZE);
@@ -828,6 +833,30 @@ mod tests {
             offset: HEADER_V2_SIZE as u32,
             size: 3,
         });
+        assert_eq!(parsed.built_in_data, FileRange { offset: 0, size: 0 });
+    }
+
+    #[test]
+    fn v2_keeps_executable_and_symbol_offsets_unshifted() {
+        let mut bytes = minimal_v2();
+        // V2 info ends at 0x54; the executable begins at 0x58.
+        bytes[0x58..0x5c].copy_from_slice(&0x270u32.to_le_bytes());
+        bytes[0x5c..0x60].copy_from_slice(&0x8c8e8u32.to_le_bytes());
+        bytes[0x60..0x64].copy_from_slice(&0xb550cu32.to_le_bytes());
+        bytes[0x64..0x68].copy_from_slice(&0x8c678u32.to_le_bytes());
+        bytes[0x68..0x6c].copy_from_slice(&0x28c24u32.to_le_bytes());
+        bytes[0x6c..0x70].copy_from_slice(&0x1f5cu32.to_le_bytes());
+        bytes[0x88..0x8c].copy_from_slice(&0xa9fu32.to_le_bytes());
+        bytes[0x8c..0x90].copy_from_slice(&0xb7468u32.to_le_bytes());
+        bytes[0x90..0x94].copy_from_slice(&0xbf3dcu32.to_le_bytes());
+        let parsed = parse_header(&bytes).unwrap();
+        assert_eq!(parsed.executable.code, FileRange { offset: 0x270, size: 0x8c678 });
+        assert_eq!(parsed.executable.rodata, FileRange { offset: 0x8c8e8, size: 0x28c24 });
+        assert_eq!(parsed.executable.data, FileRange { offset: 0xb550c, size: 0x1f5c });
+        assert_eq!(parsed.symbol_count, 0xa9f);
+        assert_eq!(parsed.symbol_table_offset, 0xb7468);
+        assert_eq!(parsed.symbol_name_table_offset, 0xbf3dc);
+        assert_eq!(parsed.built_in_data, FileRange { offset: 0, size: 0 });
     }
 
     #[test]
