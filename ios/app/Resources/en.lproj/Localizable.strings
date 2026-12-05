@@ -1341,3 +1341,19 @@
 "registering “%@” left title %016llX in the runtime, expected %@" = "registering “%@” left title %016llX in the runtime, expected %@";
 "the game package “%@” does not export its registration hook any more" = "the game package “%@” does not export its registration hook any more";
 "the game package “%@” does not export the required registration hook “%@”, so it cannot hand its AOT code to the runtime" = "the game package “%@” does not export the required registration hook “%@”, so it cannot hand its AOT code to the runtime";
+
+/* 0.6 pushed update GameInfo.json preflight (task-12). */
+"GameInfo.json's update record cannot be trusted: %@. Push the game data again with the desktop launcher." = "GameInfo.json's update record cannot be trusted: %@. Push the game data again with the desktop launcher.";
+"The pushed update data cannot be used: %@. Push a decrypted update with the desktop launcher." = "The pushed update data cannot be used: %@. Push a decrypted update with the desktop launcher.";
+"The pushed update is %ld bytes but GameInfo.json records %ld. Push the game data again with the launcher." = "The pushed update is %ld bytes but GameInfo.json records %ld. Push the game data again with the launcher.";
+"The pushed update's SHA-256 does not match GameInfo.json (expected %@, got %@). Push the game data again with the launcher." = "The pushed update's SHA-256 does not match GameInfo.json (expected %@, got %@). Push the game data again with the launcher.";
+"it does not name a file" = "it does not name a file";
+"it names “%@” instead of update.cia" = "it names “%@” instead of update.cia";
+"it does not record the update title id" = "it does not record the update title id";
+"its update title id “%@” is not 16 hex digits" = "its update title id “%@” is not 16 hex digits";
+"its title %@ is not an update title (0004000E…)" = "its title %@ is not an update title (0004000E…)";
+"it is for %@, not this game (%@)" = "it is for %@, not this game (%@)";
+"it does not record the update's TMD version" = "it does not record the update's TMD version";
+"its recorded update version %ld is not a valid TMD version" = "its recorded update version %ld is not a valid TMD version";
+"it does not record the update CIA's size" = "it does not record the update CIA's size";
+"its recorded SHA-256 is not 64 hex digits" = "its recorded SHA-256 is not 64 hex digits";

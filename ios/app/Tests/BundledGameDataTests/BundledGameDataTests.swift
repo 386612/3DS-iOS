@@ -622,3 +622,165 @@ func runAOTReasonTests() {
         tests.expect(!AOTUnavailableReason.noLinkedCode.isBundledUpdateFailure)
     }
 }
+
+// MARK: - GameInfo.json pushed update record
+
+func loadGameInfo(_ json: String) throws -> GameInfo {
+    let root = try TestFixtures.temporaryDirectory("gameinfo")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent(GameInfo.manifestFileName)
+    try Data(json.utf8).write(to: url)
+    return try GameInfo.load(from: url)
+}
+
+func runGameInfoUpdateRecordTests() {
+    tests.test("a launcher GameInfo.json update block decodes (bytes, not size)") {
+        let sha = String(repeating: "a", count: 64)
+        let manifest = try loadGameInfo("""
+        {
+          "schemaVersion": 1,
+          "titleID": "0004000000055D00",
+          "displayName": "Example Game",
+          "aot": true,
+          "update": {
+            "file": "update.cia",
+            "titleID": "0004000E00055D00",
+            "version": 4224,
+            "bytes": 234567,
+            "sha256": "\(sha)"
+          }
+        }
+        """)
+        let update = tests.expectNotNil(manifest.update)
+        tests.expectEqual(update?.file, "update.cia")
+        tests.expectEqual(update?.normalizedTitleID, "0004000E00055D00")
+        tests.expectEqual(update?.versionValue ?? 0, 4224)
+        tests.expectEqual(update?.bytesValue ?? 0, 234567)
+        tests.expectEqual(update?.normalizedSHA256, sha)
+    }
+
+    tests.test("a GameInfo.json without an update block keeps update nil") {
+        let manifest = try loadGameInfo("""
+        {
+          "schemaVersion": 1,
+          "titleID": "0004000000055D00",
+          "displayName": "Example Game",
+          "rom": { "file": "GameRom.cci", "size": 1024 }
+        }
+        """)
+        tests.expectNil(manifest.update)
+    }
+
+    tests.test("the update record normalizes its values and ignores unknown fields") {
+        let manifest = try loadGameInfo("""
+        {
+          "schemaVersion": 1,
+          "titleID": "0004000000055D00",
+          "update": {
+            "file": "  update.cia  ",
+            "titleID": "0x0004000e00055d00",
+            "version": 4224,
+            "bytes": 234567,
+            "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "futureField": true
+          }
+        }
+        """)
+        let update = tests.expectNotNil(manifest.update)
+        tests.expectEqual(update?.normalizedFile, "update.cia")
+        tests.expectEqual(update?.normalizedTitleID, "0004000E00055D00")
+        tests.expectEqual(update?.normalizedSHA256, String(repeating: "a", count: 64))
+    }
+
+    tests.test("a complete update record for this game has no problems") {
+        let record = GameUpdateInfo(file: "update.cia",
+                                    titleID: "0004000E00055D00",
+                                    version: 4224,
+                                    bytes: 234567,
+                                    sha256: String(repeating: "a", count: 64))
+        tests.expectEqual(record.recordProblems(baseTitleID: TestFixtures.gameTitleID), [])
+    }
+
+    tests.test("a record without a SHA-256 is allowed (hash check is optional)") {
+        let record = GameUpdateInfo(file: "update.cia",
+                                    titleID: "0004000E00055D00",
+                                    version: 4224,
+                                    bytes: 234567)
+        tests.expectEqual(record.recordProblems(baseTitleID: TestFixtures.gameTitleID), [])
+    }
+
+    tests.test("record problems: file name") {
+        let missing = GameUpdateInfo(titleID: "0004000E00055D00", version: 4224, bytes: 1)
+        tests.expectEqual(missing.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.fileMissing])
+        let wrong = GameUpdateInfo(file: "other.cia",
+                                   titleID: "0004000E00055D00",
+                                   version: 4224,
+                                   bytes: 1)
+        tests.expectEqual(wrong.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.fileNotUpdateCIA("other.cia")])
+    }
+
+    tests.test("record problems: update title id") {
+        let invalid = GameUpdateInfo(file: "update.cia", titleID: "not-a-title", version: 4224, bytes: 1)
+        tests.expectEqual(invalid.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.titleIDInvalid("not-a-title")])
+        let baseTitle = GameUpdateInfo(file: "update.cia",
+                                       titleID: TestFixtures.gameTitleID,
+                                       version: 4224,
+                                       bytes: 1)
+        tests.expectEqual(baseTitle.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.notUpdateTitle(TestFixtures.gameTitleID)])
+        let otherGame = GameUpdateInfo(file: "update.cia",
+                                       titleID: "0004000E00055E00",
+                                       version: 4224,
+                                       bytes: 1)
+        tests.expectEqual(otherGame.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.otherGame(recordTitleID: "0004000E00055E00",
+                                      baseTitleID: TestFixtures.gameTitleID)])
+    }
+
+    tests.test("record problems: version, size and hash") {
+        let noVersion = GameUpdateInfo(file: "update.cia",
+                                       titleID: "0004000E00055D00",
+                                       bytes: 1)
+        tests.expectEqual(noVersion.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.versionMissing])
+        let zeroVersion = GameUpdateInfo(file: "update.cia",
+                                         titleID: "0004000E00055D00",
+                                         version: 0,
+                                         bytes: 1)
+        tests.expectEqual(zeroVersion.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.versionInvalid(0)])
+        let noBytes = GameUpdateInfo(file: "update.cia",
+                                     titleID: "0004000E00055D00",
+                                     version: 4224)
+        tests.expectEqual(noBytes.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.bytesMissing])
+        let badHash = GameUpdateInfo(file: "update.cia",
+                                     titleID: "0004000E00055D00",
+                                     version: 4224,
+                                     bytes: 1,
+                                     sha256: "short")
+        tests.expectEqual(badHash.recordProblems(baseTitleID: TestFixtures.gameTitleID),
+                          [.sha256Invalid])
+    }
+
+    tests.test("every record problem has a localized clause") {
+        let problems: [GameUpdateRecordProblem] = [
+            .fileMissing,
+            .fileNotUpdateCIA("x.cia"),
+            .titleIDInvalid("x"),
+            .notUpdateTitle("x"),
+            .otherGame(recordTitleID: "a", baseTitleID: "b"),
+            .versionMissing,
+            .versionInvalid(0),
+            .bytesMissing,
+            .sha256Invalid,
+        ]
+        for problem in problems {
+            tests.expect(!problem.localizedMessage.isEmpty,
+                         "\(problem) needs a localized clause")
+        }
+    }
+}

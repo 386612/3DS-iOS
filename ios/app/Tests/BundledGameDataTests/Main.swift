@@ -15,6 +15,7 @@ struct BundledGameDataTestsMain {
         runBundledDataResolutionTests()
         runHashAndCacheTests()
         runAOTReasonTests()
+        runGameInfoUpdateRecordTests()
         exit(tests.finish())
     }
 }

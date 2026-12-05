@@ -1343,3 +1343,19 @@
 "registering “%@” left title %016llX in the runtime, expected %@" = "注册“%@”后运行时仍为 title %016llX，应为 %@。";
 "the game package “%@” does not export its registration hook any more" = "游戏包“%@”不再导出其注册钩子。";
 "the game package “%@” does not export the required registration hook “%@”, so it cannot hand its AOT code to the runtime" = "游戏包“%@”未导出必需的注册钩子“%@”，无法向运行时交付 AOT 代码。";
+
+/* 0.6 已推送 update 的 GameInfo.json 预检（task-12）。 */
+"GameInfo.json's update record cannot be trusted: %@. Push the game data again with the desktop launcher." = "GameInfo.json 的 update 记录不可信：%@。请用桌面启动器重新推送游戏数据。";
+"The pushed update data cannot be used: %@. Push a decrypted update with the desktop launcher." = "推送的 update 数据无法使用：%@。请用桌面启动器推送解密后的 update。";
+"The pushed update is %ld bytes but GameInfo.json records %ld. Push the game data again with the launcher." = "推送的 update 为 %ld 字节，但 GameInfo.json 记录为 %ld。请用启动器重新推送游戏数据。";
+"The pushed update's SHA-256 does not match GameInfo.json (expected %@, got %@). Push the game data again with the launcher." = "推送的 update 的 SHA-256 与 GameInfo.json 不一致（应为 %@，实际 %@）。请用启动器重新推送游戏数据。";
+"it does not name a file" = "它未指定文件";
+"it names “%@” instead of update.cia" = "它指定的是“%@”而不是 update.cia";
+"it does not record the update title id" = "它未记录 update 的 title id";
+"its update title id “%@” is not 16 hex digits" = "其 update title id“%@”不是 16 位十六进制";
+"its title %@ is not an update title (0004000E…)" = "其 title %@ 不是 update（0004000E…）";
+"it is for %@, not this game (%@)" = "它属于 %@，不属于本游戏（%@）";
+"it does not record the update's TMD version" = "它未记录 update 的 TMD 版本";
+"its recorded update version %ld is not a valid TMD version" = "其记录的 update 版本 %ld 不是有效的 TMD 版本";
+"it does not record the update CIA's size" = "它未记录 update CIA 的大小";
+"its recorded SHA-256 is not 64 hex digits" = "其记录的 SHA-256 不是 64 位十六进制";

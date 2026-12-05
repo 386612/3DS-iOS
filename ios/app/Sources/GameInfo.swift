@@ -39,6 +39,10 @@
 //      { "file": "0004008C00055D00.cia", "titleID": "0004008C00055D00",
 //        "version": 1056, "size": 123456, "sha256": "…", "contentCount": 1 }
 //    ],
+//    "update": {                                     // optional, 0.6
+//      "file": "update.cia", "titleID": "0004000E00055D00",
+//      "version": 4224, "bytes": 234567, "sha256": "…"
+//    },
 //    "cover": "cover.png",                           // optional
 //    "launcherVersion": "3ds2apple-launcher-macos/0.1.0",   // optional
 //    "pushedAt": "2026-11-14T14:00:00Z",             // optional, informational
@@ -63,6 +67,19 @@
 //    still discovers the files from the folder itself (DLCDiscovery), so there
 //    is no regression for a manifest without DLC. The files are authoritative;
 //    the records are what the launcher measured.
+//  - "update" (0.6) is the launcher's record of the decrypted update CIA it
+//    pushed next to the game data: fixed file name "update.cia", full update
+//    title id (0004000E + the base game's low half), raw TMD console version,
+//    size under "bytes" (the DLC block keeps the older "size" spelling) and its
+//    SHA-256. The app preflights that record before it attaches update.cia to a
+//    launch: file name, title id, version, size and a cheap CIA/TMD/NCCH read
+//    are checked while scanning; the SHA-256 is verified in the background like
+//    rom.sha256. Any mismatch (or the recorded file missing) turns the card
+//    into a per-game error with an actionable reason and update.cia is not
+//    attached. A push from an older launcher has no "update" block: the app
+//    still attaches update.cia (0.5.x compatibility, Lead decision #4) and
+//    logs a warning. DLC records never block the base game: a mismatching
+//    recorded size/title id only produces a warning.
 //  - The folder name is the title ID. A manifest that names a different title
 //    is rejected: a push that wrote one game's files under another title ID
 //    must never run that game's code.
@@ -128,6 +145,181 @@ struct GameDLCInfo: Codable, Hashable {
     }
 }
 
+/// The optional decrypted update CIA the launcher pushed next to the game data
+/// (schema-1 additive field, 0.6). The launcher's GameInfoUpdate: "bytes"
+/// (not "size") is the CIA's size, "version" is the raw TMD console version
+/// and "sha256" its lower-case hex hash. Every field is optional so an
+/// older/partial manifest still decodes; the app refuses a record that is not
+/// complete (see recordProblems) and never attaches the file in that case.
+struct GameUpdateInfo: Codable, Hashable {
+    /// File name next to the game data; the launcher writes "update.cia".
+    let file: String?
+    /// Full update title id: 0004000E + the base game's low 32 bits.
+    let titleID: String?
+    /// Raw TMD console version (e.g. 4224 = v4.4.0).
+    let version: Int?
+    /// Size of the pushed update CIA in bytes (the DLC block uses "size").
+    let bytes: UInt64?
+    /// Lower-case hex SHA-256 of the pushed update CIA.
+    let sha256: String?
+
+    init(file: String? = nil,
+         titleID: String? = nil,
+         version: Int? = nil,
+         bytes: UInt64? = nil,
+         sha256: String? = nil) {
+        self.file = file
+        self.titleID = titleID
+        self.version = version
+        self.bytes = bytes
+        self.sha256 = sha256
+    }
+
+    /// Trimmed file name, nil when the launcher recorded none.
+    var normalizedFile: String? { Self.trimmed(file) }
+
+    /// 16 upper-case hex digits, nil when the value is not a title id (a "0x"
+    /// prefix is accepted like the launcher accepts it).
+    var normalizedTitleID: String? {
+        guard var digits = Self.trimmed(titleID) else { return nil }
+        if digits.lowercased().hasPrefix("0x") { digits.removeFirst(2) }
+        guard digits.count == 16, digits.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return digits.uppercased()
+    }
+
+    /// Parsed title id, nil for an unparsable value.
+    var titleIDValue: UInt64? { normalizedTitleID.flatMap { UInt64($0, radix: 16) } }
+
+    /// Raw console version, nil unless it is a plausible TMD version (>= 1).
+    var versionValue: Int? {
+        guard let version, version >= 1, version <= Int(UInt16.max) else { return nil }
+        return version
+    }
+
+    /// Declared CIA size, nil unless positive.
+    var bytesValue: UInt64? {
+        guard let bytes, bytes > 0 else { return nil }
+        return bytes
+    }
+
+    /// 64 lower-case hex digits, nil when absent or not a SHA-256.
+    var normalizedSHA256: String? {
+        guard let digits = Self.trimmed(sha256)?.lowercased() else { return nil }
+        guard digits.count == 64, digits.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return digits
+    }
+
+    /// Problems with the launcher's record itself (not with the file): the app
+    /// checks these before it attaches update.cia. File existence/size and the
+    /// cheap CIA/TMD/NCCH read are the scan's job (InstalledGame.scanGame).
+    func recordProblems(baseTitleID: String) -> [GameUpdateRecordProblem] {
+        var problems: [GameUpdateRecordProblem] = []
+
+        if let file = normalizedFile {
+            let name = (file as NSString).lastPathComponent.lowercased()
+            if name != "update.cia" {
+                problems.append(.fileNotUpdateCIA(file))
+            }
+        } else {
+            problems.append(.fileMissing)
+        }
+
+        guard let normalizedTitleID else {
+            problems.append(.titleIDInvalid(Self.trimmed(titleID) ?? ""))
+            return problems
+        }
+        guard let titleValue = UInt64(normalizedTitleID, radix: 16) else {
+            problems.append(.titleIDInvalid(normalizedTitleID))
+            return problems
+        }
+        if (titleValue >> 32) != 0x0004_000E {
+            problems.append(.notUpdateTitle(normalizedTitleID))
+        } else if let baseValue = Self.titleIDValue(baseTitleID),
+                  UInt32(truncatingIfNeeded: titleValue) != UInt32(truncatingIfNeeded: baseValue) {
+            problems.append(.otherGame(recordTitleID: normalizedTitleID,
+                                       baseTitleID: String(format: "%016llX", baseValue)))
+        }
+
+        if version == nil {
+            problems.append(.versionMissing)
+        } else if let version, versionValue == nil {
+            problems.append(.versionInvalid(version))
+        }
+        if bytesValue == nil {
+            problems.append(.bytesMissing)
+        }
+        if Self.trimmed(sha256) != nil, normalizedSHA256 == nil {
+            problems.append(.sha256Invalid)
+        }
+        return problems
+    }
+
+    /// 16 upper-case hex digits, nil for anything else (a "0x" prefix is
+    /// accepted). Local to GameInfo so this file stays Foundation-only.
+    static func titleIDValue(_ raw: String?) -> UInt64? {
+        guard var digits = trimmed(raw) else { return nil }
+        if digits.lowercased().hasPrefix("0x") { digits.removeFirst(2) }
+        guard digits.count == 16, digits.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return UInt64(digits, radix: 16)
+    }
+
+    private static func trimmed(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+/// One reason the launcher's pushed-update record cannot be trusted. The
+/// messages are lowercase clauses because they are joined into one
+/// user-facing "the update record cannot be trusted: …" sentence.
+enum GameUpdateRecordProblem: Hashable {
+    /// The record does not name a file.
+    case fileMissing
+    /// The record names something other than the fixed update.cia.
+    case fileNotUpdateCIA(String)
+    /// The recorded update title id is not 16 hex digits.
+    case titleIDInvalid(String)
+    /// The recorded title is not an update title (0004000E...).
+    case notUpdateTitle(String)
+    /// The recorded update belongs to another base game.
+    case otherGame(recordTitleID: String, baseTitleID: String)
+    /// The record has no raw TMD version.
+    case versionMissing
+    /// The recorded version is not a plausible TMD version.
+    case versionInvalid(Int)
+    /// The record has no positive CIA size.
+    case bytesMissing
+    /// The recorded SHA-256 is not 64 hex digits.
+    case sha256Invalid
+
+    /// One localized clause for the user-facing record error.
+    var localizedMessage: String {
+        switch self {
+        case .fileMissing:
+            return L10n.tr("it does not name a file")
+        case .fileNotUpdateCIA(let file):
+            return L10n.format("it names “%@” instead of update.cia", file)
+        case .titleIDInvalid(let titleID):
+            return titleID.isEmpty
+                ? L10n.tr("it does not record the update title id")
+                : L10n.format("its update title id “%@” is not 16 hex digits", titleID)
+        case .notUpdateTitle(let titleID):
+            return L10n.format("its title %@ is not an update title (0004000E…)", titleID)
+        case .otherGame(let recordTitleID, let baseTitleID):
+            return L10n.format("it is for %@, not this game (%@)", recordTitleID, baseTitleID)
+        case .versionMissing:
+            return L10n.tr("it does not record the update's TMD version")
+        case .versionInvalid(let version):
+            return L10n.format("its recorded update version %ld is not a valid TMD version", version)
+        case .bytesMissing:
+            return L10n.tr("it does not record the update CIA's size")
+        case .sha256Invalid:
+            return L10n.tr("its recorded SHA-256 is not 64 hex digits")
+        }
+    }
+}
+
 /// Documents/Games/<TITLEID>/GameInfo.json: the launcher's record of one game.
 struct GameInfo: Codable, Hashable {
     /// The manifest schema this shell understands.
@@ -171,6 +363,12 @@ struct GameInfo: Codable, Hashable {
     /// field). nil for an older manifest; the app then discovers the files from
     /// the folder only.
     let dlc: [GameDLCInfo]?
+    /// The pushed update CIA's record (0.6 additive field): the file name, the
+    /// update title id, its raw TMD version, size and SHA-256. The app checks it
+    /// before attaching update.cia to a launch. nil for an older launcher (the
+    /// app then keeps the 0.5.x compatible attach + warning) or a base-only
+    /// push.
+    let update: GameUpdateInfo?
     /// Optional cover image, relative to the game's folder.
     let cover: String?
     /// Free-form launcher identity, e.g. "3ds2apple-launcher-macos/0.1.0".
@@ -195,6 +393,7 @@ struct GameInfo: Codable, Hashable {
         case pack
         case rom
         case dlc
+        case update
         case cover
         case launcherVersion
         case pushedAt
@@ -216,6 +415,7 @@ struct GameInfo: Codable, Hashable {
          pack: GameFileInfo? = nil,
          rom: GameFileInfo? = nil,
          dlc: [GameDLCInfo]? = nil,
+         update: GameUpdateInfo? = nil,
          cover: String? = nil,
          launcherVersion: String? = nil,
          pushedAt: String? = nil,
@@ -235,6 +435,7 @@ struct GameInfo: Codable, Hashable {
         self.pack = pack
         self.rom = rom
         self.dlc = dlc
+        self.update = update
         self.cover = cover
         self.launcherVersion = launcherVersion
         self.pushedAt = pushedAt
