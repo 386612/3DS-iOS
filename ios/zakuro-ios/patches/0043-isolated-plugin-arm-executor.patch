@@ -119,6 +119,7 @@ new file mode 100644
 +/// The routine's r0 return value is Luma's executable-load checksum.
 +pub fn run_embedded_exe_loader(
 +    memory: &mut Memory,
++    region: MemoryRegion,
 +    scratch_base: u32,
 +    image_start: u32,
 +    image_end: u32,
@@ -138,7 +139,7 @@ new file mode 100644
 +        return Err(PluginExecError::ScratchAddressMapped);
 +    }
 +
-+    let block = memory.phys.allocate(MemoryRegion::Application, SCRATCH_SIZE)
++    let block = memory.phys.allocate(region, SCRATCH_SIZE)
 +        .ok_or(PluginExecError::ScratchAllocationFailed)?;
 +    // Match Luma's Set_3gx_LoadParams/Reset_3gx_LoadParams behavior:
 +    // the first NOP terminates the supplied routine, and the untouched slot
