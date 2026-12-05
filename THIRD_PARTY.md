@@ -14,7 +14,7 @@ is not vendored here.
 | [Pocket Native](https://github.com/whovian64/pocket-native) v0.6.1 | MIT | Zakuro + 3dsrecomp AOT fork, reference only (not vendored, linked or redistributed): static Linked integration, GLES rendering and per-game profile reference for the iOS port |
 | [MoltenVK](https://github.com/KhronosGroup/MoltenVK) 1.4.2 | Apache-2.0 | Vulkan → Metal compatibility layer for the PICA200 renderer. The pinned ios-arm64 dynamic framework (SHA-256 pinned in the shell template and the macOS launcher) is embedded in the iOS shell template and in the macOS launcher; a build/packaging input, not committed to git. 1.4.2 is the latest release (checked 2026-12-05); no upgrade is needed |
 | [idevice](https://github.com/jkcoxson/idevice) | MIT | Rust usbmuxd/lockdownd/AFC/installation_proxy client used by tools/devpush (pinned to commit d32c8189c51c2789496b0768039419c3705498c3, the v0.1.68 release, 2026-09-15) |
-| [LLVM/Clang/LLD](https://llvm.org) 23.1.6 | Apache-2.0 WITH LLVM-exception | Local Windows/Linux GamePack cross-builder and the Windows launcher's only build path since 0.1.0 (tools/winbuild); official binaries SHA-256 pinned in tools/winbuild/llvm-manifest.json; no Apple SDK used |
+| [LLVM/Clang/LLD](https://llvm.org) 23.1.7 | Apache-2.0 WITH LLVM-exception | Local Windows/Linux GamePack cross-builder and the Windows launcher's only build path since 0.1.0 (tools/winbuild); official binaries SHA-256 pinned in tools/winbuild/llvm-manifest.json; no Apple SDK used |
 | [Impactor](https://github.com/claration/impactor) v2.7.3 + plumesign | MIT (Copyright 2025 Samara M) | Official signing/install tool bundled unmodified by the Windows launcher; SHA-256 pinned in launcher/windows/vendor/impactor/PINS.json |
 | [apple-codesign](https://github.com/claration/impactor/tree/v2.7.3/3rdparty/apple-codesign-0.29.0) 0.29.0 | MPL-2.0 | Code-signing engine embedded inside the official Impactor binary; MPL text kept in licenses/impactor/ |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) 12.1.6 | MIT | .NET desktop UI framework used by the Windows launcher (launcher/windows, shipped self-contained) |
@@ -30,7 +30,7 @@ pinned SHA-256 list and source links.
 
 The Windows/Linux local GamePack build (tools/winbuild, the Windows launcher's
 LocalWinbuildPackProvider and its only Deploy build path since 0.1.0) uses the
-official **LLVM 23.1.6** release: Clang, `ld64.lld`, `llvm-ar`, `llvm-nm` and
+official **LLVM 23.1.7** release: Clang, `ld64.lld`, `llvm-ar`, `llvm-nm` and
 `llvm-objdump`, licensed under **Apache-2.0 WITH LLVM-exception**
 (<https://llvm.org/LICENSE.txt>). The
 release archives/installers and their SHA-256 values are pinned in

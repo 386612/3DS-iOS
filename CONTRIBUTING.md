@@ -175,7 +175,7 @@ launcher builds need the .NET 10 SDK installed there.
    folder root and under `licenses/`, the shell template (whose
    `Shell/manifest.json` version/bytes/sha256 are cross-checked), and
    `PINS-local-aot.json` whose recompiler SHA-256 matches `Bin/3dsrecomp` and
-   whose LLVM version matches the pinned 23.1.6.
+   whose LLVM version matches the pinned 23.1.7.
 
 3. Create the annotated tag and the GitHub Release; the **release title is only
    the version number** (`<version>`, e.g. `0.1.0`):
