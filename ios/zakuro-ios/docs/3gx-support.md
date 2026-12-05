@@ -47,10 +47,14 @@ Two core patches are now present:
 The executor is only a low-level primitive. The iOS parser now exposes
 `build_embedded_executable_load_call` and
 `verify_executable_load_checksum` to construct Luma's call registers and
-compare the routine's returned value. These helpers are not yet wired to the
-executor: the runtime still must map the 32-word routine, image, argument block,
-and a separate stack into guest memory. The integration has not been compiled
-or exercised against a real plugin. It also rejects SVCs
+compare the routine's returned value. The helpers are not yet wired into the app's plugin-loading flow. The core
+executor now provides `run_embedded_exe_loader`, which temporarily allocates
+and maps a two-page scratch area (RX routine page plus RW argument/stack page),
+executes with a bounded instruction budget, and unmaps/frees the scratch area
+on normal return. The caller must still choose a free guest VA, map the plugin
+staging image, pass the call-frame values, and compare the returned `r0` with
+the expected checksum. This integration has not been compiled or exercised
+against a real plugin. It also rejects SVCs
 rather than dispatching them into the live game kernel. Both patches are
 applied by the existing patch script; no workflow was added.
 
@@ -75,12 +79,13 @@ loader, which rejects the emulator-only value.
 
 ## Runtime work still required
 
-1. Connect the call-frame helpers to the isolated executor. Map the embedded
-   32-word ARM routine at an aligned scratch VA, map its four-word argument
-   block, provide a separate mapped stack, and run with an instruction budget.
-   Confirm the routine returns through LR and verify its `r0` value against
-   `exe_load_checksum`. Define external callback resolution separately. SVC
-   handling remains disabled until a safe plugin-specific syscall bridge exists.
+1. Connect `build_embedded_executable_load_call` to
+   `run_embedded_exe_loader`. The caller must select a free aligned scratch VA,
+   map the staging image, pass the built-in arguments and embedded routine,
+   then verify the returned `r0` against `exe_load_checksum`. Confirm the
+   routine returns through LR. Define external callback resolution separately.
+   SVC handling remains disabled until a safe plugin-specific syscall bridge
+   exists.
 2. Allocate one contiguous guest FCRAM block, map the executable area at
    0x07000000, map the plugin heap at the header-selected heap VA, and construct
    the 0x100-byte Luma PluginHeader. The plugin entry is 0x07000100.
