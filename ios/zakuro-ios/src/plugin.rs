@@ -622,6 +622,10 @@ pub unsafe extern "C" fn zk_plugin_load(
         // SAFETY: path is a NUL-terminated string supplied by Swift.
         unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned()
     };
+    if plugin_path.as_bytes().len() > 255 {
+        super::set_last_error("3GX plugin path exceeds the Luma 255-byte path limit");
+        return -1;
+    }
     let prepared = match prepare_plugin(bytes, system.kernel.program_id as u32, is_homebrew != 0) {
         Ok(plugin) => plugin,
         Err(error) => {
@@ -658,7 +662,7 @@ pub unsafe extern "C" fn zk_plugin_load(
             FormatVersion::V2 => 2,
             FormatVersion::V3 => 3,
         },
-        is_default_plugin: false,
+        is_default_plugin: plugin_path.rsplit('/').next().unwrap_or("").eq_ignore_ascii_case("default.3gx"),
         use_private_memory: prepared.header.info.use_private_memory(),
         builtin_data_file_handle: builtin_data.0,
         config: plg_ldr::plugin_config(system),
