@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - lc-gamepack-loading
+      - 3gx-support
     paths:
       - "ios/app/**"
       - "ios/zakuro-ios/**"
       - "scripts/build-zakuro-ios.sh"
       - "scripts/build-ios-app.sh"
       - "scripts/package-ipa.sh"
+      - ".github/workflows/lc-gamepack-loading.yml"
       - "scripts/build-livecontainer-tweak.sh"
       - "tools/livecontainer/**"
   workflow_dispatch:
