@@ -16,6 +16,10 @@ isolated ARM execution primitive; it is not yet an executable plugin loader.
 - Check the current title ID and whether homebrew loading is permitted.
 - Materialize CODE, RODATA, DATA, BSS size, built-in data, and embedded 32-word
   routines into a `PreparedPlugin`.
+- Build the exact embedded loader call frame: `r0=image_start`,
+  `r1=image_end`, `r2=args_pointer`; the four built-in arguments are staged
+  separately at the caller-provided guest address. Compare the guest routine's
+  `r0` return value directly with `exe_load_checksum` (not a host CRC).
 - Match Luma3DS's memory-region choices (5, 2, 10, and 5 MiB) and its
   page-rounded executable allocation formula. Luma's `PluginHeader` is 0x100
   bytes; the allocation formula also reserves one 0x1000-byte page.
@@ -40,10 +44,13 @@ Two core patches are now present:
   It passes r0-r3 arguments, returns r0/r1, and fails closed on SVC, undefined
   instruction, breakpoint, halt, or instruction-budget exhaustion.
 
-The executor is only a low-level primitive. It is not yet called by
-`prepare_plugin` or the service handler, does not allocate/map plugin memory,
-does not validate the Luma NOP sentinel or executable-load checksum, and has
-not been compiled or exercised against a real plugin. It also rejects SVCs
+The executor is only a low-level primitive. The iOS parser now exposes
+`build_embedded_executable_load_call` and
+`verify_executable_load_checksum` to construct Luma's call registers and
+compare the routine's returned value. These helpers are not yet wired to the
+executor: the runtime still must map the 32-word routine, image, argument block,
+and a separate stack into guest memory. The integration has not been compiled
+or exercised against a real plugin. It also rejects SVCs
 rather than dispatching them into the live game kernel. Both patches are
 applied by the existing patch script; no workflow was added.
 
@@ -68,11 +75,12 @@ loader, which rejects the emulator-only value.
 
 ## Runtime work still required
 
-1. Connect the isolated executor to the embedded or externally supplied
-   executable-load routine. Implement Luma's exact NOP-sentinel trampoline,
-   verify the resulting checksum, and define how external callbacks are
-   resolved. SVC handling remains disabled until a safe plugin-specific
-   syscall bridge exists.
+1. Connect the call-frame helpers to the isolated executor. Map the embedded
+   32-word ARM routine at an aligned scratch VA, map its four-word argument
+   block, provide a separate mapped stack, and run with an instruction budget.
+   Confirm the routine returns through LR and verify its `r0` value against
+   `exe_load_checksum`. Define external callback resolution separately. SVC
+   handling remains disabled until a safe plugin-specific syscall bridge exists.
 2. Allocate one contiguous guest FCRAM block, map the executable area at
    0x07000000, map the plugin heap at the header-selected heap VA, and construct
    the 0x100-byte Luma PluginHeader. The plugin entry is 0x07000100.
