@@ -2,44 +2,54 @@ import Foundation
 import SwiftUI
 
 /// Azahar-style performance overlay drawn over the game picture.
-///
-/// The lines are composed from the switches on the Performance overlay settings
-/// page; the platform does not expose a battery temperature, so that row is
-/// not offered at all.
 struct PerformanceOverlayView: View {
     @ObservedObject var model: ROMSession
     @ObservedObject var settings: AppSettings
     var isPreview: Bool = false
+    @ObservedObject private var temperatureMonitor = DeviceTemperatureMonitor.shared
 
     var body: some View {
-        if settings.performanceOverlayEnabled {
-            let lines = performanceLines
-            if !lines.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(lines.indices, id: \.self) { index in
-                        Text(lines[index])
+        Group {
+            if settings.performanceOverlayEnabled {
+                let lines = performanceLines
+                if !lines.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(lines.indices, id: \.self) { index in
+                            Text(lines[index])
+                        }
                     }
-                }
-                .font(.caption2.monospaced())
-                .foregroundStyle(.white.opacity(0.94))
-                .padding(settings.performanceOverlayBackground ? 7 : 0)
-                .background {
-                    if settings.performanceOverlayBackground {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(Color.black.opacity(0.62))
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.white.opacity(0.94))
+                    .padding(settings.performanceOverlayBackground ? 7 : 0)
+                    .background {
+                        if settings.performanceOverlayBackground {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.black.opacity(0.62))
+                        }
                     }
+                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("performance-overlay")
+                    .accessibilityLabel(lines.joined(separator: ", "))
                 }
-                .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityIdentifier("performance-overlay")
-                .accessibilityLabel(lines.joined(separator: ", "))
             }
+        }
+        .onAppear(perform: syncTemperatureMonitoring)
+        .onDisappear { temperatureMonitor.stop() }
+        .onChange(of: settings.performanceOverlayEnabled) { _ in syncTemperatureMonitoring() }
+        .onChange(of: settings.performanceOverlayShowTemperature) { _ in syncTemperatureMonitoring() }
+    }
+
+    private func syncTemperatureMonitoring() {
+        if !isPreview && settings.performanceOverlayEnabled && settings.performanceOverlayShowTemperature {
+            temperatureMonitor.start()
+        } else {
+            temperatureMonitor.stop()
         }
     }
 
-    /// One line per group, ` | `-separated like the reference overlay. The
-    /// memory line is separate so a narrow landscape stage can wrap it.
+    /// One line per group, ` | `-separated like the reference overlay.
     private var performanceLines: [String] {
         var primary: [String] = []
         if settings.performanceOverlayShowFPS {
@@ -63,6 +73,10 @@ struct PerformanceOverlayView: View {
                 commandMilliseconds: model.frameStats.timing.runGPU.average
            ) {
             primary.append("GPU*: \(percent)%")
+        }
+        if settings.performanceOverlayShowTemperature,
+           let celsius = temperatureMonitor.maximumCelsius {
+            primary.append(String(format: "Max temp: %.1f°C", celsius))
         }
         var memory: [String] = []
         if settings.performanceOverlayShowProcessMemory,
