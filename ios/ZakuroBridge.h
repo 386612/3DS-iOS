@@ -857,6 +857,17 @@ const char *zk_hardware_status(zk_system_t system);
  */
 int32_t zk_set_hardware_renderer(int32_t enabled);
 
+/**
+ * Sets a named Vulkan renderer option for the next system load.
+ *
+ * Pass "gpu_times", "1" to enable GPU timestamp diagnostics, or an empty
+ * value to restore the renderer default. Must be called before zk_create()
+ * or zk_create_presented(); a loaded system is not changed.
+ *
+ * Returns 0 on success, -1 for an unknown option or invalid argument.
+ */
+int32_t zk_set_hardware_option(const char *name, const char *value);
+
 
 /* ------------------------------------------------------ console settings -- */
 
