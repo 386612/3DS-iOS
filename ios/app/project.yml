@@ -36,11 +36,11 @@ targets:
         # them Xcode can emit a nameless ".app".
         PRODUCT_NAME: "3ds2apple"
         EXECUTABLE_NAME: "3ds2apple"
-        PRODUCT_BUNDLE_IDENTIFIER: "com.kratos.3ds2apple"
+        PRODUCT_BUNDLE_IDENTIFIER: "com.kratos.3ds2apple-3gx"
         MARKETING_VERSION: "0.5.5"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple"
+        INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple-3gx"
         INFOPLIST_KEY_MetalHudEnabled: "YES"
         INFOPLIST_KEY_CFBundleShortVersionString: "0.5.5"
         INFOPLIST_KEY_CFBundleVersion: "1"
@@ -92,7 +92,7 @@ targets:
     info:
       path: build/Info.plist
       properties:
-        CFBundleDisplayName: "3ds2apple"
+        CFBundleDisplayName: "3ds2apple-3gx"
         MetalHudEnabled: true
         # iOS file sharing: the desktop launcher writes Documents/Games/ and
         # the Files app / Finder shows the same folder to the user.
