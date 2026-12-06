@@ -1,0 +1,179 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+index 3e4c8ba..9c4cca7 100644
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -1316,9 +1316,84 @@ fn get_system_info(system: &mut System) {
+     system.cpu.regs[2] = (value >> 32) as u32;
+ }
+ 
++/// what Luma's svcGetProcessInfo extension types answer for the current
++/// process, or None for a stock type (or when no title is loaded, in which
++/// case there is no process identity to describe)
++fn luma_process_info(system: &System, kind: u32) -> Option<(u32, u64)> {
++    if kind < 0x1_0000 {
++        return None;
++    }
++    // what Luma answers for a type it doesn't know
++    const INVALID_TYPE: u32 = 0xD8E0_07ED;
++    let title = system.title.as_ref()?;
++    let exheader = &title.exheader;
++    // .bss starts inside .data's last page; the RW total is the pages the
++    // two span together, and at least the pages .data was mapped with.
++    // (the same total the kernel system page's code set reports)
++    let rw_pages = exheader.data.num_pages.max(
++        exheader
++            .data
++            .size
++            .saturating_add(exheader.bss_size)
++            .div_ceil(0x1000),
++    );
++    Some(match kind {
++        // the process name, its 8 bytes packed into the out value
++        0x10000 => {
++            let mut name = [0u8; 8];
++            let bytes = exheader.title.as_bytes();
++            let len = bytes.len().min(8);
++            name[..len].copy_from_slice(&bytes[..len]);
++            (0, u64::from_le_bytes(name))
++        }
++        // the title id
++        0x10001 => (0, system.kernel.program_id),
++        // segment sizes are page counts on the console, not byte sizes
++        0x10002 => (0, (exheader.text.num_pages as u64) << 12),
++        0x10003 => (0, (exheader.rodata.num_pages as u64) << 12),
++        0x10004 => (0, (rw_pages as u64) << 12),
++        0x10005 => (0, exheader.text.address as u64),
++        0x10006 => (0, exheader.rodata.address as u64),
++        0x10007 => (0, exheader.data.address as u64),
++        // the process's translation table base on the console; there is no
++        // guest page table to point at here, so it reads as 0
++        0x10008 => (0, 0),
++        _ => (INVALID_TYPE, 0),
++    })
++}
++
++/// does this handle name the (only) process, the way svcGetProcessInfo
++/// needs it resolved before it answers its Luma types
++fn resolve_process(system: &System, handle: u32) -> bool {
++    if handle == CURRENT_PROCESS {
++        return true;
++    }
++    let Some(id) = system.kernel.handles.resolve(handle) else {
++        return false;
++    };
++    matches!(system.kernel.objects.get(id), Some(KObject::Process))
++}
++
+ /// svcGetProcessInfo, r1 = process handle, r2 = type
+ fn get_process_info(system: &mut System) {
++    let handle = system.cpu.regs[1];
+     let kind = system.cpu.regs[2];
++    // the Luma extension types resolve the handle first and can fail the
++    // call, the stock ones below can't
++    if kind >= 0x1_0000 {
++        if !resolve_process(system, handle) {
++            system.cpu.regs[0] = invalid_handle(system, handle, "svcGetProcessInfo");
++            system.cpu.regs[1] = 0;
++            system.cpu.regs[2] = 0;
++            return;
++        }
++        if let Some((result, value)) = luma_process_info(system, kind) {
++            system.cpu.regs[0] = result;
++            system.cpu.regs[1] = value as u32;
++            system.cpu.regs[2] = (value >> 32) as u32;
++            return;
++        }
++    }
+     let value: u64 = match kind {
+         // total memory the process committed
+         2 => system
+@@ -1512,6 +1587,89 @@ mod tests {
+         assert_eq!(system_info(&mut system, 0x10001, 0x999), (0xF8C0_07F4, 0));
+     }
+ 
++    /// svcGetProcessInfo w/ a handle and a type, gives back the result and the out value
++    fn process_info(system: &mut System, handle: u32, kind: u32) -> (u32, u64) {
++        system.cpu.regs[1] = handle;
++        system.cpu.regs[2] = kind;
++        dispatch(system, 0x2B);
++        (
++            system.cpu.regs[0],
++            system.cpu.regs[1] as u64 | (system.cpu.regs[2] as u64) << 32,
++        )
++    }
++
++    /// the Luma extension types describe the loaded title the way Luma
++    /// does: the name packed into the out value, segment sizes in pages,
++    /// and Luma's own errors for a bad handle and a type it doesn't know
++    #[test]
++    fn luma_process_info_answers_like_luma() {
++        use zakuro_fs::testing::{ncch, write};
++        let game = write(
++            "svc-process-info",
++            "game.cxi",
++            &ncch(0x0004_0000_0015_5100, Some(&[1; 8]), &[]),
++        );
++        let mut system = crate::loader::load(&game, crate::Config::default()).unwrap();
++        std::fs::remove_file(game).unwrap();
++
++        // give the title the layout of a real one (the synthetic header
++        // only fills in .text: one page at 0x00100000)
++        {
++            let exheader = &mut system.title.as_mut().unwrap().exheader;
++            exheader.title = "YOKAI2".to_string();
++            exheader.rodata.address = 0x0018_0000;
++            exheader.rodata.num_pages = 0x40;
++            exheader.data.address = 0x001C_0000;
++            exheader.data.num_pages = 0x20;
++            exheader.data.size = 0x1_F000;
++            exheader.bss_size = 0x3000;
++        }
++        assert_eq!(system.kernel.program_id, 0x0004_0000_0015_5100);
++
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10000),
++            (0, u64::from_le_bytes(*b"YOKAI2\0\0"))
++        );
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10001),
++            (0, 0x0004_0000_0015_5100)
++        );
++        assert_eq!(process_info(&mut system, CURRENT_PROCESS, 0x10002), (0, 0x1000));
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10003),
++            (0, 0x40 << 12)
++        );
++        // .data and .bss together span 0x22 pages, more than .data's own 0x20
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10004),
++            (0, 0x22 << 12)
++        );
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10005),
++            (0, 0x0010_0000)
++        );
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10006),
++            (0, 0x0018_0000)
++        );
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10007),
++            (0, 0x001C_0000)
++        );
++        assert_eq!(process_info(&mut system, CURRENT_PROCESS, 0x10008), (0, 0));
++        assert_eq!(
++            process_info(&mut system, CURRENT_PROCESS, 0x10042),
++            (0xD8E0_07ED, 0)
++        );
++        // a handle that names nothing is an invalid handle, like on the console
++        assert_eq!(
++            process_info(&mut system, 0x1234, 0x10001).0,
++            errors::INVALID_HANDLE.0
++        );
++        // the stock types are untouched
++        assert_eq!(process_info(&mut system, CURRENT_PROCESS, 20).0, 0);
++    }
++
+     /// svcControlMemory w/ an op, gives back r0 and r1
+     fn control(system: &mut System, operation: u32, addr0: u32, size: u32) -> (u32, u32) {
+         system.cpu.regs[..5].copy_from_slice(&[operation, addr0, 0, size, 3]);
