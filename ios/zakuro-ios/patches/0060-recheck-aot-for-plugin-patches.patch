@@ -1,0 +1,33 @@
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -136,6 +136,29 @@
+             }
+         }
+     }
++
++    // A plugin keeps patching the game's code after its initialization
++    // returns — the framework installs its frame hooks from its own
++    // threads once the game is already running — and the one-shot check
++    // above only catches what was written before the game resumed.
++    // Re-check periodically while a plugin is loaded, so those later
++    // patches fall back to the interpreter too instead of the AOT code
++    // silently executing the unpatched bytes (and the hooks never firing).
++    if system.services.plg_ldr.plugin_memory.is_some()
++        && system.services.plg_ldr.hook_address == 0
++    {
++        use std::sync::atomic::{AtomicU64, Ordering};
++        static SINCE_CHECK: AtomicU64 = AtomicU64::new(0);
++        let n = SINCE_CHECK.fetch_add(1, Ordering::Relaxed) + 1;
++        if n % 100_000_000 == 0 {
++            if let Some(library) = system.recompiled.as_mut() {
++                let stale = library.check(&mut system.memory);
++                if stale != 0 {
++                    log::info!("plugin patches changed {stale} AOT functions; they now run in the interpreter");
++                }
++            }
++        }
++    }
+ }
+ 
+ fn reply_error(system: &mut System, buffer: &CommandBuffer, command: u16, code: u32) {
