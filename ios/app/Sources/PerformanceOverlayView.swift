@@ -53,6 +53,17 @@ struct PerformanceOverlayView: View {
         if settings.performanceOverlayShowSpeed {
             primary.append("Speed: \(isPreview ? "100%" : model.performanceSpeedText)")
         }
+        if settings.performanceOverlayShowCPU,
+           let percent = PerformanceMetrics.processCPUPercent() {
+            primary.append("CPU: \(percent)%")
+        }
+        if settings.performanceOverlayShowGPU,
+           model.frameStats.timing.runGPU.isAvailable,
+           let percent = PerformanceMetrics.emulatedGPUWorkloadPercent(
+                commandMilliseconds: model.frameStats.timing.runGPU.average
+           ) {
+            primary.append("GPU*: \(percent)%")
+        }
         var memory: [String] = []
         if settings.performanceOverlayShowProcessMemory,
            let bytes = PerformanceMetrics.residentMemoryBytes() {
