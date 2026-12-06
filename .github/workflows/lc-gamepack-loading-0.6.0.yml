@@ -136,10 +136,7 @@ jobs:
           set -euo pipefail
 
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_mode }}" == "tweak_only" ]]; then
-            {
-              echo "GamePackLoader.dylib の更新のみです。"
-              echo "ベース IPA に変更はありません。"
-            } > RELEASE_NOTES.md
+            echo "アプリ本体の変更はありません。" > RELEASE_NOTES.md
           else
             if [[ "$GITHUB_REF_NAME" == "3gx-support" ]]; then
               prefix="3gx-support-"
@@ -147,40 +144,29 @@ jobs:
               prefix="lc-gamepack-loading-0.6.0-"
             fi
 
-            # 2回目以降は直前の同系列リリースタグからの差分だけを記載する。
             previous_tag="$(git tag --list "${prefix}*" --sort=-version:refname | head -n 1)"
             if [[ -n "$previous_tag" ]]; then
-              subjects="$(git log --no-merges --pretty=format:%s "${previous_tag}..HEAD")"
+              range="${previous_tag}..HEAD"
             else
-              subjects="$(git log -n 30 --no-merges --pretty=format:%s HEAD)"
+              range="HEAD"
             fi
 
+            # アプリ本体のソース・リソース変更だけを列挙する。
+            changes="$(git log --no-merges --pretty=format:%s "$range" -- ios/app/Sources ios/app/Resources ios/app/project.yml ios/zakuro-ios)"
             {
               echo "## 変更点"
-              if [[ -z "$subjects" ]]; then
-                echo "- 前回リリースからの変更はありません"
+              if [[ -z "$changes" ]]; then
+                echo "- アプリ本体の変更はありません"
               else
-                while IFS= read -r subject; do
-                  [[ -z "$subject" ]] && continue
-                  case "$subject" in
-                    feat:*|feat\(*\):*) label="機能追加" ;;
-                    fix:*|fix\(*\):*) label="不具合修正" ;;
-                    perf:*|perf\(*\):*) label="性能改善" ;;
-                    refactor:*|refactor\(*\):*) label="内部改善" ;;
-                    docs:*|docs\(*\):*) label="ドキュメント" ;;
-                    test:*|test\(*\):*) label="テスト" ;;
-                    build:*|build\(*\):*|ci:*|ci\(*\):*|chore:*|chore\(*\):*) label="ビルド関連" ;;
-                    *) label="" ;;
+                while IFS= read -r change; do
+                  [[ -z "$change" ]] && continue
+                  case "$change" in
+                    feat:*|feat\(*\):*) change="${change#*:}"; change="${change# }"; change="機能追加：$change" ;;
+                    fix:*|fix\(*\):*) change="${change#*:}"; change="${change# }"; change="不具合修正：$change" ;;
+                    perf:*|perf\(*\):*) change="${change#*:}"; change="${change# }"; change="性能改善：$change" ;;
                   esac
-
-                  if [[ -n "$label" ]]; then
-                    detail="${subject#*:}"
-                    detail="${detail# }"
-                    printf -- "- **%s：** %s\n" "$label" "$detail"
-                  else
-                    printf -- "- %s\n" "$subject"
-                  fi
-                done <<< "$subjects"
+                  printf -- "- %s\\n" "$change"
+                done <<< "$changes"
               fi
             } > RELEASE_NOTES.md
           fi
