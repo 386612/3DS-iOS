@@ -118,6 +118,8 @@ struct FrameTimingSnapshot: Equatable {
     var pacingWait = FramePhaseStats()
     /// Time spent advancing extra guest frames for fast-forward, excluding the displayed frame.
     var turboAdvance = FramePhaseStats()
+    /// Residual Swift/runtime work outside the measured guest-frame, audio and presentation phases.
+    var frameOther = FramePhaseStats()
 }
 
 /// One presented frame that ran long enough to be seen as a hitch.
@@ -562,6 +564,7 @@ enum FramePhase {
     case frameInterval
     case pacingWait
     case turboAdvance
+    case frameOther
 }
 
 /// Timing accumulator for one phase. runtimeQueue only (no locking needed).
@@ -631,6 +634,7 @@ struct FrameTimingWindow {
     private var frameInterval = PhaseTimingWindow()
     private var pacingWait = PhaseTimingWindow()
     private var turboAdvance = PhaseTimingWindow()
+    private var frameOther = PhaseTimingWindow()
 
     mutating func record(_ phase: FramePhase, ticks: UInt64) {
         switch phase {
@@ -646,6 +650,7 @@ struct FrameTimingWindow {
         case .frameInterval: frameInterval.record(ticks)
         case .pacingWait: pacingWait.record(ticks)
         case .turboAdvance: turboAdvance.record(ticks)
+        case .frameOther: frameOther.record(ticks)
         }
     }
 
@@ -663,7 +668,8 @@ struct FrameTimingWindow {
             audioPump: audioPump.publish(),
             frameInterval: frameInterval.publish(),
             pacingWait: pacingWait.publish(),
-            turboAdvance: turboAdvance.publish()
+            turboAdvance: turboAdvance.publish(),
+            frameOther: frameOther.publish()
         )
     }
 
