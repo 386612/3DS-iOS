@@ -1,0 +1,320 @@
+name: LiveContainer GamePack loading build
+
+on:
+  push:
+    branches:
+      - lc-gamepack-loading-0.6.0
+    paths:
+      - "ios/app/**"
+      - "ios/zakuro-ios/**"
+      - "scripts/build-zakuro-ios.sh"
+      - "scripts/build-ios-app.sh"
+      - "scripts/package-ipa.sh"
+      - "scripts/build-livecontainer-tweak.sh"
+      - "tools/livecontainer/**"
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "Build the base IPA once, or rebuild only the LiveContainer Tweak"
+        required: true
+        type: choice
+        default: ipa_and_tweak
+        options:
+          - ipa_and_tweak
+          - tweak_only
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lc-gamepack-loading-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build LiveContainer GamePack loader
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select app identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" == "3gx-support" ]]; then
+            echo "APP_NAME=3ds2apple-3gx" >> "$GITHUB_ENV"
+            echo "APP_BUNDLE_ID=com.kratos.3ds2apple-3gx" >> "$GITHUB_ENV"
+            echo "IPA_BASENAME=3ds2apple-3gx" >> "$GITHUB_ENV"
+            echo "RELEASE_PREFIX=3gx-support" >> "$GITHUB_ENV"
+            echo "RELEASE_DISPLAY_NAME=3ds2apple-3gx" >> "$GITHUB_ENV"
+          else
+            echo "APP_NAME=3ds2apple" >> "$GITHUB_ENV"
+            echo "APP_BUNDLE_ID=com.kratos.3ds2apple" >> "$GITHUB_ENV"
+            echo "IPA_BASENAME=3ds2apple-livecontainer-gamepack-loading-0.6.0" >> "$GITHUB_ENV"
+            echo "RELEASE_PREFIX=lc-gamepack-loading-0.6.0" >> "$GITHUB_ENV"
+            echo "RELEASE_DISPLAY_NAME=LiveContainer GamePack loading 0.6.0" >> "$GITHUB_ENV"
+          fi
+
+      - name: Set app build number
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("ios/app/project.yml")
+          text = path.read_text(encoding="utf-8")
+          old = 'CURRENT_PROJECT_VERSION: "1"'
+          new = 'CURRENT_PROJECT_VERSION: "' + os.environ["GITHUB_RUN_NUMBER"] + '"'
+          if text.count(old) != 1:
+              raise SystemExit("Expected exactly one CURRENT_PROJECT_VERSION setting")
+          path.write_text(text.replace(old, new), encoding="utf-8")
+          PY
+
+      - name: Install XcodeGen
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        run: brew install xcodegen
+
+      - name: Build Zakuro iOS static library
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        run: scripts/build-zakuro-ios.sh
+
+      - name: Build iOS app
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        run: scripts/build-ios-app.sh --configuration Release
+
+      - name: Build GamePackLoader tweak
+        run: bash scripts/build-livecontainer-tweak.sh Loader
+
+      - name: Download MoltenVK for the presented Metal path
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        run: |
+          mkdir -p build/third_party
+          curl -fL --retry 3 \
+            https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-ios.tar \
+            -o build/third_party/MoltenVK-ios.tar
+          tar -C build/third_party -xf build/third_party/MoltenVK-ios.tar
+          test -d build/third_party/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework
+
+      - name: Package unsigned IPA
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        run: |
+          MVK="$(pwd)/build/third_party/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64"
+          MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" \
+            scripts/package-ipa.sh \
+              ios/app/build/Release-iphoneos/3ds2apple.app \
+              "$IPA_BASENAME" \
+              --out-dir IPA \
+              --require-moltenvk
+
+      - name: Upload unsigned IPA
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_BASENAME }}-ipa
+          path: IPA/${{ env.IPA_BASENAME }}.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload GamePackLoader tweak
+        uses: actions/upload-artifact@v4
+        with:
+          name: GamePackLoader-dylib
+          path: Loader/GamePackLoader.dylib
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Generate Japanese release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_mode }}" == "tweak_only" ]]; then
+            prefix="lc-gamepack-loader-only-"
+            {
+              echo "GamePackLoader.dylib 単体ビルドです。"
+              echo "ベース IPA の再ビルドは行っていません。"
+            } > RELEASE_NOTES.md
+          else
+            if [[ "$GITHUB_REF_NAME" == "3gx-support" ]]; then
+              prefix="3gx-support-"
+              {
+                echo "3GX プラグイン対応版です。"
+                echo
+                echo "- アプリ名：3ds2apple-3gx"
+                echo "- 3GX 対応機能を含む IPA"
+                echo "- GamePackLoader.dylib（LiveContainer のアプリ別 Tweak）"
+              } > RELEASE_NOTES.md
+            else
+              prefix="lc-gamepack-loading-0.6.0-"
+              {
+                echo "LiveContainer 外部 GamePack ロード対応版です。"
+                echo
+                echo "- 署名なしベース IPA"
+                echo "- GamePackLoader.dylib（LiveContainer のアプリ別 Tweak）"
+                echo "- 各ゲームの GamePack は別途追加できます"
+              } > RELEASE_NOTES.md
+            fi
+          fi
+
+          previous_tag="$(git tag --list "${prefix}*" --sort=-creatordate | head -n 1)"
+          if [[ -n "$previous_tag" ]]; then
+            subjects="$(git log --no-merges --pretty=format:%s "${previous_tag}..HEAD")"
+          else
+            subjects="$(git log -n 30 --no-merges --pretty=format:%s HEAD)"
+          fi
+
+          {
+            echo
+            echo "## 今回の変更点"
+            if [[ -z "$subjects" ]]; then
+              echo "- 変更コミットはありません"
+            else
+              while IFS= read -r subject; do
+                [[ -z "$subject" ]] && continue
+                case "$subject" in
+                  feat:*|feat\(*\):*) label="機能追加" ;;
+                  fix:*|fix\(*\):*) label="不具合修正" ;;
+                  perf:*|perf\(*\):*) label="性能改善" ;;
+                  refactor:*|refactor\(*\):*) label="内部改善" ;;
+                  docs:*|docs\(*\):*) label="ドキュメント" ;;
+                  test:*|test\(*\):*) label="テスト" ;;
+                  build:*|build\(*\):*|ci:*|ci\(*\):*|chore:*|chore\(*\):*) label="ビルド・開発環境" ;;
+                  *) label="" ;;
+                esac
+
+                if [[ -n "$label" ]]; then
+                  detail="${subject#*:}"
+                  detail="${detail# }"
+                  printf -- "- **%s：** %s\n" "$label" "$detail"
+                else
+                  printf -- "- %s\n" "$subject"
+                fi
+              done <<< "$subjects"
+            fi
+          } >> RELEASE_NOTES.md
+
+      - name: Publish base IPA and loader tweak
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_PREFIX }}-${{ github.run_number }}-${{ github.run_attempt }}
+          name: "${{ env.RELEASE_DISPLAY_NAME }} #${{ github.run_number }}"
+          body_path: RELEASE_NOTES.md
+          files: |
+            IPA/${{ env.IPA_BASENAME }}.ipa
+            Loader/GamePackLoader.dylib
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+
+      - name: Checkout SideStore source
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        uses: actions/checkout@v4
+        with:
+          ref: sidestore-source
+          path: sidestore-source
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update only this app in SideStore source
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        shell: bash
+        env:
+          APP_BUNDLE_ID: ${{ env.APP_BUNDLE_ID }}
+          IPA_BASENAME: ${{ env.IPA_BASENAME }}
+          RELEASE_PREFIX: ${{ env.RELEASE_PREFIX }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          import pathlib
+          import plistlib
+          import subprocess
+          import zipfile
+
+          repo_dir = pathlib.Path("sidestore-source")
+          source_path = repo_dir / "altstore-source.json"
+          ipa_path = pathlib.Path("IPA") / (os.environ["IPA_BASENAME"] + ".ipa")
+          if not ipa_path.is_file():
+              raise SystemExit(f"IPA not found: {ipa_path}")
+
+          with zipfile.ZipFile(ipa_path) as archive:
+              plist_names = [
+                  name for name in archive.namelist()
+                  if name.startswith("Payload/") and name.endswith(".app/Info.plist")
+              ]
+              if len(plist_names) != 1:
+                  raise SystemExit(f"Expected one app Info.plist, found {len(plist_names)}")
+              info = plistlib.loads(archive.read(plist_names[0]))
+
+          bundle_id = info.get("CFBundleIdentifier")
+          version = info.get("CFBundleShortVersionString")
+          if bundle_id != os.environ["APP_BUNDLE_ID"]:
+              raise SystemExit(f"Bundle ID mismatch: expected {os.environ['APP_BUNDLE_ID']}, got {bundle_id}")
+          if not version:
+              raise SystemExit("CFBundleShortVersionString is missing")
+
+          tag = f"{os.environ['RELEASE_PREFIX']}-{os.environ['RUN_NUMBER']}-{os.environ['RUN_ATTEMPT']}"
+          asset = os.environ["IPA_BASENAME"] + ".ipa"
+          download_url = f"{os.environ['SERVER_URL']}/{os.environ['REPOSITORY']}/releases/download/{tag}/{asset}"
+          date = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+          notes_path = pathlib.Path("RELEASE_NOTES.md")
+          description = notes_path.read_text(encoding="utf-8") if notes_path.exists() else "更新版"
+
+          source = json.loads(source_path.read_text(encoding="utf-8"))
+          app = next((item for item in source["apps"] if item["bundleIdentifier"] == bundle_id), None)
+          if app is None:
+              raise SystemExit(f"App entry not found for bundle ID: {bundle_id}")
+
+          new_version = {
+              "version": str(version),
+              "date": date,
+              "downloadURL": download_url,
+              "size": ipa_path.stat().st_size,
+              "localizedDescription": description
+          }
+          previous = app.get("versions", [])
+          app["versions"] = [new_version] + [
+              item for item in previous
+              if item.get("downloadURL") != download_url
+          ]
+          app["versions"] = sorted(app["versions"], key=lambda item: item.get("date", ""), reverse=True)[:5]
+          app["localizedDescription"] = description
+          source_path.write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+          subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(["git", "-C", str(repo_dir), "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+          subprocess.run(["git", "-C", str(repo_dir), "add", "altstore-source.json"], check=True)
+          changed = subprocess.run(["git", "-C", str(repo_dir), "diff", "--cached", "--quiet"])
+          if changed.returncode == 0:
+              print("SideStore source is already up to date.")
+          else:
+              subprocess.run(["git", "-C", str(repo_dir), "commit", "-m", f"Update SideStore listing: {app['name']} {version}"], check=True)
+              subprocess.run(["git", "-C", str(repo_dir), "pull", "--rebase", "origin", "sidestore-source"], check=True)
+              subprocess.run(["git", "-C", str(repo_dir), "push", "origin", "HEAD:sidestore-source"], check=True)
+          print(f"Updated {app['name']} ({bundle_id}) to {version}")
+          PY
+
+      - name: Publish loader tweak only
+        if: github.event_name == 'workflow_dispatch' && inputs.build_mode == 'tweak_only'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lc-gamepack-loader-only-${{ github.run_number }}-${{ github.run_attempt }}
+          name: "GamePackLoader tweak #${{ github.run_number }}"
+          body_path: RELEASE_NOTES.md
+          files: Loader/GamePackLoader.dylib
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
