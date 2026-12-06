@@ -112,10 +112,12 @@ struct FrameTimingSnapshot: Equatable {
     var cgImage = FramePhaseStats()
     /// zk_take_audio() + ring-buffer enqueue.
     var audioPump = FramePhaseStats()
-    /// Frame start to frame start: what the player sees, including the pacing
-    /// wait for the 60 Hz slot and any scheduling stall. Not summed into the
-    /// work-share columns (it overlaps the previous frame's work).
+    /// Frame start to frame start: what the player sees, including pacing wait and scheduling.
     var frameInterval = FramePhaseStats()
+    /// Requested free-run delay to the next 60 Hz slot (not actual wake-up latency).
+    var pacingWait = FramePhaseStats()
+    /// Time spent advancing extra guest frames for fast-forward, excluding the displayed frame.
+    var turboAdvance = FramePhaseStats()
 }
 
 /// One presented frame that ran long enough to be seen as a hitch.
@@ -558,6 +560,8 @@ enum FramePhase {
     /// Frame start to frame start: the pacing/scheduling baseline; recorded on
     /// the same per-frame path as the work-item phases.
     case frameInterval
+    case pacingWait
+    case turboAdvance
 }
 
 /// Timing accumulator for one phase. runtimeQueue only (no locking needed).
@@ -625,6 +629,8 @@ struct FrameTimingWindow {
     private var cgImage = PhaseTimingWindow()
     private var audioPump = PhaseTimingWindow()
     private var frameInterval = PhaseTimingWindow()
+    private var pacingWait = PhaseTimingWindow()
+    private var turboAdvance = PhaseTimingWindow()
 
     mutating func record(_ phase: FramePhase, ticks: UInt64) {
         switch phase {
@@ -638,6 +644,8 @@ struct FrameTimingWindow {
         case .cgImage: cgImage.record(ticks)
         case .audioPump: audioPump.record(ticks)
         case .frameInterval: frameInterval.record(ticks)
+        case .pacingWait: pacingWait.record(ticks)
+        case .turboAdvance: turboAdvance.record(ticks)
         }
     }
 
@@ -653,7 +661,9 @@ struct FrameTimingWindow {
             bottomScreenRead: bottomScreenRead.publish(),
             cgImage: cgImage.publish(),
             audioPump: audioPump.publish(),
-            frameInterval: frameInterval.publish()
+            frameInterval: frameInterval.publish(),
+            pacingWait: pacingWait.publish(),
+            turboAdvance: turboAdvance.publish()
         )
     }
 
