@@ -176,9 +176,9 @@ jobs:
                   if [[ -n "$label" ]]; then
                     detail="${subject#*:}"
                     detail="${detail# }"
-                    printf -- "- **%s：** %s\\n" "$label" "$detail"
+                    printf -- "- **%s：** %s\n" "$label" "$detail"
                   else
-                    printf -- "- %s\\n" "$subject"
+                    printf -- "- %s\n" "$subject"
                   fi
                 done <<< "$subjects"
               fi
