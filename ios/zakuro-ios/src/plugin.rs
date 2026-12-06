@@ -11,8 +11,9 @@ use std::ops::Range;
 use zakuro_core::memory::{Memory, MemoryRegion, Permission};
 use zakuro_core::plugin_exec::run_embedded_exe_loader;
 use zakuro_core::plugin_memory::{
-    find_free_guest_region, install_game_entry_hook, map_plugin_image,
-    unmap_plugin_image, PluginHeaderConfig,
+    find_free_guest_region, install_game_entry_hook, install_kernel_system_page,
+    map_plugin_image, unmap_plugin_image, KernelProcessInfo, KernelSegmentInfo,
+    PluginHeaderConfig,
 };
 use zakuro_core::services::{fs, plg_ldr};
 use zakuro_core::System;
@@ -984,6 +985,48 @@ fn make_plugin_target_code_writable(memory: &mut Memory) -> usize {
 /// before the first emulated frame. This function does not build or use JIT
 /// code: the embedded Luma ARM loader runs in a separate bounded CPU context.
 #[no_mangle]
+/// The fake kernel objects' view of the running title, built from the
+/// same exheader the loader mapped the code segments from, plus the
+/// kernel's own process/thread ids.
+fn kernel_process_info(system: &System) -> Option<KernelProcessInfo> {
+    let title = system.title.as_ref()?;
+    let exheader = &title.exheader;
+    let segment = |info: &zakuro_fs::CodeSetInfo| KernelSegmentInfo {
+        address: info.address,
+        num_pages: info.num_pages,
+    };
+    let mut process_name = [0u8; 8];
+    let name = exheader.title.as_bytes();
+    let name_len = name.len().min(8);
+    process_name[..name_len].copy_from_slice(&name[..name_len]);
+    // .bss starts inside .data's last page; the RW total is the pages the
+    // two span together, and at least the pages .data was mapped with.
+    let rw_pages = exheader.data.num_pages.max(
+        exheader
+            .data
+            .size
+            .saturating_add(exheader.bss_size)
+            .div_ceil(0x1000),
+    );
+    Some(KernelProcessInfo {
+        title_id: system.kernel.program_id,
+        process_id: system.kernel.process_id,
+        thread_id: system
+            .kernel
+            .threads
+            .first()
+            .map_or(0, |thread| thread.guest_id),
+        process_name,
+        kernel_release_version: exheader.kernel_version,
+        handle_table_size: exheader.handle_table_size as u16,
+        main_thread_priority: exheader.main_thread_priority,
+        text: segment(&exheader.text),
+        rodata: segment(&exheader.rodata),
+        data: segment(&exheader.data),
+        rw_pages,
+    })
+}
+
 pub unsafe extern "C" fn zk_plugin_load(
     system: *mut c_void,
     data: *const u8,
@@ -1089,6 +1132,24 @@ pub unsafe extern "C" fn zk_plugin_load(
             return -5;
         }
     };
+
+    // CTRPF-style plugins read the kernel's per-core system page
+    // (0xFFFF9000) during startup: its +0x04 word is the current KProcess,
+    // whose code set describes this title's memory layout. Install the
+    // emulated page before any plugin code runs. A failure only loses the
+    // page, so log it and carry on with the load.
+    match kernel_process_info(system) {
+        Some(info) => match install_kernel_system_page(&mut system.memory, &info) {
+            Ok(page) => log::info!(
+                "3GX: kernel system page at {:#010x}, KProcess {:#010x}, KCodeSet {:#010x}",
+                page.system_page_address,
+                page.process_address,
+                page.code_set_address
+            ),
+            Err(error) => log::warn!("3GX: kernel system page not installed: {error:?}"),
+        },
+        None => log::warn!("3GX: kernel system page not installed: no loaded title"),
+    }
 
     // V1 has no embedded executable loader. Its code blob is copied into
     // the conventional 0x07000100 entry location and invoked by the same

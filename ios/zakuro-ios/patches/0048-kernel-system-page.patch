@@ -1,0 +1,415 @@
+diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/plugin_memory.rs
+index 6de2c3a..c65893c 100644
+--- a/crates/zakuro-core/src/plugin_memory.rs
++++ b/crates/zakuro-core/src/plugin_memory.rs
+@@ -300,6 +300,294 @@ pub fn find_free_guest_region(memory: &Memory, size: u32) -> Option<u32> {
+     None
+ }
+ 
++/// Guest address of the kernel's per-core system page. On hardware its
++/// first words point at the current KThread and KProcess (3dbrew, Memory
++/// layout, "System memory details": +0x00 current KThread, +0x04 current
++/// KProcess, +0x10 another KThread). CTRPF-style plugins read the KProcess
++/// pointer at +0x04 during startup to learn the title's memory layout, so a
++/// plugin loader has to provide the page: left unmapped, the read yields 0
++/// and plugin initialisation dereferences null fields and never finishes,
++/// which wedges the game on a black screen before its entry point runs.
++pub const KERNEL_SYSTEM_PAGE_ADDRESS: u32 = 0xFFFF_9000;
++
++/// Guest address of the page holding the fake kernel objects the system
++/// page points at (KThread, KProcess, KCodeSet and their block lists).
++/// Hardware keeps the objects elsewhere in kernel memory; only the pointer
++/// values matter to guest code, and these are the ones the system page
++/// hands out.
++pub const KERNEL_OBJECTS_ADDRESS: u32 = 0xFFFF_A000;
++
++// Object offsets within the objects page.
++const KTHREAD_OFFSET: u32 = 0x000;
++const KPROCESS_OFFSET: u32 = 0x100;
++const KCODESET_OFFSET: u32 = 0x400;
++/// Per segment: a KLinkedListNode (0x0C bytes) then its KBlockInfo (8).
++const KBLOCK_NODE_STRIDE: u32 = 0x20;
++const KBLOCK_NODES_OFFSET: u32 = 0x480;
++
++/// One code-set segment: where the loader mapped it and how many pages it
++/// spans, straight from the title's exheader.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct KernelSegmentInfo {
++    pub address: u32,
++    pub num_pages: u32,
++}
++
++/// What the fake kernel objects say about the running title. Everything is
++/// derived from the loaded title (exheader and the kernel's own ids), never
++/// from the plugin being loaded, so every plugin sees the same process
++/// description.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct KernelProcessInfo {
++    pub title_id: u64,
++    /// the process id the kernel assigned the title
++    pub process_id: u32,
++    /// guest id of the title's main thread, what svcGetThreadId reports
++    pub thread_id: u32,
++    /// the exheader's process name, at most 8 bytes, zero padded
++    pub process_name: [u8; 8],
++    /// kernel release version the title was built for (exheader)
++    pub kernel_release_version: u16,
++    pub handle_table_size: u16,
++    pub main_thread_priority: u8,
++    pub text: KernelSegmentInfo,
++    pub rodata: KernelSegmentInfo,
++    pub data: KernelSegmentInfo,
++    /// total RW pages (.data + .bss) for the code set's summary field
++    pub rw_pages: u32,
++}
++
++/// Where the fake kernel objects live, returned so callers can log them.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct KernelSystemPage {
++    pub system_page_address: u32,
++    pub thread_address: u32,
++    pub process_address: u32,
++    pub code_set_address: u32,
++}
++
++fn slice_u32(bytes: &mut [u8], offset: usize, value: u32) {
++    bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
++}
++
++fn slice_u64(bytes: &mut [u8], offset: usize, value: u64) {
++    bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
++}
++
++/// The KThread the system page points at (3dbrew, KThread; size 0xB0).
++/// Only the fields guest code plausibly reads are filled: the owner
++/// process back pointer at +0x80 and the thread id at +0x84, plus the
++/// scheduling/aliveness bytes so state checks see a running main thread.
++fn encode_kernel_thread(bytes: &mut [u8], info: &KernelProcessInfo, thread: u32, process: u32) {
++    let base = KTHREAD_OFFSET as usize;
++    slice_u32(bytes, base, thread); // vtable: self, the object is only read as data
++    slice_u32(bytes, base + 0x04, 1); // reference count
++    bytes[base + 0x34] = 1; // scheduling mask: scheduled
++    slice_u32(bytes, base + 0x3C, u32::from(info.main_thread_priority)); // base priority
++    slice_u32(bytes, base + 0x6C, u32::from(info.main_thread_priority)); // dynamic priority
++    bytes[base + 0x7C] = 1; // thread is alive
++    bytes[base + 0x7E] = 1; // affinity mask
++    slice_u32(bytes, base + 0x80, process); // owner KProcess
++    slice_u32(bytes, base + 0x84, info.thread_id);
++}
++
++/// The KProcess the system page points at (3dbrew, KProcess). Both layout
++/// variants are filled, because they disagree on where the code-set
++/// pointer, process id and main-thread pointer live:
++///
++/// - pre-8.0 (size 0x260): code set +0xA8, process id +0xAC, main thread
++///   +0xB8, handle-table size / kernel release version in the +0xA4 word;
++/// - 8.0+ (size 0x268): code set +0xB0, process id +0xB4, main thread
++///   +0xC0, handle-table size / kernel release version in the +0xAC word.
++///
++/// The overlaps are benign for a reader of either variant: the other
++/// variant's code-set slot reads as its kernel-flags word (a value nothing
++/// in the plugin startup path consults), and the pre-8.0 process-id word
++/// at +0xAC is the one word that cannot serve both masters, so it holds
++/// the process id — an 8.0+ reader finds its own id at +0xB4, and its
++/// handle-table size / release version at +0xAC reads as the id's halves
++/// (a small table size and version 0), which startup code does not use.
++fn encode_kernel_process(
++    bytes: &mut [u8],
++    info: &KernelProcessInfo,
++    process: u32,
++    thread: u32,
++    code_set: u32,
++) {
++    let base = KPROCESS_OFFSET as usize;
++    slice_u32(bytes, base, process); // vtable: self, the object is only read as data
++    slice_u32(bytes, base + 0x04, 1); // reference count
++    // SVC access control mask (pre-8.0 field at +0x80, 16 bytes): every
++    // SVC allowed. The emulator's own SVC dispatch does not gate on this
++    // mask, so all-ones is the description that matches its behaviour.
++    bytes[base + 0x80..base + 0x90].fill(0xFF);
++    // pre-8.0: handle-table size (low) and kernel release version (high)
++    slice_u32(
++        bytes,
++        base + 0xA4,
++        u32::from(info.handle_table_size) | u32::from(info.kernel_release_version) << 16,
++    );
++    slice_u32(bytes, base + 0xA8, code_set); // pre-8.0 KCodeSet*
++    slice_u32(bytes, base + 0xAC, info.process_id); // pre-8.0 process id
++    slice_u32(bytes, base + 0xB0, code_set); // 8.0+ KCodeSet*
++    slice_u32(bytes, base + 0xB4, info.process_id); // 8.0+ process id
++    slice_u32(bytes, base + 0xB8, thread); // pre-8.0 main thread*
++    slice_u32(bytes, base + 0xC0, thread); // 8.0+ main thread*
++    // The handle tables at +0xCC (pre-8.0) and +0xD4 (8.0+) stay zeroed:
++    // an empty table. Plugins take their handles from their own SVC calls,
++    // which the kernel side tracks itself.
++}
++
++/// One KCodeSetMemDescriptor (3dbrew, KCodeSet): start address, page
++/// count, and a one-entry KBlockInfo list covering the whole segment.
++/// The block's start is the segment's physical address, the closest
++/// analogue of the kernel-vmem address hardware stores there.
++fn encode_code_set_segment(
++    bytes: &mut [u8],
++    descriptor: usize,
++    index: u32,
++    segment: &KernelSegmentInfo,
++    physical_start: u32,
++    objects: u32,
++) {
++    slice_u32(bytes, descriptor, segment.address);
++    slice_u32(bytes, descriptor + 0x04, segment.num_pages);
++    if segment.num_pages == 0 {
++        return;
++    }
++    let node = objects + KBLOCK_NODES_OFFSET + index * KBLOCK_NODE_STRIDE;
++    slice_u32(bytes, descriptor + 0x08, 1); // KBlockInfo count
++    slice_u32(bytes, descriptor + 0x0C, node); // first list node
++    slice_u32(bytes, descriptor + 0x10, node); // last list node
++    // KLinkedListNode: next/prev stay null (single entry), then the item.
++    slice_u32(bytes, (node - objects) as usize + 0x08, node + 0x10);
++    let block = (node + 0x10 - objects) as usize;
++    slice_u32(bytes, block, physical_start);
++    slice_u32(bytes, block + 0x04, segment.num_pages);
++}
++
++/// The KCodeSet describing the title (3dbrew, KCodeSet; size 0x64):
++/// one memory descriptor per segment at +0x08/+0x1C/+0x30, page totals
++/// at +0x44/+0x48/+0x4C, the 8-byte process name at +0x50 and the
++/// title id at +0x5C.
++fn encode_kernel_code_set(
++    memory: &Memory,
++    bytes: &mut [u8],
++    info: &KernelProcessInfo,
++    code_set: u32,
++    objects: u32,
++) {
++    let base = KCODESET_OFFSET as usize;
++    slice_u32(bytes, base, code_set); // vtable: self, only read as data
++    slice_u32(bytes, base + 0x04, 1); // reference count
++    let segments = [info.text, info.rodata, info.data];
++    for (index, segment) in segments.iter().enumerate() {
++        let physical_start = if segment.num_pages == 0 {
++            0
++        } else {
++            memory
++                .mapping_at(segment.address)
++                .map_or(segment.address, |mapping| mapping.paddr)
++        };
++        encode_code_set_segment(
++            bytes,
++            base + 0x08 + index * 0x14,
++            index as u32,
++            segment,
++            physical_start,
++            objects,
++        );
++    }
++    slice_u32(bytes, base + 0x44, info.text.num_pages);
++    slice_u32(bytes, base + 0x48, info.rodata.num_pages);
++    slice_u32(bytes, base + 0x4C, info.rw_pages);
++    bytes[base + 0x50..base + 0x58].copy_from_slice(&info.process_name);
++    slice_u64(bytes, base + 0x5C, info.title_id);
++}
++
++fn write_kernel_objects(memory: &mut Memory, info: &KernelProcessInfo) {
++    let thread = KERNEL_OBJECTS_ADDRESS + KTHREAD_OFFSET;
++    let process = KERNEL_OBJECTS_ADDRESS + KPROCESS_OFFSET;
++    let code_set = KERNEL_OBJECTS_ADDRESS + KCODESET_OFFSET;
++    let mut bytes = vec![0u8; PAGE_SIZE as usize];
++    encode_kernel_thread(&mut bytes, info, thread, process);
++    encode_kernel_process(&mut bytes, info, process, thread, code_set);
++    encode_kernel_code_set(memory, &mut bytes, info, code_set, KERNEL_OBJECTS_ADDRESS);
++    memory.write_bytes(KERNEL_OBJECTS_ADDRESS, &bytes);
++}
++
++/// Map the kernel system page at 0xFFFF9000 and the fake KThread /
++/// KProcess / KCodeSet objects it points at, describing the running
++/// title. Idempotent: when the page is already ours (a second plugin
++/// load, a restored state) the objects are rewritten in place instead
++/// of mapping anything twice. Fails with GuestAddressOccupied when
++/// something else owns either address, so the caller can log it and
++/// carry on without the page rather than fail the plugin load.
++pub fn install_kernel_system_page(
++    memory: &mut Memory,
++    info: &KernelProcessInfo,
++) -> Result<KernelSystemPage, PluginMemoryError> {
++    let page = KernelSystemPage {
++        system_page_address: KERNEL_SYSTEM_PAGE_ADDRESS,
++        thread_address: KERNEL_OBJECTS_ADDRESS + KTHREAD_OFFSET,
++        process_address: KERNEL_OBJECTS_ADDRESS + KPROCESS_OFFSET,
++        code_set_address: KERNEL_OBJECTS_ADDRESS + KCODESET_OFFSET,
++    };
++
++    if let Some(mapping) = memory.mapping_at(KERNEL_SYSTEM_PAGE_ADDRESS).copied() {
++        let mut current = [0u8; 4];
++        memory.read_bytes(KERNEL_SYSTEM_PAGE_ADDRESS + 4, &mut current);
++        let ours = mapping.base == KERNEL_SYSTEM_PAGE_ADDRESS
++            && u32::from_le_bytes(current) == page.process_address
++            && memory.mapping_at(KERNEL_OBJECTS_ADDRESS).is_some();
++        if !ours {
++            return Err(PluginMemoryError::GuestAddressOccupied);
++        }
++        write_kernel_objects(memory, info);
++        return Ok(page);
++    }
++    if memory.mapping_at(KERNEL_OBJECTS_ADDRESS).is_some() {
++        return Err(PluginMemoryError::GuestAddressOccupied);
++    }
++
++    let Some(system_block) = memory.phys.allocate(MemoryRegion::Base, PAGE_SIZE) else {
++        return Err(PluginMemoryError::AllocationFailed);
++    };
++    let Some(objects_block) = memory.phys.allocate(MemoryRegion::Base, PAGE_SIZE) else {
++        memory.phys.free(system_block);
++        return Err(PluginMemoryError::AllocationFailed);
++    };
++    if !memory.zero_physical(system_block.addr, PAGE_SIZE)
++        || !memory.zero_physical(objects_block.addr, PAGE_SIZE)
++    {
++        memory.phys.free(system_block);
++        memory.phys.free(objects_block);
++        return Err(PluginMemoryError::PhysicalWriteFailed);
++    }
++    memory.map(
++        KERNEL_SYSTEM_PAGE_ADDRESS,
++        system_block.addr,
++        PAGE_SIZE,
++        Permission::RW,
++        MemoryState::Static,
++    );
++    memory.map(
++        KERNEL_OBJECTS_ADDRESS,
++        objects_block.addr,
++        PAGE_SIZE,
++        Permission::RW,
++        MemoryState::Static,
++    );
++
++    let mut words = [0u8; 0x14];
++    slice_u32(&mut words, 0x00, page.thread_address); // current KThread
++    slice_u32(&mut words, 0x04, page.process_address); // current KProcess
++    slice_u32(&mut words, 0x10, page.thread_address); // the other KThread slot
++    memory.write_bytes(KERNEL_SYSTEM_PAGE_ADDRESS, &words);
++    write_kernel_objects(memory, info);
++    Ok(page)
++}
++
+ /// Unmap and release a plugin block after the guest process has stopped using it.
+ pub fn unmap_plugin_image(memory: &mut Memory, plugin: PluginMemoryBlock) {
+     memory.unmap(PLUGIN_HEADER_ADDRESS, plugin.executable_size);
+@@ -309,3 +597,115 @@ pub fn unmap_plugin_image(memory: &mut Memory, plugin: PluginMemoryBlock) {
+     memory.phys.free(plugin.block);
+ }
+ 
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn info() -> KernelProcessInfo {
++        KernelProcessInfo {
++            title_id: 0x0004_0000_0015_5100,
++            process_id: 0x2A,
++            thread_id: 7,
++            process_name: *b"Yokai2\0\0",
++            kernel_release_version: 0x0226,
++            handle_table_size: 0x200,
++            main_thread_priority: 0x30,
++            text: KernelSegmentInfo { address: 0x0010_0000, num_pages: 0x120 },
++            rodata: KernelSegmentInfo { address: 0x0022_0000, num_pages: 0x30 },
++            data: KernelSegmentInfo { address: 0x0025_0000, num_pages: 0x10 },
++            rw_pages: 0x18,
++        }
++    }
++
++    fn read_u32(memory: &mut Memory, address: u32) -> u32 {
++        let mut bytes = [0u8; 4];
++        memory.read_bytes(address, &mut bytes);
++        u32::from_le_bytes(bytes)
++    }
++
++    #[test]
++    fn kernel_system_page_describes_the_title() {
++        let mut memory = Memory::new(false, 64 * 1024 * 1024);
++        // a stand-in for the loaded .text, so the block list can name the
++        // physical start the segment was mapped at
++        let text_block = memory
++            .phys
++            .allocate(MemoryRegion::Base, 0x120 * PAGE_SIZE)
++            .unwrap();
++        memory.map(
++            0x0010_0000,
++            text_block.addr,
++            0x120 * PAGE_SIZE,
++            Permission::RX,
++            MemoryState::Code,
++        );
++
++        let page = install_kernel_system_page(&mut memory, &info()).unwrap();
++        assert_eq!(read_u32(&mut memory, KERNEL_SYSTEM_PAGE_ADDRESS), page.thread_address);
++        assert_eq!(read_u32(&mut memory, KERNEL_SYSTEM_PAGE_ADDRESS + 4), page.process_address);
++        assert_eq!(read_u32(&mut memory, KERNEL_SYSTEM_PAGE_ADDRESS + 0x10), page.thread_address);
++
++        // both KProcess layouts find the code set, the id and the main thread
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xA8), page.code_set_address);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xB0), page.code_set_address);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xAC), 0x2A);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xB4), 0x2A);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xB8), page.thread_address);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xC0), page.thread_address);
++        // the pre-8.0 handle-table size / kernel release version word
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xA4), 0x0226_0200);
++
++        // the thread points back at its process and carries its id
++        assert_eq!(read_u32(&mut memory, page.thread_address + 0x80), page.process_address);
++        assert_eq!(read_u32(&mut memory, page.thread_address + 0x84), 7);
++
++        // the code set names the title and its segments
++        let mut id = [0u8; 8];
++        memory.read_bytes(page.code_set_address + 0x5C, &mut id);
++        assert_eq!(u64::from_le_bytes(id), 0x0004_0000_0015_5100);
++        let mut name = [0u8; 8];
++        memory.read_bytes(page.code_set_address + 0x50, &mut name);
++        assert_eq!(&name, b"Yokai2\0\0");
++        assert_eq!(read_u32(&mut memory, page.code_set_address + 0x08), 0x0010_0000);
++        assert_eq!(read_u32(&mut memory, page.code_set_address + 0x0C), 0x120);
++        assert_eq!(read_u32(&mut memory, page.code_set_address + 0x44), 0x120);
++        assert_eq!(read_u32(&mut memory, page.code_set_address + 0x48), 0x30);
++        assert_eq!(read_u32(&mut memory, page.code_set_address + 0x4C), 0x18);
++        // the text block list names the physical start it was mapped at
++        let node = read_u32(&mut memory, page.code_set_address + 0x08 + 0x0C);
++        let block = read_u32(&mut memory, node + 0x08);
++        assert_eq!(read_u32(&mut memory, block), text_block.addr);
++        assert_eq!(read_u32(&mut memory, block + 4), 0x120);
++    }
++
++    #[test]
++    fn kernel_system_page_refreshes_instead_of_remapping() {
++        let mut memory = Memory::new(false, 64 * 1024 * 1024);
++        let first = install_kernel_system_page(&mut memory, &info()).unwrap();
++        let mut changed = info();
++        changed.title_id = 0x0004_0000_0000_9999;
++        let second = install_kernel_system_page(&mut memory, &changed).unwrap();
++        assert_eq!(first, second);
++        let mut id = [0u8; 8];
++        memory.read_bytes(second.code_set_address + 0x5C, &mut id);
++        assert_eq!(u64::from_le_bytes(id), 0x0004_0000_0000_9999);
++    }
++
++    #[test]
++    fn kernel_system_page_leaves_a_foreign_mapping_alone() {
++        let mut memory = Memory::new(false, 64 * 1024 * 1024);
++        let block = memory.phys.allocate(MemoryRegion::Base, PAGE_SIZE).unwrap();
++        memory.map(
++            KERNEL_SYSTEM_PAGE_ADDRESS,
++            block.addr,
++            PAGE_SIZE,
++            Permission::RW,
++            MemoryState::Static,
++        );
++        assert_eq!(
++            install_kernel_system_page(&mut memory, &info()),
++            Err(PluginMemoryError::GuestAddressOccupied)
++        );
++    }
++}
++
