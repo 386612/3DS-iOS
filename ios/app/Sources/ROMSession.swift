@@ -489,6 +489,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     private var didLogScreenReadFailure = false
     /// Per-phase frame timings; runtimeQueue only, published as snapshots.
     private var timingWindow = FrameTimingWindow()
+    /// Speed mode represented by the current timing window (0 = unlimited).
+    /// runtimeQueue only; a mode change starts a clean comparison window.
+    private var timingModeForWindow: Int?
     /// Rolling stutter statistics; runtimeQueue only, published in FrameStats.
     private var stutterTracker = StutterTracker()
     /// Wall-clock pauses of the frame loop (in-game menu, save-state operation,
@@ -2998,6 +3001,19 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // A pause is not a frame: rebase the FPS window and the start-to-start
         // baselines and tell the stutter tracker before this frame is measured.
         applyPendingPauseResume(at: frameStart)
+        let unlimited = isUnlimitedSpeed
+        let speed = unlimited ? 1 : playbackSpeedState.current
+        let timingMode = unlimited ? 0 : speed
+        if let previousMode = timingModeForWindow, previousMode != timingMode {
+            // Do not mix turboExtra / present / pacing samples from different
+            // playback modes. Start both timing and FPS windows at this frame.
+            timingWindow.reset()
+            framesSinceStats = 0
+            statsWindowStartTicks = frameStart
+            lastPerfLogTicks = frameStart
+            lastFrameStartTicks = 0
+        }
+        timingModeForWindow = timingMode
         // Start-to-start interval: what the player sees and the pacing baseline
         // the stutter tracker needs. A gap it cannot explain from the previous
         // frame's work is a scheduling stall, not this frame's cost.
@@ -3008,8 +3024,6 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         if intervalTicks > 0 {
             timingWindow.record(.frameInterval, ticks: intervalTicks)
         }
-        let unlimited = isUnlimitedSpeed
-        let speed = unlimited ? 1 : playbackSpeedState.current
 
         // The only place that pushes input: same serial queue, immediately
         // before the frame that consumes it. During the graphics warm-up the
