@@ -151,22 +151,31 @@ jobs:
               range="HEAD"
             fi
 
-            # アプリ本体のソース・リソース変更だけを列挙する。
+            # アプリ本体の変更だけを対象にし、同じ内容のコミットは重複させない。
             changes="$(git log --no-merges --pretty=format:%s "$range" -- ios/app/Sources ios/app/Resources ios/app/project.yml ios/zakuro-ios)"
             {
               echo "## 変更点"
               if [[ -z "$changes" ]]; then
                 echo "- アプリ本体の変更はありません"
               else
-                while IFS= read -r change; do
-                  [[ -z "$change" ]] && continue
-                  case "$change" in
-                    feat:*|feat\(*\):*) change="${change#*:}"; change="${change# }"; change="機能追加：$change" ;;
-                    fix:*|fix\(*\):*) change="${change#*:}"; change="${change# }"; change="不具合修正：$change" ;;
-                    perf:*|perf\(*\):*) change="${change#*:}"; change="${change# }"; change="性能改善：$change" ;;
-                  esac
-                  printf -- "- %s\n" "$change"
-                done <<< "$changes"
+                printf '%s\\n' "$changes" | awk '
+                  {
+                    original=$0
+                    normalized=tolower($0)
+                    sub(/^(feat|fix|perf)(\\([^)]*\\))?:[[:space:]]*/, "", normalized)
+                    gsub(/[[:space:]]+/, " ", normalized)
+                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", normalized)
+                    if (normalized == "" || seen[normalized]++) next
+                    if (count >= 5) next
+                    label=""
+                    if (original ~ /^feat(\\([^)]*\\))?:/) label="機能追加："
+                    else if (original ~ /^fix(\\([^)]*\\))?:/) label="不具合修正："
+                    else if (original ~ /^perf(\\([^)]*\\))?:/) label="性能改善："
+                    sub(/^[^:]+:[[:space:]]*/, "", original)
+                    print "- " label original
+                    count++
+                  }
+                '
               fi
             } > RELEASE_NOTES.md
           fi
