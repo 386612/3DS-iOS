@@ -1,0 +1,264 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -158,6 +158,7 @@
+         }
+         0xA0 => map_process_memory_ex(system),
+         0xA1 => unmap_process_memory_ex(system),
++        0xB3 => control_process(system),
+         _ => {
+             log::warn!(
+                 "unimplemented svc 0x{number:02X} at 0x{:08X} (r0={:08X} r1={:08X} r2={:08X} r3={:08X})",
+@@ -171,6 +172,14 @@
+             system.cpu.regs[0] = errors::UNIMPLEMENTED.0;
+         }
+     }
++    // svcControlProcess's memory-layout event: Luma signals it when the
++    // process's layout changed during a call, so a plugin watching it can
++    // re-scan the memory map
++    if system.cpu.regs[0] == 0 && matches!(number, 0x01 | 0xA0 | 0xA1 | 0xA2) {
++        if let Some(event) = system.kernel.mem_layout_event {
++            system.kernel.signal_event(event);
++        }
++    }
+     // 3GX diagnostics: the outcome of the synchronisation calls that gate
+     // a plugin's start (create/signal/wait, thread creation, service
+     // connect and requests) — logged while they are still infrequent
+@@ -1378,6 +1387,100 @@
+     }
+ }
+ 
++/// svcControlProcess (Luma k11 extension, 0xB3): r0 = process, r1 = op,
++/// r2/r3 = op args. Ops follow Luma's ProcessOp enum
++/// (k11_extension/source/svc/ControlProcess.c). The plugin framework asks
++/// for the memory-layout event and the exit signal during start-up, lists
++/// handles to find the objects it needs, and freezes the game's threads
++/// while its menu is open.
++fn control_process(system: &mut System) {
++    let process = system.cpu.regs[0];
++    let op = system.cpu.regs[1];
++    let varg2 = system.cpu.regs[2];
++    let varg3 = system.cpu.regs[3];
++    // only the current process exists here; the pseudo handle, a real
++    // process handle and the bare process id all name it
++    if !is_process_handle(system, process) {
++        system.cpu.regs[0] = errors::INVALID_HANDLE.0;
++        return;
++    }
++    match op {
++        // GET_ALL_HANDLES: every live handle value, count in r0. Luma
++        // writes handle-table descriptors and can filter by class token;
++        // handles here carry no token, so the list is unfiltered
++        0 => {
++            let handles: Vec<u32> = system
++                .kernel
++                .handles
++                .iter()
++                .map(|(handle, _)| handle)
++                .collect();
++            for (index, handle) in handles.iter().enumerate() {
++                system.memory.write32(varg2 + 4 * index as u32, *handle);
++            }
++            system.cpu.regs[0] = handles.len() as u32;
++        }
++        // SET_MMU_TO_RWX: guest pages are not permission-locked here
++        1 => system.cpu.regs[0] = 0,
++        // GET_ON_MEMORY_CHANGE_EVENT: hand out a handle to the one layout
++        // event; dispatch signals it after layout-changing calls. The
++        // handle create_event returns stays open (never handed out), so
++        // the object outlives any handle the caller closes
++        2 => {
++            let object = match system.kernel.mem_layout_event {
++                Some(object) => object,
++                None => {
++                    let (object, _kept_open) =
++                        system.kernel.create_event(ResetType::OneShot, "MemLayoutEvent");
++                    system.kernel.mem_layout_event = Some(object);
++                    object
++                }
++            };
++            let handle = system
++                .kernel
++                .handles
++                .create(&mut system.kernel.objects, object, "MemLayoutEvent");
++            system.memory.write32(varg2, handle);
++            system.cpu.regs[0] = 0;
++        }
++        // SIGNAL_ON_EXIT: noted; a process exit here ends the whole system
++        3 => {
++            system.kernel.signal_on_exit = true;
++            system.cpu.regs[0] = 0;
++        }
++        // GET_PA_FROM_VA: no physical addressing in this runtime, so a
++        // mapped VA reports itself and an unmapped one fails as on hardware
++        4 => {
++            if system.memory.query(varg3).state != 0 {
++                system.memory.write32(varg2, varg3);
++                system.cpu.regs[0] = 0;
++            } else {
++                system.cpu.regs[0] = 0xE0E0_1BF5;
++            }
++        }
++        // SCHEDULE_THREADS: freeze (varg2 != 0) or unfreeze the process's
++        // threads. Luma applies a guest predicate (varg3) to choose them;
++        // the predicate cannot run synchronously here, so the split it
++        // exists to make — the game's threads frozen, the framework's own
++        // threads (their entry points sit inside the plugin image) and
++        // the caller left running — is applied directly
++        5 => {
++            let caller = system.kernel.current_thread;
++            for thread in &mut system.kernel.threads {
++                if Some(thread.id) == caller
++                    || (0x0700_0000..0x0800_0000).contains(&thread.entry)
++                {
++                    continue;
++                }
++                thread.plugin_locked = varg2 != 0;
++            }
++            system.kernel.reschedule_pending = true;
++            system.cpu.regs[0] = 0;
++        }
++        _ => system.cpu.regs[0] = 0xF8C0_07F4,
++    }
++}
++
+ /// svcGetSystemInfo, r1 = type, r2 = param
+ fn get_system_info(system: &mut System) {
+     let kind = system.cpu.regs[1];
+@@ -1759,6 +1862,70 @@
+         assert_eq!(query_memory(&mut system, handle, 0x0010_0000), 0);
+     }
+ 
++    /// svcControlProcess (0xB3): the ops the plugin framework uses at
++    /// start-up — the memory-layout event, the exit signal, the physical
++    /// address lookup — plus the handle list and the thread freeze
++    #[test]
++    fn control_process_ops() {
++        use zakuro_fs::testing::{ncch, write};
++        let game = write(
++            "svc-control-process",
++            "game.cxi",
++            &ncch(0x0004_0000_0015_5100, Some(&[1; 8]), &[]),
++        );
++        let mut system = crate::loader::load(&game, crate::Config::default()).unwrap();
++        std::fs::remove_file(game).unwrap();
++
++        let call = |system: &mut System, op: u32, varg2: u32, varg3: u32| {
++            system.cpu.regs[0] = 0xFFFF_8001; // CURRENT_PROCESS
++            system.cpu.regs[1] = op;
++            system.cpu.regs[2] = varg2;
++            system.cpu.regs[3] = varg3;
++            dispatch(system, 0xB3);
++            system.cpu.regs[0]
++        };
++
++        // GET_ON_MEMORY_CHANGE_EVENT hands out a working event handle,
++        // and a second call names the same event object
++        assert_eq!(call(&mut system, 2, 0x0FFF_FF00, 0), 0);
++        let event = system.memory.read32(0x0FFF_FF00);
++        assert_ne!(event, 0);
++        assert!(system.kernel.mem_layout_event.is_some());
++        assert_eq!(call(&mut system, 2, 0x0FFF_FF04, 0), 0);
++        assert_eq!(
++            system.kernel.resolve(event),
++            system.kernel.resolve(system.memory.read32(0x0FFF_FF04)),
++        );
++        // the handle signals like any event
++        system.cpu.regs[0] = event;
++        dispatch(&mut system, 0x18);
++        assert_eq!(system.cpu.regs[0], 0);
++
++        // SIGNAL_ON_EXIT is recorded
++        assert_eq!(call(&mut system, 3, 0, 0), 0);
++        assert!(system.kernel.signal_on_exit);
++
++        // GET_PA_FROM_VA: a mapped VA reports itself, a hole fails
++        assert_eq!(call(&mut system, 4, 0x0FFF_FF00, 0x0010_0000), 0);
++        assert_eq!(system.memory.read32(0x0FFF_FF00), 0x0010_0000);
++        assert_eq!(call(&mut system, 4, 0x0FFF_FF00, 0x2000_0000), 0xE0E0_1BF5);
++
++        // GET_ALL_HANDLES returns the live handle count
++        let listed = call(&mut system, 0, 0x0FFF_F000, 0);
++        assert_eq!(listed as usize, system.kernel.handles.len());
++        assert!(listed > 0);
++
++        // SCHEDULE_THREADS unlock is a no-op success, unknown ops fail,
++        // and a bogus process handle is rejected
++        assert_eq!(call(&mut system, 5, 0, 0), 0);
++        assert!(system.kernel.threads.iter().all(|t| !t.plugin_locked));
++        assert_eq!(call(&mut system, 9, 0, 0), 0xF8C0_07F4);
++        system.cpu.regs[0] = 0xDEAD;
++        system.cpu.regs[1] = 3;
++        dispatch(&mut system, 0xB3);
++        assert_eq!(system.cpu.regs[0], errors::INVALID_HANDLE.0);
++    }
++
+     /// svcGetSystemInfo w/ a type and param, gives back the result and the out value
+     fn system_info(system: &mut System, kind: u32, param: u32) -> (u32, u64) {
+         system.cpu.regs[1] = kind;
+diff --git a/crates/zakuro-core/src/kernel/mod.rs b/crates/zakuro-core/src/kernel/mod.rs
+--- a/crates/zakuro-core/src/kernel/mod.rs
++++ b/crates/zakuro-core/src/kernel/mod.rs
+@@ -65,6 +65,12 @@
+     pub timers: Vec<ObjectId>,
+     /// pulse events and timers signalled since the last schedule, they clear once it released whatever waited on them
+     pub pulsed: Vec<ObjectId>,
++
++    /// the event svcControlProcess hands out for memory layout changes,
++    /// signalled whenever the process's layout changes afterwards
++    pub mem_layout_event: Option<ObjectId>,
++    /// svcControlProcess SIGNAL_ON_EXIT was requested for this process
++    pub signal_on_exit: bool,
+ }
+ 
+ impl Kernel {
+@@ -91,6 +97,8 @@
+             process_object: None,
+             timers: Vec::new(),
+             pulsed: Vec::new(),
++            mem_layout_event: None,
++            signal_on_exit: false,
+         }
+     }
+ 
+@@ -385,7 +393,10 @@
+         // waking a same priority thread doesn't hand over, only waiting or yielding does
+         if let Some(current) = self.current_thread {
+             let thread = &self.threads[current as usize];
+-            if thread.status == ThreadStatus::Running && thread.priority <= best {
++            if thread.status == ThreadStatus::Running
++                && !thread.plugin_locked
++                && thread.priority <= best
++            {
+                 return Some(current);
+             }
+         }
+diff --git a/crates/zakuro-core/src/kernel/thread.rs b/crates/zakuro-core/src/kernel/thread.rs
+--- a/crates/zakuro-core/src/kernel/thread.rs
++++ b/crates/zakuro-core/src/kernel/thread.rs
+@@ -136,6 +136,10 @@
+ 
+     /// what svcGetThreadId hands out
+     pub guest_id: u32,
++
++    /// frozen by svcControlProcess (the plugin framework pausing the game
++    /// while its menu is open): the scheduler never picks a locked thread
++    pub plugin_locked: bool,
+ }
+ 
+ /// which syscall put a thread to sleep, so the scheduler knows how to write the result back on wake
+@@ -187,11 +191,13 @@
+             wait_result: None,
+             wait_syscall: None,
+             guest_id: id,
++            plugin_locked: false,
+         }
+     }
+ 
+     pub fn is_runnable(&self) -> bool {
+-        matches!(self.status, ThreadStatus::Ready | ThreadStatus::Running)
++        !self.plugin_locked
++            && matches!(self.status, ThreadStatus::Ready | ThreadStatus::Running)
+     }
+ 
+     /// clears everything a wait left behind
