@@ -33,6 +33,8 @@
 "Export" = "エクスポート";
 "Export logs" = "ログをエクスポート";
 "Export ZIP" = "ZIPをエクスポート";
+"Frame rate limit" = "フレームレート上限";
+"Maximum emulation frame rate. 30 fps can reduce workload." = "エミュレーションの最大フレームレートです。30fpsでは負荷を軽減できる場合があります。";
 "Fast-forward" = "早送り";
 "Fit" = "画面に合わせる";
 "Folder" = "フォルダー";
