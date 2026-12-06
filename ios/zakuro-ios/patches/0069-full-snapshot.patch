@@ -1,0 +1,103 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -828,6 +828,99 @@
+                 }
+             }
+         }
++        // 3GX diagnostics: one-shot full snapshot, taken when the current
++        // thread is seen inside the allocator walk that spins. Captures
++        // everything the offline analysis needs in a single log: the raw
++        // allocator state and its BSS neighbourhood, every non-zero heap
++        // page in the corrupted span, and every thread's full registers
++        // plus stack top. Fires at most twice.
++        {
++            use std::sync::atomic::{AtomicU64, Ordering};
++            static SNAPSHOTS: AtomicU64 = AtomicU64::new(0);
++            if (0x0704_BD80..0x0704_BE00).contains(&pc)
++                && SNAPSHOTS.fetch_add(1, Ordering::Relaxed) < 2
++            {
++                let fmt_words = |bytes: &[u8]| -> String {
++                    bytes
++                        .chunks_exact(4)
++                        .map(|w| format!("0x{:08X}", u32::from_le_bytes(w.try_into().unwrap())))
++                        .collect::<Vec<_>>()
++                        .join(" ")
++                };
++                let mut dump_region = |s: &mut Self, tag: &str, start: u32, len: u32, per: usize| {
++                    let mut off = 0u32;
++                    while off < len {
++                        let addr = start + off;
++                        if s.memory.mapping_at(addr).is_none() {
++                            break;
++                        }
++                        let mut buf = vec![0u8; per * 4];
++                        s.memory.read_bytes(addr, &mut buf);
++                        log::info!("3GX diag: SNAP {tag} @0x{addr:08X}: {}", fmt_words(&buf));
++                        off += (per * 4) as u32;
++                    }
++                };
++                log::info!("3GX diag: SNAP begin (walk window pc=0x{pc:08X})");
++                // allocator state and the BSS around it
++                dump_region(self, "state", 0x0708_3638, 0x480, 8);
++                dump_region(self, "bss", 0x0708_2C00, 0xA00, 8);
++                dump_region(self, "bss", 0x0708_3A00, 0x600, 8);
++                // every non-zero heap page in the corrupted span
++                let mut va = 0x061A_0000u32;
++                let mut pages = 0u32;
++                while va < 0x061D_0000 && pages < 48 {
++                    if self.memory.mapping_at(va).is_some() {
++                        let mut page = vec![0u8; 0x1000];
++                        self.memory.read_bytes(va, &mut page);
++                        if page.iter().any(|&b| b != 0) {
++                            pages += 1;
++                            for row in 0..64u32 {
++                                let o = (row * 64) as usize;
++                                log::info!(
++                                    "3GX diag: SNAP heap @0x{:08X}: {}",
++                                    va + row * 64,
++                                    fmt_words(&page[o..o + 64])
++                                );
++                            }
++                        }
++                    }
++                    va += 0x1000;
++                }
++                // all threads: full registers and stack tops
++                for (index, thread) in self.kernel.threads.iter().enumerate() {
++                    let regs = if self.kernel.current_thread == Some(index as u32) {
++                        self.cpu.regs
++                    } else {
++                        thread.context.regs
++                    };
++                    let rfmt: Vec<String> =
++                        regs.iter().map(|v| format!("0x{v:08X}")).collect();
++                    log::info!(
++                        "3GX diag: SNAP thread {} {:?} regs: {}",
++                        thread.name,
++                        thread.status,
++                        rfmt.join(" ")
++                    );
++                    let sp = regs[13];
++                    if (0x0600_0000..0x0800_0000).contains(&sp)
++                        && self.memory.mapping_at(sp).is_some()
++                        && self.memory.mapping_at(sp + 124).is_some()
++                    {
++                        let mut stack = [0u8; 128];
++                        self.memory.read_bytes(sp, &mut stack);
++                        for row in 0..4 {
++                            log::info!(
++                                "3GX diag: SNAP thread {} stack @0x{:08X}: {}",
++                                thread.name,
++                                sp + (row * 32) as u32,
++                                fmt_words(&stack[row * 32..row * 32 + 32])
++                            );
++                        }
++                    }
++                }
++                log::info!("3GX diag: SNAP end");
++            }
++        }
+         // 3GX diagnostics: a periodic snapshot of every thread's pc, so a
+         // game thread that stops making progress once the plugin is up is
+         // visible in the device log too, not just plugin threads
