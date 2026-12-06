@@ -3024,6 +3024,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // console frames as fit into the 60 Hz presentation budget instead of
         // stopping at 4× (audio is muted for that mode).
         let turboAdvanceStart = FrameClock.now()
+        var turboAdvanceTicks: UInt64 = 0
         if unlimited {
             if !runUnlimitedFrames(system: system, input: input, frameStart: frameStart) {
                 return false
@@ -3038,7 +3039,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             }
         }
         if unlimited || speed > 1 {
-            timingWindow.record(.turboAdvance, ticks: FrameClock.now() - turboAdvanceStart)
+            turboAdvanceTicks = FrameClock.now() - turboAdvanceStart
+            timingWindow.record(.turboAdvance, ticks: turboAdvanceTicks)
         }
 
         // The C-stick is separate from zk_set_input() (the older call has no
@@ -3117,6 +3119,10 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
         let totalTicks = FrameClock.now() - frameStart
         timingWindow.record(.renderTotal, ticks: totalTicks)
+        let measuredTicks = runTicks &+ turboAdvanceTicks &+ audioTicks
+            &+ presentTicks &+ readTicks &+ cgImageTicks
+        let otherTicks = totalTicks > measuredTicks ? totalTicks - measuredTicks : 0
+        timingWindow.record(.frameOther, ticks: otherTicks)
         // Two tick comparisons per frame; only a stutter writes to the tracker.
         stutterTracker.record(
             frameStartTicks: frameStart,
@@ -3567,7 +3573,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let stutter = stats.stutter
         let line = String(
             format: "perf: fps=%.1f frames=%llu | total=%.1f/%.1f/%.1f "
-                + "run=%.1f/%.1f turboExtra=%.2f/%.2f paceWait=%.2f/%.2f "
+                + "run=%.1f/%.1f turboExtra=%.2f/%.2f other=%.2f/%.2f paceWait=%.2f/%.2f "
                 + "present=%.2f/%.2f readTop=%.2f/%.2f "
                 + "readBottom=%.2f/%.2f image=%.2f/%.2f audio=%.2f/%.2f ms "
                 + "| stutter=%ld (%.1f/min, worst %.1fms, %@) "
@@ -3578,6 +3584,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             timing.renderTotal.average, timing.renderTotal.maximum, timing.renderTotal.last,
             timing.runFrame.average, timing.runFrame.maximum,
             timing.turboAdvance.average, timing.turboAdvance.maximum,
+            timing.frameOther.average, timing.frameOther.maximum,
             timing.pacingWait.average, timing.pacingWait.maximum,
             timing.present.average, timing.present.maximum,
             timing.topScreenRead.average, timing.topScreenRead.maximum,
