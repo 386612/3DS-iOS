@@ -41,6 +41,8 @@ enum PluginBridge {
         }
 
         let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        let header = data.prefix(8).map { String(format: "%02X", $0) }.joined(separator: " ")
+        NSLog("[3ds2apple] 3GX input: path=%@ size=%ld header=%@", url.path, data.count, header)
         let guestPath = url.lastPathComponent.lowercased() == "default.3gx"
             ? "/luma/plugins/default.3gx"
             : "/luma/plugins/\(titleID.uppercased())/\(url.lastPathComponent)"

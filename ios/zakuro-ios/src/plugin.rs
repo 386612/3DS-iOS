@@ -1023,6 +1023,13 @@ pub unsafe extern "C" fn zk_plugin_load(
         super::set_last_error("3GX plugin path exceeds the Luma 255-byte path limit");
         return -1;
     }
+    let magic = bytes.iter().take(8).map(|byte| format!("{byte:02X}")).collect::<Vec<_>>().join(" ");
+    log::info!(
+        "3GX input: path={} size={} header={}",
+        plugin_path,
+        bytes.len(),
+        magic
+    );
     let prepared = match prepare_plugin(bytes, system.kernel.program_id as u32, is_homebrew != 0) {
         Ok(plugin) => plugin,
         Err(error) => {
