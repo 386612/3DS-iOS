@@ -293,6 +293,7 @@ jobs:
           ]
           app["versions"] = sorted(app["versions"], key=lambda item: item.get("date", ""), reverse=True)[:5]
           app["localizedDescription"] = description
+          app["iconURL"] = f"https://raw.githubusercontent.com/{os.environ['REPOSITORY']}/lc-gamepack-loading-0.6.0/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
           source_path.write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
           subprocess.run(["git", "-C", str(repo_dir), "config", "user.name", "github-actions[bot]"], check=True)
