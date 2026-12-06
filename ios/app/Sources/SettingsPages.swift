@@ -995,8 +995,8 @@ struct PerformanceOverlaySettingsView: View {
                 .accessibilityIdentifier("settings-performance-overlay-gpu")
 
                 SettingsToggleRow(
-                    title: "Show device temperature",
-                    description: "Show the highest available internal temperature sensor reading. Requires private iOS sensor access.",
+                    title: "Show SoC and battery temperatures",
+                    description: "Show average PMU die and battery sensor temperatures. Requires private iOS sensor access.",
                     isOn: persistedBinding(settings, \.performanceOverlayShowTemperature)
                 )
                 .accessibilityIdentifier("settings-performance-overlay-temperature")
