@@ -7,9 +7,16 @@
       "name": "3ds2apple LC",
       "bundleIdentifier": "com.kratos.3ds2apple",
       "developerName": "386612",
-      "localizedDescription": "## 変更点\n- Show icons for all performance overlay metrics\n- Show average SoC and battery temperatures\n- Keep temperature monitor updates on the main queue\n- Import Combine for temperature monitor publishing\n- Add optional private HID temperature sensor reader\n",
+      "localizedDescription": "## 変更点\n- Restore FPS and speed overlay icons\n- Restore performance overlay display\n- Use graphics card icon and compact rounded temperature display\n- Keep last CPU reading when sampling is unavailable\n- Show icons for all performance overlay metrics\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/lc-gamepack-loading-0.6.0/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.6.0",
+          "date": "2026-12-06T15:13:49Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-38-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
+          "size": 8032382,
+          "localizedDescription": "## 変更点\n- Restore FPS and speed overlay icons\n- Restore performance overlay display\n- Use graphics card icon and compact rounded temperature display\n- Keep last CPU reading when sampling is unavailable\n- Show icons for all performance overlay metrics\n"
+        },
         {
           "version": "0.6.0",
           "date": "2026-12-06T14:25:23Z",
@@ -37,13 +44,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-16-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
           "size": 8011363,
           "localizedDescription": "## 変更点\n- Log audio buffer underruns and overruns\n- Track audio ring buffer overrun frames\n- Clarify UIKit touch handling documentation\n- Use UIKit touch delivery for controller skin controls\n- Move analog controls to UIKit touch delivery\n"
-        },
-        {
-          "version": "0.6.0",
-          "date": "2026-12-06T04:20:11Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-15-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
-          "size": 8011361,
-          "localizedDescription": "## 変更点\n- Log audio buffer underruns and overruns\n- Track audio ring buffer overrun frames\n- Clarify UIKit touch handling documentation\n- Use UIKit touch delivery for controller skin controls\n- Move analog controls to UIKit touch delivery\n- Use UIKit touch delivery for virtual buttons and D-pad\n- Handle LiveContainer GamePack availability in launch gate\n- Rename app display name to 3DS-iOS with build number\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n"
         }
       ]
     },
