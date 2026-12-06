@@ -979,12 +979,6 @@ fn make_plugin_target_code_writable(memory: &mut Memory) -> usize {
     changed
 }
 
-/// Load one validated 3GX plugin into an already-created title.
-///
-/// The caller must run this on the same serial queue as zk_run_frame and
-/// before the first emulated frame. This function does not build or use JIT
-/// code: the embedded Luma ARM loader runs in a separate bounded CPU context.
-#[no_mangle]
 /// The fake kernel objects' view of the running title, built from the
 /// same exheader the loader mapped the code segments from, plus the
 /// kernel's own process/thread ids.
@@ -1027,6 +1021,12 @@ fn kernel_process_info(system: &System) -> Option<KernelProcessInfo> {
     })
 }
 
+/// Load one validated 3GX plugin into an already-created title.
+///
+/// The caller must run this on the same serial queue as zk_run_frame and
+/// before the first emulated frame. This function does not build or use JIT
+/// code: the embedded Luma ARM loader runs in a separate bounded CPU context.
+#[no_mangle]
 pub unsafe extern "C" fn zk_plugin_load(
     system: *mut c_void,
     data: *const u8,
