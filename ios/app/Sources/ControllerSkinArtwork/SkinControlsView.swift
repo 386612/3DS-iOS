@@ -155,6 +155,78 @@ struct SkinControlsView: View {
     }
 }
 
+
+// MARK: - UIKit touch delivery
+
+/// Direct touch delivery for controller-skin controls. A single tracked touch
+/// receives immediate down/move/up callbacks without SwiftUI gesture arbitration.
+private struct SkinControlTouchSurface: UIViewRepresentable {
+    let onBegan: (CGPoint) -> Void
+    let onMoved: (CGPoint) -> Void
+    let onEnded: () -> Void
+
+    func makeUIView(context: Context) -> SkinControlTouchView {
+        let view = SkinControlTouchView()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.onBegan = onBegan
+        view.onMoved = onMoved
+        view.onEnded = onEnded
+        return view
+    }
+
+    func updateUIView(_ view: SkinControlTouchView, context: Context) {
+        view.onBegan = onBegan
+        view.onMoved = onMoved
+        view.onEnded = onEnded
+    }
+}
+
+private final class SkinControlTouchView: UIView {
+    var onBegan: ((CGPoint) -> Void)?
+    var onMoved: ((CGPoint) -> Void)?
+    var onEnded: (() -> Void)?
+    private var activeTouch: UITouch?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = false
+        isUserInteractionEnabled = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        isMultipleTouchEnabled = false
+        isUserInteractionEnabled = true
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard activeTouch == nil, let touch = touches.first else { return }
+        activeTouch = touch
+        onBegan?(touch.location(in: self))
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch,
+              let touch = touches.first(where: { $0 === activeTouch }) else { return }
+        onMoved?(touch.location(in: self))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch,
+              touches.contains(where: { $0 === activeTouch }) else { return }
+        self.activeTouch = nil
+        onEnded?()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch,
+              touches.contains(where: { $0 === activeTouch }) else { return }
+        self.activeTouch = nil
+        onEnded?()
+    }
+}
+
 // MARK: - One button
 
 /// One item-sized hit target. The gesture starts on touch-down, so a short tap
@@ -184,19 +256,21 @@ private struct SkinButtonHitArea: View {
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
+            .overlay {
+                SkinControlTouchSurface(
+                    onBegan: { _ in
                         guard !isPressed else { return }
                         isPressed = true
                         press()
-                    }
-                    .onEnded { _ in
+                    },
+                    onMoved: { _ in },
+                    onEnded: {
                         guard isPressed else { return }
                         isPressed = false
                         release()
                     }
-            )
+                )
+            }
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier("skin-control-\(key.rawValue)")
     }
@@ -269,15 +343,13 @@ private struct SkinDpadHitArea: View {
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        update(at: globalPoint(value.location))
-                    }
-                    .onEnded { _ in
-                        releaseAll()
-                    }
-            )
+            .overlay {
+                SkinControlTouchSurface(
+                    onBegan: { update(at: globalPoint($0)) },
+                    onMoved: { update(at: globalPoint($0)) },
+                    onEnded: { releaseAll() }
+                )
+            }
             .accessibilityLabel(L10n.tr("D-pad"))
             .accessibilityIdentifier("skin-control-dpad")
     }
@@ -355,29 +427,34 @@ private struct SkinAnalogHitArea: View {
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        if !isActive {
-                            isActive = true
-                            if haptics {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            }
-                        }
-                        update(at: globalPoint(value.location))
-                    }
-                    .onEnded { _ in
+            .overlay {
+                SkinControlTouchSurface(
+                    onBegan: { point in
+                        beginIfNeeded()
+                        update(at: globalPoint(point))
+                    },
+                    onMoved: { point in update(at: globalPoint(point)) },
+                    onEnded: {
                         isActive = false
                         interaction.setVector(.zero, for: key)
                         onChange(0, 0)
                     }
-            )
+                )
+            }
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier("skin-control-\(key.rawValue)")
     }
 
     private var accessibilityLabel: String {
         ControlElement(rawValue: key.rawValue)?.accessibilityTitle ?? key.rawValue
+    }
+
+    private func beginIfNeeded() {
+        guard !isActive else { return }
+        isActive = true
+        if haptics {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
     }
 
     private func globalPoint(_ location: CGPoint) -> CGPoint {
