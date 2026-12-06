@@ -1,0 +1,180 @@
+diff --git a/crates/zakuro-core/src/services/gsp.rs b/crates/zakuro-core/src/services/gsp.rs
+--- a/crates/zakuro-core/src/services/gsp.rs
++++ b/crates/zakuro-core/src/services/gsp.rs
+@@ -53,6 +53,10 @@
+     /// event the client waits on for relayed interrupts
+     pub interrupt_event: Option<u32>,
+     pub interrupt_event_object: Option<crate::kernel::object::ObjectId>,
++    /// relay queues of every client past the first: (shared memory slot,
++    /// event object), so a second registration cannot starve the first
++    #[serde(default)]
++    pub extra_relay_queues: Vec<(u32, u32)>,
+     /// which slot in the shared memory this client owns
+     pub thread_index: u32,
+     /// true once a client took GPU rights
+@@ -282,18 +286,33 @@
+         // RegisterInterruptRelayQueue(flags, event handle) => result, thread index, shared memory handle
+         REGISTER_INTERRUPT_RELAY_QUEUE => {
+             let event = buffer.get(&mut system.memory, 3);
+-            system.services.gsp.interrupt_event = Some(event);
+             // kept while registered, whatever the title does w/ its handle
+             let object = system.kernel.resolve(event);
+             if let Some(object) = object {
+                 system.kernel.objects.add_ref(object);
+             }
+-            if let Some(old) = std::mem::replace(&mut system.services.gsp.interrupt_event_object, object) {
+-                system.kernel.objects.release(old);
+-            }
+ 
+             let handle = ensure_shared_memory(system);
+-            let index = system.services.gsp.thread_index;
++            // the first client owns the primary slot; a later one (a plugin
++            // framework registering for vblank next to the game) gets its
++            // own slot and event instead of replacing the game's — with a
++            // single slot, every interrupt from then on signalled only the
++            // newest event and the game's frame loop starved
++            let index = if system.services.gsp.interrupt_event_object.is_none() {
++                system.services.gsp.interrupt_event = Some(event);
++                system.services.gsp.interrupt_event_object = object;
++                system.services.gsp.thread_index
++            } else if let Some(object) = object {
++                let slot = 1 + system.services.gsp.extra_relay_queues.len() as u32;
++                system
++                    .services
++                    .gsp
++                    .extra_relay_queues
++                    .push((slot, object.0));
++                slot
++            } else {
++                system.services.gsp.thread_index
++            };
+             log::debug!("gsp: registered interrupt relay queue, slot {index}");
+             // 0x2A07 next to success tells the caller the GPU was already initialized, so it skips its own first time setup
+             buffer.set(&mut system.memory, 0, Header::new(id, 2, 2).0);
+@@ -308,6 +327,12 @@
+             if let Some(old) = system.services.gsp.interrupt_event_object.take() {
+                 system.kernel.objects.release(old);
+             }
++            for (_, object) in std::mem::take(&mut system.services.gsp.extra_relay_queues) {
++                system
++                    .kernel
++                    .objects
++                    .release(crate::kernel::object::ObjectId(object));
++            }
+             buffer.reply(&mut system.memory, id, &[]);
+             true
+         }
+@@ -441,33 +466,41 @@
+     handle
+ }
+ 
+-/// addr of this client's interrupt queue inside the shared block
+-fn interrupt_queue_address(system: &System) -> Option<u32> {
+-    let base = system.services.gsp.shared_memory_address;
+-    (base != 0).then(|| base + system.services.gsp.thread_index * INTERRUPT_QUEUE_STRIDE)
+-}
+-
+-/// posts an interrupt to the client and signals its event
++/// posts an interrupt to every registered client and signals each one's
++/// event: the game and a plugin framework can both hold a relay queue, and
++/// each waits on its own
+ pub fn signal_interrupt(system: &mut System, interrupt: InterruptId) {
+-    let Some(queue) = interrupt_queue_address(system) else {
+-        return;
+-    };
+-
+-    let index = system.memory.read8(queue) as u32;
+-    let count = system.memory.read8(queue + 1) as u32;
+-
+-    if count >= 0x34 {
+-        // the queue's full, hardware sets the error byte and drops it
+-        system.memory.write8(queue + 2, 1);
++    let base = system.services.gsp.shared_memory_address;
++    if base == 0 {
+         return;
+     }
+ 
+-    let slot = (index + count) % 0x34;
+-    system.memory.write8(queue + 0xC + slot, interrupt as u8);
+-    system.memory.write8(queue + 1, (count + 1) as u8);
++    let mut queues = vec![(
++        system.services.gsp.thread_index,
++        system.services.gsp.interrupt_event_object,
++    )];
++    for (slot, object) in &system.services.gsp.extra_relay_queues {
++        queues.push((*slot, Some(crate::kernel::object::ObjectId(*object))));
++    }
++
++    for (slot, object) in queues {
++        let queue = base + slot * INTERRUPT_QUEUE_STRIDE;
++        let index = system.memory.read8(queue) as u32;
++        let count = system.memory.read8(queue + 1) as u32;
++
++        if count >= 0x34 {
++            // the queue's full, hardware sets the error byte and drops it
++            system.memory.write8(queue + 2, 1);
++            continue;
++        }
++
++        let entry = (index + count) % 0x34;
++        system.memory.write8(queue + 0xC + entry, interrupt as u8);
++        system.memory.write8(queue + 1, (count + 1) as u8);
+ 
+-    if let Some(object) = system.services.gsp.interrupt_event_object {
+-        system.kernel.signal_event(object);
++        if let Some(object) = object {
++            system.kernel.signal_event(object);
++        }
+     }
+ }
+ 
+@@ -681,6 +714,49 @@
+         }
+     }
+ 
++    /// A second RegisterInterruptRelayQueue (a plugin framework asking for
++    /// vblank next to the game) used to replace the game's event object:
++    /// from then on every interrupt signalled only the newest event and the
++    /// game's frame loop waited forever. Each registration must get its
++    /// own slot, its own queue and its own signal.
++    #[test]
++    fn a_second_relay_queue_does_not_starve_the_first() {
++        let (mut system, vaddr) = system_with_mapped_gsp_shm();
++        let buffer = CommandBuffer::new(vaddr);
++
++        let register = |system: &mut System, event: u32| {
++            let header = Header::new(command::REGISTER_INTERRUPT_RELAY_QUEUE, 1, 1);
++            buffer.set(&mut system.memory, 0, header.0);
++            buffer.set(&mut system.memory, 3, event);
++            handle(system, &buffer, header);
++            buffer.get(&mut system.memory, 2)
++        };
++
++        let (game_object, game_event) =
++            system.kernel.create_event(crate::kernel::sync::ResetType::OneShot, "GameGsp");
++        let (plugin_object, plugin_event) =
++            system.kernel.create_event(crate::kernel::sync::ResetType::OneShot, "PluginGsp");
++
++        assert_eq!(register(&mut system, game_event), 0);
++        assert_eq!(register(&mut system, plugin_event), 1);
++        // the game's registration is still the primary one
++        assert_eq!(system.services.gsp.interrupt_event_object, Some(game_object));
++
++        signal_interrupt(&mut system, InterruptId::Pdc0);
++        for (object, queue) in [
++            (game_object, vaddr),
++            (plugin_object, vaddr + INTERRUPT_QUEUE_STRIDE),
++        ] {
++            match system.kernel.objects.get(object) {
++                Some(KObject::Event(event)) => assert!(event.signaled),
++                _ => panic!("expected an event object"),
++            }
++            // one queued interrupt: count 1, first entry is Pdc0
++            assert_eq!(system.memory.read8(queue + 1), 1);
++            assert_eq!(system.memory.read8(queue + 0xC), InterruptId::Pdc0 as u8);
++        }
++    }
++
+     /// the exact layout found by scanning a running Pokémon Alpha Sapphire's GSP shared memory for the physical
+     /// addrs a real display transfer had just written into
+     /// a title toggles is_dirty and index in the FrameBufferInfo header instead of calling SetBufferSwap every frame
