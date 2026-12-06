@@ -3564,6 +3564,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 + "run=%.1f/%.1f present=%.2f/%.2f readTop=%.2f/%.2f "
                 + "readBottom=%.2f/%.2f image=%.2f/%.2f audio=%.2f/%.2f ms "
                 + "| stutter=%ld (%.1f/min, worst %.1fms, %@) "
+                + "| audio-buffer underrun=%ld overrun=%ld frames "
                 + "(avg/max; total avg/max/last)",
             stats.fps,
             stats.frames,
@@ -3577,7 +3578,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             stutter.count,
             stutter.perMinute,
             stutter.worstMilliseconds,
-            stutter.topPhase.label
+            stutter.topPhase.label,
+            audioOutput.underrunFrames,
+            audioOutput.overrunFrames
         )
         AppLog.log("[3ds2apple] %@", line)
     }
