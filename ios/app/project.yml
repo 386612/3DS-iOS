@@ -40,10 +40,10 @@ targets:
         MARKETING_VERSION: "0.5.5"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple-3gx"
+        INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple 3GX ($(MARKETING_VERSION) / Build $(CURRENT_PROJECT_VERSION))"
         INFOPLIST_KEY_MetalHudEnabled: "YES"
-        INFOPLIST_KEY_CFBundleShortVersionString: "0.5.5"
-        INFOPLIST_KEY_CFBundleVersion: "1"
+        INFOPLIST_KEY_CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        INFOPLIST_KEY_CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         # Let iTunes/Finder and the Files app see Documents/ (ROM transfer).
         INFOPLIST_KEY_UIFileSharingEnabled: "YES"
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: "YES"
@@ -92,7 +92,7 @@ targets:
     info:
       path: build/Info.plist
       properties:
-        CFBundleDisplayName: "3ds2apple-3gx"
+        CFBundleDisplayName: "3ds2apple 3GX ($(MARKETING_VERSION) / Build $(CURRENT_PROJECT_VERSION))"
         MetalHudEnabled: true
         # iOS file sharing: the desktop launcher writes Documents/Games/ and
         # the Files app / Finder shows the same folder to the user.
