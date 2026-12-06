@@ -1,0 +1,139 @@
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -105,6 +105,11 @@
+     /// free list and is logged with the writer's pc, see crate::System
+     bin_watch: Option<BinWatch>,
+ 
++    /// 3GX diagnostics: a few exact words watched from plugin load; every
++    /// write to one is logged with the writer's pc, in order, so the
++    /// sequence that corrupts a known victim chunk can be read directly
++    word_watch: Option<WordWatch>,
++
+     /// physical pages smth keeps a copy of (the textures the GPU decoded) by page number, each w/ the watch it's been unwritten since
+     /// the cpu writes them the slow way thru any addr mapping them, and the first write of anything ends the watch, see watch_physical
+     watched: zakuro_common::hash::IntMap<u32, u64>,
+@@ -119,6 +124,12 @@
+     hits: u32,
+ }
+ 
++/// exact words under watch and how many writes have hit them
++struct WordWatch {
++    words: [u32; 4],
++    hits: u32,
++}
++
+ /// what the cpu's writes wrote over, byte by byte
+ #[derive(Default)]
+ struct WriteLog {
+@@ -234,6 +245,7 @@
+             last_cpu_base_value: 0,
+             write_log: None,
+             bin_watch: None,
++            word_watch: None,
+             watched: zakuro_common::hash::IntMap::default(),
+             watches: 0,
+         }
+@@ -640,7 +652,50 @@
+         }
+     }
+ 
++    /// arm the exact-word watch (used for a known corruption victim)
++    pub fn set_word_watch(&mut self, words: [u32; 4]) {
++        self.word_watch = Some(WordWatch { words, hits: 0 });
++    }
++
++    /// log a write if it touches one of the watched exact words
++    fn note_word_write(&mut self, addr: u32, len: u32, value: u32) {
++        let pc = self.last_cpu_pc;
++        let mut hit = false;
++        if let Some(watch) = &self.word_watch {
++            let mut word = addr & !3;
++            let last = (addr + len - 1) & !3;
++            while word <= last {
++                if watch.words.contains(&word) {
++                    hit = true;
++                    break;
++                }
++                word += 4;
++            }
++        }
++        if !hit {
++            return;
++        }
++        let mut stop = false;
++        if let Some(watch) = &mut self.word_watch {
++            watch.hits += 1;
++            log::info!(
++                "3GX diag: WORDWATCH #{} pc=0x{pc:08X} addr=0x{addr:08X} len={len} value=0x{value:08X}",
++                watch.hits
++            );
++            stop = watch.hits >= 200;
++        }
++        if stop {
++            self.word_watch = None;
++        }
++    }
++
+     pub fn write_bytes(&mut self, vaddr: VAddr, data: &[u8]) {
++        if self.word_watch.is_some() && !data.is_empty() {
++            let mut word = [0u8; 4];
++            let n = data.len().min(4);
++            word[..n].copy_from_slice(&data[..n]);
++            self.note_word_write(vaddr, data.len() as u32, u32::from_le_bytes(word));
++        }
+         if self.bin_watch.is_some() && !data.is_empty() {
+             let mut word = [0u8; 4];
+             let n = data.len().min(4);
+@@ -1007,6 +1062,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 1);
+         }
++        if self.word_watch.is_some() {
++            self.note_word_write(addr, 1, u32::from(value));
++        }
+         if self.bin_watch.is_some() {
+             self.note_bin_write(addr, 1, u32::from(value));
+         }
+@@ -1021,6 +1079,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 2);
+         }
++        if self.word_watch.is_some() {
++            self.note_word_write(addr, 2, u32::from(value));
++        }
+         if self.bin_watch.is_some() {
+             self.note_bin_write(addr, 2, u32::from(value));
+         }
+@@ -1041,6 +1102,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 4);
+         }
++        if self.word_watch.is_some() {
++            self.note_word_write(addr, 4, value);
++        }
+         if self.bin_watch.is_some() {
+             self.note_bin_write(addr, 4, value);
+         }
+diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/plugin_memory.rs
+--- a/crates/zakuro-core/src/plugin_memory.rs
++++ b/crates/zakuro-core/src/plugin_memory.rs
+@@ -230,6 +230,18 @@
+         heap_state,
+     );
+ 
++    // 3GX diagnostics (this plugin only): the free chunk that ends up at
++    // the head of dlmalloc bin 19 sits at heap offset 0x133ED0 (0x135ED0 in
++    // an earlier layout). Watch its fd/bk words from the very start and log
++    // every write in order, so the exact sequence — allocator linking vs.
++    // foreign overwrite — is visible in one log.
++    memory.set_word_watch([
++        heap_address + 0x0013_3ED8,
++        heap_address + 0x0013_3EDC,
++        heap_address + 0x0013_5ED8,
++        heap_address + 0x0013_5EDC,
++    ]);
++
+     Ok(PluginMemoryBlock { block, trampoline_block, executable_size, trampoline_address, heap_address, heap_size, event_address })
+ }
+ 
