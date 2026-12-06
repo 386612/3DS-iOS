@@ -28,8 +28,10 @@ struct PerformanceOverlayView: View {
                                         Text("·")
                                     }
                                     let metric = lines[lineIndex][metricIndex]
-                                    Image(systemName: metric.symbol)
-                                        .imageScale(.small)
+                                    if !metric.symbol.isEmpty {
+                                        Image(systemName: metric.symbol)
+                                            .imageScale(.small)
+                                    }
                                     Text(metric.value)
                                 }
                             }
@@ -73,7 +75,7 @@ struct PerformanceOverlayView: View {
         var primary: [Metric] = []
         if settings.performanceOverlayShowFPS {
             let fps = isPreview ? 60 : Int(model.frameStats.fps.rounded())
-            primary.append(Metric(id: "fps", symbol: "speedometer", value: "\(fps)", accessibilityText: "FPS: \(fps)"))
+            primary.append(Metric(id: "fps", symbol: "", value: "\(fps)", accessibilityText: "FPS: \(fps)"))
         }
         if settings.performanceOverlayShowFrameTime {
             let milliseconds = isPreview ? 4.2 : model.frameStats.timing.renderTotal.last
@@ -82,7 +84,7 @@ struct PerformanceOverlayView: View {
         }
         if settings.performanceOverlayShowSpeed {
             let value = isPreview ? "100%" : model.performanceSpeedText
-            primary.append(Metric(id: "speed", symbol: "hare", value: value, accessibilityText: "Speed: \(value)"))
+            primary.append(Metric(id: "speed", symbol: "", value: value, accessibilityText: "Speed: \(value)"))
         }
         if settings.performanceOverlayShowCPU,
            let percent = PerformanceMetrics.processCPUPercent() {
@@ -93,15 +95,15 @@ struct PerformanceOverlayView: View {
            let percent = PerformanceMetrics.emulatedGPUWorkloadPercent(
                 commandMilliseconds: model.frameStats.timing.runGPU.average
            ) {
-            primary.append(Metric(id: "gpu", symbol: "macpro.gen3", value: "\(percent)%*", accessibilityText: "GPU workload: \(percent)%"))
+            primary.append(Metric(id: "gpu", symbol: "display", value: "\(percent)%*", accessibilityText: "GPU workload: \(percent)%"))
         }
         if settings.performanceOverlayShowTemperature,
            let soc = temperatureMonitor.socAverageCelsius,
            let battery = temperatureMonitor.batteryAverageCelsius {
-            let socValue = Int(soc.rounded())
-            let batteryValue = Int(battery.rounded())
-            let value = "SoC \(socValue)°/Bat \(batteryValue)°"
-            primary.append(Metric(id: "temperature", symbol: "thermometer.medium", value: value, accessibilityText: "SoC temperature: \(socValue) degrees, battery temperature: \(batteryValue) degrees"))
+            let socValue = String(format: "%.1f", soc)
+            let batteryValue = String(format: "%.1f", battery)
+            primary.append(Metric(id: "soc-temperature", symbol: "thermometer", value: "\(socValue)°C", accessibilityText: "SoC temperature: \(socValue) degrees"))
+            primary.append(Metric(id: "battery-temperature", symbol: "battery", value: "\(batteryValue)°C", accessibilityText: "Battery temperature: \(batteryValue) degrees"))
         }
 
         var memory: [Metric] = []
@@ -113,7 +115,7 @@ struct PerformanceOverlayView: View {
         if settings.performanceOverlayShowAvailableMemory,
            let bytes = PerformanceMetrics.availableMemoryBytes() {
             let value = "\(PerformanceMetrics.megabytes(bytes)) MB"
-            memory.append(Metric(id: "available-memory", symbol: "memorychip.fill", value: value, accessibilityText: "Available RAM: \(value)"))
+            memory.append(Metric(id: "available-memory", symbol: "memorychip", value: value, accessibilityText: "Available RAM: \(value)"))
         }
         return [primary, memory].filter { !$0.isEmpty }
     }
