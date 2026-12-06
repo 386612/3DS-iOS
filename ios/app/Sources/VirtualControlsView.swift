@@ -278,6 +278,7 @@ private struct ControlTouchSurface: UIViewRepresentable {
     let onBegan: (CGPoint) -> Void
     let onMoved: (CGPoint) -> Void
     let onEnded: () -> Void
+    var hitTest: ((CGPoint, CGSize) -> Bool)? = nil
 
     func makeUIView(context: Context) -> ControlTouchUIView {
         let view = ControlTouchUIView()
@@ -286,6 +287,7 @@ private struct ControlTouchSurface: UIViewRepresentable {
         view.onBegan = onBegan
         view.onMoved = onMoved
         view.onEnded = onEnded
+        view.hitTest = hitTest
         return view
     }
 
@@ -293,6 +295,7 @@ private struct ControlTouchSurface: UIViewRepresentable {
         view.onBegan = onBegan
         view.onMoved = onMoved
         view.onEnded = onEnded
+        view.hitTest = hitTest
     }
 }
 
@@ -300,6 +303,7 @@ private final class ControlTouchUIView: UIView {
     var onBegan: ((CGPoint) -> Void)?
     var onMoved: ((CGPoint) -> Void)?
     var onEnded: (() -> Void)?
+    var hitTest: ((CGPoint, CGSize) -> Bool)?
     private var activeTouch: UITouch?
 
     override init(frame: CGRect) {
@@ -312,6 +316,11 @@ private final class ControlTouchUIView: UIView {
         super.init(coder: coder)
         isMultipleTouchEnabled = false
         isUserInteractionEnabled = true
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard super.point(inside: point, with: event) else { return false }
+        return hitTest?(point, bounds.size) ?? true
     }
 
     private func location(of touch: UITouch) -> CGPoint {
@@ -490,49 +499,55 @@ private struct AnalogStickControl: View {
         .frame(width: diameter, height: diameter)
         .opacity(opacity)
         .contentShape(Circle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    if !isActive {
-                        isActive = true
-                        if haptics {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        }
-                    }
-                    let radius = max(diameter / 2, 1)
-                    let dx = value.location.x - diameter / 2
-                    let dy = value.location.y - diameter / 2
-                    let magnitude = sqrt(dx * dx + dy * dy)
-                    guard magnitude > 0.001 else {
-                        knobOffset = .zero
-                        onChange(0, 0)
-                        return
-                    }
-                    // Knob travel is clamped to the base; the reported vector is
-                    // the direction with a dead zone removed from the magnitude,
-                    // so a full-deflection drag reaches exactly 1.0.
-                    let clamped = min(magnitude / radius, 1.0)
-                    let travel = radius * Self.knobTravel
-                    knobOffset = CGSize(width: dx / magnitude * clamped * travel,
-                                        height: dy / magnitude * clamped * travel)
-                    let dz = min(max(deadzone, 0), 0.9)
-                    let normalised = (clamped - dz) / (1 - dz)
-                    guard normalised > 0 else {
-                        onChange(0, 0)
-                        return
-                    }
-                    // SwiftUI's y grows downwards; the 3DS reports +y up.
-                    onChange(Float(dx / magnitude * normalised),
-                             Float(-dy / magnitude * normalised))
-                }
-                .onEnded { _ in
+        .overlay {
+            ControlTouchSurface(
+                onBegan: { point in updateStick(at: point) },
+                onMoved: { point in updateStick(at: point) },
+                onEnded: {
                     isActive = false
                     knobOffset = .zero
                     onChange(0, 0)
+                },
+                hitTest: { point, size in
+                    let dx = point.x - size.width / 2
+                    let dy = point.y - size.height / 2
+                    let radius = min(size.width, size.height) / 2
+                    return dx * dx + dy * dy <= radius * radius
                 }
-        )
+            )
+        }
         .accessibilityLabel(accessibilityLabel)
         .accessibilityIdentifier(identifier)
+    }
+
+    private func updateStick(at point: CGPoint) {
+        if !isActive {
+            isActive = true
+            if haptics {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        }
+        let radius = max(diameter / 2, 1)
+        let dx = point.x - diameter / 2
+        let dy = point.y - diameter / 2
+        let magnitude = sqrt(dx * dx + dy * dy)
+        guard magnitude > 0.001 else {
+            knobOffset = .zero
+            onChange(0, 0)
+            return
+        }
+        let clamped = min(magnitude / radius, 1.0)
+        let travel = radius * Self.knobTravel
+        knobOffset = CGSize(width: dx / magnitude * clamped * travel,
+                            height: dy / magnitude * clamped * travel)
+        let dz = min(max(deadzone, 0), 0.9)
+        let normalised = (clamped - dz) / (1 - dz)
+        guard normalised > 0 else {
+            onChange(0, 0)
+            return
+        }
+        onChange(Float(dx / magnitude * normalised),
+                 Float(-dy / magnitude * normalised))
     }
 }
 // MARK: - D-pad cross
@@ -659,7 +674,10 @@ private struct DpadCrossControl: View {
             ControlTouchSurface(
                 onBegan: { point in updateDirection(at: point, localCenter: localCenter) },
                 onMoved: { point in updateDirection(at: point, localCenter: localCenter) },
-                onEnded: { releaseDirection() }
+                onEnded: { releaseDirection() },
+                hitTest: { point, size in
+                    DpadCrossShape().path(in: CGRect(origin: .zero, size: size)).contains(point)
+                }
             )
         }
         .position(center)
