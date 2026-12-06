@@ -1,0 +1,104 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -484,6 +484,100 @@
+                     self.cpu.regs[2],
+                     self.cpu.regs[3],
+                 );
++                // 3GX diagnostics: validate the framework allocator's bins
++                // on every sample and log the FIRST violation, so the log
++                // brackets when a bin first points at memory whose header
++                // is not allocator metadata (in-use data listed as free).
++                // The state address is this plugin's, found via the spin
++                // dumps; the check is inert until the state looks live.
++                {
++                    static BINWATCH_DONE: AtomicU64 = AtomicU64::new(0);
++                    if BINWATCH_DONE.load(Ordering::Relaxed) == 0 {
++                        let state = 0x0708_3638u32;
++                        let rd = |s: &mut Self, a: u32| -> Option<u32> {
++                            if s.memory.mapping_at(a).is_none() {
++                                return None;
++                            }
++                            let mut b = [0u8; 4];
++                            s.memory.read_bytes(a, &mut b);
++                            Some(u32::from_le_bytes(b))
++                        };
++                        let mut live = false;
++                        for i in 0..128u32 {
++                            let head = state + i * 8;
++                            if rd(self, head + 8) == Some(head) {
++                                live = true;
++                                break;
++                            }
++                        }
++                        if live {
++                            for i in 0..128u32 {
++                                let head = state + i * 8;
++                                let (Some(fd), Some(bk)) =
++                                    (rd(self, head + 8), rd(self, head + 12))
++                                else {
++                                    continue;
++                                };
++                                if fd == 0 && bk == 0 {
++                                    continue;
++                                }
++                                let bad = if fd == head {
++                                    bk != head
++                                } else if (0x0600_0000..0x0650_0000).contains(&fd) {
++                                    match (rd(self, fd + 4), rd(self, fd + 8), rd(self, fd + 12))
++                                    {
++                                        (Some(sz), Some(cfd), Some(cbk)) => {
++                                            (sz & !3) < 0x10
++                                                || cbk != head
++                                                || (cfd != head
++                                                    && !(0x0600_0000..0x0650_0000)
++                                                        .contains(&cfd))
++                                        }
++                                        _ => true,
++                                    }
++                                } else {
++                                    true
++                                };
++                                if bad {
++                                    BINWATCH_DONE.store(1, Ordering::Relaxed);
++                                    let (csz, cfd, cbk) = if (0x0600_0000..0x0650_0000).contains(&fd)
++                                    {
++                                        (
++                                            rd(self, fd + 4).unwrap_or(0),
++                                            rd(self, fd + 8).unwrap_or(0),
++                                            rd(self, fd + 12).unwrap_or(0),
++                                        )
++                                    } else {
++                                        (0, 0, 0)
++                                    };
++                                    log::info!(
++                                        "3GX diag: BINWATCH first bad at sample #{n}: bin{i} head_fd=0x{fd:08X} head_bk=0x{bk:08X} chunk_sz=0x{csz:08X} chunk_fd=0x{cfd:08X} chunk_bk=0x{cbk:08X} pc=0x{pc:08X} lr=0x{:08X}",
++                                        self.cpu.regs[14]
++                                    );
++                                    let mut line =
++                                        String::from("3GX diag: BINWATCH threads:");
++                                    for (index, thread) in self.kernel.threads.iter().enumerate()
++                                    {
++                                        let (tpc, tlr) =
++                                            if self.kernel.current_thread == Some(index as u32) {
++                                                (self.cpu.regs[15], self.cpu.regs[14])
++                                            } else {
++                                                (thread.context.regs[15], thread.context.regs[14])
++                                            };
++                                        if (0x0700_0000..0x0800_0000).contains(&tpc) {
++                                            line += &format!(
++                                                " [{} pc=0x{tpc:08X} lr=0x{tlr:08X} {:?}]",
++                                                thread.name, thread.status
++                                            );
++                                        }
++                                    }
++                                    log::info!("{line}");
++                                    break;
++                                }
++                            }
++                        }
++                    }
++                }
+                 // 3GX diagnostics: plugin code staying inside one narrow
+                 // window for many consecutive samples is spinning, not
+                 // working. Dump the full register set and the structure
