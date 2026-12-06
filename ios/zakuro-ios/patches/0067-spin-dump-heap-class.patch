@@ -1,0 +1,59 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -646,6 +646,55 @@
+                         }
+                         log::info!("{line}");
+                     }
++                    // Classify every page of the heap window by its first
++                    // 16 bytes: all-zero, FF-pattern (the framework's own
++                    // embedded texture/font data, seen stomping chunk
++                    // headers), or other. Printed as ranges so the foreign
++                    // block's extent and alignment are visible at a glance.
++                    {
++                        let mut ranges = String::from("3GX diag: SPIN DUMP heapclass:");
++                        let mut run_start = 0x0609_0000u32;
++                        let mut run_class = "";
++                        let mut va = 0x0609_0000u32;
++                        while va <= 0x064F_0000 {
++                            let class = if va == 0x064F_0000 {
++                                ""
++                            } else if self.memory.mapping_at(va).is_none() {
++                                "UNMAPPED"
++                            } else {
++                                let mut w = [0u8; 16];
++                                self.memory.read_bytes(va, &mut w);
++                                let words: Vec<u32> = (0..4)
++                                    .map(|k| {
++                                        u32::from_le_bytes(w[k * 4..k * 4 + 4].try_into().unwrap())
++                                    })
++                                    .collect();
++                                if words.iter().all(|&x| x == 0) {
++                                    "ZERO"
++                                } else if words.iter().any(|&x| {
++                                    x == 0xFFFF_FFFF
++                                        || x == 0xFFFF_0000
++                                        || x == 0xFF00_0000
++                                        || x == 0x00FF_FFFF
++                                        || x == 0xFFFF_FF00
++                                }) {
++                                    "FFPAT"
++                                } else {
++                                    "OTHER"
++                                }
++                            };
++                            if class != run_class {
++                                if !run_class.is_empty() {
++                                    ranges +=
++                                        &format!(" [0x{run_start:08X}-0x{va:08X}:{run_class}]");
++                                }
++                                run_start = va;
++                                run_class = class;
++                            }
++                            va += 0x1000;
++                        }
++                        log::info!("{ranges}");
++                    }
+                     for i in [2u32, 5, 19] {
+                         let at = r[7] + 8 + i * 8;
+                         if self.memory.mapping_at(at).is_none() {
