@@ -165,7 +165,7 @@ jobs:
                     fix:*|fix\(*\):*) change="${change#*:}"; change="${change# }"; change="不具合修正：$change" ;;
                     perf:*|perf\(*\):*) change="${change#*:}"; change="${change# }"; change="性能改善：$change" ;;
                   esac
-                  printf -- "- %s\\n" "$change"
+                  printf -- "- %s\n" "$change"
                 done <<< "$changes"
               fi
             } > RELEASE_NOTES.md
