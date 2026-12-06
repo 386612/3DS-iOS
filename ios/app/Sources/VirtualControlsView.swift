@@ -269,6 +269,82 @@ struct VirtualControlsView: View {
 
 }
 
+
+// MARK: - UIKit control touch surface
+
+/// Delivers touch-down, movement and release directly from UIKit. This avoids
+/// SwiftUI DragGesture arbitration/delayed delivery for the gamepad controls.
+private struct ControlTouchSurface: UIViewRepresentable {
+    let onBegan: (CGPoint) -> Void
+    let onMoved: (CGPoint) -> Void
+    let onEnded: () -> Void
+
+    func makeUIView(context: Context) -> ControlTouchUIView {
+        let view = ControlTouchUIView()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.onBegan = onBegan
+        view.onMoved = onMoved
+        view.onEnded = onEnded
+        return view
+    }
+
+    func updateUIView(_ view: ControlTouchUIView, context: Context) {
+        view.onBegan = onBegan
+        view.onMoved = onMoved
+        view.onEnded = onEnded
+    }
+}
+
+private final class ControlTouchUIView: UIView {
+    var onBegan: ((CGPoint) -> Void)?
+    var onMoved: ((CGPoint) -> Void)?
+    var onEnded: (() -> Void)?
+    private var activeTouch: UITouch?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = false
+        isUserInteractionEnabled = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        isMultipleTouchEnabled = false
+        isUserInteractionEnabled = true
+    }
+
+    private func location(of touch: UITouch) -> CGPoint {
+        touch.location(in: self)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard activeTouch == nil, let touch = touches.first else { return }
+        activeTouch = touch
+        onBegan?(location(of: touch))
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch,
+              let touch = touches.first(where: { $0 === activeTouch }) else { return }
+        onMoved?(location(of: touch))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch,
+              touches.contains(where: { $0 === activeTouch }) else { return }
+        self.activeTouch = nil
+        onEnded?()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let activeTouch,
+              touches.contains(where: { $0 === activeTouch }) else { return }
+        self.activeTouch = nil
+        onEnded?()
+    }
+}
+
 // MARK: - One button
 
 /// One overlay button with its own press state. A `DragGesture(minimumDistance:
@@ -321,21 +397,24 @@ private struct OverlayButtonControl: View {
             .animation(.easeOut(duration: 0.08), value: isPressed)
             .opacity(opacity)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
+            .overlay {
+                ControlTouchSurface(
+                    onBegan: { _ in
                         guard !isPressed else { return }
                         isPressed = true
                         if haptics {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         }
                         onButton(true)
-                    }
-                    .onEnded { _ in
+                    },
+                    onMoved: { _ in },
+                    onEnded: {
+                        guard isPressed else { return }
                         isPressed = false
                         onButton(false)
                     }
-            )
+                )
+            }
             .accessibilityLabel(accessibilityLabel)
             .accessibilityIdentifier(identifier)
     }
@@ -576,34 +655,38 @@ private struct DpadCrossControl: View {
         .frame(width: span, height: span)
         .opacity(opacity)
         .contentShape(DpadCrossShape())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    let newDirection = direction(at: value.location, localCenter: localCenter)
-                    guard newDirection != direction else { return }
-                    if let old = direction, let bit = old.buttonBit {
-                        onPress(old, false)
-                    }
-                    if let newDirection, let bit = newDirection.buttonBit {
-                        direction = newDirection
-                        if haptics {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        }
-                        onPress(newDirection, true)
-                    } else {
-                        direction = nil
-                    }
-                }
-                .onEnded { _ in
-                    if let old = direction, let bit = old.buttonBit {
-                        onPress(old, false)
-                    }
-                    direction = nil
-                }
-        )
+        .overlay {
+            ControlTouchSurface(
+                onBegan: { point in updateDirection(at: point, localCenter: localCenter) },
+                onMoved: { point in updateDirection(at: point, localCenter: localCenter) },
+                onEnded: { releaseDirection() }
+            )
+        }
         .position(center)
         .accessibilityLabel(L10n.tr("D-pad"))
         .accessibilityIdentifier("dpad-cross")
+    }
+
+    private func updateDirection(at point: CGPoint, localCenter: CGPoint) {
+        let newDirection = direction(at: point, localCenter: localCenter)
+        guard newDirection != direction else { return }
+        if let old = direction {
+            onPress(old, false)
+        }
+        direction = newDirection
+        if let newDirection {
+            if haptics {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            onPress(newDirection, true)
+        }
+    }
+
+    private func releaseDirection() {
+        if let old = direction {
+            onPress(old, false)
+        }
+        direction = nil
     }
 
     private func direction(at location: CGPoint, localCenter: CGPoint) -> ControlElement? {
