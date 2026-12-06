@@ -4,11 +4,6 @@
 //
 //  In-app log capture and diagnostics export.
 //
-//  The Rust runtime writes to stderr; redirecting stderr into a pipe lets the
-//  app keep those lines without changing the C ABI. Swift call sites use
-//  `AppLog.log` instead of `NSLog`, so both sides end up in one ring buffer and
-//  one on-disk file that the user can export from the UI.
-//
 
 import Darwin
 import Foundation
@@ -18,19 +13,20 @@ final class AppLog {
     static let shared = AppLog()
 
     private let queue = DispatchQueue(label: "com.kratos.3ds2apple.log")
+    private let stateLock = NSLock()
     private let maxLines = 8000
     private let maxFileBytes: UInt64 = 2 * 1024 * 1024
 
     private var lines: [String] = []
     private var started = false
+    private var captureEnabled = false
     private var fileHandle: FileHandle?
     private var fileBytes: UInt64 = 0
     private var pipe: Pipe?
+    private var stdoutBackup: Int32 = -1
+    private var stderrBackup: Int32 = -1
     private var latestURL: URL?
     private var previousURL: URL?
-    /// Settings -> Debug: write through to the file after every line so a crash
-    /// cannot lose the last lines. Read/written on the log queue.
-    private var flushEachMessage = false
     private let timestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -40,37 +36,69 @@ final class AppLog {
 
     private init() {}
 
+    private var isCaptureEnabled: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return captureEnabled
+    }
+
+    private func setCaptureEnabledState(_ enabled: Bool) {
+        stateLock.lock()
+        captureEnabled = enabled
+        stateLock.unlock()
+    }
+
     /// Call once, as early as possible (App.init), before any Rust/UI logging.
-    func start() {
+    func start(enabled: Bool) {
         queue.sync {
             guard !started else { return }
             started = true
+            guard enabled else { return }
+            setCaptureEnabledState(true)
             setUpFile()
+            redirectStandardStreams()
         }
-        redirectStandardStreams()
-        append("app", "3ds2apple log started; \(deviceSummary())")
-    }
-
-    /// Settings -> Debug "flush every message": when on, each line is written
-    /// through to the log file (FileHandle.synchronize) before the next line can
-    /// be queued. Safe from any thread; takes effect for the next line.
-    func setFlushEachMessage(_ enabled: Bool) {
-        queue.async { [weak self] in
-            self?.flushEachMessage = enabled
+        if enabled {
+            append("app", "3ds2apple log started; \(deviceSummary())")
         }
     }
 
-    /// NSLog-compatible formatting; safe from any thread.
+    /// Switches collection immediately. OFF restores the process's original
+    /// stdout/stderr descriptors and stops in-app buffering and file writes.
+    func setEnabled(_ enabled: Bool) {
+        queue.sync {
+            guard started, isCaptureEnabled != enabled else { return }
+            if enabled {
+                if fileHandle == nil {
+                    setUpFile()
+                }
+                setCaptureEnabledState(true)
+                redirectStandardStreams()
+            } else {
+                setCaptureEnabledState(false)
+                restoreStandardStreams()
+                fileHandle?.closeFile()
+                fileHandle = nil
+            }
+        }
+        if enabled {
+            append("app", "log collection enabled")
+        }
+    }
+
+    /// NSLog-compatible formatting; avoids formatting work when collection is off.
     static func log(_ format: String, _ arguments: CVarArg...) {
+        guard shared.isCaptureEnabled else { return }
         let message = String(format: format, arguments: arguments)
         shared.append("app", message)
     }
 
     func append(_ source: String, _ message: String) {
+        guard isCaptureEnabled else { return }
         let text = message.trimmingCharacters(in: .newlines)
         guard !text.isEmpty else { return }
         queue.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.isCaptureEnabled else { return }
             let stamp = self.timestampFormatter.string(from: Date())
             let block = "\(stamp) [\(source)] \(text)"
             self.lines.append(block)
@@ -128,8 +156,6 @@ final class AppLog {
     private func writeToFile(_ block: String) {
         guard let fileHandle, let data = (block + "\n").data(using: .utf8) else { return }
         if fileBytes + UInt64(data.count) > maxFileBytes {
-            // Keep the current session bounded; the previous session file holds
-            // the earlier part when it was rotated at launch.
             try? fileHandle.truncate(atOffset: 0)
             try? fileHandle.seek(toOffset: 0)
             fileBytes = 0
@@ -137,28 +163,45 @@ final class AppLog {
         do {
             try fileHandle.write(contentsOf: data)
             fileBytes += UInt64(data.count)
-            if flushEachMessage {
-                // Settings -> Debug: every line reaches the file at once.
-                try? fileHandle.synchronize()
-            }
         } catch {
             // Logging must never break the runtime.
         }
     }
 
-    // MARK: - Standard error/stdout capture
+    // MARK: - Standard stream capture
 
     private func redirectStandardStreams() {
-        let pipe = Pipe()
-        self.pipe = pipe
-        dup2(pipe.fileHandleForWriting.fileDescriptor, STDERR_FILENO)
-        dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO)
+        if pipe == nil {
+            pipe = Pipe()
+        }
+        guard let pipe else { return }
+
+        stdoutBackup = dup(STDOUT_FILENO)
+        stderrBackup = dup(STDERR_FILENO)
+        _ = dup2(pipe.fileHandleForWriting.fileDescriptor, STDOUT_FILENO)
+        _ = dup2(pipe.fileHandleForWriting.fileDescriptor, STDERR_FILENO)
+
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
             if let text = String(data: data, encoding: .utf8) {
                 self?.append("runtime", text)
             }
+        }
+    }
+
+    private func restoreStandardStreams() {
+        pipe?.fileHandleForReading.readabilityHandler = nil
+        fflush(nil)
+        if stdoutBackup >= 0 {
+            _ = dup2(stdoutBackup, STDOUT_FILENO)
+            close(stdoutBackup)
+            stdoutBackup = -1
+        }
+        if stderrBackup >= 0 {
+            _ = dup2(stderrBackup, STDERR_FILENO)
+            close(stderrBackup)
+            stderrBackup = -1
         }
     }
 

@@ -1442,15 +1442,20 @@ struct DebugSettingsPage: View {
                 Text("Tools")
             }
 
-            // 0.5.0-beta1: the Debug page's log flush switch (the log writer
-            // checks it on every line; no restart needed).
             Section {
                 SettingsToggleRow(
-                    title: "Flush log after every message",
-                    description: "Writes each log line to disk at once, so a crash keeps the latest lines.",
-                    isOn: persistedBinding(settings, \.logFlush)
+                    title: "Log collection",
+                    description: "Collect and save app and runtime logs. OFF stops capture and file writes.",
+                    isOn: Binding(
+                        get: { settings.logCapture },
+                        set: { enabled in
+                            settings.logCapture = enabled
+                            settings.persist()
+                            AppLog.shared.setEnabled(enabled)
+                        }
+                    )
                 )
-                .accessibilityIdentifier("settings-log-flush")
+                .accessibilityIdentifier("settings-log-capture")
             } header: {
                 Text("Logging")
             }

@@ -616,3 +616,6 @@
 "Show the app’s CPU usage as a percentage of total device CPU capacity." = "アプリのCPU使用率を、端末全体のCPU性能に対する割合で表示します。";
 "Show GPU workload estimate" = "GPU負荷の推定値を表示";
 "Estimate the emulated GPU command workload against a 60 fps frame budget. This is not physical Metal GPU utilization." = "60fpsのフレーム時間を基準に、エミュレーターのGPUコマンド処理負荷を推定します。Metal GPU本体の実使用率ではありません。";
+
+"Log collection" = "ログ収集";
+"Collect and save app and runtime logs. OFF stops capture and file writes." = "アプリとランタイムのログを収集・保存します。OFFにすると収集とファイルへの書き込みを停止します。";

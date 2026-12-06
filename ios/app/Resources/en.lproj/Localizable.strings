@@ -1359,3 +1359,6 @@
 "its recorded update version %ld is not a valid TMD version" = "its recorded update version %ld is not a valid TMD version";
 "it does not record the update CIA's size" = "it does not record the update CIA's size";
 "its recorded SHA-256 is not 64 hex digits" = "its recorded SHA-256 is not 64 hex digits";
+
+"Log collection" = "Log collection";
+"Collect and save app and runtime logs. OFF stops capture and file writes." = "Collect and save app and runtime logs. OFF stops capture and file writes.";

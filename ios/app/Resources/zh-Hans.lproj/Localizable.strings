@@ -1359,3 +1359,6 @@
 "its recorded update version %ld is not a valid TMD version" = "其记录的 update 版本 %ld 不是有效的 TMD 版本";
 "it does not record the update CIA's size" = "它未记录 update CIA 的大小";
 "its recorded SHA-256 is not 64 hex digits" = "其记录的 SHA-256 不是 64 位十六进制";
+
+"Log collection" = "日志收集";
+"Collect and save app and runtime logs. OFF stops capture and file writes." = "收集并保存应用和运行时日志。关闭后将停止捕获和写入文件。";
