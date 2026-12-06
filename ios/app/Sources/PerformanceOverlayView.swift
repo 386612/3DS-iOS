@@ -74,9 +74,13 @@ struct PerformanceOverlayView: View {
            ) {
             primary.append("GPU*: \(percent)%")
         }
-        if settings.performanceOverlayShowTemperature,
-           let celsius = temperatureMonitor.maximumCelsius {
-            primary.append(String(format: "Max temp: %.1f°C", celsius))
+        if settings.performanceOverlayShowTemperature {
+            if let celsius = temperatureMonitor.socAverageCelsius {
+                primary.append(String(format: "SoC: %.1f°C", celsius))
+            }
+            if let celsius = temperatureMonitor.batteryAverageCelsius {
+                primary.append(String(format: "Battery: %.1f°C", celsius))
+            }
         }
         var memory: [String] = []
         if settings.performanceOverlayShowProcessMemory,
