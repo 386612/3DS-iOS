@@ -8,14 +8,31 @@ struct PerformanceOverlayView: View {
     var isPreview: Bool = false
     @ObservedObject private var temperatureMonitor = DeviceTemperatureMonitor.shared
 
+    private struct Metric: Identifiable {
+        let id: String
+        let symbol: String
+        let value: String
+        let accessibilityText: String
+    }
+
     var body: some View {
         Group {
             if settings.performanceOverlayEnabled {
                 let lines = performanceLines
                 if !lines.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(lines.indices, id: \.self) { index in
-                            Text(lines[index])
+                        ForEach(lines.indices, id: \.self) { lineIndex in
+                            HStack(spacing: 5) {
+                                ForEach(lines[lineIndex].indices, id: \.self) { metricIndex in
+                                    if metricIndex > 0 {
+                                        Text("·")
+                                    }
+                                    let metric = lines[lineIndex][metricIndex]
+                                    Image(systemName: metric.symbol)
+                                        .imageScale(.small)
+                                    Text(metric.value)
+                                }
+                            }
                         }
                     }
                     .font(.caption2.monospaced())
@@ -31,7 +48,9 @@ struct PerformanceOverlayView: View {
                     .allowsHitTesting(false)
                     .accessibilityElement(children: .ignore)
                     .accessibilityIdentifier("performance-overlay")
-                    .accessibilityLabel(lines.joined(separator: ", "))
+                    .accessibilityLabel(
+                        lines.flatMap { $0.map(\.accessibilityText) }.joined(separator: ", ")
+                    )
                 }
             }
         }
@@ -49,50 +68,56 @@ struct PerformanceOverlayView: View {
         }
     }
 
-    /// One line per group, ` | `-separated like the reference overlay.
-    private var performanceLines: [String] {
-        var primary: [String] = []
+    /// One line per group, with an SF Symbol for every available metric.
+    private var performanceLines: [[Metric]] {
+        var primary: [Metric] = []
         if settings.performanceOverlayShowFPS {
             let fps = isPreview ? 60 : Int(model.frameStats.fps.rounded())
-            primary.append("FPS: \(fps)")
+            primary.append(Metric(id: "fps", symbol: "speedometer", value: "\(fps)", accessibilityText: "FPS: \(fps)"))
         }
         if settings.performanceOverlayShowFrameTime {
             let milliseconds = isPreview ? 4.2 : model.frameStats.timing.renderTotal.last
-            primary.append(String(format: "Frame: %.1fms", milliseconds))
+            let value = String(format: "%.1fms", milliseconds)
+            primary.append(Metric(id: "frame-time", symbol: "timer", value: value, accessibilityText: "Frame time: \(value)"))
         }
         if settings.performanceOverlayShowSpeed {
-            primary.append("Speed: \(isPreview ? "100%" : model.performanceSpeedText)")
+            let value = isPreview ? "100%" : model.performanceSpeedText
+            primary.append(Metric(id: "speed", symbol: "hare", value: value, accessibilityText: "Speed: \(value)"))
         }
         if settings.performanceOverlayShowCPU,
            let percent = PerformanceMetrics.processCPUPercent() {
-            primary.append("CPU: \(percent)%")
+            primary.append(Metric(id: "cpu", symbol: "cpu", value: "\(percent)%", accessibilityText: "CPU: \(percent)%"))
         }
         if settings.performanceOverlayShowGPU,
            model.frameStats.timing.runGPU.isAvailable,
            let percent = PerformanceMetrics.emulatedGPUWorkloadPercent(
                 commandMilliseconds: model.frameStats.timing.runGPU.average
            ) {
-            primary.append("GPU*: \(percent)%")
+            primary.append(Metric(id: "gpu", symbol: "display", value: "\(percent)%*", accessibilityText: "GPU workload: \(percent)%"))
         }
         if settings.performanceOverlayShowTemperature {
             if let celsius = temperatureMonitor.socAverageCelsius {
-                primary.append(String(format: "SoC: %.1f°C", celsius))
+                let value = String(format: "%.1f°C", celsius)
+                primary.append(Metric(id: "soc-temperature", symbol: "thermometer.medium", value: value, accessibilityText: "SoC temperature: \(value)"))
             }
             if let celsius = temperatureMonitor.batteryAverageCelsius {
-                primary.append(String(format: "Battery: %.1f°C", celsius))
+                let value = String(format: "%.1f°C", celsius)
+                primary.append(Metric(id: "battery-temperature", symbol: "battery.100", value: value, accessibilityText: "Battery temperature: \(value)"))
             }
         }
-        var memory: [String] = []
+
+        var memory: [Metric] = []
         if settings.performanceOverlayShowProcessMemory,
            let bytes = PerformanceMetrics.residentMemoryBytes() {
-            memory.append("Process RAM: \(PerformanceMetrics.megabytes(bytes)) MB")
+            let value = "\(PerformanceMetrics.megabytes(bytes)) MB"
+            memory.append(Metric(id: "process-memory", symbol: "memorychip", value: value, accessibilityText: "Process RAM: \(value)"))
         }
         if settings.performanceOverlayShowAvailableMemory,
            let bytes = PerformanceMetrics.availableMemoryBytes() {
-            memory.append("Available RAM: \(PerformanceMetrics.megabytes(bytes)) MB")
+            let value = "\(PerformanceMetrics.megabytes(bytes)) MB"
+            memory.append(Metric(id: "available-memory", symbol: "memorychip.fill", value: value, accessibilityText: "Available RAM: \(value)"))
         }
-        return [primary.joined(separator: " | "), memory.joined(separator: " | ")]
-            .filter { !$0.isEmpty }
+        return [primary, memory].filter { !$0.isEmpty }
     }
 }
 
