@@ -1,0 +1,92 @@
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -136,29 +136,6 @@
+             }
+         }
+     }
+-
+-    // A plugin keeps patching the game's code after its initialization
+-    // returns — the framework installs its frame hooks from its own
+-    // threads once the game is already running — and the one-shot check
+-    // above only catches what was written before the game resumed.
+-    // Re-check periodically while a plugin is loaded, so those later
+-    // patches fall back to the interpreter too instead of the AOT code
+-    // silently executing the unpatched bytes (and the hooks never firing).
+-    if system.services.plg_ldr.plugin_memory.is_some()
+-        && system.services.plg_ldr.hook_address == 0
+-    {
+-        use std::sync::atomic::{AtomicU64, Ordering};
+-        static SINCE_CHECK: AtomicU64 = AtomicU64::new(0);
+-        let n = SINCE_CHECK.fetch_add(1, Ordering::Relaxed) + 1;
+-        if n % 100_000_000 == 0 {
+-            if let Some(library) = system.recompiled.as_mut() {
+-                let stale = library.check(&mut system.memory);
+-                if stale != 0 {
+-                    log::info!("plugin patches changed {stale} AOT functions; they now run in the interpreter");
+-                }
+-            }
+-        }
+-    }
+ }
+ 
+ fn reply_error(system: &mut System, buffer: &CommandBuffer, command: u16, code: u32) {
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -484,6 +484,55 @@
+                     self.cpu.regs[2],
+                     self.cpu.regs[3],
+                 );
++                // 3GX diagnostics: plugin code staying inside one narrow
++                // window for many consecutive samples is spinning, not
++                // working. Dump the full register set and the structure
++                // it is walking, once, so the log shows what it is stuck
++                // on (the walk loads a tagged value at node+4 and the
++                // next pointer at node+0xC).
++                static SPIN_WINDOW: AtomicU64 = AtomicU64::new(0);
++                static SPIN_DUMPED: AtomicU64 = AtomicU64::new(0);
++                let base = (pc & !0x7F) as u64;
++                let packed = SPIN_WINDOW.load(Ordering::Relaxed);
++                let count = if packed >> 32 == base { (packed & 0xFFFF_FFFF) + 1 } else { 1 };
++                SPIN_WINDOW.store((base << 32) | count, Ordering::Relaxed);
++                if count >= 25 && SPIN_DUMPED.swap(1, Ordering::Relaxed) == 0 {
++                    let r = self.cpu.regs;
++                    log::info!(
++                        "3GX diag: SPIN DUMP window=0x{base:08X} r0=0x{:08X} r1=0x{:08X} r2=0x{:08X} r3=0x{:08X} r4=0x{:08X} r5=0x{:08X} r6=0x{:08X} r7=0x{:08X} r8=0x{:08X} r9=0x{:08X} r10=0x{:08X} r11=0x{:08X} r12=0x{:08X} sp=0x{:08X} lr=0x{:08X}",
++                        r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14],
++                    );
++                    let mut node = r[1];
++                    let mut chain = String::new();
++                    for _ in 0..16 {
++                        if node == 0
++                            || self.memory.mapping_at(node).is_none()
++                            || self.memory.mapping_at(node + 0xC).is_none()
++                        {
++                            break;
++                        }
++                        chain += &format!(" 0x{node:08X}");
++                        let mut buf = [0u8; 4];
++                        self.memory.read_bytes(node + 0xC, &mut buf);
++                        let next = u32::from_le_bytes(buf);
++                        if next == node {
++                            chain += " SELF";
++                            break;
++                        }
++                        node = next;
++                    }
++                    log::info!("3GX diag: SPIN DUMP chain from r1:{chain}");
++                    let mut words = String::new();
++                    for i in 0..16u32 {
++                        if self.memory.mapping_at(r[7] + i * 4).is_none() {
++                            break;
++                        }
++                        let mut buf = [0u8; 4];
++                        self.memory.read_bytes(r[7] + i * 4, &mut buf);
++                        words += &format!(" +{}=0x{:08X}", i * 4, u32::from_le_bytes(buf));
++                    }
++                    log::info!("3GX diag: SPIN DUMP r7 words:{words}");
++                }
+             }
+         }
+         // 3GX diagnostics: a periodic snapshot of every thread's pc, so a
