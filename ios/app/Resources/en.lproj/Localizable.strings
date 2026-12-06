@@ -861,6 +861,8 @@
 "Show frame rate" = "Show frame rate";
 "Show frame time" = "Show frame time";
 "Show speed" = "Show speed";
+"Show device temperature" = "Show device temperature";
+"Show the highest available internal temperature sensor reading. Requires private iOS sensor access." = "Show the highest available internal temperature sensor reading. Requires private iOS sensor access.";
 "Show app memory usage" = "Show app memory usage";
 "Show available memory" = "Show available memory";
 "Top left" = "Top left";
