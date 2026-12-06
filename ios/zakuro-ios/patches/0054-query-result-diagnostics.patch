@@ -1,0 +1,26 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -370,6 +370,22 @@
+     // PageInfo::flags: this runtime does not track per-page lock/change flags.
+     system.memory.write32(page_out, 0);
+     system.cpu.regs[0] = 0;
++    // 3GX diagnostics: what a plugin caller was told about the address, so
++    // a region walk that stops advancing can be seen from the device log
++    if (0x0700_0000..0x0800_0000).contains(&system.cpu.current_pc()) {
++        static RESULTS: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
++        let mut count = RESULTS.lock().unwrap();
++        *count += 1;
++        if *count <= 16 || *count % 100_000 == 0 {
++            log::info!(
++                "3GX diag: query 0x{address:08X} -> base 0x{:08X} size 0x{:08X} perm {} state {}",
++                info.base,
++                info.size,
++                info.permission,
++                info.state,
++            );
++        }
++    }
+ }
+ 
+ /// svcOpenProcess: r0 = Handle* output, r1 = process ID.
