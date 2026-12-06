@@ -1,0 +1,105 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -1236,10 +1236,59 @@
+ /// ticks between two back to back svcGetSystemTick calls on the console
+ pub(crate) const SYSTEM_TICK_COST: u64 = 150;
+ 
++/// the GetSystemInfo types Luma3DS's k11 extension adds (0x10000 and up):
++/// titles and 3GX plugins probe them to tell a CFW kernel from a stock one,
++/// and this runtime presents itself as Luma, so it answers like Luma does.
++/// gives (result, out value) for a type it owns, None for the stock types
++fn luma_system_info(system: &System, kind: u32, param: u32) -> Option<(u32, u64)> {
++    // what Luma answers for a type or param it doesn't know
++    const NOT_IMPLEMENTED: u32 = 0xF8C0_07F4;
++    match kind {
++        // CFW info
++        0x10000 => Some(match param {
++            // the Luma version, packed the way SYSTEM_VERSION packs it: 13.2.1
++            0 => (0, 0x0D02_0001),
++            // commit hash
++            1 => (0, 0),
++            // config format version, 1.0
++            2 => (0, 0x0001_0000),
++            // the Rosalina menu button combo, L + Down + Select by default
++            0x101 => (0, 0x284),
++            // plugin loader flags
++            0x180 => (0, 0),
++            // a release build
++            0x200 => (0, 1),
++            0x201 => (0, system.config.new3ds as u64),
++            _ => (NOT_IMPLEMENTED, 0),
++        }),
++        // New3DS info: an Old3DS kernel answers this type not at all
++        0x10001 => {
++            if !system.config.new3ds {
++                return Some((NOT_IMPLEMENTED, 0));
++            }
++            Some(match param {
++                // clocks in MHz, the New3DS ARM11 runs at 804
++                0 | 1 => (0, 804),
++                // L2 cache enabled
++                2 => (0, 1),
++                _ => (NOT_IMPLEMENTED, 0),
++            })
++        }
++        _ => None,
++    }
++}
++
+ /// svcGetSystemInfo, r1 = type, r2 = param
+ fn get_system_info(system: &mut System) {
+     let kind = system.cpu.regs[1];
+     let param = system.cpu.regs[2];
++    // the Luma extension types can fail the call, the stock ones below can't
++    if let Some((result, value)) = luma_system_info(system, kind, param) {
++        system.cpu.regs[0] = result;
++        system.cpu.regs[1] = value as u32;
++        system.cpu.regs[2] = (value >> 32) as u32;
++        return;
++    }
+     let value: u64 = match (kind, param) {
+         // memory usage of each FCRAM region
+         (0, 0) => system
+@@ -1428,6 +1477,41 @@
+         assert_eq!(read() - first, SYSTEM_TICK_COST);
+     }
+ 
++    /// svcGetSystemInfo w/ a type and param, gives back the result and the out value
++    fn system_info(system: &mut System, kind: u32, param: u32) -> (u32, u64) {
++        system.cpu.regs[1] = kind;
++        system.cpu.regs[2] = param;
++        dispatch(system, 0x2A);
++        (
++            system.cpu.regs[0],
++            system.cpu.regs[1] as u64 | (system.cpu.regs[2] as u64) << 32,
++        )
++    }
++
++    /// the Luma extension types answer the way Luma does: CFW info for any
++    /// title that probes, New3DS info only on a New3DS, and Luma's
++    /// not-implemented result for the params it doesn't know
++    #[test]
++    fn luma_system_info_answers_like_luma() {
++        let mut system = System::new(crate::Config::default());
++        // the default config is an Old3DS
++        assert!(!system.config.new3ds);
++        assert_eq!(system_info(&mut system, 0x10000, 0), (0, 0x0D02_0001));
++        assert_eq!(system_info(&mut system, 0x10000, 2), (0, 0x0001_0000));
++        assert_eq!(system_info(&mut system, 0x10000, 0x101), (0, 0x284));
++        assert_eq!(system_info(&mut system, 0x10000, 0x200), (0, 1));
++        assert_eq!(system_info(&mut system, 0x10000, 0x201), (0, 0));
++        assert_eq!(system_info(&mut system, 0x10000, 0x999), (0xF8C0_07F4, 0));
++        assert_eq!(system_info(&mut system, 0x10001, 1), (0xF8C0_07F4, 0));
++
++        system.config.new3ds = true;
++        assert_eq!(system_info(&mut system, 0x10000, 0x201), (0, 1));
++        assert_eq!(system_info(&mut system, 0x10001, 0), (0, 804));
++        assert_eq!(system_info(&mut system, 0x10001, 1), (0, 804));
++        assert_eq!(system_info(&mut system, 0x10001, 2), (0, 1));
++        assert_eq!(system_info(&mut system, 0x10001, 0x999), (0xF8C0_07F4, 0));
++    }
++
+     /// svcControlMemory w/ an op, gives back r0 and r1
+     fn control(system: &mut System, operation: u32, addr0: u32, size: u32) -> (u32, u32) {
+         system.cpu.regs[..5].copy_from_slice(&[operation, addr0, 0, size, 3]);
