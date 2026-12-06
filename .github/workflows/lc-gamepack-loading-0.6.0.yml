@@ -136,69 +136,54 @@ jobs:
           set -euo pipefail
 
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.build_mode }}" == "tweak_only" ]]; then
-            prefix="lc-gamepack-loader-only-"
             {
-              echo "GamePackLoader.dylib 単体ビルドです。"
-              echo "ベース IPA の再ビルドは行っていません。"
+              echo "GamePackLoader.dylib の更新のみです。"
+              echo "ベース IPA に変更はありません。"
             } > RELEASE_NOTES.md
           else
             if [[ "$GITHUB_REF_NAME" == "3gx-support" ]]; then
               prefix="3gx-support-"
-              {
-                echo "3GX プラグイン対応版です。"
-                echo
-                echo "- アプリ名：3ds2apple-3gx"
-                echo "- 3GX 対応機能を含む IPA"
-                echo "- GamePackLoader.dylib（LiveContainer のアプリ別 Tweak）"
-              } > RELEASE_NOTES.md
             else
               prefix="lc-gamepack-loading-0.6.0-"
-              {
-                echo "LiveContainer 外部 GamePack ロード対応版です。"
-                echo
-                echo "- 署名なしベース IPA"
-                echo "- GamePackLoader.dylib（LiveContainer のアプリ別 Tweak）"
-                echo "- 各ゲームの GamePack は別途追加できます"
-              } > RELEASE_NOTES.md
             fi
-          fi
 
-          previous_tag="$(git tag --list "${prefix}*" --sort=-creatordate | head -n 1)"
-          if [[ -n "$previous_tag" ]]; then
-            subjects="$(git log --no-merges --pretty=format:%s "${previous_tag}..HEAD")"
-          else
-            subjects="$(git log -n 30 --no-merges --pretty=format:%s HEAD)"
-          fi
-
-          {
-            echo
-            echo "## 今回の変更点"
-            if [[ -z "$subjects" ]]; then
-              echo "- 変更コミットはありません"
+            # 2回目以降は直前の同系列リリースタグからの差分だけを記載する。
+            previous_tag="$(git tag --list "${prefix}*" --sort=-version:refname | head -n 1)"
+            if [[ -n "$previous_tag" ]]; then
+              subjects="$(git log --no-merges --pretty=format:%s "${previous_tag}..HEAD")"
             else
-              while IFS= read -r subject; do
-                [[ -z "$subject" ]] && continue
-                case "$subject" in
-                  feat:*|feat\(*\):*) label="機能追加" ;;
-                  fix:*|fix\(*\):*) label="不具合修正" ;;
-                  perf:*|perf\(*\):*) label="性能改善" ;;
-                  refactor:*|refactor\(*\):*) label="内部改善" ;;
-                  docs:*|docs\(*\):*) label="ドキュメント" ;;
-                  test:*|test\(*\):*) label="テスト" ;;
-                  build:*|build\(*\):*|ci:*|ci\(*\):*|chore:*|chore\(*\):*) label="ビルド・開発環境" ;;
-                  *) label="" ;;
-                esac
-
-                if [[ -n "$label" ]]; then
-                  detail="${subject#*:}"
-                  detail="${detail# }"
-                  printf -- "- **%s：** %s\n" "$label" "$detail"
-                else
-                  printf -- "- %s\n" "$subject"
-                fi
-              done <<< "$subjects"
+              subjects="$(git log -n 30 --no-merges --pretty=format:%s HEAD)"
             fi
-          } >> RELEASE_NOTES.md
+
+            {
+              echo "## 変更点"
+              if [[ -z "$subjects" ]]; then
+                echo "- 前回リリースからの変更はありません"
+              else
+                while IFS= read -r subject; do
+                  [[ -z "$subject" ]] && continue
+                  case "$subject" in
+                    feat:*|feat\(*\):*) label="機能追加" ;;
+                    fix:*|fix\(*\):*) label="不具合修正" ;;
+                    perf:*|perf\(*\):*) label="性能改善" ;;
+                    refactor:*|refactor\(*\):*) label="内部改善" ;;
+                    docs:*|docs\(*\):*) label="ドキュメント" ;;
+                    test:*|test\(*\):*) label="テスト" ;;
+                    build:*|build\(*\):*|ci:*|ci\(*\):*|chore:*|chore\(*\):*) label="ビルド関連" ;;
+                    *) label="" ;;
+                  esac
+
+                  if [[ -n "$label" ]]; then
+                    detail="${subject#*:}"
+                    detail="${detail# }"
+                    printf -- "- **%s：** %s\\n" "$label" "$detail"
+                  else
+                    printf -- "- %s\\n" "$subject"
+                  fi
+                done <<< "$subjects"
+              fi
+            } > RELEASE_NOTES.md
+          fi
 
       - name: Publish base IPA and loader tweak
         if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
