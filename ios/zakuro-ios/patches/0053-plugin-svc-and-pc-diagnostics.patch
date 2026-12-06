@@ -1,0 +1,101 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -39,6 +39,47 @@
+ 
+ /// runs one supervisor call
+ pub fn dispatch(system: &mut System, number: u32) {
++    // 3GX diagnostics: trace supervisor calls made from plugin code so a
++    // plugin that stalls without logging anything can be located from the
++    // device log. The first few calls of each kind are logged in full,
++    // then one in a hundred thousand, so a hot loop stays visible without
++    // flooding the log.
++    let plugin_pc = system.cpu.current_pc();
++    let plugin_caller = (0x0700_0000..0x0800_0000).contains(&plugin_pc);
++    let plugin_svc_count = plugin_caller.then(|| {
++        static COUNTS: std::sync::Mutex<[u64; 256]> = std::sync::Mutex::new([0; 256]);
++        let mut counts = COUNTS.lock().unwrap();
++        counts[(number & 0xFF) as usize] += 1;
++        counts[(number & 0xFF) as usize]
++    });
++    if let Some(count) = plugin_svc_count {
++        if count <= 3 || count % 100_000 == 0 {
++            let thread = system
++                .kernel
++                .current()
++                .map_or("?".to_owned(), |t| t.name.clone());
++            let port = if number == 0x2D {
++                let mut bytes = [0u8; 12];
++                system.memory.read_bytes(system.cpu.regs[0], &mut bytes);
++                let text: String = bytes
++                    .iter()
++                    .take_while(|&&b| b != 0)
++                    .map(|&b| b as char)
++                    .collect();
++                format!(" port=\"{text}\"")
++            } else {
++                String::new()
++            };
++            log::info!(
++                "3GX diag: [{thread}] svc 0x{number:02X} #{count} r0={:08X} r1={:08X} r2={:08X} r3={:08X} @0x{plugin_pc:08X} lr 0x{:08X}{port}",
++                system.cpu.regs[0],
++                system.cpu.regs[1],
++                system.cpu.regs[2],
++                system.cpu.regs[3],
++                system.cpu.regs[14],
++            );
++        }
++    }
+     if log::log_enabled!(log::Level::Trace) {
+         let thread = system
+             .kernel
+@@ -130,6 +171,20 @@
+             system.cpu.regs[0] = errors::UNIMPLEMENTED.0;
+         }
+     }
++    // 3GX diagnostics: the outcome of the synchronisation calls that gate
++    // a plugin's start (create/signal/wait, thread creation, service
++    // connect and requests) — logged while they are still infrequent
++    if let Some(count) = plugin_svc_count {
++        if (count <= 50 || count % 100_000 == 0)
++            && matches!(number, 0x08 | 0x17 | 0x18 | 0x24 | 0x25 | 0x2D | 0x32)
++        {
++            log::info!(
++                "3GX diag: svc 0x{number:02X} -> result 0x{:08X} r1=0x{:08X}",
++                system.cpu.regs[0],
++                system.cpu.regs[1],
++            );
++        }
++    }
+ }
+ 
+ // memory
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -467,6 +467,25 @@
+         // a branch thru an uninitialized func ptr lands on the null page, whose zero words decode as harmless no ops
+         let pc = self.cpu.regs[15];
+         crate::services::plg_ldr::note_guest_pc(self, pc);
++        // 3GX diagnostics: sample where plugin code is executing every few
++        // million plugin instructions, so a plugin spinning in a loop with
++        // no supervisor calls still shows up in the device log. Plugin code
++        // is the only code that ever runs from this range.
++        if (0x0700_0000..0x0800_0000).contains(&pc) {
++            use std::sync::atomic::{AtomicU64, Ordering};
++            static PLUGIN_STEPS: AtomicU64 = AtomicU64::new(0);
++            let n = PLUGIN_STEPS.fetch_add(1, Ordering::Relaxed) + 1;
++            if n % 4_000_000 == 0 {
++                log::info!(
++                    "3GX diag: plugin pc sample #{n} pc=0x{pc:08X} lr=0x{:08X} r0=0x{:08X} r1=0x{:08X} r2=0x{:08X} r3=0x{:08X}",
++                    self.cpu.regs[14],
++                    self.cpu.regs[0],
++                    self.cpu.regs[1],
++                    self.cpu.regs[2],
++                    self.cpu.regs[3],
++                );
++            }
++        }
+         if !self.memory.is_executable(pc) {
+             let count = self.prefetch_aborts.entry(pc).or_insert(0);
+             *count += 1;
