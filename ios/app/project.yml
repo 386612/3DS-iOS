@@ -40,7 +40,7 @@ targets:
         MARKETING_VERSION: "0.6.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple"
+        INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple LC ($(MARKETING_VERSION) / Build $(CURRENT_PROJECT_VERSION))"
         INFOPLIST_KEY_MetalHudEnabled: "YES"
         INFOPLIST_KEY_CFBundleShortVersionString: "0.6.0"
         INFOPLIST_KEY_CFBundleVersion: "1"
@@ -73,14 +73,21 @@ targets:
         # build/ios/libzakuro_ios.a is produced by
         # scripts/build-zakuro-ios.sh (repo-root build/, gitignored).
         # SRCROOT is ios/app, so ../../build/ios is <repo>/build/ios.
-        OTHER_LDFLAGS: ["-L$(SRCROOT)/../../build/ios", "-lzakuro_ios"]
+        # Export the narrow GamePack host ABI for LiveContainer-loaded packs.
+        OTHER_LDFLAGS:
+          - "-L$(SRCROOT)/../../build/ios"
+          - "-lzakuro_ios"
+          - "-Wl,-u,_zk_register_gamepack"
+          - "-Wl,-exported_symbol,_zk_register_gamepack"
+          - "-Wl,-exported_symbol,_zk_registered_gamepack_title_id"
+          - "-Wl,-exported_symbol,_zk_unregister_gamepack"
     # Info.plist rooted at a gitignored path so any build (including custom
     # iOS Simulator builds that reuse this spec) resolves it as
     # <project>/build/Info.plist.
     info:
       path: build/Info.plist
       properties:
-        CFBundleDisplayName: "3ds2apple"
+        CFBundleDisplayName: "3ds2apple LC ($(MARKETING_VERSION) / Build $(CURRENT_PROJECT_VERSION))"
         MetalHudEnabled: true
         # iOS file sharing: the desktop launcher writes Documents/Games/ and
         # the Files app / Finder shows the same folder to the user.
