@@ -7,9 +7,16 @@
       "name": "3ds2apple LC",
       "bundleIdentifier": "com.kratos.3ds2apple",
       "developerName": "386612",
-      "localizedDescription": "## 変更点\n- Localize frame rate cap setting\n- Add frame rate cap setting\n- Restore saved frame rate cap\n- Log audio buffer underruns and overruns\n- Track audio ring buffer overrun frames\n",
+      "localizedDescription": "## 変更点\n- Keep temperature monitor updates on the main queue\n- Import Combine for temperature monitor publishing\n- Add optional private HID temperature sensor reader\n- Localize device temperature setting in Japanese\n- Localize device temperature setting\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/lc-gamepack-loading-0.6.0/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.6.0",
+          "date": "2026-12-06T14:01:22Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-28-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
+          "size": 8023392,
+          "localizedDescription": "## 変更点\n- Keep temperature monitor updates on the main queue\n- Import Combine for temperature monitor publishing\n- Add optional private HID temperature sensor reader\n- Localize device temperature setting in Japanese\n- Localize device temperature setting\n"
+        },
         {
           "version": "0.6.0",
           "date": "2026-12-06T05:10:22Z",
@@ -37,13 +44,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-11-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
           "size": 8011121,
           "localizedDescription": "## 変更点\n- Cancel previous build when a new run starts\n- Clarify UIKit touch handling documentation\n- Use UIKit touch delivery for controller skin controls\n- Move analog controls to UIKit touch delivery\n- Use UIKit touch delivery for virtual buttons and D-pad\n- Handle LiveContainer GamePack availability in launch gate\n- Rename app display name to 3DS-iOS with build number\n- Fix release notes line breaks\n- Shorten release notes to changes since previous release\n- Keep SideStore icon URL synced to 0.6.0 branch\n- Trigger the 0.6.0 build workflow when its definition changes\n- Add 0.6.0 LiveContainer GamePack IPA workflow\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n"
-        },
-        {
-          "version": "0.6.0",
-          "date": "2026-12-06T03:25:34Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-6-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
-          "size": 8002643,
-          "localizedDescription": "## 変更点\n- Handle LiveContainer GamePack availability in launch gate\n- Rename app display name to 3DS-iOS with build number\n- Fix release notes line breaks\n- Shorten release notes to changes since previous release\n- Keep SideStore icon URL synced to 0.6.0 branch\n- Trigger the 0.6.0 build workflow when its definition changes\n- Add 0.6.0 LiveContainer GamePack IPA workflow\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add LiveContainer loader and Japanese localization\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Add CPU/GPU overlay and LiveContainer app identity\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- Port LiveContainer loading and performance options onto upstream 0.6.0\n- release: pin the 0.6.0 shell and assert platform versions in the gate\n- launcher: report the real platform in the version identity (0.6 P0)\n- release: set the development version to 0.6.0\n- launcher: single-game IPA embeds update/DLC bundle data (0.6 P1-c)\n- **ドキュメント：** correct stale \"no network\" claims against 0.5.5\n- ios: log successful update checks (0.6 P0, task-11)\n- ios: preflight the pushed update against GameInfo.json (0.6 P1-d)\n- launcher: .32a schema-v2 export/import with update/DLC payloads (0.6 P1-b)\n- ios: read bundled update/DLC data of a single-game IPA (0.6 P1-d)\n- builder: .32a v2 carries decrypted update and DLC payloads (0.6 P1-a)\n"
         }
       ]
     },
