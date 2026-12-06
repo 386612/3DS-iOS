@@ -111,38 +111,63 @@ private final class DeviceTemperatureReader {
     }
 }
 
-/// Polls only while temperature readings are enabled on the in-game overlay.
+/// Polls temperature sensors away from the main and emulation queues.
 final class DeviceTemperatureMonitor: ObservableObject {
     static let shared = DeviceTemperatureMonitor()
 
     @Published private(set) var socAverageCelsius: Double?
     @Published private(set) var batteryAverageCelsius: Double?
-    private var timer: Timer?
-    private let readQueue = DispatchQueue(label: "3ds2apple.device-temperature")
+
+    private let readQueue = DispatchQueue(label: "3ds2apple.device-temperature", qos: .utility)
+    private var timer: DispatchSourceTimer?
 
     private init() {}
 
     func start() {
-        guard timer == nil else { return }
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            self?.refresh()
+        readQueue.async { [weak self] in
+            guard let self, self.timer == nil else { return }
+
+            let timer = DispatchSource.makeTimerSource(queue: self.readQueue)
+            timer.schedule(deadline: .now() + 1, repeating: 5, leeway: .seconds(1))
+            timer.setEventHandler { [weak self] in
+                self?.refreshOnReadQueue()
+            }
+            self.timer = timer
+            timer.resume()
         }
     }
 
     func stop() {
-        timer?.invalidate()
-        timer = nil
-        socAverageCelsius = nil
-        batteryAverageCelsius = nil
+        readQueue.async { [weak self] in
+            guard let self else { return }
+            self.timer?.cancel()
+            self.timer = nil
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if self.socAverageCelsius != nil {
+                    self.socAverageCelsius = nil
+                }
+                if self.batteryAverageCelsius != nil {
+                    self.batteryAverageCelsius = nil
+                }
+            }
+        }
     }
 
-    private func refresh() {
-        readQueue.async { [weak self] in
-            let values = DeviceTemperatureReader.shared.temperatureAverages()
-            DispatchQueue.main.async { [weak self] in
-                self?.socAverageCelsius = values.soc
-                self?.batteryAverageCelsius = values.battery
+    /// Called only by the timer on readQueue. Never blocks the main or render queue.
+    private func refreshOnReadQueue() {
+        let values = DeviceTemperatureReader.shared.temperatureAverages()
+        let soc = values.soc.map { Double($0.rounded()) }
+        let battery = values.battery.map { Double($0.rounded()) }
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.socAverageCelsius != soc {
+                self.socAverageCelsius = soc
+            }
+            if self.batteryAverageCelsius != battery {
+                self.batteryAverageCelsius = battery
             }
         }
     }
