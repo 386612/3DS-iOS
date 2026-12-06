@@ -1,0 +1,106 @@
+diff --git a/crates/zakuro-core/src/services/shared_font.rs b/crates/zakuro-core/src/services/shared_font.rs
+--- a/crates/zakuro-core/src/services/shared_font.rs
++++ b/crates/zakuro-core/src/services/shared_font.rs
+@@ -137,7 +137,16 @@
+     let per_sheet = (COLUMNS * ROWS) as u32;
+     let sheets = count.div_ceil(per_sheet).max(1);
+     let sheet_size = SHEET_WIDTH as u32 * SHEET_HEIGHT as u32 / 2; // 4 bits per pixel
+-    let maps = maps(glyphs);
++    let mut maps = maps(glyphs);
++    // a real shared font covers the whole of JIS, this stand-in only has the
++    // glyphs it drew. A title (or a plugin framework rendering its text)
++    // that asks for a char with no map entry can be handed a bogus glyph
++    // index by a parser that trusts the maps to cover what it asks for, and
++    // the render then walks off the sheets. End the chain with a table that
++    // maps every remaining char to the unknown glyph, like the console font
++    // covers everything a title can ask for.
++    let unknown = glyphs.iter().position(|glyph| glyph.code == u16::from(b'?')).unwrap_or(0);
++    maps.push(Map::Table { begin: 0, end: u16::MAX, index: unknown as u16 });
+ 
+     // sizes first, so every section can get the addr of the next
+     const CFNT_SIZE: u32 = 0x14;
+@@ -180,7 +189,6 @@
+     put32(&mut out, FONT_OFFSET + 16, 3 + maps.len() as u32); // FINF, TGLP, CWDH, the CMAPs
+ 
+     // FINF, the font's metrics and where the other sections are, a char the font lacks shows as its question mark
+-    let unknown = glyphs.iter().position(|glyph| glyph.code == u16::from(b'?')).unwrap_or(0);
+     write_magic(&mut out, finf_at, b"FINF");
+     put32(&mut out, finf_at + 4, FINF_SIZE);
+     out[finf_at as usize + 8] = 1; // glyph sheet font
+@@ -253,6 +261,14 @@
+                     put16(&mut out, at + 24 + n as u32 * 4, index);
+                 }
+             }
++            Map::Table { begin, end, index } => {
++                put16(&mut out, at + 8, *begin);
++                put16(&mut out, at + 10, *end);
++                put16(&mut out, at + 12, 1); // table
++                for n in 0..=(u32::from(*end) - u32::from(*begin)) {
++                    put16(&mut out, at + 20 + n * 2, *index);
++                }
++            }
+         }
+     }
+ 
+@@ -265,6 +281,9 @@
+     Direct { begin: u16, end: u16, first: u16 },
+     /// pairs of a char and its glyph in char order, the SDK searches them
+     Scan(Vec<(u16, u16)>),
++    /// one glyph index per char in the range, all the same glyph: the
++    /// catch-all that keeps any char a title asks for inside the font
++    Table { begin: u16, end: u16, index: u16 },
+ }
+ 
+ impl Map {
+@@ -272,6 +291,7 @@
+         match self {
+             Map::Direct { .. } => 2,
+             Map::Scan(pairs) => 2 + pairs.len() as u32 * 4,
++            Map::Table { begin, end, .. } => (u32::from(*end) - u32::from(*begin) + 1) * 2,
+         }
+     }
+ }
+@@ -696,6 +716,7 @@
+             if (begin..=end).contains(&code) {
+                 match method {
+                     0 => return Some(read16(font, at + 20) + (code - begin)),
++                    1 => return Some(read16(font, at + 20 + u32::from(code - begin) * 2)),
+                     2 => {
+                         let count = read16(font, at + 20) as u32;
+                         let pairs: Vec<(u16, u16)> = (0..count).map(|n| (read16(font, at + 22 + n * 4), read16(font, at + 24 + n * 4))).collect();
+@@ -765,7 +786,7 @@
+             );
+         }
+         assert_eq!(glyph_of(&font, u16::from(b'A')), Some(0x41 - 0x20));
+-        assert_eq!(glyph_of(&font, 0x3042), None);
++        assert_eq!(glyph_of(&font, 0x3042), Some(0x3F - 0x20), "a char the font lacks finds the question mark");
+     }
+ 
+     /// the sheets are where the GPU can be pointed at, an addr it takes in 8 byte steps
+@@ -792,7 +813,7 @@
+     }
+ 
+     /// every char finds its own glyph, in runs of chars in a row and scattered ones alike,
+-    /// the glyph's pixel and widths where it put them, and a char the font lacks finds none
++    /// the glyph's pixel and widths where it put them, and a char the font lacks finds the question mark
+     #[test]
+     fn every_character_finds_its_glyph() {
+         let mut codes: Vec<u16> = (0x20..=0x7E).collect();
+@@ -811,7 +832,7 @@
+             assert_eq!(widths, [0xFF, 20, (code % 23) as u8], "character {code:04X}'s widths");
+         }
+         for missing in [0x1F, 0x7F, 0x3040, 0x4E01, 0xFFFF] {
+-            assert_eq!(glyph_of(&font, missing), None, "character {missing:04X}");
++            assert_eq!(glyph_of(&font, missing), Some(0x3F - 0x20), "character {missing:04X} finds the question mark");
+         }
+     }
+ 
+@@ -829,7 +850,7 @@
+         assert_ne!(pixel(&font, glyph, 4, 10), 0, "the wall is drawn");
+         assert_eq!(pixel(&font, glyph, 12, 17), 0, "the door is open");
+         assert!(font.len() as u32 <= BLOCK_LIMIT, "0x{:X} bytes", font.len());
+-        assert_eq!(glyph_of(&font, 0xE070), None, "the other PUA icons are not invented");
++        assert_eq!(glyph_of(&font, 0xE070), Some(0x3F - 0x20), "the other PUA icons are not invented, they find the question mark");
+     }
+ 
+     /// the host font face gets the same HOME icon appended (host fonts do not
