@@ -560,6 +560,7 @@ fn convert_legacy_v1(bytes: &[u8]) -> Result<Vec<u8>, ParseError> {
     let code_len = original_code.len();
     let code_end = original_code.end;
     let mut out = vec![0u8; HEADER_V2_SIZE];
+    out[0..8].copy_from_slice(&MAGIC_V2.to_le_bytes());
 
     // The legacy converter wrote title, author, summary, description, then TIDs.
     let title = append_range(&mut out, bytes, &header.info.title)?;
@@ -1192,6 +1193,10 @@ mod tests {
         bytes[0..8].copy_from_slice(&MAGIC_V3.to_le_bytes());
         bytes[8..12].copy_from_slice(&3u32.to_le_bytes());
         bytes[12..14].copy_from_slice(&(HEADER_V3_SIZE as u16).to_le_bytes());
+        // Compatibility 2 (console + emulator) at the flags word; a zero
+        // flags word is a console-only plugin and prepare_plugin rejects it.
+        bytes[INFO_OFFSET + 32..INFO_OFFSET + 36]
+            .copy_from_slice(&(2u32 << 4).to_le_bytes());
         bytes
     }
 
