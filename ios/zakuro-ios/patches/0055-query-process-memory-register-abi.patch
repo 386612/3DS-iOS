@@ -1,0 +1,77 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -369,6 +369,16 @@
+     system.memory.write32(info_out + 12, info.state);
+     // PageInfo::flags: this runtime does not track per-page lock/change flags.
+     system.memory.write32(page_out, 0);
++    // The kernel returns the MemInfo in r1-r4 and the PageInfo flags in
++    // r5, and the standard svc stub stores those registers over the out
++    // structs — a caller reading only the structs through that stub sees
++    // whatever the registers held, so the registers are the ABI that
++    // matters. (svcQueryMemory above follows the same convention.)
++    system.cpu.regs[1] = info.base;
++    system.cpu.regs[2] = info.size;
++    system.cpu.regs[3] = info.permission;
++    system.cpu.regs[4] = info.state;
++    system.cpu.regs[5] = 0;
+     system.cpu.regs[0] = 0;
+     // 3GX diagnostics: what a plugin caller was told about the address, so
+     // a region walk that stops advancing can be seen from the device log
+@@ -412,6 +422,9 @@
+         "Process",
+     );
+     system.memory.write32(output, handle);
++    // the svc stub stores r1 over the out pointer, so the handle is
++    // returned in r1 as well as through memory
++    system.cpu.regs[1] = handle;
+     system.cpu.regs[0] = 0;
+ }
+ 
+@@ -1703,6 +1716,14 @@
+         // the MemInfo written for the .text base describes .text itself
+         assert_eq!(system.memory.read32(0x0FFF_FF00), 0x0010_0000);
+         assert_ne!(system.memory.read32(0x0FFF_FF04), 0);
++        // and the same MemInfo comes back in r1-r4 with the page flags in
++        // r5: that register return is what the standard svc stub stores
++        // into the caller's structs, so it is the ABI callers actually see
++        assert_eq!(system.cpu.regs[1], 0x0010_0000);
++        assert_eq!(system.cpu.regs[2], system.memory.read32(0x0FFF_FF04));
++        assert_eq!(system.cpu.regs[3], system.memory.read32(0x0FFF_FF08));
++        assert_eq!(system.cpu.regs[4], system.memory.read32(0x0FFF_FF0C));
++        assert_eq!(system.cpu.regs[5], 0);
+ 
+         // the current-process pseudo-handle still works
+         assert_eq!(query_memory(&mut system, CURRENT_PROCESS, 0x0010_0000), 0);
+@@ -1713,6 +1734,31 @@
+         );
+     }
+ 
++    /// svcOpenProcess returns the new handle in r1 as well as through the
++    /// out pointer: the svc stub stores r1 over the pointer, so a caller
++    /// going through the stub only ever sees the register value
++    #[test]
++    fn open_process_returns_the_handle_in_r1() {
++        use zakuro_fs::testing::{ncch, write};
++        let game = write(
++            "svc-open-process",
++            "game.cxi",
++            &ncch(0x0004_0000_0015_5100, Some(&[1; 8]), &[]),
++        );
++        let mut system = crate::loader::load(&game, crate::Config::default()).unwrap();
++        std::fs::remove_file(game).unwrap();
++
++        system.cpu.regs[0] = 0x0FFF_FF00;
++        system.cpu.regs[1] = system.kernel.process_id;
++        dispatch(&mut system, 0x33);
++        assert_eq!(system.cpu.regs[0], 0);
++        let handle = system.cpu.regs[1];
++        assert_ne!(handle, 0);
++        assert_eq!(system.memory.read32(0x0FFF_FF00), handle);
++        // and the returned handle names the process for a memory query
++        assert_eq!(query_memory(&mut system, handle, 0x0010_0000), 0);
++    }
++
+     /// svcGetSystemInfo w/ a type and param, gives back the result and the out value
+     fn system_info(system: &mut System, kind: u32, param: u32) -> (u32, u64) {
+         system.cpu.regs[1] = kind;
