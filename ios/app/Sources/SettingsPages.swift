@@ -623,6 +623,15 @@ struct GeneralSettingsPage: View {
                 )
                 .accessibilityIdentifier("settings-run-speed-limit")
 
+                SettingsChoiceRow(
+                    title: "Frame rate limit",
+                    description: "Maximum emulation frame rate. 30 fps can reduce workload.",
+                    choices: FrameRateCap.allCases,
+                    selection: persistedBinding(settings, \.frameCap),
+                    label: { $0.title }
+                )
+                .accessibilityIdentifier("settings-frame-rate-limit")
+
                 if !settings.runSpeedLimit || !settings.turboLimit {
                     SettingsWarningRow(
                         title: "High power use",
@@ -704,7 +713,13 @@ struct GeneralSettingsPage: View {
                 Text("Updates")
             }
         }
-        .task { await refreshUpdateStatus() }
+        .task {
+            model.setFrameRateCap(settings.frameCap.rawValue)
+            await refreshUpdateStatus()
+        }
+        .onChange(of: settings.frameCap) { cap in
+            model.setFrameRateCap(cap.rawValue)
+        }
         .onChange(of: settings.checkForUpdates) { enabled in
             if enabled {
                 Task { await refreshUpdateStatus() }
