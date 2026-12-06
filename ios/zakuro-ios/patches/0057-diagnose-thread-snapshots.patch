@@ -1,0 +1,33 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -486,6 +486,29 @@
+                 );
+             }
+         }
++        // 3GX diagnostics: a periodic snapshot of every thread's pc, so a
++        // game thread that stops making progress once the plugin is up is
++        // visible in the device log too, not just plugin threads
++        {
++            use std::sync::atomic::{AtomicU64, Ordering};
++            static STEP_CALLS: AtomicU64 = AtomicU64::new(0);
++            let n = STEP_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
++            if n % 50_000_000 == 0 {
++                let mut line = format!("3GX diag: threads @{n}:");
++                for (index, thread) in self.kernel.threads.iter().enumerate() {
++                    let (tpc, tlr) = if self.kernel.current_thread == Some(index as u32) {
++                        (self.cpu.regs[15], self.cpu.regs[14])
++                    } else {
++                        (thread.context.regs[15], thread.context.regs[14])
++                    };
++                    line += &format!(
++                        " [{} pc=0x{tpc:08X} lr=0x{tlr:08X} {:?}]",
++                        thread.name, thread.status
++                    );
++                }
++                log::info!("{line}");
++            }
++        }
+         if !self.memory.is_executable(pc) {
+             let count = self.prefetch_aborts.entry(pc).or_insert(0);
+             *count += 1;
