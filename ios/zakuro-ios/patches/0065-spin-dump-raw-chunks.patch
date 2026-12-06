@@ -1,0 +1,50 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -622,6 +622,46 @@
+                         }
+                         log::info!("{line}");
+                     }
++                    // Raw bytes around three representative chunks: bin 2
++                    // (healthy control), bin 5 (all-zero header) and bin 19
++                    // (the chain the walk dies on). 64 bytes starting 16
++                    // before the chunk header, as 4 rows of 4 words.
++                    for i in [2u32, 5, 19] {
++                        let at = r[7] + 8 + i * 8;
++                        if self.memory.mapping_at(at).is_none() {
++                            continue;
++                        }
++                        let mut buf = [0u8; 4];
++                        self.memory.read_bytes(at, &mut buf);
++                        let fd = u32::from_le_bytes(buf);
++                        if fd == 0 || fd == r[7] + i * 8 {
++                            continue;
++                        }
++                        let start = fd - 16;
++                        if self.memory.mapping_at(start).is_none()
++                            || self.memory.mapping_at(start + 60).is_none()
++                        {
++                            continue;
++                        }
++                        let mut raw = [0u8; 64];
++                        self.memory.read_bytes(start, &mut raw);
++                        for row in 0..4 {
++                            let w: Vec<String> = (0..4)
++                                .map(|k| {
++                                    let o = row * 16 + k * 4;
++                                    format!(
++                                        "0x{:08X}",
++                                        u32::from_le_bytes(raw[o..o + 4].try_into().unwrap())
++                                    )
++                                })
++                                .collect();
++                            log::info!(
++                                "3GX diag: SPIN DUMP raw bin{i} @0x{:08X}: {}",
++                                start + (row * 16) as u32,
++                                w.join(" ")
++                            );
++                        }
++                    }
+                 }
+             }
+         }
