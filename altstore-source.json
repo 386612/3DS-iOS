@@ -7,9 +7,16 @@
       "name": "3ds2apple LC",
       "bundleIdentifier": "com.kratos.3ds2apple",
       "developerName": "386612",
-      "localizedDescription": "## 変更点\n- Reduce temperature monitoring overhead\n- Wrap performance metrics and round temperatures\n- Restore FPS and speed overlay icons\n- Restore performance overlay display\n- Use graphics card icon and compact rounded temperature display\n",
+      "localizedDescription": "## 変更点\n- Fix diagnostics log setting reference\n- Add log collection on/off setting\n- Reduce temperature monitoring overhead\n- Wrap performance metrics and round temperatures\n- Restore FPS and speed overlay icons\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/lc-gamepack-loading-0.6.0/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.6.0",
+          "date": "2026-12-06T16:33:37Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-42-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
+          "size": 8049257,
+          "localizedDescription": "## 変更点\n- Fix diagnostics log setting reference\n- Add log collection on/off setting\n- Reduce temperature monitoring overhead\n- Wrap performance metrics and round temperatures\n- Restore FPS and speed overlay icons\n"
+        },
         {
           "version": "0.6.0",
           "date": "2026-12-06T15:58:06Z",
@@ -37,13 +44,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-34-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
           "size": 8032386,
           "localizedDescription": "## 変更点\n- Show icons for all performance overlay metrics\n- Show average SoC and battery temperatures\n- Keep temperature monitor updates on the main queue\n- Import Combine for temperature monitor publishing\n- Add optional private HID temperature sensor reader\n"
-        },
-        {
-          "version": "0.6.0",
-          "date": "2026-12-06T14:01:22Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-28-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
-          "size": 8023392,
-          "localizedDescription": "## 変更点\n- Keep temperature monitor updates on the main queue\n- Import Combine for temperature monitor publishing\n- Add optional private HID temperature sensor reader\n- Localize device temperature setting in Japanese\n- Localize device temperature setting\n"
         }
       ]
     },
