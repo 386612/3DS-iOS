@@ -65,6 +65,8 @@ enum AOTCodeSource: Equatable {
     /// A per-game dylib at this bundle-relative path, built into the signed
     /// IPA and listed in GameCatalog.json.
     case bundlePackage(String)
+    /// A per-game dylib stored in LiveContainer's app-specific Tweak folder.
+    case liveContainerPackage(String)
 }
 
 /// The result of asking the loader about a catalog game.
@@ -139,7 +141,29 @@ final class AOTPackageLoader {
         if let packFile = game.packFile, !packFile.isEmpty {
             guard let url = Self.bundleURL(forBundleRelativePath: packFile),
                   FileManager.default.fileExists(atPath: url.path) else {
-                return .unavailable(.packageMissing(packFile))
+                guard Self.liveContainerPackageIsAvailable(titleID: game.titleID) else {
+                    return .unavailable(.packageMissing(packFile))
+                }
+                if let catalogABI = game.packABIVersion,
+                   catalogABI != Int(Self.hostABIVersion) {
+                    return .unavailable(.packageInvalid(
+                        L10n.format(
+                            "the catalog says the pack uses ABI version %ld, this app speaks %ld",
+                            catalogABI,
+                            Self.hostABIVersion
+                        )
+                    ))
+                }
+                return .available(.liveContainerPackage(packFile))
+            }
+            if let catalogABI = game.packABIVersion, catalogABI != Int(Self.hostABIVersion) {
+                return .unavailable(.packageInvalid(
+                    L10n.format(
+                        "the catalog says the pack uses ABI version %ld, this app speaks %ld",
+                        catalogABI,
+                        Self.hostABIVersion
+                    )
+                ))
             }
             if let catalogABI = game.packABIVersion, catalogABI != Int(Self.hostABIVersion) {
                 return .unavailable(.packageInvalid(
@@ -217,6 +241,8 @@ final class AOTPackageLoader {
                 return .unavailable(.packageMissing(packFile))
             }
             return loadPackage(for: game, path: packFile, url: url)
+        case .available(.liveContainerPackage):
+            return loadLiveContainerPackage(for: game)
         }
     }
 
@@ -328,6 +354,93 @@ final class AOTPackageLoader {
         let programID = zk_linked_program_id()
         guard programID != 0 else { return [] }
         return [String(format: "%016llX", programID)]
+    }
+
+    // MARK: - LiveContainer external GamePacks
+
+    /// Resolve the small C API exported by GamePackLoader.dylib. The tweak is
+    /// loaded RTLD_GLOBAL by LiveContainer's TweakLoader.
+    private static func liveContainerFunction<T>(_ name: String, as type: T.Type) -> T? {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil }
+        return unsafeBitCast(symbol, to: type)
+    }
+
+    /// Builds a transient catalog entry for a pushed game whose matching
+    /// GamePack is present in LiveContainer. This lets a ROM and its AOT dylib
+    /// be added without rebuilding GameCatalog.json into the IPA.
+    static func externalCatalogEntry(for installed: InstalledGame) -> GameCatalogGame? {
+        let titleID = installed.titleID.uppercased()
+        guard normalizedExternalTitleID(titleID),
+              installed.manifest?.aot ?? true,
+              liveContainerPackageIsAvailable(titleID: titleID) else {
+            return nil
+        }
+        let manifest = installed.manifest
+        return GameCatalogGame(
+            titleID: titleID,
+            displayName: installed.localizedDisplayName
+                ?? manifest?.trimmedDisplayName
+                ?? titleID,
+            productCode: manifest?.productCode,
+            aot: true,
+            aotVersion: manifest?.aotVersion ?? 1,
+            packFile: "LiveContainer/GamePack-\(titleID).dylib.disabled",
+            romFile: nil,
+            packABIVersion: manifest?.packABIVersion ?? Int(hostABIVersion),
+            registrationSymbol: manifest?.registrationSymbol,
+            coverFile: nil,
+            notes: manifest?.notes
+        )
+    }
+
+    private static func normalizedExternalTitleID(_ value: String) -> Bool {
+        guard value.count == 16 else { return false }
+        return value.unicodeScalars.allSatisfy {
+            (48...57).contains($0.value) || (65...70).contains($0.value)
+        }
+    }
+
+    private static func liveContainerPackageIsAvailable(titleID: String) -> Bool {
+        typealias ExistsFunction = @convention(c) (UnsafePointer<CChar>) -> Int32
+        guard let exists = liveContainerFunction("lc_gamepack_is_available", as: ExistsFunction.self) else {
+            return false
+        }
+        return titleID.withCString { exists($0) == 1 }
+    }
+
+    private func loadLiveContainerPackage(for game: GameEntry) -> AOTResolution {
+        typealias ActivateFunction = @convention(c) (UnsafePointer<CChar>) -> UnsafeMutableRawPointer?
+        typealias PathFunction = @convention(c) (UnsafePointer<CChar>) -> UnsafePointer<CChar>?
+        typealias ErrorFunction = @convention(c) () -> UnsafePointer<CChar>?
+
+        guard let activate = Self.liveContainerFunction("lc_gamepack_activate_title", as: ActivateFunction.self),
+              let pathForTitle = Self.liveContainerFunction("lc_gamepack_path_for_title", as: PathFunction.self) else {
+            return .unavailable(.packageInvalid("GamePackLoader.dylib is not loaded by LiveContainer"))
+        }
+
+        let handle = game.titleID.withCString { activate($0) }
+        guard let handle else {
+            let detail = Self.liveContainerFunction("lc_gamepack_last_error", as: ErrorFunction.self)?()
+                .map { String(cString: $0) } ?? "LiveContainer could not activate this GamePack"
+            AppLog.log("[3ds2apple] LiveContainer GamePack %@: %@", game.titleID, detail)
+            return .unavailable(.packageInvalid(detail))
+        }
+        guard let rawPath = game.titleID.withCString({ pathForTitle($0) }) else {
+            return .unavailable(.packageInvalid("LiveContainer activated the GamePack but did not return its path"))
+        }
+        let path = String(cString: rawPath)
+        let package = AOTPackage(
+            titleID: game.titleID,
+            path: path,
+            url: URL(fileURLWithPath: path),
+            handle: handle,
+            registrationSymbol: game.registrationSymbol ?? Self.defaultRegistrationSymbol
+        )
+        lock.lock()
+        packages[game.titleID] = package
+        lock.unlock()
+        AppLog.log("[3ds2apple] LiveContainer GamePack registered: %@ (%@)", game.titleID, path)
+        return .package(package)
     }
 
     // MARK: - Game package loading
