@@ -356,9 +356,8 @@ private final class ControlTouchUIView: UIView {
 
 // MARK: - One button
 
-/// One overlay button with its own press state. A `DragGesture(minimumDistance:
-/// 0)` covers the whole button, so the press starts on touch-down (not on a tap
-/// that has already ended) and the release is always reported.
+/// One overlay button with its own press state. A UIKit touch surface covers
+/// the whole button, reporting touch-down immediately and always releasing it.
 private struct OverlayButtonControl: View {
     let symbol: String
     /// SF Symbol for the app-only buttons (nil for console controls).
