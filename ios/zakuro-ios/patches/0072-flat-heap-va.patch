@@ -1,0 +1,18 @@
+diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/plugin_memory.rs
+--- a/crates/zakuro-core/src/plugin_memory.rs
++++ b/crates/zakuro-core/src/plugin_memory.rs
+@@ -147,7 +147,13 @@
+         memory.phys.free(allocation);
+         return Err(PluginMemoryError::AddressOverflow);
+     };
+-    let heap_address = 0x0600_0000 | (heap_physical & 0x000F_FFFF);
++    // Azahar (whose 3GX loader runs CTRPF plugins) maps the heap at a flat
++    // 0x06000000 rather than Luma's physical-address-derived alias. The
++    // derived form makes the heap base only 4 KiB-aligned whenever the
++    // executable size is not 1 MiB-aligned; a framework that aligns its
++    // texture pool from the heap base in absolute VA terms then places it
++    // over live allocator chunks. Use the flat, 1 MiB-aligned base.
++    let heap_address = 0x0600_0000;
+     let heap_size = block_size - executable_size;
+     if heap_address & (PAGE_SIZE - 1) != 0 || heap_address + heap_size > PLUGIN_HEADER_ADDRESS {
+         memory.phys.free(allocation);
