@@ -93,17 +93,15 @@ struct PerformanceOverlayView: View {
            let percent = PerformanceMetrics.emulatedGPUWorkloadPercent(
                 commandMilliseconds: model.frameStats.timing.runGPU.average
            ) {
-            primary.append(Metric(id: "gpu", symbol: "display", value: "\(percent)%*", accessibilityText: "GPU workload: \(percent)%"))
+            primary.append(Metric(id: "gpu", symbol: "macpro.gen3", value: "\(percent)%*", accessibilityText: "GPU workload: \(percent)%"))
         }
-        if settings.performanceOverlayShowTemperature {
-            if let celsius = temperatureMonitor.socAverageCelsius {
-                let value = String(format: "%.1f°C", celsius)
-                primary.append(Metric(id: "soc-temperature", symbol: "thermometer.medium", value: value, accessibilityText: "SoC temperature: \(value)"))
-            }
-            if let celsius = temperatureMonitor.batteryAverageCelsius {
-                let value = String(format: "%.1f°C", celsius)
-                primary.append(Metric(id: "battery-temperature", symbol: "battery.100", value: value, accessibilityText: "Battery temperature: \(value)"))
-            }
+        if settings.performanceOverlayShowTemperature,
+           let soc = temperatureMonitor.socAverageCelsius,
+           let battery = temperatureMonitor.batteryAverageCelsius {
+            let socValue = Int(soc.rounded())
+            let batteryValue = Int(battery.rounded())
+            let value = "SoC \(socValue)°/Bat \(batteryValue)°"
+            primary.append(Metric(id: "temperature", symbol: "thermometer.medium", value: value, accessibilityText: "SoC temperature: \(socValue) degrees, battery temperature: \(batteryValue) degrees"))
         }
 
         var memory: [Metric] = []
