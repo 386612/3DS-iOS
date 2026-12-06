@@ -20,19 +20,20 @@ struct PerformanceOverlayView: View {
             if settings.performanceOverlayEnabled {
                 let lines = performanceLines
                 if !lines.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         ForEach(lines.indices, id: \.self) { lineIndex in
-                            HStack(spacing: 5) {
-                                ForEach(lines[lineIndex].indices, id: \.self) { metricIndex in
-                                    if metricIndex > 0 {
-                                        Text("·")
+                            MetricFlowLayout(horizontalSpacing: 7, verticalSpacing: 3) {
+                                ForEach(lines[lineIndex]) { metric in
+                                    HStack(spacing: 3) {
+                                        if !metric.symbol.isEmpty {
+                                            Image(systemName: metric.symbol)
+                                                .imageScale(.small)
+                                        }
+                                        Text(metric.value)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
                                     }
-                                    let metric = lines[lineIndex][metricIndex]
-                                    if !metric.symbol.isEmpty {
-                                        Image(systemName: metric.symbol)
-                                            .imageScale(.small)
-                                    }
-                                    Text(metric.value)
+                                    .fixedSize(horizontal: true, vertical: false)
                                 }
                             }
                         }
@@ -100,10 +101,10 @@ struct PerformanceOverlayView: View {
         if settings.performanceOverlayShowTemperature,
            let soc = temperatureMonitor.socAverageCelsius,
            let battery = temperatureMonitor.batteryAverageCelsius {
-            let socValue = String(format: "%.1f", soc)
-            let batteryValue = String(format: "%.1f", battery)
+            let socValue = String(format: "%.0f", soc)
+            let batteryValue = String(format: "%.0f", battery)
             primary.append(Metric(id: "soc-temperature", symbol: "thermometer", value: "\(socValue)°C", accessibilityText: "SoC temperature: \(socValue) degrees"))
-            primary.append(Metric(id: "battery-temperature", symbol: "battery", value: "\(batteryValue)°C", accessibilityText: "Battery temperature: \(batteryValue) degrees"))
+            primary.append(Metric(id: "battery-temperature", symbol: "battery.100percent", value: "\(batteryValue)°C", accessibilityText: "Battery temperature: \(batteryValue) degrees"))
         }
 
         var memory: [Metric] = []
@@ -118,6 +119,66 @@ struct PerformanceOverlayView: View {
             memory.append(Metric(id: "available-memory", symbol: "memorychip", value: value, accessibilityText: "Available RAM: \(value)"))
         }
         return [primary, memory].filter { !$0.isEmpty }
+    }
+}
+
+
+/// Places each metric at its natural width and wraps to the next row when needed.
+private struct MetricFlowLayout: Layout {
+    var horizontalSpacing: CGFloat = 7
+    var verticalSpacing: CGFloat = 3
+
+    func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > maxWidth {
+                y += rowHeight + verticalSpacing
+                x = 0
+                rowHeight = 0
+            }
+            if x > 0 { x += horizontalSpacing }
+            x += size.width
+            rowHeight = max(rowHeight, size.height)
+            usedWidth = max(usedWidth, x)
+        }
+        return CGSize(width: min(usedWidth, maxWidth), height: subviews.isEmpty ? 0 : y + rowHeight)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            if x > bounds.minX { x += horizontalSpacing }
+            subview.place(
+                at: CGPoint(x: x, y: y),
+                proposal: ProposedViewSize(width: size.width, height: size.height)
+            )
+            x += size.width
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }
 
