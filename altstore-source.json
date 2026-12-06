@@ -1,0 +1,31 @@
+{
+  "name": "3ds2apple",
+  "identifier": "com.kratos.3ds2apple.sources",
+  "sourceURL": "https://raw.githubusercontent.com/386612/3DS-iOS/sidestore-source/altstore-source.json",
+  "apps": [
+    {
+      "name": "3ds2apple",
+      "bundleIdentifier": "com.kratos.3ds2apple",
+      "developerName": "386612",
+      "localizedDescription": "LiveContainer GamePack 読み込み対応版です。",
+      "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/lc-gamepack-loading/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "versions": [
+        {
+          "version": "0.5.4",
+          "date": "2026-12-05T06:50:28Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-20-1/3ds2apple-livecontainer-gamepack-loading.ipa",
+          "size": 7870693,
+          "localizedDescription": "LiveContainer 外部 GamePack ロード対応版。"
+        }
+      ]
+    },
+    {
+      "name": "3ds2apple-3gx",
+      "bundleIdentifier": "com.kratos.3ds2apple-3gx",
+      "developerName": "386612",
+      "localizedDescription": "3GX プラグイン対応版です。",
+      "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "versions": []
+    }
+  ]
+}
