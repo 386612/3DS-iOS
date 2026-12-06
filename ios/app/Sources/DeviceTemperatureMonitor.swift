@@ -92,7 +92,6 @@ private final class DeviceTemperatureReader {
 }
 
 /// Polls only while the temperature line is enabled on the in-game overlay.
-@MainActor
 final class DeviceTemperatureMonitor: ObservableObject {
     static let shared = DeviceTemperatureMonitor()
 
@@ -106,7 +105,7 @@ final class DeviceTemperatureMonitor: ObservableObject {
         guard timer == nil else { return }
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            self?.refresh()
         }
     }
 
@@ -119,7 +118,7 @@ final class DeviceTemperatureMonitor: ObservableObject {
     private func refresh() {
         readQueue.async { [weak self] in
             let value = DeviceTemperatureReader.shared.maximumCelsius()
-            Task { @MainActor [weak self] in
+            DispatchQueue.main.async { [weak self] in
                 self?.maximumCelsius = value
             }
         }
