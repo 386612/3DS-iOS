@@ -23,9 +23,17 @@
       "name": "3ds2apple-3gx",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "3GX プラグイン対応版です。",
+      "localizedDescription": "3GX プラグイン対応版です。\n\n- アプリ名：3ds2apple-3gx\n- 3GX 対応機能を含む IPA\n- GamePackLoader.dylib（LiveContainer のアプリ別 Tweak）\n\n## 今回の変更点\n- Use branch-specific IPA in GitHub Releases\n- Automate independent SideStore source updates\n- Set distinct 3GX app identity\n- Log actual 3GX input bytes for BadMagic diagnosis\n- Document guarded legacy 3GX v1 compatibility\n- Harden legacy 3GX v1 converter and add coverage\n- Add guarded legacy 3GX v1 conversion\n- Log ARM base register for 3GX memory faults\n- Correct remaining 3GX diagnostic patch hunk counts\n- Fix 3GX diagnostic patch hunk offsets\n- Fix CPU instruction-context patch hunk lengths\n- Correct instruction-context diagnostic patch hunks\n- Trace guest instruction context for unmapped memory faults\n- Match plg:ldr API version to current Luma3DS\n- Align 3GX AOT patch context with upstream\n- Correct 3GX SVC patch hunk counts\n- Fix Luma 3GX memory mapping SVC ABI\n- Fix 3GX AOT revalidation patch hunk\n- Revalidate AOT after the 3GX entry hook returns\n- Match Luma RWX permissions for 3GX code patches\n- Fix 3GX memory patch hunk counts\n- Handle Luma 3GX cache maintenance SVCs\n- Match Luma 3GX entry trampoline cache maintenance\n- Fix malformed 3GX process memory patch\n- Fix legacy Luma 3GX MapProcessMemoryEx ABI\n- Fix Luma MapProcessMemoryEx SVC register ABI\n- Fix patch line prefix in supervisor callback runner\n- Implement Luma CustomBackdoor and MapProcessMemoryEx support\n- [skip ci] Add supervisor callback runner for Luma CustomBackdoor\n- Correct QueryProcessMemory patch hunk size\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
-      "versions": []
+      "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-06T01:43:48Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-81-1/3ds2apple-3gx.ipa",
+          "size": 7910904,
+          "localizedDescription": "3GX プラグイン対応版です。\n\n- アプリ名：3ds2apple-3gx\n- 3GX 対応機能を含む IPA\n- GamePackLoader.dylib（LiveContainer のアプリ別 Tweak）\n\n## 今回の変更点\n- Use branch-specific IPA in GitHub Releases\n- Automate independent SideStore source updates\n- Set distinct 3GX app identity\n- Log actual 3GX input bytes for BadMagic diagnosis\n- Document guarded legacy 3GX v1 compatibility\n- Harden legacy 3GX v1 converter and add coverage\n- Add guarded legacy 3GX v1 conversion\n- Log ARM base register for 3GX memory faults\n- Correct remaining 3GX diagnostic patch hunk counts\n- Fix 3GX diagnostic patch hunk offsets\n- Fix CPU instruction-context patch hunk lengths\n- Correct instruction-context diagnostic patch hunks\n- Trace guest instruction context for unmapped memory faults\n- Match plg:ldr API version to current Luma3DS\n- Align 3GX AOT patch context with upstream\n- Correct 3GX SVC patch hunk counts\n- Fix Luma 3GX memory mapping SVC ABI\n- Fix 3GX AOT revalidation patch hunk\n- Revalidate AOT after the 3GX entry hook returns\n- Match Luma RWX permissions for 3GX code patches\n- Fix 3GX memory patch hunk counts\n- Handle Luma 3GX cache maintenance SVCs\n- Match Luma 3GX entry trampoline cache maintenance\n- Fix malformed 3GX process memory patch\n- Fix legacy Luma 3GX MapProcessMemoryEx ABI\n- Fix Luma MapProcessMemoryEx SVC register ABI\n- Fix patch line prefix in supervisor callback runner\n- Implement Luma CustomBackdoor and MapProcessMemoryEx support\n- [skip ci] Add supervisor callback runner for Luma CustomBackdoor\n- Correct QueryProcessMemory patch hunk size\n"
+        }
+      ]
     }
   ]
 }
