@@ -6,6 +6,7 @@ enum PerformanceMetrics {
     private static let cpuLock = NSLock()
     private static var previousCPUSeconds: Double?
     private static var previousWallTime: Double?
+    private static var lastCPUPercent: Int?
 
     /// Resident memory of this process from Mach's task info.
     static func residentMemoryBytes() -> UInt64? {
@@ -39,7 +40,11 @@ enum PerformanceMetrics {
                 task_info(mach_task_self_, task_flavor_t(TASK_THREAD_TIMES_INFO), rebound, &count)
             }
         }
-        guard result == KERN_SUCCESS else { return nil }
+        guard result == KERN_SUCCESS else {
+            cpuLock.lock()
+            defer { cpuLock.unlock() }
+            return lastCPUPercent
+        }
 
         let user = Double(info.user_time.seconds) + Double(info.user_time.microseconds) / 1_000_000
         let system = Double(info.system_time.seconds) + Double(info.system_time.microseconds) / 1_000_000
@@ -51,16 +56,18 @@ enum PerformanceMetrics {
         guard let previousCPUSeconds, let previousWallTime else {
             self.previousCPUSeconds = cpuSeconds
             self.previousWallTime = wallTime
-            return nil
+            return lastCPUPercent
         }
         let wallDelta = wallTime - previousWallTime
-        guard wallDelta >= 0.1 else { return nil }
+        guard wallDelta >= 0.1 else { return lastCPUPercent }
         let cpuDelta = max(0, cpuSeconds - previousCPUSeconds)
         self.previousCPUSeconds = cpuSeconds
         self.previousWallTime = wallTime
         let processorCount = max(ProcessInfo.processInfo.activeProcessorCount, 1)
         let percent = (cpuDelta / wallDelta / Double(processorCount)) * 100
-        return min(max(Int(percent.rounded()), 0), 100)
+        let measuredPercent = min(max(Int(percent.rounded()), 0), 100)
+        lastCPUPercent = measuredPercent
+        return measuredPercent
     }
 
     /// Estimated emulated-GPU command workload relative to one 60 Hz frame
