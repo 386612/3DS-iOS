@@ -1,0 +1,199 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -578,6 +578,54 @@
+                         }
+                     }
+                 }
++                // 3GX diagnostics: (re)arm the write watch with the link
++                // words of every chunk currently linked in the bins, so
++                // the write that overwrites a free chunk's header is
++                // caught in the act with the writer's pc. Same state
++                // address and liveness gate as the bin validator above.
++                {
++                    let state = 0x0708_3638u32;
++                    let rd = |s: &mut Self, a: u32| -> Option<u32> {
++                        if s.memory.mapping_at(a).is_none() {
++                            return None;
++                        }
++                        let mut buf = [0u8; 4];
++                        s.memory.read_bytes(a, &mut buf);
++                        Some(u32::from_le_bytes(buf))
++                    };
++                    let mut live = false;
++                    for i in 1..128u32 {
++                        let head = state + i * 8;
++                        if let (Some(fd), Some(bk)) = (rd(self, head + 8), rd(self, head + 12)) {
++                            if fd == head && bk == head {
++                                live = true;
++                                break;
++                            }
++                        }
++                    }
++                    if live {
++                        let mut slots = std::collections::HashSet::new();
++                        for i in 1..128u32 {
++                            let head = state + i * 8;
++                            let Some(mut node) = rd(self, head + 8) else { continue };
++                            for _ in 0..256 {
++                                if node == 0 || node == head {
++                                    break;
++                                }
++                                if !(0x0600_0000..0x0660_0000).contains(&node) {
++                                    break;
++                                }
++                                slots.insert(node + 8);
++                                slots.insert(node + 12);
++                                let Some(next) = rd(self, node + 12) else { break };
++                                node = next;
++                            }
++                        }
++                        if !slots.is_empty() {
++                            self.memory.set_bin_watch(slots);
++                        }
++                    }
++                }
+                 // 3GX diagnostics: plugin code staying inside one narrow
+                 // window for many consecutive samples is spinning, not
+                 // working. Dump the full register set and the structure
+@@ -1720,6 +1768,21 @@
+         input_gap: u32,
+         output_gap: u32,
+     ) {
++        // 3GX diagnostics: a texture copy whose output lands inside the
++        // plugin heap (0x0608B000..0x06500000) is never something the game
++        // would do on purpose; log it with its full extent
++        {
++            use std::sync::atomic::{AtomicU64, Ordering};
++            static COPY_WATCH: AtomicU64 = AtomicU64::new(0);
++            if output < 0x0650_0000 && output.saturating_add(size) > 0x0608_B000 {
++                let n = COPY_WATCH.fetch_add(1, Ordering::Relaxed) + 1;
++                if n <= 20 {
++                    log::info!(
++                        "3GX diag: TEXCOPY into plugin heap #{n}: in=0x{input:08X} out=0x{output:08X} size=0x{size:08X} in_gap=0x{input_gap:08X} out_gap=0x{output_gap:08X}"
++                    );
++                }
++            }
++        }
+         let linear_base = self.kernel.linear_base;
+         let mut guest = GuestMemory {
+             writes: 0,
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -100,6 +100,11 @@
+     /// while a loop's watched for changing nothing, what each byte the cpu wrote held b4 its first write, see crate::idle
+     write_log: Option<Box<WriteLog>>,
+ 
++    /// 3GX diagnostics: link words (fd/bk) of chunks currently listed in
++    /// the plugin allocator's bins; a write landing on one overwrites the
++    /// free list and is logged with the writer's pc, see crate::System
++    bin_watch: Option<BinWatch>,
++
+     /// physical pages smth keeps a copy of (the textures the GPU decoded) by page number, each w/ the watch it's been unwritten since
+     /// the cpu writes them the slow way thru any addr mapping them, and the first write of anything ends the watch, see watch_physical
+     watched: zakuro_common::hash::IntMap<u32, u64>,
+@@ -107,6 +112,13 @@
+     watches: u64,
+ }
+ 
++/// watched free-chunk link words and how many writes have hit them
++#[derive(Default)]
++struct BinWatch {
++    slots: std::collections::HashSet<u32>,
++    hits: u32,
++}
++
+ /// what the cpu's writes wrote over, byte by byte
+ #[derive(Default)]
+ struct WriteLog {
+@@ -221,6 +233,7 @@
+             last_cpu_base_reg: 0xFF,
+             last_cpu_base_value: 0,
+             write_log: None,
++            bin_watch: None,
+             watched: zakuro_common::hash::IntMap::default(),
+             watches: 0,
+         }
+@@ -589,7 +602,51 @@
+         }
+     }
+ 
++    /// arm (or re-arm) the free-chunk link watch with the current slot set
++    pub fn set_bin_watch(&mut self, slots: std::collections::HashSet<u32>) {
++        self.bin_watch = Some(BinWatch { slots, hits: 0 });
++    }
++
++    /// a write of `len` bytes at `addr` carrying `value` (bulk writes pass
++    /// their first word): log it if it lands on a watched link word
++    fn note_bin_write(&mut self, addr: u32, len: u32, value: u32) {
++        let pc = self.last_cpu_pc;
++        let mut hit = false;
++        if let Some(watch) = &self.bin_watch {
++            let mut word = addr & !3;
++            let last = (addr + len - 1) & !3;
++            while word <= last {
++                if watch.slots.contains(&word) {
++                    hit = true;
++                    break;
++                }
++                word += 4;
++            }
++        }
++        if !hit {
++            return;
++        }
++        let mut stop = false;
++        if let Some(watch) = &mut self.bin_watch {
++            watch.hits += 1;
++            log::info!(
++                "3GX diag: BINWRITE #{} pc=0x{pc:08X} addr=0x{addr:08X} len={len} value=0x{value:08X}",
++                watch.hits
++            );
++            stop = watch.hits >= 40;
++        }
++        if stop {
++            self.bin_watch = None;
++        }
++    }
++
+     pub fn write_bytes(&mut self, vaddr: VAddr, data: &[u8]) {
++        if self.bin_watch.is_some() && !data.is_empty() {
++            let mut word = [0u8; 4];
++            let n = data.len().min(4);
++            word[..n].copy_from_slice(&data[..n]);
++            self.note_bin_write(vaddr, data.len() as u32, u32::from_le_bytes(word));
++        }
+         let mut done = 0usize;
+         while done < data.len() {
+             let addr = vaddr.wrapping_add(done as u32);
+@@ -950,6 +1007,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 1);
+         }
++        if self.bin_watch.is_some() {
++            self.note_bin_write(addr, 1, u32::from(value));
++        }
+         match self.cpu_page_write(addr, 1) {
+             Some(page) => page[(addr & PAGE_MASK) as usize] = value,
+             None => self.note_fault(addr),
+@@ -961,6 +1021,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 2);
+         }
++        if self.bin_watch.is_some() {
++            self.note_bin_write(addr, 2, u32::from(value));
++        }
+         let offset = (addr & PAGE_MASK) as usize;
+         if offset <= PAGE_SIZE as usize - 2 {
+             match self.cpu_page_write(addr, 2) {
+@@ -978,6 +1041,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 4);
+         }
++        if self.bin_watch.is_some() {
++            self.note_bin_write(addr, 4, value);
++        }
+         let offset = (addr & PAGE_MASK) as usize;
+         if offset <= PAGE_SIZE as usize - 4 {
+             match self.cpu_page_write(addr, 4) {
