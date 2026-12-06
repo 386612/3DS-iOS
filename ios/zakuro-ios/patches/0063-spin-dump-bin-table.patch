@@ -1,0 +1,39 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -542,6 +542,35 @@
+                         words += &format!(" +{}=0x{:08X}", i * 4, u32::from_le_bytes(buf));
+                     }
+                     log::info!("3GX diag: SPIN DUMP r7 words:{words}");
++                    // The walk's base register points at an allocator state
++                    // whose bins start at +8, 8 bytes each (fd, bk); a
++                    // healthy empty bin holds its own address (base + 8*i)
++                    // in both words. Print every bin that breaks that
++                    // pattern, so the log shows exactly which bins are
++                    // zeroed, stale or populated, and where the healthy
++                    // range ends.
++                    let mut bins = String::new();
++                    for i in 0..128u32 {
++                        let at = r[7] + 8 + i * 8;
++                        if self.memory.mapping_at(at).is_none()
++                            || self.memory.mapping_at(at + 4).is_none()
++                        {
++                            bins += &format!(" [{i}:unmapped]");
++                            break;
++                        }
++                        let mut buf = [0u8; 4];
++                        self.memory.read_bytes(at, &mut buf);
++                        let fd = u32::from_le_bytes(buf);
++                        self.memory.read_bytes(at + 4, &mut buf);
++                        let bk = u32::from_le_bytes(buf);
++                        let itself = r[7] + i * 8;
++                        if fd == 0 && bk == 0 {
++                            bins += &format!(" [{i}:ZERO]");
++                        } else if fd != itself || bk != itself {
++                            bins += &format!(" [{i}:fd=0x{fd:08X},bk=0x{bk:08X}]");
++                        }
++                    }
++                    log::info!("3GX diag: SPIN DUMP bins:{bins}");
+                 }
+             }
+         }
