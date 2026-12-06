@@ -2896,6 +2896,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // Aim slightly early so asyncAfter's wake-up latency lands on the
         // 60 Hz deadline instead of ~1 ms after it.
         let delay = max(0, rawDelay - Self.freeRunDispatchOverheadSeconds)
+        // Record the requested 60 Hz pacing wait separately from frame work.
+        timingWindow.record(.pacingWait, ticks: deadline > now ? deadline - now : 0)
         scheduleFreeRunFrame(after: delay, generation: generation)
     }
 
@@ -3021,6 +3023,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // visible frame; normal 2×–4× keeps its audio. Unlimited runs as many
         // console frames as fit into the 60 Hz presentation budget instead of
         // stopping at 4× (audio is muted for that mode).
+        let turboAdvanceStart = FrameClock.now()
         if unlimited {
             if !runUnlimitedFrames(system: system, input: input, frameStart: frameStart) {
                 return false
@@ -3033,6 +3036,9 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 }
                 fastForwarded += 1
             }
+        }
+        if unlimited || speed > 1 {
+            timingWindow.record(.turboAdvance, ticks: FrameClock.now() - turboAdvanceStart)
         }
 
         // The C-stick is separate from zk_set_input() (the older call has no
@@ -3561,7 +3567,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         let stutter = stats.stutter
         let line = String(
             format: "perf: fps=%.1f frames=%llu | total=%.1f/%.1f/%.1f "
-                + "run=%.1f/%.1f present=%.2f/%.2f readTop=%.2f/%.2f "
+                + "run=%.1f/%.1f turboExtra=%.2f/%.2f paceWait=%.2f/%.2f "
+                + "present=%.2f/%.2f readTop=%.2f/%.2f "
                 + "readBottom=%.2f/%.2f image=%.2f/%.2f audio=%.2f/%.2f ms "
                 + "| stutter=%ld (%.1f/min, worst %.1fms, %@) "
                 + "| audio-buffer underrun=%ld overrun=%ld frames "
@@ -3570,6 +3577,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             stats.frames,
             timing.renderTotal.average, timing.renderTotal.maximum, timing.renderTotal.last,
             timing.runFrame.average, timing.runFrame.maximum,
+            timing.turboAdvance.average, timing.turboAdvance.maximum,
+            timing.pacingWait.average, timing.pacingWait.maximum,
             timing.present.average, timing.present.maximum,
             timing.topScreenRead.average, timing.topScreenRead.maximum,
             timing.bottomScreenRead.average, timing.bottomScreenRead.maximum,
