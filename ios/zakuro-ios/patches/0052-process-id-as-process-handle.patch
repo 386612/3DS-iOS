@@ -1,0 +1,68 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -346,6 +346,14 @@
+ 
+ /// Whether a guest handle resolves to this runtime's sole emulated process.
+ fn is_process_handle(system: &mut System, handle: u32) -> bool {
++    // Plugin frameworks running under the legacy loader pass the process
++    // id (read from the kernel system page) where a process handle is
++    // expected. This runtime emulates a single process, so that id names
++    // it unambiguously — and it can never collide with a real handle,
++    // which are allocated from 0x1_0000 up.
++    if handle != 0 && handle == system.kernel.process_id {
++        return true;
++    }
+     let Some(object) = system.kernel.resolve(handle) else {
+         return false;
+     };
+@@ -1591,6 +1599,49 @@
+         assert!(system.unimplemented_svcs.contains(&0x7C));
+     }
+ 
++    /// svcQueryProcessMemory w/ a process handle and an address, gives back the result
++    /// (the out buffers sit near the top of the main stack, which is mapped RW)
++    fn query_memory(system: &mut System, handle: u32, address: u32) -> u32 {
++        system.cpu.regs[0] = 0x0FFF_FF00;
++        system.cpu.regs[1] = 0x0FFF_FF10;
++        system.cpu.regs[2] = handle;
++        system.cpu.regs[3] = address;
++        dispatch(system, 0x7D);
++        system.cpu.regs[0]
++    }
++
++    /// legacy-loader plugins pass the process id where a process handle is
++    /// expected; with a single emulated process that id names the process,
++    /// so svcQueryProcessMemory accepts it alongside real handles and the
++    /// current-process pseudo-handle, while a handle that names nothing
++    /// still fails
++    #[test]
++    fn query_process_memory_accepts_the_process_id() {
++        use zakuro_fs::testing::{ncch, write};
++        let game = write(
++            "svc-query-process-memory",
++            "game.cxi",
++            &ncch(0x0004_0000_0015_5100, Some(&[1; 8]), &[]),
++        );
++        let mut system = crate::loader::load(&game, crate::Config::default()).unwrap();
++        std::fs::remove_file(game).unwrap();
++
++        let process_id = system.kernel.process_id;
++        assert_ne!(process_id, 0);
++        assert_eq!(query_memory(&mut system, process_id, 0x0010_0000), 0);
++        // the MemInfo written for the .text base describes .text itself
++        assert_eq!(system.memory.read32(0x0FFF_FF00), 0x0010_0000);
++        assert_ne!(system.memory.read32(0x0FFF_FF04), 0);
++
++        // the current-process pseudo-handle still works
++        assert_eq!(query_memory(&mut system, CURRENT_PROCESS, 0x0010_0000), 0);
++        // a handle that names nothing is an invalid handle, like on the console
++        assert_eq!(
++            query_memory(&mut system, 0x1234, 0x0010_0000),
++            errors::INVALID_HANDLE.0
++        );
++    }
++
+     /// svcGetSystemInfo w/ a type and param, gives back the result and the out value
+     fn system_info(system: &mut System, kind: u32, param: u32) -> (u32, u64) {
+         system.cpu.regs[1] = kind;
