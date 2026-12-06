@@ -1,0 +1,26 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -502,9 +502,21 @@
+                         (thread.context.regs[15], thread.context.regs[14])
+                     };
+                     line += &format!(
+-                        " [{} pc=0x{tpc:08X} lr=0x{tlr:08X} {:?}]",
++                        " [{} pc=0x{tpc:08X} lr=0x{tlr:08X} {:?}",
+                         thread.name, thread.status
+                     );
++                    if let Some(address) = thread.wait_address {
++                        line += &format!(" wait@0x{address:08X}");
++                    }
++                    for object in &thread.wait_objects {
++                        let kind = self
++                            .kernel
++                            .objects
++                            .get(*object)
++                            .map_or("?", |o| o.type_name());
++                        line += &format!(" on={kind}#{}", object.0);
++                    }
++                    line += "]";
+                 }
+                 log::info!("{line}");
+             }
