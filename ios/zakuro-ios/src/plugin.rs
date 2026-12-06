@@ -34,7 +34,13 @@ const ARM_NOP: u32 = 0xE320_F000;
 const LUMA_PLUGIN_HEADER_SIZE: u32 = 0x100;
 const LUMA_PLUGIN_PAGE_RESERVE: u32 = 0x1000;
 const MEMORY_REGION_BYTES: [u32; 4] = [
-    5 * 1024 * 1024,
+    // The framework partitions its loader heap by size: with a 5 MiB
+    // block its texture pool lands at heap offset ~0x120000, inside the
+    // range dlmalloc's frontier reaches during init, and the two
+    // allocators overwrite each other's chunks. A 10 MiB block moves the
+    // pool far above the init frontier. Luma supports this block size
+    // (it is the table's own index 2), so use it for the default index.
+    10 * 1024 * 1024,
     2 * 1024 * 1024,
     10 * 1024 * 1024,
     5 * 1024 * 1024,
@@ -1496,7 +1502,7 @@ mod tests {
     #[test]
     fn rejects_plugin_larger_than_declared_memory_region() {
         let mut bytes = minimal_v3();
-        let code_size = 6 * 1024 * 1024u32;
+        let code_size = 11 * 1024 * 1024u32;
         let code_offset = HEADER_V3_SIZE as u32;
         let code_end = code_offset + code_size;
         bytes[EXECUTABLE_OFFSET..EXECUTABLE_OFFSET + 4]
