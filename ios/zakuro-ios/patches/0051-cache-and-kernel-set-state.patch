@@ -1,0 +1,69 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -34,7 +34,7 @@
+ /// ones that map memory, start or end threads or the process,
+ /// reach services (they load code) or aren't implemented stop the code and the step runs them
+ pub fn in_place(number: u32) -> bool {
+-    matches!(number, 0x02 | 0x0A..=0x0C | 0x11 | 0x13..=0x1D | 0x21..=0x25 | 0x27 | 0x28 | 0x2A | 0x2B | 0x35 | 0x37..=0x3A | 0x3D | 0x54..=0x56)
++    matches!(number, 0x02 | 0x0A..=0x0C | 0x11 | 0x13..=0x1D | 0x21..=0x25 | 0x27 | 0x28 | 0x2A | 0x2B | 0x35 | 0x37..=0x3A | 0x3D | 0x52..=0x56)
+ }
+ 
+ /// runs one supervisor call
+@@ -98,9 +98,17 @@
+         0x3C => svc_break(system),
+         0x3D => output_debug_string(system),
+         // cache maintenance
+-        0x54..=0x56 => {
++        0x52..=0x56 => {
+             system.cpu.regs[0] = 0;
+         }
++        // svcKernelSetState type 7 triggers an MCU hard reboot and never
++        // returns on hardware; there is no reboot to perform here, so refuse
++        // it with the kernel's own invalid-input result instead of faking a
++        // success the caller would take for a reboot already under way.
++        // the other types stay unimplemented.
++        0x7C if system.cpu.regs[0] == 7 => {
++            system.cpu.regs[0] = 0xF8C0_07F4;
++        }
+         0x7D => query_process_memory(system),
+         0x80 => custom_backdoor(system),
+         // Luma cache maintenance has no separate guest cache in this interpreter.
+@@ -1552,6 +1560,37 @@
+         assert_eq!(read() - first, SYSTEM_TICK_COST);
+     }
+ 
++    /// the data-cache maintenance svcs are no-ops here like flush already
++    /// was: there is no separate guest cache for them to maintain
++    #[test]
++    fn data_cache_maintenance_is_a_no_op() {
++        let mut system = System::new(crate::Config::default());
++        for number in [0x52, 0x53, 0x54] {
++            system.cpu.regs[0] = 0xDEAD_BEEF;
++            dispatch(&mut system, number);
++            assert_eq!(system.cpu.regs[0], 0, "svc 0x{number:02X}");
++            assert!(!system.unimplemented_svcs.contains(&number));
++        }
++    }
++
++    /// svcKernelSetState type 7 is an MCU hard reboot, which never returns
++    /// on hardware; it is refused with the kernel's invalid-input result
++    /// rather than a success pretending the reboot happened, and the other
++    /// types stay unimplemented
++    #[test]
++    fn kernel_set_state_reboot_is_refused() {
++        let mut system = System::new(crate::Config::default());
++        system.cpu.regs[0] = 7;
++        dispatch(&mut system, 0x7C);
++        assert_eq!(system.cpu.regs[0], 0xF8C0_07F4);
++        assert!(!system.unimplemented_svcs.contains(&0x7C));
++
++        system.cpu.regs[0] = 0;
++        dispatch(&mut system, 0x7C);
++        assert_eq!(system.cpu.regs[0], errors::UNIMPLEMENTED.0);
++        assert!(system.unimplemented_svcs.contains(&0x7C));
++    }
++
+     /// svcGetSystemInfo w/ a type and param, gives back the result and the out value
+     fn system_info(system: &mut System, kind: u32, param: u32) -> (u32, u64) {
+         system.cpu.regs[1] = kind;
