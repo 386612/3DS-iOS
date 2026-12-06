@@ -1,0 +1,23 @@
+diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/plugin_memory.rs
+--- a/crates/zakuro-core/src/plugin_memory.rs
++++ b/crates/zakuro-core/src/plugin_memory.rs
+@@ -210,6 +210,19 @@
+     memory.map(PLUGIN_HEADER_ADDRESS, aligned_address, executable_size, executable_permission, executable_state);
+     memory.map(trampoline_address, trampoline_block.addr, PAGE_SIZE, executable_permission, executable_state);
+     memory.map(heap_address, heap_physical, heap_size, executable_permission, heap_state);
++    // Luma allocates the whole block as one linear memory block at
++    // 0x07000000, so the heap pages are also present in "block space"
++    // directly after the executable image, not only at the 0x06000000 heap
++    // alias. Present the same layout: a framework that enumerates the
++    // process regions (svcQueryProcessMemory walks) or addresses its heap
++    // through the block must find the heap there with its real size/state.
++    memory.map(
++        PLUGIN_HEADER_ADDRESS + executable_size,
++        heap_physical,
++        heap_size,
++        executable_permission,
++        heap_state,
++    );
+ 
+     Ok(PluginMemoryBlock { block, trampoline_block, executable_size, trampoline_address, heap_address, heap_size, event_address })
+ }
