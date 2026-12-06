@@ -75,7 +75,7 @@ struct PerformanceOverlayView: View {
         var primary: [Metric] = []
         if settings.performanceOverlayShowFPS {
             let fps = isPreview ? 60 : Int(model.frameStats.fps.rounded())
-            primary.append(Metric(id: "fps", symbol: "", value: "\(fps)", accessibilityText: "FPS: \(fps)"))
+            primary.append(Metric(id: "fps", symbol: "speedometer", value: "\(fps)", accessibilityText: "FPS: \(fps)"))
         }
         if settings.performanceOverlayShowFrameTime {
             let milliseconds = isPreview ? 4.2 : model.frameStats.timing.renderTotal.last
@@ -84,7 +84,7 @@ struct PerformanceOverlayView: View {
         }
         if settings.performanceOverlayShowSpeed {
             let value = isPreview ? "100%" : model.performanceSpeedText
-            primary.append(Metric(id: "speed", symbol: "", value: value, accessibilityText: "Speed: \(value)"))
+            primary.append(Metric(id: "speed", symbol: "hare", value: value, accessibilityText: "Speed: \(value)"))
         }
         if settings.performanceOverlayShowCPU,
            let percent = PerformanceMetrics.processCPUPercent() {
