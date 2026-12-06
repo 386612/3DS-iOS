@@ -12,6 +12,7 @@ on:
       - "scripts/package-ipa.sh"
       - "scripts/build-livecontainer-tweak.sh"
       - "tools/livecontainer/**"
+      - ".github/workflows/lc-gamepack-loading-0.6.0.yml"
   workflow_dispatch:
     inputs:
       build_mode:
