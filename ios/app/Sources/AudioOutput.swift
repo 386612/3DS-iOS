@@ -64,6 +64,7 @@ final class AudioRingBuffer {
     private var availableFrames = 0
     private var muted = false
     private var underrunFrames = 0
+    private var overrunFrames = 0
     private let lock = NSLock()
 
     init(capacityFrames: Int, channelCount: Int) {
@@ -92,11 +93,12 @@ final class AudioRingBuffer {
         guard !muted else { return }
 
         let incoming = min(frameCount, capacityFrames)
-        let overflow = availableFrames + incoming - capacityFrames
+        let overflow = max(0, availableFrames + incoming - capacityFrames)
         if overflow > 0 {
             readFrame = (readFrame + overflow) % capacityFrames
             availableFrames -= overflow
         }
+        overrunFrames += overflow + (frameCount - incoming)
 
         var written = 0
         while written < incoming {
@@ -171,6 +173,12 @@ final class AudioRingBuffer {
         lock.lock()
         defer { lock.unlock() }
         return underrunFrames
+    }
+
+    var overruns: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return overrunFrames
     }
 
     private static func float(from sample: Int16) -> Float {
@@ -323,6 +331,7 @@ final class AudioOutput {
     var currentBufferDuration: TimeInterval { preferredBufferDuration }
 
     var underrunFrames: Int { ring.underruns }
+    var overrunFrames: Int { ring.overruns }
 
     private func applyVolumeToMixer() {
         engine?.mainMixerNode.outputVolume = volume
