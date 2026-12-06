@@ -1,4 +1,5 @@
 # XcodeGen spec for the 3ds2apple SwiftUI shell (I1 skeleton).
+# LC app labels include the marketing version and CI build number.
 #
 # Generate on macOS:   cd ios/app && xcodegen generate
 # Build:               see ios/app/README.md
