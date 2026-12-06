@@ -190,7 +190,7 @@ jobs:
           name: "${{ env.RELEASE_DISPLAY_NAME }} #${{ github.run_number }}"
           body_path: RELEASE_NOTES.md
           files: |
-            IPA/3ds2apple-livecontainer-gamepack-loading.ipa
+            IPA/${{ env.IPA_BASENAME }}.ipa
             Loader/GamePackLoader.dylib
           prerelease: true
           make_latest: false
