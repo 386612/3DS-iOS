@@ -61,6 +61,22 @@ jobs:
             echo "RELEASE_DISPLAY_NAME=LiveContainer GamePack loading" >> "$GITHUB_ENV"
           fi
 
+      - name: Set app build number
+        if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("ios/app/project.yml")
+          text = path.read_text(encoding="utf-8")
+          old = 'CURRENT_PROJECT_VERSION: "1"'
+          new = f'CURRENT_PROJECT_VERSION: "${GITHUB_RUN_NUMBER}"'
+          if text.count(old) != 1:
+              raise SystemExit("Expected exactly one CURRENT_PROJECT_VERSION setting")
+          path.write_text(text.replace(old, new), encoding="utf-8")
+          PY
+
       - name: Install XcodeGen
         if: github.event_name == 'push' || inputs.build_mode == 'ipa_and_tweak'
         run: brew install xcodegen
