@@ -570,8 +570,8 @@
 "Show how much memory the device still has free." = "デバイスで使用可能な空きメモリ量を表示します。";
 "Show how much memory the emulator is using." = "エミュレーターが使用しているメモリ量を表示します。";
 "Show speed" = "速度を表示";
-"Show device temperature" = "端末温度を表示";
-"Show the highest available internal temperature sensor reading. Requires private iOS sensor access." = "取得可能な内部温度センサーの最高値を表示します。iOSの非公開APIへのアクセスが必要です。";
+"Show SoC and battery temperatures" = "SoC温度とバッテリー温度を表示";
+"Show average PMU die and battery sensor temperatures. Requires private iOS sensor access." = "PMUダイ温度とバッテリー温度の平均値を表示します。iOSの非公開APIへのアクセスが必要です。";
 "Show the current frames per second." = "現在の1秒あたりのフレーム数を表示します。";
 "Show the emulation speed as a percentage of real time." = "実時間に対するエミュレーション速度をパーセントで表示します。";
 "Silence all game audio." = "ゲームの音声をすべてミュートします。";
