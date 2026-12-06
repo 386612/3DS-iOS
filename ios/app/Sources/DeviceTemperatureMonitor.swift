@@ -1,12 +1,10 @@
 import Combine
-import Combine
 import CoreFoundation
 import Darwin
 import Foundation
 
 /// Reads internal temperature sensors through the private IOHID event API.
-/// Access is optional: if the symbols or sensor services are unavailable, this
-/// reader returns nil and does not affect emulation.
+/// Sensor access is optional and never participates in emulation.
 private final class DeviceTemperatureReader {
     static let shared = DeviceTemperatureReader()
 
@@ -19,11 +17,18 @@ private final class DeviceTemperatureReader {
 
     private struct Service {
         let reference: CFTypeRef
+        let product: String
+        let identity: String
+    }
+
+    private struct Reading {
+        let product: String
+        let identity: String
+        let celsius: Double
     }
 
     private var library: UnsafeMutableRawPointer?
     private var client: CFTypeRef?
-    private var setMatching: SetMatchingFn?
     private var copyServices: CopyServicesFn?
     private var copyProperty: CopyPropertyFn?
     private var copyEvent: CopyEventFn?
@@ -52,50 +57,66 @@ private final class DeviceTemperatureReader {
         else { return }
 
         self.client = client
-        self.setMatching = setMatching
         self.copyServices = copyServices
         self.copyProperty = copyProperty
         self.copyEvent = copyEvent
         self.getFloat = getFloat
-        rescan()
-    }
 
-    /// Highest plausible Celsius value among discovered temperature services.
-    func maximumCelsius() -> Double? {
-        guard let copyEvent, let getFloat else { return nil }
-        let values = services.compactMap { service -> Double? in
-            guard let event = copyEvent(service.reference, 15, 0, 0)?.takeRetainedValue() else {
-                return nil
-            }
-            let value = getFloat(event, Int32(15 << 16))
-            guard value.isFinite, (-40.0...150.0).contains(value) else { return nil }
-            return value
-        }
-        return values.max()
-    }
-
-    private func rescan() {
-        guard let client, let setMatching, let copyServices, let copyProperty else { return }
         let matching: [String: Any] = [
             "PrimaryUsagePage": 0xff00,
             "PrimaryUsage": 5
         ]
         setMatching(client, matching as CFDictionary)
         let references = copyServices(client)?.takeRetainedValue() as? [CFTypeRef] ?? []
-        services = references.compactMap { reference in
-            guard copyProperty(reference, "Product" as CFString)?.takeRetainedValue() != nil else {
+        services = references.enumerated().compactMap { index, reference in
+            guard let productValue = copyProperty(reference, "Product" as CFString)?.takeRetainedValue(),
+                  let product = productValue as? String else {
                 return nil
             }
-            return Service(reference: reference)
+            let locationValue = copyProperty(reference, "LocationID" as CFString)?.takeRetainedValue()
+            let locationID = locationValue as? NSNumber
+            let identity = locationID.map {
+                "\(product.lowercased())|\(String($0.uint32Value, radix: 16))"
+            } ?? "\(product.lowercased())|service-\(index)"
+            return Service(reference: reference, product: product, identity: identity)
         }
+    }
+
+    /// Returns averages for unique PMU die sensors and unique battery sensors.
+    /// Duplicate HID services for the same SMC key are averaged first.
+    func temperatureAverages() -> (soc: Double?, battery: Double?) {
+        guard let copyEvent, let getFloat else { return (nil, nil) }
+        let readings = services.compactMap { service -> Reading? in
+            guard let event = copyEvent(service.reference, 15, 0, 0)?.takeRetainedValue() else {
+                return nil
+            }
+            let value = getFloat(event, Int32(15 << 16))
+            guard value.isFinite, (-40.0...150.0).contains(value) else { return nil }
+            return Reading(product: service.product, identity: service.identity, celsius: value)
+        }
+
+        func average(matching predicate: (String) -> Bool) -> Double? {
+            let selected = readings.filter { predicate($0.product.lowercased()) }
+            let uniqueSensors = Dictionary(grouping: selected, by: \.identity).values.compactMap { copies -> Double? in
+                guard !copies.isEmpty else { return nil }
+                return copies.map(\.celsius).reduce(0, +) / Double(copies.count)
+            }
+            guard !uniqueSensors.isEmpty else { return nil }
+            return uniqueSensors.reduce(0, +) / Double(uniqueSensors.count)
+        }
+
+        let soc = average { $0.hasPrefix("pmu") && $0.contains("tdie") }
+        let battery = average { $0.contains("gas gauge battery") || $0.contains("battery") }
+        return (soc, battery)
     }
 }
 
-/// Polls only while the temperature line is enabled on the in-game overlay.
+/// Polls only while temperature readings are enabled on the in-game overlay.
 final class DeviceTemperatureMonitor: ObservableObject {
     static let shared = DeviceTemperatureMonitor()
 
-    @Published private(set) var maximumCelsius: Double?
+    @Published private(set) var socAverageCelsius: Double?
+    @Published private(set) var batteryAverageCelsius: Double?
     private var timer: Timer?
     private let readQueue = DispatchQueue(label: "3ds2apple.device-temperature")
 
@@ -112,14 +133,16 @@ final class DeviceTemperatureMonitor: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
-        maximumCelsius = nil
+        socAverageCelsius = nil
+        batteryAverageCelsius = nil
     }
 
     private func refresh() {
         readQueue.async { [weak self] in
-            let value = DeviceTemperatureReader.shared.maximumCelsius()
+            let values = DeviceTemperatureReader.shared.temperatureAverages()
             DispatchQueue.main.async { [weak self] in
-                self?.maximumCelsius = value
+                self?.socAverageCelsius = values.soc
+                self?.batteryAverageCelsius = values.battery
             }
         }
     }
