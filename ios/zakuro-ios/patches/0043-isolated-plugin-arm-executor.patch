@@ -214,8 +214,8 @@ new file mode 100644
 +        return Err(PluginExecError::InvalidEmbeddedRoutine);
 +    };
 +    let mut installed_words = [ARM_NOP; 32];
-+    installed_words[0] = BX_LR;
 +    installed_words[..terminator].copy_from_slice(&routine[..terminator]);
++    installed_words[terminator] = BX_LR;
 +    let mut routine_bytes = [0u8; 128];
 +    for (index, word) in installed_words.iter().enumerate() {
 +        routine_bytes[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
