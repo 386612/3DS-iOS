@@ -1221,10 +1221,10 @@ final class AppSettings: ObservableObject {
         }
         swapScreens = defaults.bool(forKey: Keys.swapScreens)
 
-        // The performance page no longer offers a frame cap: the console
-        // timeline runs at its native 60 Hz and Fast-forward is the only
-        // speed control, so an old stored 30 fps value is ignored on purpose.
-        frameCap = .sixty
+        // Restore the selected free-run frame cap; default to the native 60 fps.
+        frameCap = defaults.object(forKey: Keys.frameCap).flatMap {
+            FrameRateCap(rawValue: ($0 as? NSNumber)?.intValue ?? 60)
+        } ?? .sixty
 
         // System Metal HUD: OFF by default since 0.1.6-beta3, including a
         // one-time migration that turns it off for every existing install. The
