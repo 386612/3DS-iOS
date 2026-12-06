@@ -1,0 +1,61 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -571,6 +571,57 @@
+                         }
+                     }
+                     log::info!("3GX diag: SPIN DUMP bins:{bins}");
++                    // Follow each populated bin's chain in the direction
++                    // the walk goes (links at +0xC), printing every node's
++                    // header (size at +4, fd at +8, bk at +0xC). The walk
++                    // dies when a link reads 0; this shows which chunk's
++                    // link is broken and what its header holds.
++                    for i in 0..128u32 {
++                        let at = r[7] + 8 + i * 8;
++                        if self.memory.mapping_at(at).is_none()
++                            || self.memory.mapping_at(at + 4).is_none()
++                        {
++                            break;
++                        }
++                        let mut buf = [0u8; 4];
++                        self.memory.read_bytes(at, &mut buf);
++                        let fd = u32::from_le_bytes(buf);
++                        let itself = r[7] + i * 8;
++                        if fd == 0 || fd == itself {
++                            continue;
++                        }
++                        let mut line = format!("3GX diag: SPIN DUMP bin{i} chain:");
++                        let mut node = fd;
++                        for _ in 0..24 {
++                            if node == 0
++                                || self.memory.mapping_at(node).is_none()
++                                || self.memory.mapping_at(node + 0xC).is_none()
++                            {
++                                line += &format!(" -> BAD(0x{node:08X})");
++                                break;
++                            }
++                            let mut hdr = [0u8; 16];
++                            self.memory.read_bytes(node, &mut hdr);
++                            let size = u32::from_le_bytes(hdr[4..8].try_into().unwrap()) & !3;
++                            let nfd = u32::from_le_bytes(hdr[8..12].try_into().unwrap());
++                            let nbk = u32::from_le_bytes(hdr[12..16].try_into().unwrap());
++                            line += &format!(" [0x{node:08X} sz=0x{size:X} fd=0x{nfd:08X} bk=0x{nbk:08X}]");
++                            if nbk == itself {
++                                line += " -> head";
++                                break;
++                            }
++                            if nbk == node {
++                                line += " -> SELF";
++                                break;
++                            }
++                            if nbk == 0 {
++                                line += " -> ZERO";
++                                break;
++                            }
++                            node = nbk;
++                        }
++                        log::info!("{line}");
++                    }
+                 }
+             }
+         }
