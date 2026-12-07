@@ -1,19 +1,9 @@
 diff --git a/crates/zakuro-gpu/src/backend/vulkan.rs b/crates/zakuro-gpu/src/backend/vulkan.rs
-index 0000000..0000000 100644
 --- a/crates/zakuro-gpu/src/backend/vulkan.rs
 +++ b/crates/zakuro-gpu/src/backend/vulkan.rs
-@@ -3,6 +3,7 @@
- use std::ffi::CStr;
- use std::mem::ManuallyDrop;
- use std::sync::Arc;
+@@ -5,0 +6,1 @@
 +use std::time::{Duration, Instant};
- 
- use ash::vk;
- use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-@@ -72,6 +73,55 @@ struct Screen {
-     showing: bool,
- }
- 
+@@ -74,0 +76,57 @@
 +/// Low-overhead timing accumulator for one Vulkan presenter phase.
 +#[derive(Default)]
 +struct PhaseTiming {
@@ -70,85 +60,33 @@ index 0000000..0000000 100644
 +    }
 +}
 +
- pub struct VulkanPresenter {
-@@ -130,6 +180,8 @@ pub struct VulkanPresenter {
-     stereo: Stereo,
-     /// set when the swapchain no longer matches the window
-     stale: bool,
-+    /// 60-frame rolling measurements; runtimeQueue/presenter thread only.
++
+@@ -130,0 +189,3 @@
++    /// 60-frame rolling measurements; presenter thread only.
 +    timing: PresenterTiming,
- }
- 
- impl VulkanPresenter {
-@@ -408,6 +460,7 @@ impl VulkanPresenter {
-             integer: false,
-             stereo: Stereo::default(),
-             stale: false,
++
+@@ -410,0 +472,1 @@
 +            timing: PresenterTiming::default(),
-         };
- 
-         presenter.build_swapchain()?;
-@@ -834,6 +887,7 @@ impl Presenter for VulkanPresenter {
- 
-         let frame = self.frame;
-         let fence = self.in_flight[frame];
+@@ -836,0 +899,1 @@
 +        let fence_start = Instant::now();
-         unsafe {
-             self.device
-                 .wait_for_fences(&[fence], true, u64::MAX)
-                 .map_err(vk_fail("waiting for a fence"))?;
-         }
+@@ -842,0 +906,2 @@
 +        self.timing.fence.record(fence_start.elapsed());
- 
 +        let acquire_start = Instant::now();
-         let acquired = unsafe {
-             self.swapchain_device.acquire_next_image(
-                 self.swapchain,
-@@ -850,6 +904,7 @@ impl Presenter for VulkanPresenter {
-                 return Err(vk_fail("acquiring an image")(error));
-             }
-         };
+@@ -863,0 +929,2 @@
 +        self.timing.acquire.record(acquire_start.elapsed());
- 
-         // only reset the fence once we know we're going to submit
-         unsafe {
-@@ -868,6 +923,7 @@ impl Presenter for VulkanPresenter {
-             self.device
-                 .reset_fences(&[fence])
-                 .map_err(vk_fail("resetting a fence"))?;
-         }
- 
++
+@@ -870,0 +938,1 @@
 +        let record_start = Instant::now();
-         for screen in &mut self.screens {
-             screen.dirty = false;
-         }
-@@ -893,6 +949,7 @@ impl Presenter for VulkanPresenter {
-         self.overlay = Some(painter);
-         recorded?;
+@@ -893,0 +962,1 @@
 +        self.timing.record.record(record_start.elapsed());
- 
-         for screen in &mut self.screens {
-             if screen.dirty {
-@@ -908,16 +965,20 @@ impl Presenter for VulkanPresenter {
-             .command_buffers(&buffers)
-             .signal_semaphores(&signal);
+@@ -909,0 +979,1 @@
 +        let submit_start = Instant::now();
-         unsafe {
-             self.device
-                 .queue_submit(self.queue, &[submit], fence)
-                 .map_err(vk_fail("submitting"))?;
-         }
+@@ -915,0 +986,2 @@
 +        self.timing.submit.record(submit_start.elapsed());
- 
-         let swapchains = [self.swapchain];
-         let indices = [image_index];
-         let present = vk::PresentInfoKHR::default()
-             .wait_semaphores(&signal)
-             .swapchains(&swapchains)
-             .image_indices(&indices);
++
+@@ -921,0 +994,1 @@
 +        let present_start = Instant::now();
-         let result = unsafe { self.swapchain_device.queue_present(self.queue, &present) };
+@@ -923,0 +997,3 @@
 +        self.timing.present.record(present_start.elapsed());
 +        self.timing.finish_frame();
- 
-         self.frame = (self.frame + 1) % FRAMES_IN_FLIGHT;
++
