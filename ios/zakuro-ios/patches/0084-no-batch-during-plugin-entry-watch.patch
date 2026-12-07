@@ -1,0 +1,40 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1153,7 +1153,16 @@
+                 // where the next step's own checks take over, so the
+                 // machine ends up exactly where single steps would have
+                 // left it.
+-                let budget = if self.batch_interpreted && !self.idle.due(self.cpu.cycles) {
++                // Nor while the plugin loader's entry watch is armed: it
++                // keys on the pc a step starts at (the trampoline, then
++                // the game entry again after the plugin's init returns),
++                // and a batch crossing those addresses mid-run would
++                // never be seen starting there, so the post-init AOT
++                // re-check it triggers would never happen.
++                let budget = if self.batch_interpreted
++                    && !self.idle.due(self.cpu.cycles)
++                    && !crate::services::plg_ldr::hook_watch_active(self)
++                {
+                     self.recompiled_budget(deadline)
+                         .map(|(budget, _, _)| budget.min(8192))
+                         .unwrap_or(1)
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -112,6 +112,15 @@
+     system.services.plg_ldr.config
+ }
+ 
++/// Whether the entry trampoline's watch is still armed: it is set when a
++/// plugin is mapped and cleared once note_guest_pc has seen the trampoline
++/// run and the game entry execute again afterwards. While it is armed the
++/// execution core must observe every instruction boundary, since the watch
++/// keys on the pc a step starts at.
++pub fn hook_watch_active(system: &System) -> bool {
++    system.services.plg_ldr.hook_address != 0
++}
++
+ /// Observe the guest PC around the one-shot entry trampoline. Once the plugin
+ /// returns to the original game entry, re-check AOT code for plugin patches.
+ pub fn note_guest_pc(system: &mut System, pc: u32) {
