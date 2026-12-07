@@ -1,0 +1,154 @@
+diff --git a/crates/zakuro-gpu/src/backend/vulkan.rs b/crates/zakuro-gpu/src/backend/vulkan.rs
+index 0000000..0000000 100644
+--- a/crates/zakuro-gpu/src/backend/vulkan.rs
++++ b/crates/zakuro-gpu/src/backend/vulkan.rs
+@@ -3,6 +3,7 @@
+ use std::ffi::CStr;
+ use std::mem::ManuallyDrop;
+ use std::sync::Arc;
++use std::time::{Duration, Instant};
+ 
+ use ash::vk;
+ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+@@ -72,6 +73,55 @@ struct Screen {
+     showing: bool,
+ }
+ 
++/// Low-overhead timing accumulator for one Vulkan presenter phase.
++#[derive(Default)]
++struct PhaseTiming {
++    total: Duration,
++    maximum: Duration,
++}
++
++impl PhaseTiming {
++    fn record(&mut self, elapsed: Duration) {
++        self.total += elapsed;
++        self.maximum = self.maximum.max(elapsed);
++    }
++
++    fn average_ms(&self, frames: u32) -> f64 {
++        if frames == 0 { 0.0 } else { self.total.as_secs_f64() * 1000.0 / frames as f64 }
++    }
++
++    fn maximum_ms(&self) -> f64 {
++        self.maximum.as_secs_f64() * 1000.0
++    }
++}
++
++/// Aggregates presenter timings and emits two category-separated log lines
++/// every 60 successful presents, never one log line per frame.
++#[derive(Default)]
++struct PresenterTiming {
++    frames: u32,
++    fence: PhaseTiming,
++    acquire: PhaseTiming,
++    record: PhaseTiming,
++    submit: PhaseTiming,
++    present: PhaseTiming,
++}
++
++impl PresenterTiming {
++    fn finish_frame(&mut self) {
++        self.frames += 1;
++        if self.frames < 60 {
++            return;
++        }
++        let frames = self.frames;
++        log::info!(
++            "frame_time presenter wait ms avg/max: fence={:.3}/{:.3} acquire={:.3}/{:.3} present={:.3}/{:.3}",
++            self.fence.average_ms(frames), self.fence.maximum_ms(),
++            self.acquire.average_ms(frames), self.acquire.maximum_ms(),
++            self.present.average_ms(frames), self.present.maximum_ms(),
++        );
++        log::info!(
++            "gpu presenter work ms avg/max: record={:.3}/{:.3} submit={:.3}/{:.3}",
++            self.record.average_ms(frames), self.record.maximum_ms(),
++            self.submit.average_ms(frames), self.submit.maximum_ms(),
++        );
++        *self = Self::default();
++    }
++}
++
+ pub struct VulkanPresenter {
+@@ -130,6 +180,8 @@ pub struct VulkanPresenter {
+     stereo: Stereo,
+     /// set when the swapchain no longer matches the window
+     stale: bool,
++    /// 60-frame rolling measurements; runtimeQueue/presenter thread only.
++    timing: PresenterTiming,
+ }
+ 
+ impl VulkanPresenter {
+@@ -408,6 +460,7 @@ impl VulkanPresenter {
+             integer: false,
+             stereo: Stereo::default(),
+             stale: false,
++            timing: PresenterTiming::default(),
+         };
+ 
+         presenter.build_swapchain()?;
+@@ -834,6 +887,7 @@ impl Presenter for VulkanPresenter {
+ 
+         let frame = self.frame;
+         let fence = self.in_flight[frame];
++        let fence_start = Instant::now();
+         unsafe {
+             self.device
+                 .wait_for_fences(&[fence], true, u64::MAX)
+                 .map_err(vk_fail("waiting for a fence"))?;
+         }
++        self.timing.fence.record(fence_start.elapsed());
+ 
++        let acquire_start = Instant::now();
+         let acquired = unsafe {
+             self.swapchain_device.acquire_next_image(
+                 self.swapchain,
+@@ -850,6 +904,7 @@ impl Presenter for VulkanPresenter {
+                 return Err(vk_fail("acquiring an image")(error));
+             }
+         };
++        self.timing.acquire.record(acquire_start.elapsed());
+ 
+         // only reset the fence once we know we're going to submit
+         unsafe {
+@@ -868,6 +923,7 @@ impl Presenter for VulkanPresenter {
+             self.device
+                 .reset_fences(&[fence])
+                 .map_err(vk_fail("resetting a fence"))?;
+         }
+ 
++        let record_start = Instant::now();
+         for screen in &mut self.screens {
+             screen.dirty = false;
+         }
+@@ -893,6 +949,7 @@ impl Presenter for VulkanPresenter {
+         self.overlay = Some(painter);
+         recorded?;
++        self.timing.record.record(record_start.elapsed());
+ 
+         for screen in &mut self.screens {
+             if screen.dirty {
+@@ -908,16 +965,20 @@ impl Presenter for VulkanPresenter {
+             .command_buffers(&buffers)
+             .signal_semaphores(&signal);
++        let submit_start = Instant::now();
+         unsafe {
+             self.device
+                 .queue_submit(self.queue, &[submit], fence)
+                 .map_err(vk_fail("submitting"))?;
+         }
++        self.timing.submit.record(submit_start.elapsed());
+ 
+         let swapchains = [self.swapchain];
+         let indices = [image_index];
+         let present = vk::PresentInfoKHR::default()
+             .wait_semaphores(&signal)
+             .swapchains(&swapchains)
+             .image_indices(&indices);
++        let present_start = Instant::now();
+         let result = unsafe { self.swapchain_device.queue_present(self.queue, &present) };
++        self.timing.present.record(present_start.elapsed());
++        self.timing.finish_frame();
+ 
+         self.frame = (self.frame + 1) % FRAMES_IN_FLIGHT;
