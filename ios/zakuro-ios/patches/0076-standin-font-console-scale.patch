@@ -1,0 +1,57 @@
+diff --git a/crates/zakuro-core/src/services/shared_font.rs b/crates/zakuro-core/src/services/shared_font.rs
+--- a/crates/zakuro-core/src/services/shared_font.rs
++++ b/crates/zakuro-core/src/services/shared_font.rs
+@@ -400,9 +400,35 @@
+         .collect();
+     let mut glyphs = glyphs;
+     insert_home_glyph(&mut glyphs);
++    extend_with_unknown_glyphs(&mut glyphs);
+     Face { glyphs, baseline: CELL_HEIGHT - GLYPH_SCALE as u8, advance: CHARACTER_WIDTH }
+ }
+ 
++/// the console's font holds thousands of glyphs, and software rendering text
++/// with it lays its memory out for that scale: a plugin framework warming its
++/// glyph cache allocates an entry per distinct glyph it draws, hundreds of
++/// them while it starts up. A stand-in of a hundred glyphs sends every other
++/// char to the one unknown glyph, those caches stay nearly empty, and the
++/// heap layout drifts from the console's by tens of kilobytes — far enough
++/// that a framework whose text renderer writes a whole sheet through a
++/// small scratch buffer reaches heap blocks it would never touch on
++/// hardware. Give the chars Japanese text is written in glyphs of their
++/// own, all drawn as the unknown glyph, so the counts — and the layout that
++/// follows from them — stay at the console's scale.
++fn extend_with_unknown_glyphs(glyphs: &mut Vec<Glyph>) {
++    let Some(unknown) = glyphs.iter().find(|glyph| glyph.code == u16::from(b'?')).cloned() else {
++        return;
++    };
++    for (begin, end) in [(0x00A0, 0x00FF), (0x3000, 0x30FF), (0x3300, 0x33FF), (0x4E00, 0x65FF), (0xFF00, 0xFF65)] {
++        for code in begin..=end {
++            let mut glyph = unknown.clone();
++            glyph.code = code;
++            glyphs.push(glyph);
++        }
++    }
++    glyphs.sort_by_key(|glyph| glyph.code);
++}
++
+ /// what the shared font's character set and host font are: the console's
+ /// Japanese set (JIS X 0208, the default) or the Simplified Chinese GB2312 set
+ /// a Chinese patched title draws, picked by ZAKURO_SHARED_FONT_LANG
+@@ -765,7 +791,7 @@
+ 
+         assert_eq!(read32(&font, 0), 2, "the status word should say loaded");
+         assert_eq!(&font[0x80..0x84], b"CFNU");
+-        assert!(read32(&font, FONT_OFFSET + 16) > 4, "FINF, TGLP, CWDH and the CMAPs (ASCII run plus the HOME glyph)");
++        assert!(read32(&font, FONT_OFFSET + 16) > 4, "FINF, TGLP, CWDH and the CMAPs (the runs plus the HOME glyph)");
+         assert_eq!(
+             read32(&font, FONT_OFFSET + 12) as usize,
+             font.len() - FONT_OFFSET as usize,
+@@ -786,7 +812,7 @@
+             );
+         }
+         assert_eq!(glyph_of(&font, u16::from(b'A')), Some(0x41 - 0x20));
+-        assert_eq!(glyph_of(&font, 0x3042), Some(0x3F - 0x20), "a char the font lacks finds the question mark");
++        assert_eq!(glyph_of(&font, 0x3042), Some(257), "a Japanese char has a glyph of its own, at the console font's scale");
+     }
+ 
+     /// the sheets are where the GPU can be pointed at, an addr it takes in 8 byte steps
