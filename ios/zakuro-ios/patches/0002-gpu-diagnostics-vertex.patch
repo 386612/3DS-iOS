@@ -9256,3 +9256,15 @@ index 6323301..0274f53 100644
 +        }
 +    }
  }
+diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
+--- a/crates/zakuro-gpu/src/raster/hardware.rs
++++ b/crates/zakuro-gpu/src/raster/hardware.rs
+@@ -57,7 +57,8 @@ const FLOAT_DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT_S8_UINT;
+ /// where a batch keeps its vertices, uniforms and uploads
+ const RING_SIZE: u64 = 64 << 20;
+ /// batches the GPU may be running while the next one's recorded, so emulation goes on meanwhile
+-const IN_FLIGHT: usize = 3;
++/// One extra slot lets the CPU record another batch before it has to wait for GPU completion.
++const IN_FLIGHT: usize = 4;
+ /// a batch past this much runs b4 the next draw, so a draw always finds room
+ const RING_FLUSH: u64 = RING_SIZE / 2;
