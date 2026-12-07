@@ -42,7 +42,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         INFOPLIST_KEY_CFBundleDisplayName: "3ds2apple"
         INFOPLIST_KEY_MetalHudEnabled: "YES"
-        INFOPLIST_KEY_CFBundleShortVersionString: "0.6.0"
+        INFOPLIST_KEY_CFBundleShortVersionString: "0.6.1"
         INFOPLIST_KEY_CFBundleVersion: "1"
         # Let iTunes/Finder and the Files app see Documents/ (ROM transfer).
         INFOPLIST_KEY_UIFileSharingEnabled: "YES"
