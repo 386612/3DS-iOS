@@ -1,0 +1,30 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -991,12 +991,22 @@
+         }
+         // 3GX diagnostics: a periodic snapshot of every thread's pc, so a
+         // game thread that stops making progress once the plugin is up is
+-        // visible in the device log too, not just plugin threads
++        // visible in the device log too, not just plugin threads. The
++        // trigger is the cpu cycle counter (about five seconds apart,
++        // a handful of times per plugin load): counting step() calls
++        // never reached the threshold on device, where a frame is one
++        // batched call, so the snapshot never fired there.
+         {
+             use std::sync::atomic::{AtomicU64, Ordering};
+-            static STEP_CALLS: AtomicU64 = AtomicU64::new(0);
+-            let n = STEP_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+-            if n % 50_000_000 == 0 {
++            static LAST_SNAP: AtomicU64 = AtomicU64::new(0);
++            static SNAPS: AtomicU64 = AtomicU64::new(0);
++            let cycles = self.cpu.cycles;
++            let due = crate::services::plg_ldr::plugin_already_loaded(self)
++                && SNAPS.load(Ordering::Relaxed) < 8
++                && cycles.saturating_sub(LAST_SNAP.load(Ordering::Relaxed)) >= 1_340_000_000;
++            if due {
++                LAST_SNAP.store(cycles, Ordering::Relaxed);
++                let n = SNAPS.fetch_add(1, Ordering::Relaxed) + 1;
+                 let mut line = format!("3GX diag: threads @{n}:");
+                 for (index, thread) in self.kernel.threads.iter().enumerate() {
+                     let (tpc, tlr) = if self.kernel.current_thread == Some(index as u32) {
