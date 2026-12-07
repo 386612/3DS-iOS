@@ -1374,6 +1374,41 @@ struct SoundSettingsPage: View {
     }
 }
 
+// MARK: - Log category settings
+
+/// Dedicated subpage for independent diagnostic log filters.
+struct LogSettingsPage: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        SettingsPageScaffold(title: "Logging") {
+            Section {
+                ForEach(LogCategory.allCases, id: \.self) { category in
+                    SettingsToggleRow(
+                        title: LocalizedStringKey(category.title),
+                        description: LocalizedStringKey(category.description),
+                        isOn: Binding(
+                            get: { settings.enabledLogCategories.contains(category) },
+                            set: { enabled in
+                                if enabled {
+                                    settings.enabledLogCategories.insert(category)
+                                } else {
+                                    settings.enabledLogCategories.remove(category)
+                                }
+                                settings.persist()
+                                AppLog.shared.setEnabledCategories(settings.enabledLogCategories)
+                            }
+                        )
+                    )
+                    .accessibilityIdentifier("settings-log-category-\(category.rawValue)")
+                }
+            } footer: {
+                Text("Each category is independent. When all are OFF, no logs are captured or written.")
+            }
+        }
+    }
+}
+
 // MARK: - Debug
 
 struct DebugSettingsPage: View {
@@ -1443,29 +1478,15 @@ struct DebugSettingsPage: View {
             }
 
             Section {
-                ForEach(LogCategory.allCases, id: \.self) { category in
-                    SettingsToggleRow(
-                        title: LocalizedStringKey(category.title),
-                        description: LocalizedStringKey(category.description),
-                        isOn: Binding(
-                            get: { settings.enabledLogCategories.contains(category) },
-                            set: { enabled in
-                                if enabled {
-                                    settings.enabledLogCategories.insert(category)
-                                } else {
-                                    settings.enabledLogCategories.remove(category)
-                                }
-                                settings.persist()
-                                AppLog.shared.setEnabledCategories(settings.enabledLogCategories)
-                            }
-                        )
-                    )
-                    .accessibilityIdentifier("settings-log-category-\(category.rawValue)")
+                SettingsNavigationRow(
+                    title: "Logging",
+                    description: "Choose which diagnostic log categories are collected.",
+                    identifier: "settings-logging"
+                ) {
+                    LogSettingsPage(settings: settings)
                 }
             } header: {
                 Text("Logging")
-            } footer: {
-                Text("Each category is independent. When all are OFF, no logs are captured or written.")
             }
 
             // 0.3.4 M1-4: the diagnostics export for user reports (issue #1 asks
