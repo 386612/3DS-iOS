@@ -124,6 +124,22 @@ struct ContentView: View {
                 ControlLayoutEditorView(settings: settings, orientation: launch.orientation)
             }
         }
+        .confirmationDialog(
+            L10n.tr("Choose a 3GX plugin"),
+            isPresented: Binding(
+                get: { model.pluginChoiceRequest != nil },
+                set: { if !$0 { model.cancelPluginChoice() } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let request = model.pluginChoiceRequest {
+                ForEach(Array(request.names.enumerated()), id: \.offset) { index, name in
+                    Button(name) { model.choosePlugin(at: index) }
+                }
+                Button(L10n.tr("Don't load a plugin")) { model.choosePlugin(at: nil) }
+                Button(L10n.tr("Cancel"), role: .cancel) { model.cancelPluginChoice() }
+            }
+        }
         .onAppear {
             // Preview-only display values (`-previewGameView`,
             // `-previewScreenLayout <preset>`, `-previewLandscape`): written to the

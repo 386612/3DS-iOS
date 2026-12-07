@@ -86,6 +86,9 @@ struct GameLaunch {
     /// Where the AOT code came from (diagnostics + status label). Both sources
     /// still end in zk_create() and the AOT-only post-create check.
     let aotStatus: AOTStatus
+    /// Which installed 3GX plugin this load applies, chosen before the
+    /// launch when several are installed.
+    let pluginSelection: PluginBridge.Selection
 }
 
 /// A user-facing message on the home page: an AOT-only launch refusal or a
@@ -102,6 +105,17 @@ struct SessionNotice: Identifiable, Equatable {
     let title: String
     let message: String
     var severity: Severity = .warning
+}
+
+/// A choice between several installed 3GX plugins, presented before a
+/// launch proceeds: one button per file name, plus running with none.
+struct PluginChoiceRequest: Identifiable, Equatable {
+    let id = UUID()
+    let names: [String]
+
+    static func == (lhs: PluginChoiceRequest, rhs: PluginChoiceRequest) -> Bool {
+        lhs.id == rhs.id
+    }
 }
 
 /// Rolling status of the frame loop, shown in the UI status line and diagnostics.
@@ -251,6 +265,14 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
     @Published private(set) var currentGame: GameEntry? = nil
     /// A user-facing refusal/hint shown on the home page (AOT-only launches).
     @Published private(set) var notice: SessionNotice? = nil
+    /// A launch paused on the user choosing between several installed 3GX
+    /// plugins (their file names); the launch resumes with the pick.
+    @Published private(set) var pluginChoiceRequest: PluginChoiceRequest? = nil
+    /// The entry and files a pending plugin choice belongs to.
+    private var pluginChoiceEntry: GameEntry? = nil
+    private var pluginChoiceFiles: [URL] = []
+    /// The plugin selection the next launch through startLaunch applies.
+    private var pendingPluginSelection: PluginBridge.Selection = .automatic
     /// Latest upper screen frame (400x240), nil until the first frame arrives.
     @Published private(set) var topScreenImage: CGImage? = nil
     /// Latest lower screen frame (320x240), nil until the first frame arrives.
@@ -615,7 +637,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 let current = GameLibrary.shared.entry(titleID: latest.titleID) ?? latest
                 switch state {
                 case .valid:
-                    self.startValidated(current)
+                    self.choosePluginThenStart(current)
                 case .invalid(let issues):
                     self.presentInstallationProblem(for: current, issues: issues)
                 case .checking:
@@ -626,8 +648,51 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 }
             }
         case .valid:
-            startValidated(latest)
+            choosePluginThenStart(latest)
         }
+    }
+
+    /// The plugin step of a launch: with several .3gx files installed the
+    /// user picks one (or none) before anything starts; with zero or one
+    /// the launch proceeds as it always has.
+    private func choosePluginThenStart(_ entry: GameEntry) {
+        let dataDirectory = documentsDirectory
+            .appendingPathComponent("data", isDirectory: true)
+            .appendingPathComponent(
+                SaveDataStore.directoryName(forNamespace: entry.saveNamespace),
+                isDirectory: true
+            )
+        let plugins = PluginBridge.candidates(dataDirectory: dataDirectory)
+        guard plugins.count > 1 else {
+            pendingPluginSelection = .automatic
+            startValidated(entry)
+            return
+        }
+        pluginChoiceEntry = entry
+        pluginChoiceFiles = plugins
+        pluginChoiceRequest = PluginChoiceRequest(names: plugins.map(\.lastPathComponent))
+    }
+
+    /// Applies a plugin pick (an index into the request's names, or nil
+    /// for running without a plugin) and resumes the paused launch.
+    func choosePlugin(at index: Int?) {
+        guard let entry = pluginChoiceEntry else { return }
+        if let index, pluginChoiceFiles.indices.contains(index) {
+            pendingPluginSelection = .file(pluginChoiceFiles[index])
+        } else {
+            pendingPluginSelection = .none
+        }
+        pluginChoiceRequest = nil
+        pluginChoiceEntry = nil
+        pluginChoiceFiles = []
+        startValidated(entry)
+    }
+
+    /// Abandons a launch paused on the plugin choice.
+    func cancelPluginChoice() {
+        pluginChoiceRequest = nil
+        pluginChoiceEntry = nil
+        pluginChoiceFiles = []
     }
 
     /// The AOT gate for a game whose pushed game data passed its checks. A game
@@ -787,7 +852,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             systemSettings: systemSettings,
             cameraFrames: cameraFrames,
             amiiboPath: amiiboPath,
-            aotStatus: aotStatus
+            aotStatus: aotStatus,
+            pluginSelection: pendingPluginSelection
         )
         runtimeQueue.async { [weak self] in
             guard let self else { return }
@@ -2529,7 +2595,8 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
             if let pluginName = try PluginBridge.loadIfPresent(
                 system: handle,
                 titleID: launch.entry.titleID,
-                dataDirectory: dataDirectory
+                dataDirectory: dataDirectory,
+                selection: launch.pluginSelection
             ) {
                 AppLog.log("[3ds2apple] 3GX plugin loaded: %@", pluginName)
             }
