@@ -1459,3 +1459,6 @@
 "3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway." = "3ds2apple 无法证明已获得本地网络权限。iOS 可能在本页面首次使用房间功能时询问权限；你也可以直接尝试加入房间。";
 "If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network." = "若加入失败，错误卡会说明问题出在权限还是网络。手动 IP:端口 路径始终可用。如需允许访问，请打开“设置 → 隐私与安全性 → 本地网络”。";
 "The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used." = "手动 IP:端口 加入始终可用；iOS 会在首次使用本地网络功能时询问权限。";
+
+/* 0.6.1 Local Play diagnostic page (diag builds only). */
+"Open or join a room between devices and run the local network echo test." = "在两台设备之间开房或加入房间，并运行本地网络回环测试。";
