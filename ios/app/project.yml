@@ -41,7 +41,7 @@ targets:
         MARKETING_VERSION: "0.5.5"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
-        INFOPLIST_KEY_CFBundleDisplayName: "3DS-iOS 3GX (Build $(CURRENT_PROJECT_VERSION))"
+        INFOPLIST_KEY_CFBundleDisplayName: "3DS-iOS 3GX ($(CURRENT_PROJECT_VERSION))"
         INFOPLIST_KEY_MetalHudEnabled: "YES"
         INFOPLIST_KEY_CFBundleShortVersionString: "$(MARKETING_VERSION)"
         INFOPLIST_KEY_CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -93,7 +93,7 @@ targets:
     info:
       path: build/Info.plist
       properties:
-        CFBundleDisplayName: "3DS-iOS 3GX (Build $(CURRENT_PROJECT_VERSION))"
+        CFBundleDisplayName: "3DS-iOS 3GX ($(CURRENT_PROJECT_VERSION))"
         MetalHudEnabled: true
         # iOS file sharing: the desktop launcher writes Documents/Games/ and
         # the Files app / Finder shows the same folder to the user.
