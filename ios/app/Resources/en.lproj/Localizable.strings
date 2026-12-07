@@ -1362,3 +1362,16 @@
 
 "Log collection" = "Log collection";
 "Collect and save app and runtime logs. OFF stops capture and file writes." = "Collect and save app and runtime logs. OFF stops capture and file writes.";
+
+"FPS / Timing" = "FPS / Timing";
+"Memory" = "Memory";
+"System" = "System";
+"Network" = "Network";
+"CPU processing, AOT and interpreter activity." = "CPU processing, AOT and interpreter activity.";
+"GPU rendering, shaders and graphics backend." = "GPU rendering, shaders and graphics backend.";
+"FPS, frame time, pacing and stutter." = "FPS, frame time, pacing and stutter.";
+"Audio engine and buffer events." = "Audio engine and buffer events.";
+"Memory use and pressure warnings." = "Memory use and pressure warnings.";
+"App lifecycle, settings and errors." = "App lifecycle, settings and errors.";
+"Network requests and connection errors." = "Network requests and connection errors.";
+"Each category is independent. When all are OFF, no logs are captured or written." = "Each category is independent. When all are OFF, no logs are captured or written.";

@@ -1443,21 +1443,29 @@ struct DebugSettingsPage: View {
             }
 
             Section {
-                SettingsToggleRow(
-                    title: "Log collection",
-                    description: "Collect and save app and runtime logs. OFF stops capture and file writes.",
-                    isOn: Binding(
-                        get: { settings.logCapture },
-                        set: { enabled in
-                            settings.logCapture = enabled
-                            settings.persist()
-                            AppLog.shared.setEnabled(enabled)
-                        }
+                ForEach(LogCategory.allCases, id: \.self) { category in
+                    SettingsToggleRow(
+                        title: LocalizedStringKey(category.title),
+                        description: LocalizedStringKey(category.description),
+                        isOn: Binding(
+                            get: { settings.enabledLogCategories.contains(category) },
+                            set: { enabled in
+                                if enabled {
+                                    settings.enabledLogCategories.insert(category)
+                                } else {
+                                    settings.enabledLogCategories.remove(category)
+                                }
+                                settings.persist()
+                                AppLog.shared.setEnabledCategories(settings.enabledLogCategories)
+                            }
+                        )
                     )
-                )
-                .accessibilityIdentifier("settings-log-capture")
+                    .accessibilityIdentifier("settings-log-category-\(category.rawValue)")
+                }
             } header: {
                 Text("Logging")
+            } footer: {
+                Text("Each category is independent. When all are OFF, no logs are captured or written.")
             }
 
             // 0.3.4 M1-4: the diagnostics export for user reports (issue #1 asks

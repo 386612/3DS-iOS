@@ -9,6 +9,64 @@ import Darwin
 import Foundation
 import UIKit
 
+/// Independent capture filters for the in-app diagnostic log.
+enum LogCategory: String, CaseIterable, Hashable {
+    case cpu
+    case gpu
+    case timing
+    case audio
+    case memory
+    case system
+    case network
+
+    var title: String {
+        switch self {
+        case .cpu: return "CPU"
+        case .gpu: return "GPU"
+        case .timing: return "FPS / Timing"
+        case .audio: return "Audio"
+        case .memory: return "Memory"
+        case .system: return "System"
+        case .network: return "Network"
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .cpu: return "CPU processing, AOT and interpreter activity."
+        case .gpu: return "GPU rendering, shaders and graphics backend."
+        case .timing: return "FPS, frame time, pacing and stutter."
+        case .audio: return "Audio engine and buffer events."
+        case .memory: return "Memory use and pressure warnings."
+        case .system: return "App lifecycle, settings and errors."
+        case .network: return "Network requests and connection errors."
+        }
+    }
+
+    /// Runtime output is line-oriented and does not carry a structured category.
+    /// Classify known diagnostic prefixes; unknown messages remain System logs.
+    static func classify(source: String, message: String) -> LogCategory {
+        let value = (source + " " + message).lowercased()
+        func has(_ terms: [String]) -> Bool { terms.contains(where: value.contains) }
+        if has(["zk_perf", "fps", "frame time", "frame_time", "stutter",
+                "pacing", "pacewait", "turboextra", "timing_ms", "frame interval"]) {
+            return .timing
+        }
+        if has(["cpu", "aot", "interpreter", "jit", "run-cpu", "run_cpu", "profiler"]) {
+            return .cpu
+        }
+        if has(["gpu", "metal", "vulkan", "shader", "draw", "pipeline", "moltenvk", "presenter"]) {
+            return .gpu
+        }
+        if has(["audio", "sound", "buffer", "speaker"]) { return .audio }
+        if has(["memory", "ram", "alloc", "oom", "jetsam"]) { return .memory }
+        if has(["network", "http", "https", "tls", "socket", "wifi", "connection", "api request"]) {
+            return .network
+        }
+        return .system
+    }
+}
+
 final class AppLog {
     static let shared = AppLog()
 
@@ -19,7 +77,7 @@ final class AppLog {
 
     private var lines: [String] = []
     private var started = false
-    private var captureEnabled = false
+    private var enabledCategories: Set<LogCategory> = []
     private var fileHandle: FileHandle?
     private var fileBytes: UInt64 = 0
     private var pipe: Pipe?
@@ -39,50 +97,58 @@ final class AppLog {
     private var isCaptureEnabled: Bool {
         stateLock.lock()
         defer { stateLock.unlock() }
-        return captureEnabled
+        return !enabledCategories.isEmpty
     }
 
-    private func setCaptureEnabledState(_ enabled: Bool) {
+    private func isCategoryEnabled(_ category: LogCategory) -> Bool {
         stateLock.lock()
-        captureEnabled = enabled
+        defer { stateLock.unlock() }
+        return enabledCategories.contains(category)
+    }
+
+    private func setEnabledCategoriesState(_ categories: Set<LogCategory>) {
+        stateLock.lock()
+        enabledCategories = categories
         stateLock.unlock()
     }
 
     /// Call once, as early as possible (App.init), before any Rust/UI logging.
-    func start(enabled: Bool) {
+    func start(categories: Set<LogCategory>) {
         queue.sync {
             guard !started else { return }
             started = true
-            guard enabled else { return }
-            setCaptureEnabledState(true)
+            setEnabledCategoriesState(categories)
+            guard !categories.isEmpty else { return }
             setUpFile()
             redirectStandardStreams()
         }
-        if enabled {
+        if categories.contains(.system) {
             append("app", "3ds2apple log started; \(deviceSummary())")
         }
     }
 
-    /// Switches collection immediately. OFF restores the process's original
-    /// stdout/stderr descriptors and stops in-app buffering and file writes.
-    func setEnabled(_ enabled: Bool) {
+    /// Updates the independent category filters. When the last category is
+    /// disabled, stdout/stderr are restored and all capture/file writes stop.
+    func setEnabledCategories(_ categories: Set<LogCategory>) {
         queue.sync {
-            guard started, isCaptureEnabled != enabled else { return }
-            if enabled {
-                if fileHandle == nil {
-                    setUpFile()
-                }
-                setCaptureEnabledState(true)
-                redirectStandardStreams()
-            } else {
-                setCaptureEnabledState(false)
+            guard started else {
+                setEnabledCategoriesState(categories)
+                return
+            }
+            let wasEnabled = isCaptureEnabled
+            setEnabledCategoriesState(categories)
+            let isEnabled = !categories.isEmpty
+            if wasEnabled && !isEnabled {
                 restoreStandardStreams()
                 fileHandle?.closeFile()
                 fileHandle = nil
+            } else if !wasEnabled && isEnabled {
+                if fileHandle == nil { setUpFile() }
+                redirectStandardStreams()
             }
         }
-        if enabled {
-            append("app", "log collection enabled")
+        if categories.contains(.system) {
+            append("app", "log categories enabled: \(categories.map(\.rawValue).sorted().joined(separator: ","))")
         }
     }
 
@@ -95,17 +161,21 @@ final class AppLog {
 
     func append(_ source: String, _ message: String) {
         guard isCaptureEnabled else { return }
-        let text = message.trimmingCharacters(in: .newlines)
-        guard !text.isEmpty else { return }
-        queue.async { [weak self] in
-            guard let self, self.isCaptureEnabled else { return }
-            let stamp = self.timestampFormatter.string(from: Date())
-            let block = "\(stamp) [\(source)] \(text)"
-            self.lines.append(block)
-            if self.lines.count > self.maxLines {
-                self.lines.removeFirst(self.lines.count - self.maxLines)
+        for rawLine in message.components(separatedBy: .newlines) {
+            let text = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let category = LogCategory.classify(source: source, message: text)
+            guard isCategoryEnabled(category) else { continue }
+            queue.async { [weak self] in
+                guard let self, self.isCategoryEnabled(category) else { return }
+                let stamp = self.timestampFormatter.string(from: Date())
+                let block = "\(stamp) [\(source)][\(category.rawValue)] \(text)"
+                self.lines.append(block)
+                if self.lines.count > self.maxLines {
+                    self.lines.removeFirst(self.lines.count - self.maxLines)
+                }
+                self.writeToFile(block)
             }
-            self.writeToFile(block)
         }
     }
 

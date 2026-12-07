@@ -917,8 +917,13 @@ final class AppSettings: ObservableObject {
 
     // MARK: Debug
 
-    /// Collect and save app/runtime logs (Settings -> Debug).
-    @Published var logCapture: Bool
+    /// Categories collected by the in-app diagnostic log. An empty set means
+    /// capture is fully disabled; each category can be changed independently.
+    @Published var enabledLogCategories: Set<LogCategory>
+
+    /// Compatibility value for the diagnostics report: true when any category
+    /// is being captured (the UI no longer exposes a global switch).
+    var logCapture: Bool { !enabledLogCategories.isEmpty }
 
     // MARK: Experimental renderer options (Debug page; next app launch)
 
@@ -1430,8 +1435,16 @@ final class AppSettings: ObservableObject {
         stepsPerHour = SystemProfile.clampedStepsPerHour(defaults.object(forKey: Keys.stepsPerHour) as? Int
             ?? SystemProfile.stepsPerHourDefault)
 
-        // Log collection is off by default to avoid background capture and file I/O.
-        logCapture = Self.bool(defaults, Keys.logCapture, fallback: false)
+        // Migrate the former global switch once. A previously enabled global
+        // logger maps to all categories; the default OFF maps to an empty set.
+        if let stored = defaults.stringArray(forKey: Keys.logCategories) {
+            enabledLogCategories = Set(stored.compactMap(LogCategory.init(rawValue:)))
+        } else {
+            enabledLogCategories = Self.bool(defaults, Keys.logCapture, fallback: false)
+                ? Set(LogCategory.allCases) : []
+        }
+        defaults.set(enabledLogCategories.map(\.rawValue).sorted(), forKey: Keys.logCategories)
+        defaults.removeObject(forKey: Keys.logCapture)
 
         if let data = defaults.data(forKey: Keys.perGameOverrides),
            let decoded = try? JSONDecoder().decode([String: PerGameOverrides].self, from: data) {
@@ -1569,7 +1582,8 @@ final class AppSettings: ObservableObject {
         defaults.set(macAddress, forKey: Keys.macAddress)
         defaults.set(SystemProfile.clampedPlayCoins(playCoins), forKey: Keys.playCoins)
         defaults.set(SystemProfile.clampedStepsPerHour(stepsPerHour), forKey: Keys.stepsPerHour)
-        defaults.set(logCapture, forKey: Keys.logCapture)
+        defaults.set(enabledLogCategories.map(\.rawValue).sorted(), forKey: Keys.logCategories)
+        defaults.removeObject(forKey: Keys.logCapture)
         // Editable layouts (versioned Codable data; see the init).
         defaults.set(landscapeScreenLayout.rawValue, forKey: Keys.landscapeScreenLayout)
         defaults.set(portraitScreenLayout.rawValue, forKey: Keys.portraitScreenLayout)
@@ -2228,7 +2242,8 @@ final class AppSettings: ObservableObject {
         static let macAddress = "UI.macAddress"
         static let playCoins = "UI.playCoins"
         static let stepsPerHour = "UI.stepsPerHour"
-        static let logCapture = "UI.logCapture"
+        static let logCapture = "UI.logCapture" // legacy migration key
+        static let logCategories = "UI.logCategories"
         /// Debug page's experimental renderer options: read once by App.init,
         /// applied on the next app launch.
         static let gpuVertexShaders = "UI.experimental.gpuVertexShaders"

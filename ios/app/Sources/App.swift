@@ -96,8 +96,8 @@ struct ThreeDS2AppleApp: App {
         if let caches = PipelineCacheStats.cacheRootURL {
             setenv("XDG_CACHE_HOME", caches.path, 1)
         }
-        // Start in-app logging only when the user has enabled log collection.
-        AppLog.shared.start(enabled: launchSettings.logCapture)
+        // Start only the diagnostic categories selected in Settings -> Debug.
+        AppLog.shared.start(categories: launchSettings.enabledLogCategories)
         // The runtime's built-in character set is used unless the user imported
         // a shared font block. The diagnostics report carries the block state.
         AppLog.log("[3ds2apple] shared font: %@",

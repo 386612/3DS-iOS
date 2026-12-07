@@ -619,3 +619,16 @@
 
 "Log collection" = "ログ収集";
 "Collect and save app and runtime logs. OFF stops capture and file writes." = "アプリとランタイムのログを収集・保存します。OFFにすると収集とファイルへの書き込みを停止します。";
+
+"FPS / Timing" = "FPS／タイミング";
+"Memory" = "メモリ";
+"System" = "システム";
+"Network" = "ネットワーク";
+"CPU processing, AOT and interpreter activity." = "CPU処理、AOT、インタープリターの動作。";
+"GPU rendering, shaders and graphics backend." = "GPU描画、シェーダー、グラフィックスバックエンド。";
+"FPS, frame time, pacing and stutter." = "FPS、フレーム時間、待機処理、カクつき。";
+"Audio engine and buffer events." = "オーディオエンジンとバッファ関連。";
+"Memory use and pressure warnings." = "メモリ使用量とメモリ警告。";
+"App lifecycle, settings and errors." = "アプリの起動・終了、設定、エラー。";
+"Network requests and connection errors." = "ネットワーク通信と接続エラー。";
+"Each category is independent. When all are OFF, no logs are captured or written." = "カテゴリごとに独立して切り替えられます。すべてOFFにすると、ログの収集と保存を停止します。";

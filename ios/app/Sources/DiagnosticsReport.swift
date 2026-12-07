@@ -435,6 +435,7 @@ enum DiagnosticsExporter {
         camera_outer_left=\(settings.cameraSettings[.outerLeft].source.rawValue)/\(settings.cameraSettings[.outerLeft].flip.rawValue)
         camera_outer_right=\(settings.cameraSettings[.outerRight].source.rawValue)/\(settings.cameraSettings[.outerRight].flip.rawValue)
         log_capture=\(settings.logCapture ? 1 : 0)
+        log_categories=\(settings.enabledLogCategories.map(\.rawValue).sorted().joined(separator: ","))
         presented_native_pixels=\(nativePixelSizeDescription(settings: settings))
         presented_drawable_pixels=\(drawablePixelSizeDescription(model: model, settings: settings))
         presented_drawable_layer_pixels=\(drawableLayerPixelSizeDescription(model: model))
