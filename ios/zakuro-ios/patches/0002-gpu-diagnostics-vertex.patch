@@ -9259,7 +9259,7 @@ index 6323301..0274f53 100644
 diff --git a/crates/zakuro-gpu/src/raster/hardware.rs b/crates/zakuro-gpu/src/raster/hardware.rs
 --- a/crates/zakuro-gpu/src/raster/hardware.rs
 +++ b/crates/zakuro-gpu/src/raster/hardware.rs
-@@ -57,7 +57,8 @@ const FLOAT_DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT_S8_UINT;
+@@ -57,6 +57,7 @@
  /// where a batch keeps its vertices, uniforms and uploads
  const RING_SIZE: u64 = 64 << 20;
  /// batches the GPU may be running while the next one's recorded, so emulation goes on meanwhile
