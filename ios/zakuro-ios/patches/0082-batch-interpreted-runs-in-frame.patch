@@ -1,0 +1,134 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -241,6 +241,11 @@
+     /// instrs the interpreter ran for lack of recompiled code vs ones recompiled code ran, to see how much the lib covers
+     pub interpreted_instructions: u64,
+     pub recompiled_instructions: u64,
++    /// run_frame turns this on: a step may then run a budget of interpreted
++    /// instructions at once instead of one, since a step's bookkeeping costs
++    /// about as much as the instruction itself and code with no recompiled
++    /// form at all (a plugin framework, say) would pay it for every one
++    pub batch_interpreted: bool,
+ }
+ 
+ /// cycles per frame of the screens, they refresh at 268111856 / 4481136 so ~59.83 Hz not 60
+@@ -362,6 +367,7 @@
+             hints: None,
+             interpreted_instructions: 0,
+             recompiled_instructions: 0,
++            batch_interpreted: false,
+         }
+     }
+ 
+@@ -406,13 +412,23 @@
+         // run up to the boundary step() would end the frame at and end it here once,
+         // not again when the next frame's first step sees it passed
+         let deadline = self.next_frame_boundary;
++        // within a frame, interpreted code may run in budgets (see the field);
++        // single steps taken by tools keep the one-instruction meaning
++        self.batch_interpreted = true;
+         while self.cpu.cycles < deadline {
+             match self.step(Some(deadline)) {
+                 StepOutcome::Ran => {}
+-                StepOutcome::Exited => return FrameOutcome::Exited,
+-                StepOutcome::Faulted => return FrameOutcome::Faulted,
++                StepOutcome::Exited => {
++                    self.batch_interpreted = false;
++                    return FrameOutcome::Exited;
++                }
++                StepOutcome::Faulted => {
++                    self.batch_interpreted = false;
++                    return FrameOutcome::Faulted;
++                }
+             }
+         }
++        self.batch_interpreted = false;
+         self.next_frame_boundary = self.cpu.cycles + CYCLES_PER_FRAME;
+         self.end_frame();
+         FrameOutcome::Completed
+@@ -1015,7 +1031,7 @@
+         // full scan, so this must not become a periodic cost.
+         {
+             use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+-            static PLUGIN_STEPS: AtomicU64 = AtomicU64::new(0);
++            static LOAD_CYCLE: AtomicU64 = AtomicU64::new(0);
+             static RECHECKS_DONE: AtomicU64 = AtomicU64::new(0);
+             static WAS_LOADED: AtomicBool = AtomicBool::new(false);
+             const RECHECK_AT: [u64; 6] = [
+@@ -1028,13 +1044,15 @@
+             ];
+             let loaded = crate::services::plg_ldr::plugin_already_loaded(self);
+             if loaded && !WAS_LOADED.swap(true, Ordering::Relaxed) {
+-                PLUGIN_STEPS.store(0, Ordering::Relaxed);
++                LOAD_CYCLE.store(self.cpu.cycles, Ordering::Relaxed);
+                 RECHECKS_DONE.store(0, Ordering::Relaxed);
+             } else if !loaded {
+                 WAS_LOADED.store(false, Ordering::Relaxed);
+             }
+             if loaded {
+-                let n = PLUGIN_STEPS.fetch_add(1, Ordering::Relaxed) + 1;
++                // in cycles, not step calls: a step can now run a whole
++                // budget of interpreted instructions at once
++                let n = self.cpu.cycles.wrapping_sub(LOAD_CYCLE.load(Ordering::Relaxed));
+                 let done = RECHECKS_DONE.load(Ordering::Relaxed) as usize;
+                 if done < RECHECK_AT.len() && n >= RECHECK_AT[done] {
+                     RECHECKS_DONE.store(done as u64 + 1, Ordering::Relaxed);
+@@ -1102,7 +1120,6 @@
+                     self.kernel.reschedule_pending = true;
+                     return StepOutcome::Ran;
+                 }
+-                self.interpreted_instructions += 1;
+                 // past the step's start when the code ran svcs in place
+                 let (pc, thumb) = (self.cpu.regs[15], self.cpu.cpsr.thumb);
+                 if let (Some(hints), Some(library)) = (&mut self.hints, &self.recompiled) {
+@@ -1110,8 +1127,48 @@
+                         hints.interpreted(pc, thumb);
+                     }
+                 }
++                // A step's bookkeeping costs about as much as the
++                // instruction itself, so code with no recompiled form at
++                // all — a plugin framework is interpreted from end to
++                // end — ran at half speed and starved everything else
++                // while its menu was up. When the frame driver allows it
++                // (and no idle-loop watch is running: a watch observes
++                // single steps), run the interpreter for the budget the
++                // recompiled path would get, capped so the per-step
++                // machinery still gets its regular turn. The batch stops
++                // at the first exit and at the edge of an unmapped page,
++                // where the next step's own checks take over, so the
++                // machine ends up exactly where single steps would have
++                // left it.
++                let budget = if self.batch_interpreted && !self.idle.due(self.cpu.cycles) {
++                    self.recompiled_budget(deadline)
++                        .map(|(budget, _, _)| budget.min(8192))
++                        .unwrap_or(1)
++                } else {
++                    1
++                };
+                 self.sync_gpu_for_cpu();
+-                let exit = self.cpu.step(&mut self.memory);
++                let mut exit = None;
++                let mut ran = 0u64;
++                let mut page = pc >> 12;
++                while ran < budget {
++                    if ran > 0 {
++                        let next = self.cpu.regs[15];
++                        if next >> 12 != page {
++                            page = next >> 12;
++                            if !self.memory.is_executable(next) {
++                                break;
++                            }
++                        }
++                        self.note(next);
++                    }
++                    ran += 1;
++                    exit = self.cpu.step(&mut self.memory);
++                    if exit.is_some() {
++                        break;
++                    }
++                }
++                self.interpreted_instructions += ran;
+                 self.memory.clear_gpu_sync();
+                 exit
+             }
