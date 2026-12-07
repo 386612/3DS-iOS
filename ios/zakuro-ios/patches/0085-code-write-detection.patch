@@ -1,0 +1,191 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -246,6 +246,9 @@
+     /// about as much as the instruction itself and code with no recompiled
+     /// form at all (a plugin framework, say) would pay it for every one
+     pub batch_interpreted: bool,
++    /// the cycle of the last AOT re-check a detected code patch caused,
++    /// to keep a burst of them from rescanning more than once a frame
++    pub last_code_check: u64,
+ }
+ 
+ /// cycles per frame of the screens, they refresh at 268111856 / 4481136 so ~59.83 Hz not 60
+@@ -368,6 +371,7 @@
+             interpreted_instructions: 0,
+             recompiled_instructions: 0,
+             batch_interpreted: false,
++            last_code_check: 0,
+         }
+     }
+ 
+@@ -1020,65 +1024,43 @@
+                 log::info!("{line}");
+             }
+         }
+-        // 3GX: a plugin framework installs its own hooks into the game's
+-        // code while it initializes — CTRPF's framebuffer-swap hook is the
+-        // load-bearing one, since the framework learns the screen
+-        // addresses from it and its menu draws nowhere without it. AOT
+-        // functions keep running the pre-hook bytes until the library
+-        // re-checks memory, which at load time happens before the
+-        // framework has written anything. Re-check a few times over the
+-        // first minute after a plugin loads, then stop: a check is a
+-        // full scan, so this must not become a periodic cost.
++        // Code patches are detected, not scheduled: the exe's text
++        // pages are write-guarded in the memory (guard_code_range), so
++        // when a plugin framework installs its hooks into the game's
++        // code — CTRPF's framebuffer-swap hook is the load-bearing one,
++        // since the framework learns the screen addresses from it — or
++        // a cheat rewrites an instruction, the write lands in the slow
++        // path and raises a flag. Once a frame, act on the flag (a
++        // re-check is a full scan, and a burst of writes only needs the
++        // one check after it) and re-guard either way: a guarded page's
++        // guard is spent by its first cpu write, and a state load
++        // rebuilds the tables entirely. This replaces a schedule of
++        // re-checks that had to guess when writes might happen and went
++        // blind once it ran out; the loader's own post-init check
++        // (note_guest_pc) still covers the entry trampoline's moment.
+         {
+-            use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+-            static LOAD_CYCLE: AtomicU64 = AtomicU64::new(0);
+-            static RECHECKS_DONE: AtomicU64 = AtomicU64::new(0);
+-            static WAS_LOADED: AtomicBool = AtomicBool::new(false);
+-            // the checks have to span the framework's whole startup,
+-            // not just the load: it writes its hooks into the game's
+-            // code once the title settles, which took ~30s on device,
+-            // and a hook written after the last check never takes
+-            // effect — the framework then waits forever for a callback
+-            // that cannot come and its menu never arms. The old
+-            // step-count schedule reached ~60s of wall time because
+-            // recompiled runs count as one step each; in cycles the
+-            // same span needs thresholds two orders larger.
+-            const RECHECK_AT: [u64; 10] = [
+-                20_000_000,
+-                100_000_000,
+-                250_000_000,
+-                500_000_000,
+-                1_000_000_000,
+-                2_000_000_000,
+-                4_000_000_000,
+-                8_000_000_000,
+-                16_000_000_000,
+-                32_000_000_000,
+-            ];
+-            let loaded = crate::services::plg_ldr::plugin_already_loaded(self);
+-            if loaded && !WAS_LOADED.swap(true, Ordering::Relaxed) {
+-                LOAD_CYCLE.store(self.cpu.cycles, Ordering::Relaxed);
+-                RECHECKS_DONE.store(0, Ordering::Relaxed);
+-            } else if !loaded {
+-                WAS_LOADED.store(false, Ordering::Relaxed);
+-            }
+-            if loaded {
+-                // in cycles, not step calls: a step can now run a whole
+-                // budget of interpreted instructions at once
+-                let n = self.cpu.cycles.wrapping_sub(LOAD_CYCLE.load(Ordering::Relaxed));
+-                let done = RECHECKS_DONE.load(Ordering::Relaxed) as usize;
+-                if done < RECHECK_AT.len() && n >= RECHECK_AT[done] {
+-                    RECHECKS_DONE.store(done as u64 + 1, Ordering::Relaxed);
+-                    if let Some(library) = self.recompiled.as_mut() {
+-                        let stale = library.check(&mut self.memory);
+-                        if stale != 0 {
+-                            log::info!(
+-                                "3GX: AOT recheck {}/{} invalidated {stale} functions",
+-                                done + 1,
+-                                RECHECK_AT.len()
+-                            );
++            if self.recompiled.is_some() {
++                if !self.memory.code_guarded() {
++                    if let Some(mapping) = self.memory.mapping_at(0x0010_0000).copied() {
++                        self.memory.guard_code_range(mapping.base, mapping.size);
++                    }
++                }
++                if self.cpu.cycles.wrapping_sub(self.last_code_check) >= 16_700_000 {
++                    self.last_code_check = self.cpu.cycles;
++                    if self.memory.take_code_dirty() {
++                        if let Some(library) = self.recompiled.as_mut() {
++                            let stale = library.check(&mut self.memory);
++                            if stale != 0 {
++                                log::info!(
++                                    "3GX: code patch changed {stale} AOT functions; they now run in the interpreter"
++                                );
++                            }
+                         }
+                     }
++                    let (base, end) = self.memory.code_range();
++                    if end > base {
++                        self.memory.guard_code_range(base, end - base);
++                    }
+                 }
+             }
+         }
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -80,6 +80,14 @@
+     cpu_write_table: Vec<*mut u8>,
+     /// the bytes of those, as guards
+     write_guards: BTreeMap<VAddr, VAddr>,
++    /// VA range (first, end) holding the title's own code, write-guarded via
++    /// guard_cpu_writes so a later patch to it — a plugin framework
++    /// installing its hooks, a cheat rewriting an instruction — is noticed
++    /// (see code_dirty) instead of the recompiled code running the old
++    /// bytes forever; (0, 0) until guard_code_range is called
++    code_watch: (VAddr, VAddr),
++    /// a write landed in the code_watch range since the last take_code_dirty
++    code_dirty: bool,
+     /// how the GPU's drawing comes down for such a read or write while the cpu runs
+     gpu_sync: Option<GpuSync>,
+ 
+@@ -234,6 +242,8 @@
+             guards: BTreeMap::new(),
+             cpu_write_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+             write_guards: BTreeMap::new(),
++            code_watch: (0, 0),
++            code_dirty: false,
+             gpu_sync: None,
+             mappings: BTreeMap::new(),
+             faults: BTreeMap::new(),
+@@ -292,6 +302,9 @@
+ 
+     /// smth wrote the page a virtual addr falls in
+     fn wrote_page(&mut self, vaddr: VAddr) {
++        if vaddr >= self.code_watch.0 && vaddr < self.code_watch.1 {
++            self.code_dirty = true;
++        }
+         if self.watched.is_empty() {
+             return;
+         }
+@@ -818,6 +831,32 @@
+         add_guard(&mut self.write_guards, &mut self.cpu_write_table, vaddr, len);
+     }
+ 
++    /// Write-guards the title's code range and remembers it, so writes
++    /// landing in it set the flag take_code_dirty reads. A guarded page's
++    /// guard is spent by the first cpu write through it (the writeback
++    /// path removes it), so callers re-guard after acting on the flag;
++    /// calling this again for the same range is cheap and idempotent.
++    pub fn guard_code_range(&mut self, base: VAddr, size: u32) {
++        self.code_watch = (base, base.saturating_add(size));
++        self.guard_cpu_writes(base, size);
++    }
++
++    /// whether guard_code_range has been called
++    pub fn code_guarded(&self) -> bool {
++        self.code_watch.1 > self.code_watch.0
++    }
++
++    /// whether a write landed in the guarded code range since the last
++    /// call; clears the flag
++    pub fn take_code_dirty(&mut self) -> bool {
++        std::mem::take(&mut self.code_dirty)
++    }
++
++    /// the range guard_code_range was called with, for re-guarding
++    pub fn code_range(&self) -> (VAddr, VAddr) {
++        self.code_watch
++    }
++
+     /// how the cpu's reads of what the GPU drew come down from now on
+     ///
+     /// # Safety
