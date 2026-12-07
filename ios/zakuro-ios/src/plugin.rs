@@ -889,8 +889,15 @@ pub fn prepare_plugin(
     let bytes = converted_v1.as_deref().unwrap_or(bytes);
     let header = parse_header(bytes)?;
     match header.info.compatibility() {
+        // 0 is the author declaring the plugin console-only. The flag is
+        // advisory metadata, not a property of the binary: load the plugin
+        // anyway and let the log record that the declaration was
+        // overridden. A plugin that truly needs console hardware will
+        // misbehave on its own merits, the same as any other bad plugin.
+        0 => log::warn!(
+            "3GX: plugin declares itself console-only (compatibility 0); loading anyway"
+        ),
         1 | 2 => {}
-        0 => return Err(ParseError::ConsoleOnlyPlugin),
         _ => return Err(ParseError::UnsupportedCompatibility),
     }
     if is_homebrew && !header.info.allow_homebrew_load() {
@@ -1261,7 +1268,8 @@ mod tests {
         bytes[8..12].copy_from_slice(&3u32.to_le_bytes());
         bytes[12..14].copy_from_slice(&(HEADER_V3_SIZE as u16).to_le_bytes());
         // Compatibility 2 (console + emulator) at the flags word; a zero
-        // flags word is a console-only plugin and prepare_plugin rejects it.
+        // flags word declares the plugin console-only, which
+        // prepare_plugin loads anyway (the declaration is advisory).
         bytes[INFO_OFFSET + 32..INFO_OFFSET + 36]
             .copy_from_slice(&(2u32 << 4).to_le_bytes());
         bytes
@@ -1467,14 +1475,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_console_only_plugins() {
+    fn console_only_plugins_load_anyway() {
         let mut bytes = minimal_v3();
         let offset = INFO_OFFSET + 32;
         bytes[offset..offset + 4].copy_from_slice(&0u32.to_le_bytes());
-        assert_eq!(
-            prepare_plugin(&bytes, 1, false),
-            Err(ParseError::ConsoleOnlyPlugin)
-        );
+        assert!(prepare_plugin(&bytes, 1, false).is_ok());
     }
 
     #[test]
