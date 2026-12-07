@@ -7,9 +7,16 @@
       "name": "3ds2apple LC",
       "bundleIdentifier": "com.kratos.3ds2apple",
       "developerName": "386612",
-      "localizedDescription": "## 変更点\n- Enable GPU execution timing diagnostics\n- Reset timing windows when playback speed changes\n- Include residual frame timing in diagnostics\n- Measure residual frame processing time\n- Add residual frame timing phase\n",
+      "localizedDescription": "## 変更点\n- Fix log category settings initialization\n- Move logging categories to dedicated settings page\n- Add per-category log controls\n- Enable GPU execution timing diagnostics\n- Reset timing windows when playback speed changes\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/lc-gamepack-loading-0.6.0/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.6.0",
+          "date": "2026-12-07T07:05:09Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-52-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
+          "size": 8071028,
+          "localizedDescription": "## 変更点\n- Fix log category settings initialization\n- Move logging categories to dedicated settings page\n- Add per-category log controls\n- Enable GPU execution timing diagnostics\n- Reset timing windows when playback speed changes\n"
+        },
         {
           "version": "0.6.0",
           "date": "2026-12-06T22:38:13Z",
@@ -37,13 +44,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-44-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
           "size": 8049725,
           "localizedDescription": "## 変更点\n- Log pacing and fast-forward timing\n- Add pacing and fast-forward timing metrics\n- Fix diagnostics log setting reference\n- Add log collection on/off setting\n- Reduce temperature monitoring overhead\n"
-        },
-        {
-          "version": "0.6.0",
-          "date": "2026-12-06T16:33:37Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-42-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
-          "size": 8049257,
-          "localizedDescription": "## 変更点\n- Fix diagnostics log setting reference\n- Add log collection on/off setting\n- Reduce temperature monitoring overhead\n- Wrap performance metrics and round temperatures\n- Restore FPS and speed overlay icons\n"
         }
       ]
     },
