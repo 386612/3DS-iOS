@@ -55,7 +55,7 @@ func runStatusDecodingTests() {
         let kinds: [LocalPlayErrorKind] = [
             .permissionDenied, .unreachable, .timeout, .refusedVersion,
             .refusedPassword, .refusedFull, .refusedNickname, .badAddress,
-            .portInUse, .roomLost, .internal,
+            .portInUse, .roomLost, .internalError,
         ]
         for kind in kinds {
             let json = LocalPlayFixtures.statusJSON(state: "failed",
@@ -116,7 +116,7 @@ func runStatusDecodingTests() {
         let json = LocalPlayFixtures.statusJSON(state: "failed", errorKind: "futureKind")
         let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
         tests.expectEqual(value?.state ?? .off, .failed)
-        tests.expectEqual(value?.failureKind ?? LocalPlayErrorKind.none, .internal)
+        tests.expectEqual(value?.failureKind ?? LocalPlayErrorKind.none, .internalError)
     }
 
     tests.test("the schema's none role decodes while no room exists") {
@@ -307,7 +307,7 @@ func runErrorMessageTests() {
         let roomLost = LocalPlayErrorMessage.presentation(for: .roomLost)
         tests.expect((roomLost?.message ?? "").contains("no longer exists"), "stale-room copy")
         tests.expect((roomLost?.message ?? "").contains("host"), "host-left copy")
-        let internalFailure = LocalPlayErrorMessage.presentation(for: .internal)
+        let internalFailure = LocalPlayErrorMessage.presentation(for: .internalError)
         tests.expect(internalFailure != nil, "internal has generic copy")
         tests.expect(internalFailure?.canRetry == true, "internal retries")
         tests.expect((internalFailure?.suggestion ?? "").contains("logs"), "internal suggests logs")

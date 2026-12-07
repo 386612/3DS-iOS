@@ -127,7 +127,7 @@ enum LocalPlayErrorMessage {
                 canRetry: true,
                 showsSettingsShortcut: false
             )
-        case .internal:
+        case .internalError:
             return LocalPlayErrorPresentation(
                 title: L10n.tr("Local Play ran into an unexpected problem"),
                 message: L10n.tr("The room request failed for an unknown reason."),

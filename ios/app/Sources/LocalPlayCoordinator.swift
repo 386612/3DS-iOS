@@ -385,7 +385,7 @@ final class LocalPlayCoordinator: ObservableObject {
         if lower.contains("invalid") || lower.contains("address") {
             return .badAddress
         }
-        return .internal
+        return .internalError
     }
 
     // MARK: - Local network permission probe (design section 3.4)

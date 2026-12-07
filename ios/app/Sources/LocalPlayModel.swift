@@ -94,7 +94,7 @@ enum LocalPlayErrorKind: String, Codable, Hashable, CaseIterable {
     case roomLost
     /// The runtime could not classify the failure (or a newer build added a
     /// kind this shell does not know yet): show the generic retry copy.
-    case internal
+    case internalError = "internal"
 
     /// Whether the kind is a real failure (not the schema's "none" placeholder).
     var isFailure: Bool { self != .none }
@@ -163,7 +163,7 @@ struct LocalPlayError: Decodable, Hashable {
            let rawKind {
             // Unknown future kinds fall back to the generic "internal" copy
             // instead of silently showing nothing (Lead decision, M1a merge).
-            kind = LocalPlayErrorKind(rawValue: rawKind) ?? .internal
+            kind = LocalPlayErrorKind(rawValue: rawKind) ?? .internalError
         } else {
             kind = nil
         }
