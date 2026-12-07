@@ -6,7 +6,9 @@ enum PerformanceMetrics {
     private static let cpuLock = NSLock()
     private static var previousCPUSeconds: Double?
     private static var previousWallTime: Double?
+    private static var lastCPUQueryWallTime: Double?
     private static var lastCPUPercent: Int?
+    private static let processorCount = max(ProcessInfo.processInfo.activeProcessorCount, 1)
 
     /// Resident memory of this process from Mach's task info.
     static func residentMemoryBytes() -> UInt64? {
@@ -31,6 +33,16 @@ enum PerformanceMetrics {
     /// The first sample establishes a baseline; subsequent samples measure the
     /// change in task thread CPU time over monotonic wall time.
     static func processCPUPercent() -> Int? {
+        let wallTime = ProcessInfo.processInfo.systemUptime
+        cpuLock.lock()
+        if let lastCPUQueryWallTime, wallTime - lastCPUQueryWallTime < 0.1 {
+            let cached = lastCPUPercent
+            cpuLock.unlock()
+            return cached
+        }
+        lastCPUQueryWallTime = wallTime
+        cpuLock.unlock()
+
         var info = task_thread_times_info_data_t()
         var count = mach_msg_type_number_t(
             MemoryLayout<task_thread_times_info_data_t>.size / MemoryLayout<natural_t>.size
@@ -49,7 +61,6 @@ enum PerformanceMetrics {
         let user = Double(info.user_time.seconds) + Double(info.user_time.microseconds) / 1_000_000
         let system = Double(info.system_time.seconds) + Double(info.system_time.microseconds) / 1_000_000
         let cpuSeconds = user + system
-        let wallTime = ProcessInfo.processInfo.systemUptime
 
         cpuLock.lock()
         defer { cpuLock.unlock() }
@@ -63,8 +74,7 @@ enum PerformanceMetrics {
         let cpuDelta = max(0, cpuSeconds - previousCPUSeconds)
         self.previousCPUSeconds = cpuSeconds
         self.previousWallTime = wallTime
-        let processorCount = max(ProcessInfo.processInfo.activeProcessorCount, 1)
-        let percent = (cpuDelta / wallDelta / Double(processorCount)) * 100
+        let percent = (cpuDelta / wallDelta / Double(Self.processorCount)) * 100
         let measuredPercent = min(max(Int(percent.rounded()), 0), 100)
         lastCPUPercent = measuredPercent
         return measuredPercent
