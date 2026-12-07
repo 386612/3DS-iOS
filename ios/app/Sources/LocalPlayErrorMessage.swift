@@ -144,3 +144,80 @@ enum LocalPlayErrorMessage {
         return presentation(for: kind)
     }
 }
+
+// MARK: - Local network permission copy (0.6.1 task-31)
+
+/// The local network privacy state the product page shows. The default is
+/// unknown: on iOS 26 Wi-Fi a ready NWBrowser is NOT evidence of access (T0
+/// evidence: the page claimed "allowed" before the user tapped Allow), so only
+/// positive evidence (self-advertise + self-browse finding the app's own
+/// service, or a real room opening/connecting) may switch to granted.
+enum LocalPlayPermissionState: Equatable {
+    case checking
+    case granted
+    case denied
+    case unknown
+}
+
+/// One ready-to-present local network permission card.
+struct LocalPlayPermissionPresentation: Equatable {
+    /// Short card title (or the inline "checking" row text).
+    let title: String
+    /// One concise explanation of the state.
+    let message: String
+    /// Optional next step (settings path, manual-path reminder).
+    let suggestion: String?
+    /// Whether the page offers the system-settings shortcut.
+    let showsSettingsShortcut: Bool
+    /// Whether the page offers the "Check again" probe.
+    let canRecheck: Bool
+    /// True only for the positively-confirmed state: the page then shows the
+    /// green "allowed" row instead of an attention card.
+    let isConfirmed: Bool
+}
+
+/// Permission state -> localized copy. "unknown" deliberately says the state
+/// could not be proved and points at the always-available manual IP:port path,
+/// instead of claiming access is allowed.
+enum LocalPlayPermissionMessage {
+    static func presentation(for state: LocalPlayPermissionState) -> LocalPlayPermissionPresentation {
+        switch state {
+        case .checking:
+            return LocalPlayPermissionPresentation(
+                title: L10n.tr("Checking local network access…"),
+                message: L10n.tr("iOS may ask for the local network permission the first time this page is used."),
+                suggestion: nil,
+                showsSettingsShortcut: false,
+                canRecheck: false,
+                isConfirmed: false
+            )
+        case .granted:
+            return LocalPlayPermissionPresentation(
+                title: L10n.tr("Local network access is allowed."),
+                message: L10n.tr("A room feature worked on this device, so the permission is confirmed."),
+                suggestion: nil,
+                showsSettingsShortcut: false,
+                canRecheck: false,
+                isConfirmed: true
+            )
+        case .denied:
+            return LocalPlayPermissionPresentation(
+                title: L10n.tr("Local network access is off"),
+                message: L10n.tr("Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back."),
+                suggestion: L10n.tr("Open Settings → Privacy & Security → Local Network and allow 3ds2apple. The manual IP:port path needs the same permission."),
+                showsSettingsShortcut: true,
+                canRecheck: true,
+                isConfirmed: false
+            )
+        case .unknown:
+            return LocalPlayPermissionPresentation(
+                title: L10n.tr("Local network access is not confirmed"),
+                message: L10n.tr("3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway."),
+                suggestion: L10n.tr("If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network."),
+                showsSettingsShortcut: true,
+                canRecheck: true,
+                isConfirmed: false
+            )
+        }
+    }
+}

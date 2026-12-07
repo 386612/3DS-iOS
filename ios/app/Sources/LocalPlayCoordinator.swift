@@ -114,15 +114,6 @@ enum LocalPlayRuntime {
 final class LocalPlayCoordinator: ObservableObject {
     static let shared = LocalPlayCoordinator()
 
-    /// Local network privacy state as inferred from the NWBrowser probe.
-    enum PermissionState: Equatable {
-        /// No probe result yet (or the probe could not classify the failure).
-        case unknown
-        case checking
-        case granted
-        case denied
-    }
-
     /// A client-side failure that never reached a structured runtime status
     /// (synchronous host/join argument or bind failure, permission denial).
     struct ClientError: Equatable {
@@ -147,14 +138,20 @@ final class LocalPlayCoordinator: ObservableObject {
     @Published private(set) var status: LocalPlayStatus?
     /// The raw schema-2 JSON, for the diagnostics page only.
     @Published private(set) var lastRawStatusJSON: String?
-    @Published private(set) var permission: PermissionState = .unknown
+    /// Local network privacy as proved by positive evidence only; the default
+    /// is unknown (a ready browser does not prove access on iOS 26 Wi-Fi).
+    @Published private(set) var permission: LocalPlayPermissionState = .unknown
     @Published private(set) var clientError: ClientError?
     @Published private(set) var localIPv4Addresses: [String] = []
     /// True while the page is visible and polling (foreground-only feature).
     @Published private(set) var isActive = false
 
     private var pollTimer: Timer?
-    private var browser: NWBrowser?
+    /// Self-advertise + self-browse probe: a listener advertises a uniquely
+    /// named _3ds2apple._tcp service and the browser must discover that name.
+    private var permissionListener: NWListener?
+    private var permissionBrowser: NWBrowser?
+    private var permissionProbeServiceName: String?
     private var permissionTimeout: DispatchWorkItem?
     private var hostRequest: HostRequest?
     private var joinRequest: JoinRequest?
@@ -179,6 +176,11 @@ final class LocalPlayCoordinator: ObservableObject {
     func stop() {
         isActive = false
         stopPolling()
+        // A probe interrupted by leaving the page must not stay "checking"
+        // forever (probePermission refuses to re-run for a checking state).
+        if permission == .checking {
+            permission = .unknown
+        }
         cancelPermissionProbe()
     }
 
@@ -335,7 +337,20 @@ final class LocalPlayCoordinator: ObservableObject {
         if let previous, previous.isRoomUp, newStatus.state == .roomLost {
             AppLog.log("[3ds2apple] local play: the room was lost")
         }
+        // A room can only be hosted/joined over the local network, so a real
+        // room session is positive evidence that access is granted.
+        if newStatus.isRoomUp {
+            confirmPermissionFromRoomSuccess()
+        }
         handleDuplicateNicknameIfNeeded(newStatus)
+    }
+
+    /// Positive evidence path 2: an actual room was opened or joined.
+    private func confirmPermissionFromRoomSuccess() {
+        guard permission != .granted else { return }
+        permission = .granted
+        cancelPermissionProbe()
+        AppLog.log("[3ds2apple] local play: permission confirmed by a successful room session")
     }
 
     /// Q5: a duplicate nickname gets a 4-digit hex suffix; retry the join once
@@ -388,59 +403,117 @@ final class LocalPlayCoordinator: ObservableObject {
         return .internalError
     }
 
-    // MARK: - Local network permission probe (design section 3.4)
+    // MARK: - Local network permission (positive evidence only; task-31)
 
-    /// Probes the local network permission with a read-only NWBrowser for the
-    /// app's Bonjour service type. Ready = granted; a DNS-SD policy/no-auth
-    /// failure = denied; no callback within 3 s = unknown (the page then shows
-    /// the explanation and keeps the manual path available).
+    /// How long the self-advertise + self-browse probe may take.
+    private static let permissionProbeTimeout: TimeInterval = 6
+
+    /// Probes the local network permission with a self-advertise + self-browse
+    /// round trip of the app's own Bonjour service type. On iOS 26 Wi-Fi the
+    /// browser's first .ready can fire before the user allows local network
+    /// access (T0 evidence), so a ready browser alone NEVER means granted.
+    /// Only discovering the uniquely named service this call just advertised
+    /// (or a real room opening/connecting) proves access; a DNS-SD policy or
+    /// no-auth failure means denied; anything else stays unknown and the page
+    /// keeps the manual IP:port path available.
     func probePermission(force: Bool = false) {
         guard force || (permission != .granted && permission != .checking) else { return }
         cancelPermissionProbe()
         permission = .checking
-        AppLog.log("[3ds2apple] local play: probing the local network permission")
+        let probeName = "3ds2apple-probe-" + String(UUID().uuidString.prefix(8))
+        permissionProbeServiceName = probeName
+        AppLog.log("[3ds2apple] local play: probing the local network permission (self-advertise + self-browse)")
 
-        let parameters = NWParameters.tcp
-        parameters.includePeerToPeer = false
+        do {
+            let listener = try NWListener(using: .tcp, on: .any)
+            listener.service = NWListener.Service(name: probeName,
+                                                  type: LocalPlayProtocol.bonjourServiceType)
+            listener.newConnectionHandler = { connection in connection.cancel() }
+            listener.stateUpdateHandler = { [weak self] state in
+                Task { @MainActor [weak self] in
+                    self?.handleProbeListenerState(state)
+                }
+            }
+            permissionListener = listener
+            listener.start(queue: .main)
+        } catch {
+            AppLog.log("[3ds2apple] local play: permission probe listener could not start: %@",
+                       String(describing: error))
+            permission = .unknown
+            cancelPermissionProbe()
+            return
+        }
+
         let browser = NWBrowser(for: .bonjour(type: LocalPlayProtocol.bonjourServiceType, domain: "local."),
-                                using: parameters)
-        self.browser = browser
+                                using: .tcp)
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
+            Task { @MainActor [weak self] in
+                self?.handleProbeResults(results)
+            }
+        }
+        browser.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor [weak self] in
+                self?.handleProbeBrowserState(state)
+            }
+        }
+        permissionBrowser = browser
+        browser.start(queue: .main)
 
         let timeout = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.permission == .checking else { return }
+                AppLog.log("[3ds2apple] local play: permission probe inconclusive; keeping unknown")
                 self.permission = .unknown
                 self.cancelPermissionProbe()
-                AppLog.log("[3ds2apple] local play: permission probe timed out")
             }
         }
         permissionTimeout = timeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + LocalPlayProtocol.permissionProbeTimeout,
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.permissionProbeTimeout,
                                       execute: timeout)
-
-        browser.stateUpdateHandler = { [weak self] state in
-            Task { @MainActor [weak self] in
-                self?.handleBrowserState(state)
-            }
-        }
-        browser.start(queue: .main)
     }
 
-    private func handleBrowserState(_ state: NWBrowser.State) {
-        guard browser != nil, permission == .checking else { return }
+    /// Positive evidence: the browser found the service this probe advertised.
+    private func handleProbeResults(_ results: Set<NWBrowser.Result>) {
+        guard permission == .checking, let probeName = permissionProbeServiceName else { return }
+        let found = results.contains { result in
+            if case let .service(name, _, _, _) = result.endpoint {
+                return name == probeName
+            }
+            return false
+        }
+        guard found else { return }
+        AppLog.log("[3ds2apple] local play: permission confirmed (own advertised service discovered)")
+        permission = .granted
+        cancelPermissionProbe()
+    }
+
+    private func handleProbeListenerState(_ state: NWListener.State) {
+        guard permission == .checking else { return }
+        guard case .failed(let error) = state else { return }
+        if Self.isPermissionDeniedError(error) {
+            AppLog.log("[3ds2apple] local play: local network permission denied (advertisement): %@",
+                       String(describing: error))
+            permission = .denied
+            cancelPermissionProbe()
+        } else {
+            // Advertising can fail for reasons unrelated to the permission;
+            // the browser result / timeout still decides the state.
+            AppLog.log("[3ds2apple] local play: probe advertisement failed: %@",
+                       String(describing: error))
+        }
+    }
+
+    private func handleProbeBrowserState(_ state: NWBrowser.State) {
+        guard permission == .checking, permissionBrowser != nil else { return }
         switch state {
         case .ready:
-            permissionTimeout?.cancel()
-            permissionTimeout = nil
-            permission = .granted
-            AppLog.log("[3ds2apple] local play: local network permission granted")
-            cancelPermissionProbe()
+            // NOT evidence of access (see probePermission): wait for our own
+            // advertised service to show up in browseResults or the timeout.
+            break
         case .failed(let error):
-            permissionTimeout?.cancel()
-            permissionTimeout = nil
             let denied = Self.isPermissionDeniedError(error)
             permission = denied ? .denied : .unknown
-            AppLog.log("[3ds2apple] local play: permission probe failed%@: %@",
+            AppLog.log("[3ds2apple] local play: permission probe browser failed%@: %@",
                        denied ? " (denied)" : "",
                        String(describing: error))
             cancelPermissionProbe()
@@ -454,8 +527,11 @@ final class LocalPlayCoordinator: ObservableObject {
     private func cancelPermissionProbe() {
         permissionTimeout?.cancel()
         permissionTimeout = nil
-        browser?.cancel()
-        browser = nil
+        permissionBrowser?.cancel()
+        permissionBrowser = nil
+        permissionListener?.cancel()
+        permissionListener = nil
+        permissionProbeServiceName = nil
     }
 
     private static func isPermissionDeniedError(_ error: NWError) -> Bool {

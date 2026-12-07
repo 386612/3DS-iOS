@@ -13,6 +13,7 @@ struct LocalPlayTestsMain {
         runStateHelperTests()
         runInputParsingTests()
         runErrorMessageTests()
+        runPermissionCopyTests()
         runProtocolConstantTests()
         exit(tests.finish())
     }

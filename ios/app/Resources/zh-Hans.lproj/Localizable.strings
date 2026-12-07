@@ -1451,3 +1451,11 @@
 "Local Play ran into an unexpected problem" = "本地联机遇到意外问题";
 "The room request failed for an unknown reason." = "房间请求因未知原因失败。";
 "Try again. If it keeps failing, export the logs from Settings → Debug before retrying." = "请重试。若持续失败，请先在“设置 → 调试”导出日志再重试。";
+
+/* 0.6.1 task-31：以正向证据为准的本地网络权限文案。 */
+"iOS may ask for the local network permission the first time this page is used." = "iOS 可能在本页面首次使用时询问本地网络权限。";
+"A room feature worked on this device, so the permission is confirmed." = "本设备上的房间功能已成功运行，因此权限已确认。";
+"Local network access is not confirmed" = "本地网络权限尚未确认";
+"3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway." = "3ds2apple 无法证明已获得本地网络权限。iOS 可能在本页面首次使用房间功能时询问权限；你也可以直接尝试加入房间。";
+"If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network." = "若加入失败，错误卡会说明问题出在权限还是网络。手动 IP:端口 路径始终可用。如需允许访问，请打开“设置 → 隐私与安全性 → 本地网络”。";
+"The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used." = "手动 IP:端口 加入始终可用；iOS 会在首次使用本地网络功能时询问权限。";

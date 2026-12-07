@@ -77,8 +77,9 @@ struct LocalPlayView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             // Coming back from Settings is how the user grants the local
-            // network permission; re-probe and re-read the room.
-            coordinator.probePermission(force: true)
+            // network permission; re-probe (a granted state is kept) and
+            // re-read the room.
+            coordinator.probePermission(force: false)
             coordinator.refresh()
         }
         .accessibilityIdentifier("local-play-view")
@@ -120,51 +121,61 @@ struct LocalPlayView: View {
     // MARK: - Permission
 
     private var permissionSection: some View {
-        Section {
-            switch coordinator.permission {
-            case .checking:
+        let presentation = LocalPlayPermissionMessage.presentation(for: coordinator.permission)
+        return Section {
+            if coordinator.permission == .checking {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Checking local network access…")
+                    Text(presentation.title)
                         .foregroundStyle(.secondary)
                 }
                 .accessibilityIdentifier("local-play-permission-checking")
-            case .granted:
-                Label(L10n.tr("Local network access is allowed."), systemImage: "checkmark.circle.fill")
+            } else if presentation.isConfirmed {
+                Label(presentation.title, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .accessibilityIdentifier("local-play-permission-granted")
-            case .denied:
-                permissionCard(denied: true)
-            case .unknown:
-                permissionCard(denied: false)
+            } else {
+                permissionCard(presentation)
             }
         } header: {
             Text("Local network permission")
         } footer: {
-            Text("Discovery and the manual IP:port path both need this permission. iOS asks the first time a local network feature is used.")
+            Text("The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used.")
                 .lineLimit(2)
         }
     }
 
-    private func permissionCard(denied: Bool) -> some View {
+    /// The attention card for the not-confirmed states. "Unknown" never claims
+    /// access is allowed; it points at the always-available manual IP:port path.
+    private func permissionCard(_ presentation: LocalPlayPermissionPresentation) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(denied ? L10n.tr("Local network access is off") : L10n.tr("If no permission prompt appeared"))
+            Text(presentation.title)
                 .font(.body.weight(.semibold))
-            Text(denied
-                 ? L10n.tr("Allow 3ds2apple in Settings → Privacy & Security → Local Network, then come back.")
-                 : L10n.tr("Open Settings → Privacy & Security → Local Network and allow 3ds2apple. A fresh install resets the permission."))
+            Text(presentation.message)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let suggestion = presentation.suggestion {
+                Text(suggestion)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 16) {
-                Button(L10n.tr("Open Settings")) { openSystemSettings() }
-                    .accessibilityIdentifier("local-play-open-settings")
-                Button(L10n.tr("Check again")) { coordinator.probePermission(force: true) }
-                    .accessibilityIdentifier("local-play-permission-recheck")
+                if presentation.showsSettingsShortcut {
+                    Button(L10n.tr("Open Settings")) { openSystemSettings() }
+                        .accessibilityIdentifier("local-play-open-settings")
+                }
+                if presentation.canRecheck {
+                    Button(L10n.tr("Check again")) { coordinator.probePermission(force: true) }
+                        .accessibilityIdentifier("local-play-permission-recheck")
+                }
             }
             .font(.footnote.weight(.semibold))
         }
-        .accessibilityIdentifier(denied ? "local-play-permission-denied" : "local-play-permission-unknown")
+        .accessibilityIdentifier(coordinator.permission == .denied
+                                 ? "local-play-permission-denied"
+                                 : "local-play-permission-unknown")
     }
 
     // MARK: - Room status

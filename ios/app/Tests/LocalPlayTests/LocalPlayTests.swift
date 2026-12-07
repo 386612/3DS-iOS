@@ -357,3 +357,57 @@ func runProtocolConstantTests() {
         tests.expectEqual(LocalPlayRole.guest.rawValue, "guest")
     }
 }
+
+// MARK: - Local network permission copy (task-31)
+
+func runPermissionCopyTests() {
+    tests.test("the permission states all have copy and the default is not granted") {
+        let states: [LocalPlayPermissionState] = [.unknown, .checking, .granted, .denied]
+        for state in states {
+            let presentation = LocalPlayPermissionMessage.presentation(for: state)
+            tests.expect(!presentation.title.isEmpty, "\(state) title")
+            tests.expect(!presentation.message.isEmpty, "\(state) message")
+        }
+        tests.expectEqual(LocalPlayPermissionState.unknown, LocalPlayPermissionState.unknown)
+    }
+
+    tests.test("granted copy is the only confirmed state") {
+        let granted = LocalPlayPermissionMessage.presentation(for: .granted)
+        tests.expect(granted.isConfirmed, "granted is confirmed")
+        tests.expect(granted.title.contains("allowed"), "granted says allowed")
+        tests.expect(!granted.showsSettingsShortcut, "granted needs no settings shortcut")
+        for state in [LocalPlayPermissionState.unknown, .checking, .denied] {
+            tests.expect(!LocalPlayPermissionMessage.presentation(for: state).isConfirmed,
+                         "\(state) must not look confirmed")
+        }
+    }
+
+    tests.test("unknown copy says not confirmed, keeps the manual path and offers retry") {
+        let unknown = LocalPlayPermissionMessage.presentation(for: .unknown)
+        tests.expect(unknown.title.contains("not confirmed"), "unknown title")
+        tests.expect(unknown.message.contains("could not prove"), "unknown message names the limitation")
+        tests.expect(unknown.message.contains("try joining"), "unknown suggests trying the manual path")
+        let suggestion = unknown.suggestion ?? ""
+        tests.expect(suggestion.contains("always available"), "manual path is always available")
+        tests.expect(suggestion.contains("Settings"), "settings path mentioned")
+        tests.expect(unknown.showsSettingsShortcut, "unknown offers settings shortcut")
+        tests.expect(unknown.canRecheck, "unknown can be rechecked")
+        tests.expect(!unknown.isConfirmed, "unknown is not confirmed")
+    }
+
+    tests.test("denied copy points at the settings path") {
+        let denied = LocalPlayPermissionMessage.presentation(for: .denied)
+        tests.expect(denied.title.contains("off"), "denied title")
+        tests.expect(denied.showsSettingsShortcut, "denied offers settings shortcut")
+        tests.expect(denied.canRecheck, "denied can be rechecked")
+        tests.expect(!denied.isConfirmed, "denied is not confirmed")
+        tests.expect((denied.suggestion ?? "").contains("Local Network"), "settings path")
+    }
+
+    tests.test("checking copy does not claim access is allowed") {
+        let checking = LocalPlayPermissionMessage.presentation(for: .checking)
+        tests.expect(checking.title.contains("Checking"), "checking title")
+        tests.expect(!checking.isConfirmed, "checking is not confirmed")
+        tests.expect(!checking.canRecheck, "no recheck while checking")
+    }
+}

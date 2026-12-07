@@ -1449,3 +1449,11 @@
 "Local Play ran into an unexpected problem" = "Local Play ran into an unexpected problem";
 "The room request failed for an unknown reason." = "The room request failed for an unknown reason.";
 "Try again. If it keeps failing, export the logs from Settings → Debug before retrying." = "Try again. If it keeps failing, export the logs from Settings → Debug before retrying.";
+
+/* 0.6.1 task-31: local network permission evidence-based copy. */
+"iOS may ask for the local network permission the first time this page is used." = "iOS may ask for the local network permission the first time this page is used.";
+"A room feature worked on this device, so the permission is confirmed." = "A room feature worked on this device, so the permission is confirmed.";
+"Local network access is not confirmed" = "Local network access is not confirmed";
+"3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway." = "3ds2apple could not prove that local network access is allowed. iOS may ask for the permission the first time a room feature is used; you can try joining a room anyway.";
+"If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network." = "If the join fails, the error card explains whether the permission or the network is the problem. The manual IP:port path is always available. To allow access, open Settings → Privacy & Security → Local Network.";
+"The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used." = "The manual IP:port join is always available; iOS asks for the local network permission the first time a local network feature is used.";
