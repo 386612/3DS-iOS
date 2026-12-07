@@ -369,8 +369,8 @@ do_xcodebuild() {
   # condition that gates the Local Play test page (only this flag turns it on, so
   # a normal product build has no trace of the page).
   local settings=(
-    SYMROOT="$PWD/build"
-    OBJROOT="$PWD/build"
+    SYMROOT="$APP_DIR_ABS/build"
+    OBJROOT="$APP_DIR_ABS/build"
     CODE_SIGNING_ALLOWED=NO
     CODE_SIGNING_REQUIRED=NO
   )
@@ -392,14 +392,15 @@ do_xcodebuild() {
         -sdk iphoneos \
         -configuration "$CONFIGURATION" \
         clean \
-        SYMROOT="$PWD/build" \
-        OBJROOT="$PWD/build" \
+        SYMROOT="$APP_DIR_ABS/build" \
+        OBJROOT="$APP_DIR_ABS/build" \
         CODE_SIGNING_ALLOWED=NO \
         CODE_SIGNING_REQUIRED=NO >/dev/null 2>&1 || true )
   fi
 
-  # SYMROOT/OBJROOT = "$PWD/build" with cwd = app dir, so the .app ends up in
-  # ios/app/build/<Configuration>-iphoneos/ (covered by .gitignore's build/).
+  # SYMROOT/OBJROOT = <app dir>/build, so the .app ends up in
+  # ios/app/build/<Configuration>-iphoneos/ (covered by .gitignore's build/)
+  # regardless of the caller's cwd (task-35 fixed the former function-cwd use).
   ( cd "$APP_DIR_ABS" && xcodebuild \
       -project "$PROJECT_FILE" \
       -target "$TARGET_NAME" \
