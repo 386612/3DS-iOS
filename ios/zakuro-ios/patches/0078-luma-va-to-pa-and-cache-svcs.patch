@@ -1,0 +1,39 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -152,8 +152,9 @@
+         }
+         0x7D => query_process_memory(system),
+         0x80 => custom_backdoor(system),
++        0x90 => convert_va_to_pa(system),
+         // Luma cache maintenance has no separate guest cache in this interpreter.
+-        0x92 | 0x94 => {
++        0x91..=0x94 => {
+             system.cpu.regs[0] = 0;
+         }
+         0xA0 => map_process_memory_ex(system),
+@@ -458,6 +459,24 @@
+     handle == CURRENT_PROCESS || is_process_handle(system, handle)
+ }
+ 
++/// Luma svcConvertVAToPA (0x90): r0 = virtual address, r1 = check-writable
++/// flag; the physical address comes back in r0 (this SVC returns the
++/// translation itself, not a Result). Unmapped addresses, and read-only
++/// ones when the writable check is requested, translate to 0.
++fn convert_va_to_pa(system: &mut System) {
++    let address = system.cpu.regs[0];
++    let check_writable = system.cpu.regs[1] != 0;
++    system.cpu.regs[0] = match system.memory.mapping_at(address) {
++        Some(mapping)
++            if !check_writable
++                || mapping.permission.contains(crate::memory::Permission::WRITE) =>
++        {
++            mapping.paddr + (address - mapping.base)
++        }
++        _ => 0,
++    };
++}
++
+ /// svcMapProcessMemoryEx (0xA0) uses the Luma wrapper ABI.
+ /// New callers pass r0=0xFFFFFFF2, r1=destination VA, r2=source process,
+ /// r3=source VA, r4=size, r5=flags, and r6=destination process. The older
