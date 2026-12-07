@@ -61,7 +61,7 @@ diff --git a/crates/zakuro-gpu/src/backend/vulkan.rs b/crates/zakuro-gpu/src/bac
 +}
 +
 +
-@@ -123,6 +123,8 @@ pub struct VulkanPresenter {
+@@ -123,3 +123,5 @@ pub struct VulkanPresenter {
      window: (u32, u32),
      arrangement: ScreenLayout,
 +    /// 60-frame rolling measurements; presenter thread only.
