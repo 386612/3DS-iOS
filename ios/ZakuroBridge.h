@@ -1167,6 +1167,106 @@ int32_t zk_profiler_start(zk_system_t system);
  */
 const char *zk_profiler_hot_spots(zk_system_t system, uint32_t count);
 
+/* ------------------------------------------------- Local Play (room, 0.6.1) -- */
+
+/*
+ * The "Local Play (experimental)" page's room session: one device opens a
+ * Zakuro room on its local network (a TCP listener on every interface plus a
+ * loopback join) and another device joins it at IP:port. A title loaded while
+ * the app is in a room gets the room's link in System.room, so its UDS HLE
+ * finds and talks to the other member's title. Without a room nothing changes:
+ * a load behaves exactly like 0.6.0 (wireless off / WIRELESS_OFF).
+ *
+ * All calls are safe from the app's main queue; they never take a
+ * zk_system_t. The next zk_create / zk_create_presented picks the current room
+ * up. zk_room_host is synchronous (bind + loopback join are local work);
+ * zk_room_join returns at once and joins on a background thread with a 5 s
+ * deadline, so the page polls zk_room_status_json.
+ *
+ * Status is one JSON document (schema 2), the contract for
+ * ios/app/Sources/LocalPlayModel.swift:
+ *
+ *   {"schema":2,
+ *    "state":"off|hosting|joining|connected|failed|roomLost",
+ *    "role":"none|host|guest",
+ *    "room":{"name":"3ds2apple","port":24873,"protocol":1,"passwordRequired":false},
+ *    "address":"192.168.1.11:24873",
+ *    "members":[{"nickname":"…","game":"…","mac":"02:5A:4B:00:00:01"}],
+ *    "error":{"kind":"none|permissionDenied|unreachable|timeout|refusedVersion|
+ *             refusedPassword|refusedFull|refusedNickname|badAddress|portInUse|
+ *             roomLost|internal","message":"diagnostic text only"},
+ *    "elapsedMs":0,
+ *    "echo":{"sent":0,"received":0,"verified":0,"bytes":0}}
+ *
+ * "error.kind" is what the page localises; "message" is for logs/diagnostics
+ * and must not be shown raw to people. "room.protocol" is the room wire
+ * protocol (currently 1; the room server refuses a different version).
+ * "echo" is diagnostic-only (see the end of this section).
+ *
+ * Limits (validated by the runtime; the page also validates): room name
+ * 1..=32 UTF-8 bytes, nickname 1..=64 bytes, password 0..=128 bytes (empty =
+ * no password; it is room admission only, not encryption). Port 0 lets the
+ * system pick one; the page defaults to 24873.
+ */
+
+/**
+ * Opens a room on \`port\` (0 lets the system pick one) and joins it over
+ * loopback as \`nickname\`. \`room_name\` is the display name other devices see,
+ * \`password\` its optional room password. The listener binds every interface,
+ * so other devices on the same network join at this device's IP and the port
+ * reported by zk_room_status_json.
+ *
+ * Returns 0 on success; -1 with the reason in zk_last_error when the arguments
+ * are invalid, the port cannot be bound (kind portInUse), or another room is
+ * already open/joining.
+ */
+int32_t zk_room_host(uint16_t port, const char *room_name, const char *password,
+                     const char *nickname);
+
+/**
+ * Joins the room at \`address\` ("IP:port") on a background thread with a 5 s
+ * deadline; the title load and the UI are never blocked on the network.
+ *
+ * Returns 0 once the attempt started (poll zk_room_status_json for the result
+ * and error.kind); -1 for a NULL/non-UTF-8 argument, invalid limits, a room
+ * already open/joining, or a background thread that cannot start.
+ */
+int32_t zk_room_join(const char *address, const char *password, const char *nickname);
+
+/**
+ * Leaves the room, or closes the one this device opened (the TCP listener and
+ * every member connection go with it). A title already running sees the room go
+ * away on its next UDS tick; the next load starts with no room, exactly like
+ * 0.6.0. Returns 0.
+ */
+int32_t zk_room_leave(void);
+
+/**
+ * Reports the title name this device is playing to the room, so other members'
+ * lists show it ("Example Game" in tests; the page passes the game's name when
+ * a title loads). Empty clears it. Returns 0, or -1 when no room is open.
+ */
+int32_t zk_room_set_playing(const char *game);
+
+/**
+ * The room session as schema-2 JSON (see above). The pointer is owned by the
+ * library and stays valid until the next status call on the same thread; copy
+ * it (String(cString:) in Swift) before hopping to another queue.
+ */
+const char *zk_room_status_json(void);
+
+/**
+ * Diagnostic-only echo helpers for the hidden Local Play test page
+ * (THREEDS2APPLE_DIAG_LOCAL_PLAY builds), not part of the product API:
+ * zk_room_echo_send() sends \`count\` messages of \`bytes\` bytes each to the
+ * other members and resets the run's counters; zk_room_echo_poll() drains what
+ * arrived into "echo.received"/"echo.verified"/"echo.bytes" in the status.
+ * Both return 0, or -1 when there is no room or the sizes are out of range
+ * (bytes 1..16384, count 1..1000).
+ */
+int32_t zk_room_echo_send(uint32_t count, uint32_t bytes);
+int32_t zk_room_echo_poll(void);
+
 /* ------------------------------------------------ GamePack registration (AOT) -- */
 
 /*

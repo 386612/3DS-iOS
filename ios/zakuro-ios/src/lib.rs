@@ -176,6 +176,7 @@ mod dlc;
 mod gamepack;
 mod perf;
 mod presenter;
+mod room;
 mod savestate;
 mod settings;
 
@@ -1228,6 +1229,11 @@ pub(crate) fn create_system(
                 system
             };
             let mut system = system;
+            // A Local Play room the product page opened or joined (0.6.1) is
+            // handed to the title so its UDS HLE goes through it. Without a
+            // room this stores None, exactly the 0.6.0 behaviour: a title sees
+            // wireless off.
+            room::attach(&mut system);
             // The cameras the title sees: the source is live and per camera, so
             // pictures sent while the title runs (zk_set_camera_frame) show up on
             // its next camera capture without a reload. A camera the app set none

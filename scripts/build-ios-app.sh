@@ -45,6 +45,9 @@ CLEAN=0
 VERBOSE=0
 KEEP_PROJECT=0
 PROJECT_GENERATED=0
+# Diagnostic builds only: compile the hidden Local Play test page into the app
+# (THREEDS2APPLE_DIAG_LOCAL_PLAY). The product shell never sets this.
+DIAG_LOCAL_PLAY=0
 GAME_CATALOG_ARG="${GAME_CATALOG:-}"
 CATALOG_SRC=""
 CATALOG_TMP=""
@@ -73,6 +76,10 @@ Options:
   --keep-project       Keep the generated .xcodeproj after the build.
                        Default: removed afterwards when it is not gitignored,
                        so `git status` stays clean (XcodeGen regenerates it).
+  --diag-local-play    Diagnostic build: compile the hidden Local Play test
+                       page (Settings -> Debug -> Local Play) into the app by
+                       defining THREEDS2APPLE_DIAG_LOCAL_PLAY. Never use this
+                       for a release shell.
   -h, --help           Show this help and exit
 
 Outputs:
@@ -204,6 +211,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --keep-project)
       KEEP_PROJECT=1
+      shift
+      ;;
+    --diag-local-play)
+      DIAG_LOCAL_PLAY=1
       shift
       ;;
     -h|--help)
@@ -354,6 +365,21 @@ do_xcodegen() {
 do_xcodebuild() {
   # bash 3.2 (macOS default) is fine with array literals and +=.
   local actions=("build")
+  # Common unsigned build settings; diagnostic builds add the Swift compilation
+  # condition that gates the Local Play test page (only this flag turns it on, so
+  # a normal product build has no trace of the page).
+  local settings=(
+    SYMROOT="$PWD/build"
+    OBJROOT="$PWD/build"
+    CODE_SIGNING_ALLOWED=NO
+    CODE_SIGNING_REQUIRED=NO
+  )
+  if [[ "$DIAG_LOCAL_PLAY" -eq 1 ]]; then
+    settings+=(
+      "SWIFT_ACTIVE_COMPILATION_CONDITIONS=\$(inherited) THREEDS2APPLE_DIAG_LOCAL_PLAY"
+    )
+    log "diagnostic Local Play test page: compiled in (THREEDS2APPLE_DIAG_LOCAL_PLAY)"
+  fi
   if [[ "$CLEAN" -eq 1 ]]; then
     # `xcodebuild clean` refuses to delete an existing SYMROOT it did not create
     # ("Could not delete ... because it was not created by the build system") and
@@ -380,10 +406,7 @@ do_xcodebuild() {
       -sdk iphoneos \
       -configuration "$CONFIGURATION" \
       "${actions[@]}" \
-      SYMROOT="$PWD/build" \
-      OBJROOT="$PWD/build" \
-      CODE_SIGNING_ALLOWED=NO \
-      CODE_SIGNING_REQUIRED=NO )
+      "${settings[@]}" )
 }
 
 # --- generate + build --------------------------------------------------------
