@@ -465,6 +465,27 @@ if [[ -f "$APP_PATH/Info.plist" ]]; then
     || /usr/libexec/PlistBuddy -c 'Set :MetalHudEnabled true' "$APP_PATH/Info.plist" 2>/dev/null || true
 fi
 
+# --- diagnostic P2P Bonjour service type (task-34 M0 spike) -----------------
+# The Network.framework peer-to-peer spike advertises _3ds2apple-p2p._tcp. The
+# product Info.plist must stay exactly as project.yml defines it; only the
+# diagnostic build gets the extra service type here (the P2P Swift file itself
+# is compiled only with THREEDS2APPLE_DIAG_LOCAL_PLAY). Injected with
+# PlistBuddy after the build, the same way as the Metal HUD key above.
+if [[ -f "$APP_PATH/Info.plist" ]]; then
+  if [[ "$DIAG_LOCAL_PLAY" -eq 1 ]]; then
+    if ! /usr/libexec/PlistBuddy -c 'Print :NSBonjourServices:1' "$APP_PATH/Info.plist" >/dev/null 2>&1; then
+      /usr/libexec/PlistBuddy -c 'Add :NSBonjourServices:1 string _3ds2apple-p2p._tcp' "$APP_PATH/Info.plist" \
+        || die "could not add the diagnostic P2P Bonjour service type to $APP_PATH/Info.plist"
+    fi
+    plutil -lint "$APP_PATH/Info.plist" >/dev/null \
+      || die "the diagnostic Info.plist is not valid after the P2P injection"
+    log "diagnostic P2P Bonjour service type injected: _3ds2apple-p2p._tcp"
+  elif /usr/libexec/PlistBuddy -c 'Print :NSBonjourServices' "$APP_PATH/Info.plist" 2>/dev/null \
+      | grep -q '_3ds2apple-p2p._tcp'; then
+    die "product Info.plist contains the diagnostic P2P Bonjour service type: $APP_PATH/Info.plist"
+  fi
+fi
+
 # --- link sanity check (non-fatal) -------------------------------------------
 # A static library only links the objects the app references: I1 calls
 # zk_screen_width(), so that symbol is the reliable probe for "libzakuro_ios.a

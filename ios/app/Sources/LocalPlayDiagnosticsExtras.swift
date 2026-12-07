@@ -56,6 +56,19 @@ struct LocalPlayDiagnosticsPage: View {
             .accessibilityIdentifier("room-local-address")
 
             Section {
+                NavigationLink {
+                    LocalPlayP2PSpikeView()
+                } label: {
+                    Text("P2P spike (Network.framework peer-to-peer)")
+                }
+                .accessibilityIdentifier("room-p2p-spike-link")
+            } header: {
+                Text("P2P spike (diagnostic)")
+            } footer: {
+                Text("AWDL/peer-to-peer transport + loopback relay spike. Diagnostic builds only; the product shell does not compile it.")
+            }
+
+            Section {
                 TextField("Room name", text: $hostName)
                 TextField("Port", text: $hostPort)
                     .keyboardType(.numberPad)
