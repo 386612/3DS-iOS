@@ -411,3 +411,82 @@ func runPermissionCopyTests() {
         tests.expect(!checking.canRecheck, "no recheck while checking")
     }
 }
+
+// MARK: - LAN interface filtering (task-32)
+
+func runLANAddressFilterTests() {
+    tests.test("T0 regression: the cellular address is not offered as a LAN address") {
+        let interfaces = [
+            LocalPlayLANInterface(name: "en0", address: "192.168.1.4"),
+            LocalPlayLANInterface(name: "pdp_ip0", address: "10.92.5.49"),
+        ]
+        let addresses = LocalPlayLANAddresses.addresses(from: interfaces)
+        tests.expectEqual(addresses, ["192.168.1.4"])
+        tests.expect(!addresses.contains("10.92.5.49"), "cellular address must not be shown")
+    }
+
+    tests.test("personal-hotspot bridge100 is a LAN address (host side of a hotspot)") {
+        let interfaces = [
+            LocalPlayLANInterface(name: "bridge100", address: "172.20.10.1"),
+            LocalPlayLANInterface(name: "en0", address: "192.168.1.4"),
+        ]
+        let addresses = LocalPlayLANAddresses.addresses(from: interfaces)
+        tests.expectEqual(addresses, ["172.20.10.1", "192.168.1.4"])
+        tests.expect(addresses.contains("172.20.10.1"), "bridge100 address must be kept")
+    }
+
+    tests.test("cellular, tunnel, VPN, loopback and peer-to-peer interfaces are filtered out") {
+        let interfaces = [
+            LocalPlayLANInterface(name: "pdp_ip0", address: "10.92.5.49"),
+            LocalPlayLANInterface(name: "utun0", address: "10.0.0.2"),
+            LocalPlayLANInterface(name: "utun3", address: "10.0.0.3"),
+            LocalPlayLANInterface(name: "ipsec0", address: "10.0.0.4"),
+            LocalPlayLANInterface(name: "lo0", address: "127.0.0.1"),
+            LocalPlayLANInterface(name: "awdl0", address: "169.254.1.1"),
+            LocalPlayLANInterface(name: "llw0", address: "169.254.1.2"),
+            LocalPlayLANInterface(name: "gif0", address: "10.0.0.5"),
+            LocalPlayLANInterface(name: "en0", address: "192.168.1.4"),
+        ]
+        let addresses = LocalPlayLANAddresses.addresses(from: interfaces)
+        tests.expectEqual(addresses, ["192.168.1.4"])
+    }
+
+    tests.test("the interface whitelist is en* plus bridge*, nothing else") {
+        for name in ["en0", "en1", "en", "bridge100", "bridge0"] {
+            tests.expect(LocalPlayLANAddresses.isLANInterface(name), "\(name) is a LAN interface")
+        }
+        for name in ["pdp_ip0", "utun0", "ipsec0", "lo0", "awdl0", "llw0",
+                     "gif0", "stf0", "anpi0", "br0", "", "bridge"] {
+            if name == "bridge" {
+                tests.expect(LocalPlayLANAddresses.isLANInterface(name), "bare bridge prefix stays allowed")
+            } else {
+                tests.expect(!LocalPlayLANAddresses.isLANInterface(name), "\(name) is not a LAN interface")
+            }
+        }
+    }
+
+    tests.test("addresses are unique, trimmed and sorted; no LAN interface means empty") {
+        let interfaces = [
+            LocalPlayLANInterface(name: "en1", address: " 10.0.0.2 "),
+            LocalPlayLANInterface(name: "en0", address: "10.0.0.1"),
+            LocalPlayLANInterface(name: "bridge100", address: "10.0.0.2"),
+        ]
+        tests.expectEqual(LocalPlayLANAddresses.addresses(from: interfaces), ["10.0.0.1", "10.0.0.2"])
+        tests.expectEqual(LocalPlayLANAddresses.addresses(from: []), [])
+        tests.expectEqual(
+            LocalPlayLANAddresses.addresses(from: [
+                LocalPlayLANInterface(name: "pdp_ip0", address: "10.92.5.49"),
+            ]),
+            []
+        )
+    }
+
+    tests.test("empty interface addresses are dropped") {
+        let interfaces = [
+            LocalPlayLANInterface(name: "en0", address: ""),
+            LocalPlayLANInterface(name: "en0", address: "   "),
+            LocalPlayLANInterface(name: "bridge100", address: "172.20.10.1"),
+        ]
+        tests.expectEqual(LocalPlayLANAddresses.addresses(from: interfaces), ["172.20.10.1"])
+    }
+}

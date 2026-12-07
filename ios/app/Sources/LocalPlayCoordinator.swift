@@ -545,21 +545,25 @@ final class LocalPlayCoordinator: ObservableObject {
 
     // MARK: - LAN IPv4 addresses (for the manual IP:port path)
 
-    /// Re-reads this device's LAN IPv4 addresses (Wi-Fi, hotspot, Ethernet).
-    /// Loopback and IPv6 are left out: a second device cannot reach them.
+    /// Re-reads this device's LAN IPv4 addresses: only Wi-Fi/Ethernet (en*) and
+    /// personal-hotspot bridge (bridge*) interfaces count. Cellular, tunnel,
+    /// loopback and peer-to-peer interfaces are filtered out because a guest
+    /// cannot reach them as a room address (T0: the page showed the cellular
+    /// 10.92.5.49 next to the real Wi-Fi address).
     func refreshLocalAddresses() {
         localIPv4Addresses = Self.localIPv4Addresses()
     }
 
     private static func localIPv4Addresses() -> [String] {
-        var addresses: [String] = []
-        var interfaces: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&interfaces) == 0, let first = interfaces else { return [] }
+        var interfaces: [LocalPlayLANInterface] = []
+        var rawInterfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&rawInterfaces) == 0, let first = rawInterfaces else { return [] }
         defer { freeifaddrs(first) }
         var pointer: UnsafeMutablePointer<ifaddrs>? = first
         while let interface = pointer {
             let entry = interface.pointee
             if let address = entry.ifa_addr,
+               let name = entry.ifa_name,
                entry.ifa_flags & UInt32(IFF_UP) != 0,
                entry.ifa_flags & UInt32(IFF_LOOPBACK) == 0,
                address.pointee.sa_family == UInt8(AF_INET) {
@@ -572,14 +576,21 @@ final class LocalPlayCoordinator: ObservableObject {
                                          0,
                                          NI_NUMERICHOST)
                 if result == 0 {
-                    let text = String(cString: host)
-                    if !text.isEmpty && !addresses.contains(text) {
-                        addresses.append(text)
-                    }
+                    interfaces.append(LocalPlayLANInterface(name: String(cString: name),
+                                                            address: String(cString: host)))
                 }
             }
             pointer = entry.ifa_next
         }
-        return addresses.sorted()
+        // Pure filter (host-testable in LocalPlayTests): en*/bridge* only.
+        let lanAddresses = LocalPlayLANAddresses.addresses(from: interfaces)
+        let ignored = interfaces.count - lanAddresses.count
+        if ignored > 0 {
+            AppLog.log(
+                "[3ds2apple] local play: ignoring %ld non-LAN IPv4 interface address(es) (cellular/tunnel/loopback)",
+                ignored
+            )
+        }
+        return lanAddresses
     }
 }

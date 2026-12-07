@@ -221,3 +221,44 @@ enum LocalPlayPermissionMessage {
         }
     }
 }
+
+// MARK: - LAN address filtering (0.6.1 task-32)
+
+/// One IPv4 interface/address pair collected from getifaddrs. Pure data so
+/// ios/app/Tests/LocalPlayTests can feed synthetic interface lists into the
+/// filter below (the coordinator itself needs Darwin/Network and is app-only).
+struct LocalPlayLANInterface: Equatable {
+    let name: String
+    let address: String
+}
+
+/// Which IPv4 addresses the Local Play page may show as this device's LAN
+/// address. T0 Wi-Fi evidence: the page showed the cellular address
+/// 10.92.5.49 (pdp_ip0) next to the real Wi-Fi address, which a guest cannot
+/// reach. Only Wi-Fi/Ethernet (`en*`) and personal-hotspot bridge (`bridge*`)
+/// interfaces can carry a usable room address; cellular (pdp_ip*), tunnels/VPN
+/// (utun*/ipsec*), loopback (lo*), peer-to-peer (awdl*/llw*) and any other
+/// interface are filtered out.
+enum LocalPlayLANAddresses {
+    /// Interface-name prefixes that can carry a usable LAN IPv4 address.
+    static let interfacePrefixes = ["en", "bridge"]
+
+    /// Whether the interface name can be a LAN address for Local Play.
+    static func isLANInterface(_ name: String) -> Bool {
+        guard !name.isEmpty else { return false }
+        return interfacePrefixes.contains { name.hasPrefix($0) }
+    }
+
+    /// Unique, sorted addresses from the allowed interfaces.
+    static func addresses(from interfaces: [LocalPlayLANInterface]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for interface in interfaces where isLANInterface(interface.name) {
+            let address = interface.address.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !address.isEmpty, !seen.contains(address) else { continue }
+            seen.insert(address)
+            result.append(address)
+        }
+        return result.sorted()
+    }
+}
