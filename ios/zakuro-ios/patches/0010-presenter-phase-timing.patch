@@ -61,10 +61,13 @@ diff --git a/crates/zakuro-gpu/src/backend/vulkan.rs b/crates/zakuro-gpu/src/bac
 +}
 +
 +
-@@ -136,0 +195,3 @@
+@@ -123,6 +123,8 @@ pub struct VulkanPresenter {
+     window: (u32, u32),
+     arrangement: ScreenLayout,
 +    /// 60-frame rolling measurements; presenter thread only.
 +    timing: PresenterTiming,
-+
+     orientation: ScreenOrientation,
+
 @@ -419,0 +481,1 @@
 +            timing: PresenterTiming::default(),
 @@ -856,0 +919,1 @@
