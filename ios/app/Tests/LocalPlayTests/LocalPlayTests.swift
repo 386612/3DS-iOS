@@ -1,0 +1,359 @@
+//
+//  LocalPlayTests.swift
+//  Local Play model/error-message unit tests (Foundation-only, host runnable).
+//
+//  Covers the frozen schema-2 status contract (design section 5.2), the input
+//  parsing the product page relies on (manual IP:port, port field, room name,
+//  nickname/default suffix) and the error-kind localization mapping. The
+//  coordinator (Network/UIKit/FFI) and the SwiftUI pages are validated by the
+//  0.6.1 shell build on the macOS VM, not by these tests.
+//
+
+import Foundation
+
+// MARK: - Status decoding
+
+func runStatusDecodingTests() {
+    tests.test("a complete schema-2 status document decodes") {
+        let status = LocalPlayStatus.decode(json: LocalPlayFixtures.statusJSON())
+        let value = tests.expectNotNil(status)
+        guard let value else { return }
+        tests.expectEqual(value.schema, 2)
+        tests.expectEqual(value.state, .connected)
+        tests.expectEqual(value.role, .guest)
+        tests.expectEqual(value.room?.name ?? "", "3ds2apple")
+        tests.expectEqual(value.room?.port ?? -1, 24873)
+        tests.expectEqual(value.room?.protocolVersion ?? -1, 1)
+        tests.expectEqual(value.room?.requiresPassword ?? true, false)
+        tests.expectEqual(value.roomPort ?? 0, 24873)
+        tests.expectEqual(value.address, "192.168.1.11:24873")
+        tests.expectEqual(value.memberNicknames, ["host"])
+        tests.expectEqual(value.members.count, 1)
+        tests.expectEqual(value.members.first?.mac ?? "", "02:5A:4B:00:00:01")
+        tests.expect(!value.isFailed, "a connected room is not a failure")
+        tests.expectEqual(value.elapsedMs, 0)
+    }
+
+    tests.test("a hosting document with a password requirement decodes") {
+        let json = LocalPlayFixtures.statusJSON(state: "hosting",
+                                                role: "host",
+                                                roomName: "My Room",
+                                                port: 25000,
+                                                passwordRequired: true,
+                                                members: "[]")
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectEqual(value?.state ?? .off, .hosting)
+        tests.expectEqual(value?.role ?? .host, .host)
+        tests.expectEqual(value?.room?.name ?? "", "My Room")
+        tests.expectEqual(value?.roomPort ?? 0, 25000)
+        tests.expect(value?.room?.requiresPassword == true, "password required")
+        tests.expect(value?.isRoomUp == true, "hosting counts as a room being up")
+        tests.expectEqual(value?.memberNicknames ?? [], [])
+    }
+
+    tests.test("every structured error kind decodes on a failed document") {
+        let kinds: [LocalPlayErrorKind] = [
+            .permissionDenied, .unreachable, .timeout, .refusedVersion,
+            .refusedPassword, .refusedFull, .refusedNickname, .badAddress,
+            .portInUse, .roomLost, .internal,
+        ]
+        for kind in kinds {
+            let json = LocalPlayFixtures.statusJSON(state: "failed",
+                                                    errorKind: kind.rawValue,
+                                                    errorMessage: "raw runtime text")
+            let value = tests.expectNotNil(LocalPlayStatus.decode(json: json), kind.rawValue)
+            tests.expectEqual(value?.failureKind ?? LocalPlayErrorKind.none, kind, "failed kind \(kind.rawValue)")
+            tests.expect(value?.isFailed == true, "failed state is a failure")
+            tests.expect(value?.isRoomUp == false, "failed state is not a room")
+            tests.expectEqual(value?.error?.message ?? "", "raw runtime text")
+        }
+    }
+
+    tests.test("roomLost decodes as its own state and kind") {
+        let json = LocalPlayFixtures.statusJSON(state: "roomLost",
+                                                errorKind: "roomLost",
+                                                errorMessage: "host left")
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectEqual(value?.state ?? .off, .roomLost)
+        tests.expectEqual(value?.failureKind ?? LocalPlayErrorKind.none, .roomLost)
+        tests.expect(value?.isFailed == true, "roomLost is a failure card")
+    }
+
+    tests.test("the neutral off document decodes") {
+        let json = """
+        {"schema":2,"state":"off"}
+        """
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectEqual(value?.state ?? .off, .off)
+        tests.expectNil(value?.role)
+        tests.expectNil(value?.room)
+        tests.expectEqual(value?.address ?? "", "")
+        tests.expectEqual(value?.members ?? [], [])
+        tests.expectNil(value?.error)
+        tests.expectNil(value?.echo)
+        tests.expect(value?.isRoomUp == false, "off is not a room")
+        tests.expect(value?.isFailed == false, "off is not a failure")
+    }
+
+    tests.test("a null room, error and members decode to nil/empty") {
+        let json = """
+        {"schema":2,"state":"off","role":null,"room":null,"address":"","members":null,"error":null,"elapsedMs":0,"echo":null}
+        """
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectNil(value?.room)
+        tests.expectNil(value?.error)
+        tests.expectEqual(value?.members ?? [], [])
+        tests.expectNil(value?.echo)
+    }
+
+    tests.test("an unknown state decodes as off") {
+        let json = LocalPlayFixtures.statusJSON(state: "somethingNew")
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectEqual(value?.state ?? .off, .off)
+    }
+
+    tests.test("an unknown error kind decodes as the internal fallback") {
+        let json = LocalPlayFixtures.statusJSON(state: "failed", errorKind: "futureKind")
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectEqual(value?.state ?? .off, .failed)
+        tests.expectEqual(value?.failureKind ?? LocalPlayErrorKind.none, .internal)
+    }
+
+    tests.test("the schema's none role decodes while no room exists") {
+        let json = """
+        {"schema":2,"state":"off","role":"none","room":{"name":"","port":0,"protocol":1,"passwordRequired":false},"address":"","members":[],"error":{"kind":"none","message":""},"elapsedMs":0,"echo":{"sent":0,"received":0,"verified":0,"bytes":0}}
+        """
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectEqual(value?.role ?? LocalPlayRole.host, LocalPlayRole.none)
+        tests.expectEqual(value?.state ?? .failed, .off)
+        tests.expectNil(value?.roomPort)
+        tests.expectEqual(value?.address ?? "x", "")
+    }
+
+    tests.test("an error.kind of none is not a failure kind") {
+        let json = LocalPlayFixtures.statusJSON(state: "connected", errorKind: "none")
+        let value = tests.expectNotNil(LocalPlayStatus.decode(json: json))
+        tests.expectNil(value?.failureKind)
+        tests.expectNil(value?.error?.failureKind)
+    }
+
+    tests.test("malformed documents are nil, not a crash") {
+        tests.expectNil(LocalPlayStatus.decode(json: "not json"))
+        tests.expectNil(LocalPlayStatus.decode(json: "[]"))
+        tests.expectNil(LocalPlayStatus.decode(pointer: nil))
+        // A JSON object with no known keys is tolerated (lenient decode: off).
+        tests.expectEqual(LocalPlayStatus.decode(json: "{}")?.state ?? .failed, .off)
+    }
+
+    tests.test("the C-string decode path works for the FFI pointer") {
+        let json = LocalPlayFixtures.statusJSON(state: "hosting", role: "host", members: "[]")
+        let value = json.withCString { LocalPlayStatus.decode(pointer: $0) }
+        tests.expectNotNil(value)
+        tests.expectEqual(value?.state ?? .off, .hosting)
+    }
+
+    tests.test("the static off document is neutral") {
+        let value = LocalPlayStatus.off
+        tests.expectEqual(value.state, .off)
+        tests.expectEqual(value.schema, 2)
+        tests.expect(value.memberNicknames.isEmpty, "off has no members")
+        tests.expect(value.failureKind == nil, "off has no failure kind")
+    }
+}
+
+// MARK: - State helpers
+
+func runStateHelperTests() {
+    tests.test("isRoomUp covers hosting and connected; joining is only a session") {
+        for (state, roomUp, session) in [(LocalPlayState.hosting, true, true),
+                                         (.joining, false, true),
+                                         (.connected, true, true),
+                                         (.off, false, false),
+                                         (.failed, false, false),
+                                         (.roomLost, false, false)] {
+            let value = LocalPlayStatus(state: state)
+            tests.expectEqual(value.isRoomUp, roomUp, state.rawValue + " roomUp")
+            tests.expectEqual(value.isSessionActive, session, state.rawValue + " session")
+        }
+    }
+
+    tests.test("roomPort is only a usable UInt16") {
+        tests.expectEqual(LocalPlayStatus(room: LocalPlayRoom(name: "r", port: 24873)).roomPort ?? 0, 24873)
+        tests.expectNil(LocalPlayStatus(room: LocalPlayRoom(name: "r", port: 0)).roomPort)
+        tests.expectNil(LocalPlayStatus(room: LocalPlayRoom(name: "r", port: 70000)).roomPort)
+        tests.expectNil(LocalPlayStatus().roomPort)
+    }
+
+    tests.test("member nicknames hide the MAC for the product page") {
+        let members = [
+            LocalPlayMember(nickname: "host", game: "", mac: "02:00:00:00:00:01"),
+            LocalPlayMember(nickname: "player", game: "game", mac: "02:00:00:00:00:02"),
+        ]
+        let value = LocalPlayStatus(state: .connected, members: members)
+        tests.expectEqual(value.memberNicknames, ["host", "player"])
+    }
+}
+
+// MARK: - Input parsing
+
+func runInputParsingTests() {
+    tests.test("manual join addresses accept IPv4 with an optional port") {
+        let bare = tests.expectNotNil(LocalPlayAddress.parse("192.168.1.11"))
+        tests.expectEqual(bare?.host ?? "", "192.168.1.11")
+        tests.expectEqual(bare?.port ?? 0, 24873)
+        tests.expectEqual(bare?.text ?? "", "192.168.1.11:24873")
+
+        let explicit = tests.expectNotNil(LocalPlayAddress.parse(" 192.168.1.11:25000 "))
+        tests.expectEqual(explicit?.host ?? "", "192.168.1.11")
+        tests.expectEqual(explicit?.port ?? 0, 25000)
+        tests.expectEqual(explicit?.text ?? "", "192.168.1.11:25000")
+
+        let spacedPort = tests.expectNotNil(LocalPlayAddress.parse("192.168.1.11: 26000"))
+        tests.expectEqual(spacedPort?.port ?? 0, 26000)
+
+        let loopback = tests.expectNotNil(LocalPlayAddress.parse("127.0.0.1:24873"))
+        tests.expectEqual(loopback?.host ?? "", "127.0.0.1")
+        tests.expect(LocalPlayAddress.isValidIPv4("0.0.0.0"), "0.0.0.0 is a valid IPv4 shape")
+    }
+
+    tests.test("manual join addresses reject malformed values") {
+        for raw in ["", "   ", "192.168.1", "192.168.1.256", "1.2.3.4.5",
+                    "abc", "192.168.1.11:", "192.168.1.11:0",
+                    "192.168.1.11:70000", "192.168.1.11:abc",
+                    "192.168.1.11:1:2", "::1", "fe80::1"] {
+            tests.expectNil(LocalPlayAddress.parse(raw), "should reject \(raw)")
+        }
+        tests.expect(!LocalPlayAddress.isValidIPv4(""), "empty IPv4 is invalid")
+        tests.expect(!LocalPlayAddress.isValidIPv4("1.2.3.-1"), "negative octet is invalid")
+    }
+
+    tests.test("the port field is empty for automatic or 1...65535") {
+        tests.expectEqual(LocalPlayPort.parse("") ?? 65535, 0)
+        tests.expectEqual(LocalPlayPort.parse("   ") ?? 65535, 0)
+        tests.expectEqual(LocalPlayPort.parse("0") ?? 65535, 0)
+        tests.expectEqual(LocalPlayPort.parse("24873") ?? 0, 24873)
+        tests.expectEqual(LocalPlayPort.parse(" 65535 ") ?? 0, 65535)
+        tests.expectNil(LocalPlayPort.parse("65536"))
+        tests.expectNil(LocalPlayPort.parse("-1"))
+        tests.expectNil(LocalPlayPort.parse("12a"))
+        tests.expectEqual(LocalPlayPort.fieldText(24873), "24873")
+        tests.expectEqual(LocalPlayPort.fieldText(0), "")
+    }
+
+    tests.test("room names default, trim and stay within 32 UTF-8 bytes") {
+        tests.expectEqual(LocalPlayRoomName.normalized(""), "3ds2apple")
+        tests.expectEqual(LocalPlayRoomName.normalized("   "), "3ds2apple")
+        tests.expectEqual(LocalPlayRoomName.normalized("  My Room  "), "My Room")
+        let long = String(repeating: "a", count: 40)
+        let truncated = LocalPlayRoomName.normalized(long)
+        tests.expectEqual(truncated, String(repeating: "a", count: 32))
+        tests.expect(truncated.utf8.count <= 32, "byte limit")
+        let multibyte = String(repeating: "\u{e9}", count: 20)
+        let multibyteTruncated = LocalPlayRoomName.normalized(multibyte)
+        tests.expect(multibyteTruncated.utf8.count <= 32,
+                     "multibyte truncation stays within bytes")
+        tests.expectEqual(multibyteTruncated, String(repeating: "\u{e9}", count: 16))
+        tests.expectEqual(LocalPlayRoomName.truncatedToUTF8Bytes("abc", maximum: 0), "")
+    }
+
+    tests.test("nicknames default to the console user name, else player") {
+        tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: nil), "player")
+        tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: "  "), "player")
+        tests.expectEqual(LocalPlayNickname.defaultNickname(consoleUsername: "Zakuro"), "Zakuro")
+        tests.expectEqual(LocalPlayNickname.normalized("  Marie  "), "Marie")
+        tests.expectNil(LocalPlayNickname.normalized("   "))
+        tests.expectNil(LocalPlayNickname.normalized(""))
+    }
+
+    tests.test("the duplicate nickname suffix is a 4-digit hex") {
+        tests.expectEqual(LocalPlayNickname.suffixed("player", suffix: "A1B2"), "player-A1B2")
+        let generated = LocalPlayNickname.suffixed("host")
+        tests.expect(generated.hasPrefix("host-"), "prefix kept")
+        let suffix = String(generated.dropFirst("host-".count))
+        tests.expectEqual(suffix.count, 4, "four hex digits")
+        tests.expect(suffix.allSatisfy { $0.isHexDigit }, "hex characters only")
+        tests.expectEqual(suffix, suffix.uppercased(), "upper-case hex")
+    }
+}
+
+// MARK: - Error copy
+
+func runErrorMessageTests() {
+    tests.test("every failure kind has localized copy") {
+        for kind in LocalPlayErrorKind.allCases where kind != .none {
+            let presentation = tests.expectNotNil(LocalPlayErrorMessage.presentation(for: kind),
+                                                  kind.rawValue)
+            guard let presentation else { continue }
+            tests.expect(!presentation.title.isEmpty, "\(kind.rawValue) title")
+            tests.expect(!presentation.message.isEmpty, "\(kind.rawValue) message")
+            tests.expect(presentation.canRetry, "\(kind.rawValue) stays retryable")
+        }
+        tests.expectNil(LocalPlayErrorMessage.presentation(for: .none), "none has no card")
+        tests.expectNil(LocalPlayErrorMessage.presentation(for: LocalPlayError(kind: .none)),
+                        "none error has no card")
+    }
+
+    tests.test("the permission and version failures carry actionable advice") {
+        let permission = LocalPlayErrorMessage.presentation(for: .permissionDenied)
+        tests.expect(permission?.showsSettingsShortcut == true, "settings shortcut")
+        tests.expect((permission?.suggestion ?? "").contains("Local Network"), "settings path")
+        let unreachable = LocalPlayErrorMessage.presentation(for: .unreachable)
+        tests.expect(unreachable?.showsSettingsShortcut == true, "permission shortcut too")
+        tests.expect((unreachable?.suggestion ?? "").contains("Local Network"), "permission advice")
+        tests.expect((unreachable?.suggestion ?? "").contains("hotspot"), "hotspot advice")
+        tests.expect((unreachable?.message ?? "").contains("isolate"), "AP isolation advice")
+        let version = LocalPlayErrorMessage.presentation(for: .refusedVersion)
+        tests.expect((version?.suggestion ?? "").contains("version"), "version advice")
+        let roomLost = LocalPlayErrorMessage.presentation(for: .roomLost)
+        tests.expect((roomLost?.message ?? "").contains("no longer exists"), "stale-room copy")
+        tests.expect((roomLost?.message ?? "").contains("host"), "host-left copy")
+        let internalFailure = LocalPlayErrorMessage.presentation(for: .internal)
+        tests.expect(internalFailure != nil, "internal has generic copy")
+        tests.expect(internalFailure?.canRetry == true, "internal retries")
+        tests.expect((internalFailure?.suggestion ?? "").contains("logs"), "internal suggests logs")
+    }
+
+    tests.test("raw runtime text is never shown to the user") {
+        let error = LocalPlayError(kind: .unreachable, message: "could not reach 192.168.1.11:24873")
+        let presentation = LocalPlayErrorMessage.presentation(for: error)
+        tests.expect(presentation != nil, "a card exists")
+        tests.expect((presentation?.message ?? "").contains("could not reach") == false,
+                     "the raw Rust text must not leak into the card")
+    }
+
+    tests.test("the generic fallback card exists") {
+        let fallback = LocalPlayErrorMessage.genericFailure
+        tests.expect(!fallback.title.isEmpty, "generic title")
+        tests.expect(!fallback.message.isEmpty, "generic message")
+        tests.expect(fallback.canRetry, "generic card retries")
+    }
+}
+
+// MARK: - Protocol constants
+
+func runProtocolConstantTests() {
+    tests.test("the frozen protocol constants match the design contract") {
+        tests.expectEqual(LocalPlayProtocol.version, 1)
+        tests.expectEqual(LocalPlayProtocol.defaultPort, 24873)
+        tests.expectEqual(LocalPlayProtocol.defaultRoomName, "3ds2apple")
+        tests.expectEqual(LocalPlayProtocol.maximumRoomNameBytes, 32)
+        tests.expectEqual(LocalPlayProtocol.fallbackNickname, "player")
+        tests.expectEqual(LocalPlayProtocol.joinTimeout, 5)
+        tests.expectEqual(LocalPlayProtocol.pollInterval, 0.5)
+        tests.expectEqual(LocalPlayProtocol.bonjourServiceType, "_3ds2apple._tcp")
+    }
+
+    tests.test("the error kind raw values are the schema-2 spellings") {
+        let expected = ["none", "permissionDenied", "unreachable", "timeout",
+                        "refusedVersion", "refusedPassword", "refusedFull",
+                        "refusedNickname", "badAddress", "portInUse", "roomLost",
+                        "internal"]
+        tests.expectEqual(LocalPlayErrorKind.allCases.map(\.rawValue), expected)
+    }
+
+    tests.test("the role raw values match the schema (none/host/guest)") {
+        tests.expectEqual(LocalPlayRole.none.rawValue, "none")
+        tests.expectEqual(LocalPlayRole.host.rawValue, "host")
+        tests.expectEqual(LocalPlayRole.guest.rawValue, "guest")
+    }
+}

@@ -1,0 +1,146 @@
+//
+//  LocalPlayErrorMessage.swift
+//  3ds2apple
+//
+//  Localized copy for the structured Local Play error kinds (status JSON schema
+//  2). The page never shows the Rust error text: zk_room_status_json() carries a
+//  machine-readable kind and a free-text message for the log/diagnostics, and
+//  this file maps the kind to a title, an explanation and an actionable
+//  suggestion (permission path, AP isolation/hotspot advice, version mismatch,
+//  password, port, room lost).
+//
+//  Foundation only so ios/app/Tests/LocalPlayTests can assert every kind has
+//  copy; no UIKit/SwiftUI here.
+//
+
+import Foundation
+
+/// One ready-to-present error card.
+struct LocalPlayErrorPresentation: Equatable {
+    /// Short card title, e.g. "Cannot reach the other device".
+    let title: String
+    /// One concise explanation of what happened.
+    let message: String
+    /// Optional next step the user can act on (settings path, hotspot advice).
+    let suggestion: String?
+    /// Whether the page should offer its Retry button for this kind.
+    let canRetry: Bool
+    /// Whether the suggestion points at the system local-network permission
+    /// (the page then also offers the app-settings shortcut).
+    let showsSettingsShortcut: Bool
+}
+
+/// Kind -> localized copy. The "none" placeholder has no presentation.
+enum LocalPlayErrorMessage {
+    /// Copy used when a request failed without a structured kind (defensive;
+    /// the runtime should always send one).
+    static let genericFailure = LocalPlayErrorPresentation(
+        title: L10n.tr("Local Play could not start"),
+        message: L10n.tr("The room request failed."),
+        suggestion: L10n.tr("Try again. If it keeps failing, check the local network permission and that both devices are on the same Wi-Fi or hotspot."),
+        canRetry: true,
+        showsSettingsShortcut: true
+    )
+
+    /// The presentation for a failure kind, nil for .none.
+    static func presentation(for kind: LocalPlayErrorKind) -> LocalPlayErrorPresentation? {
+        switch kind {
+        case .none:
+            return nil
+        case .permissionDenied:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Local network access is off"),
+                message: L10n.tr("3ds2apple cannot find or join a room without local network access."),
+                suggestion: L10n.tr("Open Settings → Privacy & Security → Local Network and allow 3ds2apple. The manual IP:port path needs the same permission."),
+                canRetry: true,
+                showsSettingsShortcut: true
+            )
+        case .unreachable:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Cannot reach the other device"),
+                message: L10n.tr("There is no route to the other device. The local network permission may be off, the devices may be on different networks, or the router may isolate them."),
+                suggestion: L10n.tr("Check Settings → Privacy & Security → Local Network and allow 3ds2apple. Use the same Wi-Fi or hotspot; if the router isolates clients, let one device open a personal hotspot and join it from the other."),
+                canRetry: true,
+                showsSettingsShortcut: true
+            )
+        case .timeout:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("The room did not answer"),
+                message: L10n.tr("The other device did not respond within 5 seconds."),
+                suggestion: L10n.tr("Check that the host's room is still open, then try again."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .refusedVersion:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Different app versions"),
+                message: L10n.tr("The room was opened by another version of 3ds2apple."),
+                suggestion: L10n.tr("Update both devices to the same 3ds2apple version, then try again."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .refusedPassword:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Wrong room password"),
+                message: L10n.tr("The room's password does not match."),
+                suggestion: L10n.tr("Type the password the host set, or join a room without a password."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .refusedFull:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("The room is full"),
+                message: L10n.tr("This room has no free member slot."),
+                suggestion: L10n.tr("Ask the host to free a slot, or open your own room."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .refusedNickname:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("That nickname is already in the room"),
+                message: L10n.tr("Someone in the room already uses this nickname."),
+                suggestion: L10n.tr("Edit your nickname and try again. The app also adds a short hex suffix automatically."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .badAddress:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Address not understood"),
+                message: L10n.tr("Type the host's IPv4 address and port, for example 192.168.1.11:24873."),
+                suggestion: L10n.tr("Find the host's address on its Local Play page and copy it, or type it as IP:port."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .portInUse:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Port already in use"),
+                message: L10n.tr("Another app or a previous room is using this port on this device."),
+                suggestion: L10n.tr("Leave the port empty to pick a free one automatically, or choose another port."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .roomLost:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Room disconnected"),
+                message: L10n.tr("The room was closed, the host left, or it no longer exists."),
+                suggestion: L10n.tr("Join again, or ask the host to reopen the room. Rooms do not reconnect automatically."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        case .internal:
+            return LocalPlayErrorPresentation(
+                title: L10n.tr("Local Play ran into an unexpected problem"),
+                message: L10n.tr("The room request failed for an unknown reason."),
+                suggestion: L10n.tr("Try again. If it keeps failing, export the logs from Settings → Debug before retrying."),
+                canRetry: true,
+                showsSettingsShortcut: false
+            )
+        }
+    }
+
+    /// The presentation for a decoded error block, nil for .none/absent.
+    static func presentation(for error: LocalPlayError?) -> LocalPlayErrorPresentation? {
+        guard let kind = error?.failureKind else { return nil }
+        return presentation(for: kind)
+    }
+}

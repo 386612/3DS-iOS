@@ -63,6 +63,10 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     /// 0.5.0-beta1: the emulated cameras' picture source (reference menu order).
     case camera
     case gamepad
+    /// 0.6.1: Local Play (experimental) product page. The page itself is a
+    /// product feature; the echo/auto diagnostics stay behind the diag build
+    /// flag and are linked from it only in diagnostic builds.
+    case localPlay
     /// 0.5.2: top-level skin management (the old Layout -> Controller skin row
     /// moved here).
     case skin
@@ -81,6 +85,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return L10n.tr("System")
         case .camera: return L10n.tr("Camera")
         case .gamepad: return L10n.tr("Gamepad")
+        case .localPlay: return L10n.tr("Local Play (Experimental)")
         case .skin: return L10n.tr("Skin management")
         case .graphics: return L10n.tr("Graphics")
         case .layout: return L10n.tr("Layout")
@@ -97,6 +102,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return "iphone"
         case .camera: return "camera.fill"
         case .gamepad: return "gamecontroller.fill"
+        case .localPlay: return "antenna.radiowaves.left.and.right"
         case .skin: return "paintpalette.fill"
         case .graphics: return "square.grid.2x2.fill"
         case .layout: return "rectangle.split.2x1"
@@ -113,6 +119,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .system: return .blue
         case .camera: return .red
         case .gamepad: return .green
+        case .localPlay: return .green
         case .skin: return .cyan
         case .graphics: return .purple
         case .layout: return .orange
@@ -143,6 +150,11 @@ struct SettingsCategoryPage: View {
                 // 0.5.0-beta1 (task-28): the whole gamepad page is the
                 // ios-controls component; this is the only entry point.
                 ControllerGamepadSettingsPage()
+            case .localPlay:
+                // 0.6.1: the product Local Play page (room create/join, local
+                // address copy, permission and error cards). Diagnostic extras
+                // are linked from it only in diagnostic builds.
+                LocalPlayView(settings: settings)
             case .skin:
                 // 0.5.2: top-level skin management page (import, per-direction
                 // selection and delete; the installed list moved out of here).
@@ -1402,6 +1414,18 @@ struct DebugSettingsPage: View {
                 ) {
                     CPUProfilerView(model: model)
                 }
+
+                #if THREEDS2APPLE_DIAG_LOCAL_PLAY
+                // Diagnostic builds only: raw status JSON, echo test and the
+                // -autoRoom* hooks. The product page never contains these.
+                SettingsNavigationRow(
+                    title: "Local Play (diagnostic)",
+                    description: "Open or join a room between devices and run the local network echo test.",
+                    identifier: "settings-local-play-diagnostic"
+                ) {
+                    LocalPlayDiagnosticsPage()
+                }
+                #endif
             } header: {
                 Text("Tools")
             }

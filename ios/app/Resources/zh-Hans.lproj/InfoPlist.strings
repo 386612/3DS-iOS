@@ -1,1 +1,2 @@
 "NSCameraUsageDescription" = "3ds2apple 使用摄像头，在游戏运行时把本设备的摄像头画面提供给模拟主机。";
+"NSLocalNetworkUsageDescription" = "3ds2apple 使用局域网，在同一 Wi-Fi 或热点下的设备之间查找、开启或加入 Local Play 房间。";

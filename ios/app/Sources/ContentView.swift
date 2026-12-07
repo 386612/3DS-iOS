@@ -99,6 +99,12 @@ struct ContentView: View {
             } else {
                 HomeView(model: model, settings: settings, library: library)
             }
+            #if THREEDS2APPLE_DIAG_LOCAL_PLAY
+            // 0.6.1 M1b: a headless Local Play run (-autoRoomHost/-autoRoomJoin)
+            // opens the diagnostic page by itself. Diagnostic builds only; a
+            // normal launch has no such arguments and shows nothing.
+            LocalPlayAutoPresenter()
+            #endif
         }
         // A locale change while the app runs re-reads the localized texts.
         .id(localization.revision)
