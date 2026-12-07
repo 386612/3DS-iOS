@@ -148,9 +148,9 @@ jobs:
             : > RELEASE_NOTES.md
           fi
 
-          previous_tag="$(git tag --list "${prefix}*" --sort=-creatordate | head -n 1)"
-          if [[ -n "$previous_tag" ]]; then
-            subjects="$(git log --no-merges --pretty=format:%s "${previous_tag}..HEAD")"
+          before="${{ github.event.before }}"
+          if [[ "${{ github.event_name }}" == "push" && -n "$before" && "$before" != "0000000000000000000000000000000000000000" ]] && git rev-parse --verify --quiet "$before^{commit}" > /dev/null; then
+            subjects="$(git log --no-merges --pretty=format:%s "${before}..HEAD")"
           else
             subjects="$(git log -n 30 --no-merges --pretty=format:%s HEAD)"
           fi
@@ -290,3 +290,25 @@ jobs:
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
+
+      - name: Delete older prereleases of this branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ inputs.build_mode }}" == "tweak_only" ]]; then
+            prefix="lc-gamepack-loader-only-"
+            keep="lc-gamepack-loader-only-${{ github.run_number }}-${{ github.run_attempt }}"
+          else
+            prefix="${{ env.RELEASE_PREFIX }}-"
+            keep="${{ env.RELEASE_PREFIX }}-${{ github.run_number }}-${{ github.run_attempt }}"
+          fi
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease) | .tagName' \
+            | { grep "^${prefix}" || true; } \
+            | while IFS= read -r tag; do
+                [[ -z "$tag" || "$tag" == "$keep" ]] && continue
+                echo "Deleting old prerelease $tag"
+                gh release delete "$tag" --yes --cleanup-tag || true
+              done
