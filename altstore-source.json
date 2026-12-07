@@ -7,9 +7,16 @@
       "name": "3ds2apple LC",
       "bundleIdentifier": "com.kratos.3ds2apple",
       "developerName": "386612",
-      "localizedDescription": "## 変更点\n- Throttle redundant performance overlay CPU queries\n- Disable always-on GPU timestamp diagnostics\n- Fix GPU batch depth patch hunk\n- Increase asynchronous GPU batch depth\n- Fix log category settings initialization\n",
+      "localizedDescription": "## 変更点\n- Correct presenter timing patch hunk\n- Fix presenter timing field placement\n- Align presenter timing patch after Vulkan presenter changes\n- Fix Vulkan presenter timing patch hunks\n- Add categorized Vulkan presenter phase timing\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/lc-gamepack-loading-0.6.0/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.6.0",
+          "date": "2026-12-07T15:46:21Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-61-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
+          "size": 8069393,
+          "localizedDescription": "## 変更点\n- Correct presenter timing patch hunk\n- Fix presenter timing field placement\n- Align presenter timing patch after Vulkan presenter changes\n- Fix Vulkan presenter timing patch hunks\n- Add categorized Vulkan presenter phase timing\n"
+        },
         {
           "version": "0.6.0",
           "date": "2026-12-07T14:32:20Z",
@@ -37,13 +44,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-49-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
           "size": 8056123,
           "localizedDescription": "## 変更点\n- Enable GPU execution timing diagnostics\n- Reset timing windows when playback speed changes\n- Include residual frame timing in diagnostics\n- Measure residual frame processing time\n- Add residual frame timing phase\n"
-        },
-        {
-          "version": "0.6.0",
-          "date": "2026-12-06T17:36:32Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/lc-gamepack-loading-0.6.0-48-1/3ds2apple-livecontainer-gamepack-loading-0.6.0.ipa",
-          "size": 8052545,
-          "localizedDescription": "## 変更点\n- Reset timing windows when playback speed changes\n- Include residual frame timing in diagnostics\n- Measure residual frame processing time\n- Add residual frame timing phase\n- Log pacing and fast-forward timing\n"
         }
       ]
     },
