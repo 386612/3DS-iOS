@@ -291,15 +291,15 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Re-runs the last host/join request (the Retry / Rejoin button).
     func retry() {
         clientError = nil
-        if let host = hostRequest {
-            host(roomName: host.roomName,
-                 port: host.port,
-                 password: host.password,
-                 nickname: host.nickname)
-        } else if let join = joinRequest {
-            join(address: join.address,
-                 password: join.password,
-                 nickname: join.nickname)
+        if let request = hostRequest {
+            host(roomName: request.roomName,
+                 port: request.port,
+                 password: request.password,
+                 nickname: request.nickname)
+        } else if let request = joinRequest {
+            join(address: request.address,
+                 password: request.password,
+                 nickname: request.nickname)
         }
         refresh()
     }

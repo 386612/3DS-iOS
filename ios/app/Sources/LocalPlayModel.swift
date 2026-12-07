@@ -159,8 +159,7 @@ struct LocalPlayError: Decodable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        if let rawKind = try? container.decodeIfPresent(String.self, forKey: .kind),
-           let rawKind {
+        if let rawKind = try? container.decodeIfPresent(String.self, forKey: .kind) {
             // Unknown future kinds fall back to the generic "internal" copy
             // instead of silently showing nothing (Lead decision, M1a merge).
             kind = LocalPlayErrorKind(rawValue: rawKind) ?? .internalError
