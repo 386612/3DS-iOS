@@ -1,0 +1,32 @@
+diff --git a/crates/zakuro-core/src/services/gsp.rs b/crates/zakuro-core/src/services/gsp.rs
+--- a/crates/zakuro-core/src/services/gsp.rs
++++ b/crates/zakuro-core/src/services/gsp.rs
+@@ -670,7 +670,27 @@
+ /// turns a physical addr in a GX command into the linear heap virtual addr it matches, that's where our memory actually is
+ pub fn physical_to_virtual(system: &System, paddr: u32) -> u32 {
+     if paddr >= FCRAM_PADDR {
+-        system.kernel.linear_base + (paddr - FCRAM_PADDR)
++        let identity = system.kernel.linear_base + (paddr - FCRAM_PADDR);
++        // the linear identity only names the page when the process
++        // really mapped it there. A plugin's heap sits in the system
++        // FCRAM region, outside the game's linear window, so the
++        // identity address is unmapped and reads there come back
++        // empty — a framework's menu framebuffers never show. Verify
++        // the identity, and when it doesn't hold, use whichever
++        // mapping actually covers the page.
++        let verified = system
++            .memory
++            .mapping_at(identity)
++            .is_some_and(|m| m.paddr + (identity - m.base) == paddr);
++        if verified {
++            return identity;
++        }
++        for mapping in system.memory.mappings() {
++            if mapping.paddr <= paddr && paddr - mapping.paddr < mapping.size {
++                return mapping.base + (paddr - mapping.paddr);
++            }
++        }
++        identity
+     } else if (0x1800_0000..0x1860_0000).contains(&paddr) {
+         zakuro_common::memory_map::VRAM_VADDR + (paddr - 0x1800_0000)
+     } else {
