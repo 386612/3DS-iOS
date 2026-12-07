@@ -2,11 +2,13 @@
 //  PluginBridge.swift
 //  3ds2apple
 //
-//  One optional Luma 3GX plugin per title, at the console location: a
-//  .3gx (any file name) inside the title's luma/plugins/<TITLEID> folder
-//  on its emulated SD card. The folder is created at launch so there is
-//  always somewhere to put the file. The plugin is loaded after
-//  zk_create and before the first emulated frame.
+//  One optional 3GX plugin per title: a .3gx (any file name) directly
+//  inside the title's sdmc/plugins folder on its emulated SD card. The
+//  guest path told to the plugin matches that location (/plugins/<name>),
+//  so files the plugin keeps beside itself land in the same folder. The
+//  folder is created at launch so there is always somewhere to put the
+//  file. The plugin is loaded after zk_create and before the first
+//  emulated frame.
 //
 
 import Foundation
@@ -15,18 +17,14 @@ enum PluginBridge {
     private static let maximumPluginBytes = 64 * 1024 * 1024
 
     /// The installed plugin file and the guest path it is told it lives
-    /// at: the first .3gx, by name, in the title's luma/plugins folder.
+    /// at: the first .3gx, by name, in the title's sdmc/plugins folder.
     static func candidate(titleID: String, dataDirectory: URL) -> (url: URL, guestPath: String)? {
-        let upper = titleID.uppercased()
-        let lumaDirectory = dataDirectory
-            .appendingPathComponent("user", isDirectory: true)
+        let pluginsDirectory = dataDirectory
             .appendingPathComponent("sdmc", isDirectory: true)
-            .appendingPathComponent("luma", isDirectory: true)
             .appendingPathComponent("plugins", isDirectory: true)
-            .appendingPathComponent(upper, isDirectory: true)
-        try? FileManager.default.createDirectory(at: lumaDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: pluginsDirectory, withIntermediateDirectories: true)
         guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: lumaDirectory,
+            at: pluginsDirectory,
             includingPropertiesForKeys: nil
         ) else {
             return nil
@@ -35,7 +33,7 @@ enum PluginBridge {
             .filter { $0.pathExtension.lowercased() == "3gx" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard let first = plugins.first else { return nil }
-        return (first, "/luma/plugins/\(upper)/\(first.lastPathComponent)")
+        return (first, "/plugins/\(first.lastPathComponent)")
     }
 
     /// Loads the title's optional plugin on the runtime serial queue.

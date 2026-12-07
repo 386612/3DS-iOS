@@ -1,0 +1,12 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -327,7 +327,7 @@
+         let app_bytes = 64 * 1024 * 1024;
+         let mut services = ServiceState::default();
+         if let Some(dir) = &config.data_dir {
+-            services.fs.user_dir = dir.join("user");
++            services.fs.user_dir = dir.clone();
+         }
+         System {
+             cpu: Cpu::new(),

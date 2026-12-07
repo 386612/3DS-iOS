@@ -2523,7 +2523,7 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
 
         // Optional Luma 3GX plugin: load after the game image/AOT library is
         // ready but before the first frame can execute the game's entry point.
-        // The bridge uses the title's luma/plugins folder on its emulated
+        // The bridge uses the title's sdmc/plugins folder on its emulated
         // SD card and the same serial runtime queue as every other zk_* call.
         do {
             if let pluginName = try PluginBridge.loadIfPresent(
