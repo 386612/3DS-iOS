@@ -2445,20 +2445,6 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
         // copy is read back, instead of falling back to the software PICA200.
         // A presented load forces the same switch on its own.
         zk_set_hardware_renderer(1)
-        // Temporary diagnostic: enable the renderer's own GPU timestamp
-        // queries before the next load. This adds measurement overhead and
-        // should be disabled again after the 1x/2x comparison is complete.
-        let gpuTimingResult = "gpu_times".withCString { name in
-            "1".withCString { value in
-                zk_set_hardware_option(name, value)
-            }
-        }
-        if gpuTimingResult == 0 {
-            AppLog.log("[3ds2apple] GPU execution timing enabled for diagnostics")
-        } else {
-            AppLog.log("[3ds2apple] GPU execution timing could not be enabled: %d",
-                       gpuTimingResult)
-        }
         if presenter == nil {
             AppLog.log("[3ds2apple] readback presentation: asking for the GPU renderer")
         }
