@@ -284,7 +284,27 @@ make_macos_zip() {
   local app="$stage/$MAC_APP" text
   rm -rf "$stage"
   mkdir -p "$app/Contents/MacOS"
-  printf 'synthetic Info.plist for release-selfcheck\n' > "$app/Contents/Info.plist"
+  # 0.6 task-10 added platform version/bundle-identity assertions to the macOS
+  # release check; the synthetic fixture must carry the same Info.plist fields
+  # as the real launcher (CFBundleShortVersionString + CFBundleIdentifier).
+  cat > "$app/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleShortVersionString</key>
+    <string>$VERSION</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.kratos.3ds2apple.launcher</string>
+    <key>CFBundleName</key>
+    <string>3ds2apple-launcher</string>
+    <key>CFBundleExecutable</key>
+    <string>3ds2apple-launcher</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+</dict>
+</plist>
+EOF
   printf 'synthetic executable for release-selfcheck\n' > "$app/Contents/MacOS/3ds2apple-launcher"
   chmod +x "$app/Contents/MacOS/3ds2apple-launcher"
   local names=("$MAC_APP")
@@ -313,7 +333,20 @@ make_linux_stage() {
   mkdir -p "$root/Shell" "$root/Bin/llvm/bin" "$root/Bin/llvm/lib/clang/23.1.7/include" \
     "$root/ThirdParty/Impactor" "$root/tools/winbuild/darwin-stubs" \
     "$root/tools/winbuild/include" "$root/licenses"
-  printf '#!/bin/sh\n# synthetic 3ds2apple Linux launcher for release-selfcheck\n# single-file deps.json key: "3ds2apple-launcher/%s"\nexit 0\n' "$launcher_version" > "$root/3ds2apple-launcher"
+  # 0.6 task-10: verify-release runs the packaged launcher with --version and
+  # requires the platform-specific line 3ds2apple-launcher-linux/<ver>. The
+  # synthetic stub keeps the deps.json key (scanned as bytes) and answers
+  # --version the way the real self-contained single-file launcher does.
+  {
+    printf '#!/bin/sh\n'
+    printf '# synthetic 3ds2apple Linux launcher for release-selfcheck\n'
+    printf '# single-file deps.json key: "3ds2apple-launcher/%s"\n' "$launcher_version"
+    printf 'if [ "$1" = "--version" ]; then\n'
+    printf '    printf "3ds2apple-launcher-linux/%s\\n" "%s"\n' "$launcher_version" "$launcher_version"
+    printf '    exit 0\n'
+    printf 'fi\n'
+    printf 'exit 0\n'
+  } > "$root/3ds2apple-launcher"
   chmod +x "$root/3ds2apple-launcher"
   cp "$ROOT/LICENSE" "$root/LICENSE"
   cp "$ROOT/NOTICE" "$root/NOTICE"
