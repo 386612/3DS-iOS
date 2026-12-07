@@ -1,0 +1,198 @@
+diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/plugin_memory.rs
+--- a/crates/zakuro-core/src/plugin_memory.rs
++++ b/crates/zakuro-core/src/plugin_memory.rs
+@@ -355,6 +355,11 @@
+ /// Per segment: a KLinkedListNode (0x0C bytes) then its KBlockInfo (8).
+ const KBLOCK_NODE_STRIDE: u32 = 0x20;
+ const KBLOCK_NODES_OFFSET: u32 = 0x480;
++const KRESOURCELIMIT_OFFSET: u32 = 0x600;
++/// Zeroed scratch the fake main thread's TLS pointers aim at, so a guest
++/// dereferencing `thread->tls` reads zeros inside the page instead of
++/// address 0.
++const KTHREAD_TLS_OFFSET: u32 = 0x700;
+ 
+ /// One code-set segment: where the loader mapped it and how many pages it
+ /// spans, straight from the title's exheader.
+@@ -395,6 +400,7 @@
+     pub thread_address: u32,
+     pub process_address: u32,
+     pub code_set_address: u32,
++    pub resource_limit_address: u32,
+ }
+ 
+ fn slice_u32(bytes: &mut [u8], offset: usize, value: u32) {
+@@ -409,6 +415,10 @@
+ /// Only the fields guest code plausibly reads are filled: the owner
+ /// process back pointer at +0x80 and the thread id at +0x84, plus the
+ /// scheduling/aliveness bytes so state checks see a running main thread.
++/// The TLS pointers at +0x94/+0x98 aim at zeroed scratch inside the page:
++/// framework code dereferences `thread->tls` (e.g. to test for its thread
++/// vars magic), and the main thread's real TLS is not the kernel object's
++/// to describe, but the pointer must not be null.
+ fn encode_kernel_thread(bytes: &mut [u8], info: &KernelProcessInfo, thread: u32, process: u32) {
+     let base = KTHREAD_OFFSET as usize;
+     slice_u32(bytes, base, thread); // vtable: self, the object is only read as data
+@@ -420,55 +430,86 @@
+     bytes[base + 0x7E] = 1; // affinity mask
+     slice_u32(bytes, base + 0x80, process); // owner KProcess
+     slice_u32(bytes, base + 0x84, info.thread_id);
++    let tls = KERNEL_OBJECTS_ADDRESS + KTHREAD_TLS_OFFSET;
++    slice_u32(bytes, base + 0x94, tls); // TLS pointer
++    slice_u32(bytes, base + 0x98, tls); // FCRAM TLS pointer
+ }
+ 
+-/// The KProcess the system page points at (3dbrew, KProcess). Both layout
+-/// variants are filled, because they disagree on where the code-set
+-/// pointer, process id and main-thread pointer live:
++/// The KProcess the system page points at (3dbrew, KProcess). Both
++/// console layouts are filled, because they disagree on where the
++/// resource-limit pointer, code-set pointer, process id and main-thread
++/// pointer live:
+ ///
+-/// - pre-8.0 (size 0x260): code set +0xA8, process id +0xAC, main thread
+-///   +0xB8, handle-table size / kernel release version in the +0xA4 word;
+-/// - 8.0+ (size 0x268): code set +0xB0, process id +0xB4, main thread
+-///   +0xC0, handle-table size / kernel release version in the +0xAC word.
++/// - Old3DS: resource limit +0x7C, kernel flags / category +0xA8,
++///   code set +0xB0, process id +0xB4, main thread +0xC0, handle table
++///   +0xD4;
++/// - New3DS: resource limit +0x84, kernel flags / category +0xB0,
++///   code set +0xB8, process id +0xBC, main thread +0xC8, handle table
++///   +0xDC.
+ ///
+-/// The overlaps are benign for a reader of either variant: the other
+-/// variant's code-set slot reads as its kernel-flags word (a value nothing
+-/// in the plugin startup path consults), and the pre-8.0 process-id word
+-/// at +0xAC is the one word that cannot serve both masters, so it holds
+-/// the process id — an 8.0+ reader finds its own id at +0xB4, and its
+-/// handle-table size / release version at +0xAC reads as the id's halves
+-/// (a small table size and version 0), which startup code does not use.
++/// The one true overlap is +0xB0: the Old3DS code-set pointer doubles as
++/// the New3DS kernel-flags word. That is benign in practice — a New3DS
++/// reader only masks and ORs flag bits in it, and an Old3DS reader finds
++/// its code set there. The resource-limit pointer matters most: plugin
++/// frameworks dereference it in supervisor mode to raise the process's
++/// thread/priority limits while creating their own threads, so it must
++/// point at a real (fake) KResourceLimit, never zero.
+ fn encode_kernel_process(
+     bytes: &mut [u8],
+     info: &KernelProcessInfo,
+     process: u32,
+     thread: u32,
+     code_set: u32,
++    resource_limit: u32,
+ ) {
+     let base = KPROCESS_OFFSET as usize;
+     slice_u32(bytes, base, process); // vtable: self, the object is only read as data
+     slice_u32(bytes, base + 0x04, 1); // reference count
+-    // SVC access control mask (pre-8.0 field at +0x80, 16 bytes): every
+-    // SVC allowed. The emulator's own SVC dispatch does not gate on this
+-    // mask, so all-ones is the description that matches its behaviour.
++    // SVC access control mask (16 bytes at +0x80): every SVC allowed. The
++    // emulator's own SVC dispatch does not gate on this mask, so all-ones
++    // is the description that matches its behaviour. The New3DS resource
++    // limit slot lives inside this range and is written afterwards.
+     bytes[base + 0x80..base + 0x90].fill(0xFF);
+-    // pre-8.0: handle-table size (low) and kernel release version (high)
++    slice_u32(bytes, base + 0x7C, resource_limit); // Old3DS KResourceLimit*
++    slice_u32(bytes, base + 0x84, resource_limit); // New3DS KResourceLimit*
++    // handle-table size (low) and kernel release version (high)
+     slice_u32(
+         bytes,
+         base + 0xA4,
+         u32::from(info.handle_table_size) | u32::from(info.kernel_release_version) << 16,
+     );
+-    slice_u32(bytes, base + 0xA8, code_set); // pre-8.0 KCodeSet*
++    slice_u32(bytes, base + 0xA8, code_set); // pre-8.0 KCodeSet* / Old3DS flags word
+     slice_u32(bytes, base + 0xAC, info.process_id); // pre-8.0 process id
+-    slice_u32(bytes, base + 0xB0, code_set); // 8.0+ KCodeSet*
+-    slice_u32(bytes, base + 0xB4, info.process_id); // 8.0+ process id
+-    slice_u32(bytes, base + 0xB8, thread); // pre-8.0 main thread*
+-    slice_u32(bytes, base + 0xC0, thread); // 8.0+ main thread*
+-    // The handle tables at +0xCC (pre-8.0) and +0xD4 (8.0+) stay zeroed:
++    slice_u32(bytes, base + 0xB0, code_set); // Old3DS KCodeSet*
++    slice_u32(bytes, base + 0xB4, info.process_id); // Old3DS process id
++    slice_u32(bytes, base + 0xB8, code_set); // New3DS KCodeSet*
++    slice_u32(bytes, base + 0xBC, info.process_id); // New3DS process id
++    slice_u32(bytes, base + 0xC0, thread); // Old3DS main thread*
++    slice_u32(bytes, base + 0xC8, thread); // New3DS main thread*
++    // The handle tables at +0xD4 (Old3DS) and +0xDC (New3DS) stay zeroed:
+     // an empty table. Plugins take their handles from their own SVC calls,
+     // which the kernel side tracks itself.
+ }
+ 
++/// The KResourceLimit the fake KProcess points at (3dbrew,
++/// KResourceLimit): the ceilings plugin frameworks read and raise in
++/// supervisor mode when they create threads above the title's own limits
++/// (max priority at +0x08, max thread count at +0x10, and the matching
++/// current counts). The values are plausible title ceilings; the point is
++/// that the object exists and is writable, like the real one.
++fn encode_kernel_resource_limit(bytes: &mut [u8], resource_limit: u32) {
++    let base = KRESOURCELIMIT_OFFSET as usize;
++    slice_u32(bytes, base, resource_limit); // vtable: self
++    slice_u32(bytes, base + 0x04, 1); // reference count
++    slice_u32(bytes, base + 0x08, 0x30); // max priority
++    slice_u32(bytes, base + 0x10, 0x20); // max threads
++    slice_u32(bytes, base + 0x14, 0x40); // max events
++    slice_u32(bytes, base + 0x18, 0x40); // max mutexes
++    slice_u32(bytes, base + 0x1C, 0x20); // max semaphores
++    slice_u32(bytes, base + 0x20, 0x20); // max timers
++    slice_u32(bytes, base + 0x34, 1); // current threads: the main thread
++}
++
+ /// One KCodeSetMemDescriptor (3dbrew, KCodeSet): start address, page
+ /// count, and a one-entry KBlockInfo list covering the whole segment.
+ /// The block's start is the segment's physical address, the closest
+@@ -540,10 +581,12 @@
+     let thread = KERNEL_OBJECTS_ADDRESS + KTHREAD_OFFSET;
+     let process = KERNEL_OBJECTS_ADDRESS + KPROCESS_OFFSET;
+     let code_set = KERNEL_OBJECTS_ADDRESS + KCODESET_OFFSET;
++    let resource_limit = KERNEL_OBJECTS_ADDRESS + KRESOURCELIMIT_OFFSET;
+     let mut bytes = vec![0u8; PAGE_SIZE as usize];
+     encode_kernel_thread(&mut bytes, info, thread, process);
+-    encode_kernel_process(&mut bytes, info, process, thread, code_set);
++    encode_kernel_process(&mut bytes, info, process, thread, code_set, resource_limit);
+     encode_kernel_code_set(memory, &mut bytes, info, code_set, KERNEL_OBJECTS_ADDRESS);
++    encode_kernel_resource_limit(&mut bytes, resource_limit);
+     memory.write_bytes(KERNEL_OBJECTS_ADDRESS, &bytes);
+ }
+ 
+@@ -563,6 +606,7 @@
+         thread_address: KERNEL_OBJECTS_ADDRESS + KTHREAD_OFFSET,
+         process_address: KERNEL_OBJECTS_ADDRESS + KPROCESS_OFFSET,
+         code_set_address: KERNEL_OBJECTS_ADDRESS + KCODESET_OFFSET,
++        resource_limit_address: KERNEL_OBJECTS_ADDRESS + KRESOURCELIMIT_OFFSET,
+     };
+ 
+     if let Some(mapping) = memory.mapping_at(KERNEL_SYSTEM_PAGE_ADDRESS).copied() {
+@@ -679,16 +723,28 @@
+         // both KProcess layouts find the code set, the id and the main thread
+         assert_eq!(read_u32(&mut memory, page.process_address + 0xA8), page.code_set_address);
+         assert_eq!(read_u32(&mut memory, page.process_address + 0xB0), page.code_set_address);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xB8), page.code_set_address);
+         assert_eq!(read_u32(&mut memory, page.process_address + 0xAC), 0x2A);
+         assert_eq!(read_u32(&mut memory, page.process_address + 0xB4), 0x2A);
+-        assert_eq!(read_u32(&mut memory, page.process_address + 0xB8), page.thread_address);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xBC), 0x2A);
+         assert_eq!(read_u32(&mut memory, page.process_address + 0xC0), page.thread_address);
+-        // the pre-8.0 handle-table size / kernel release version word
++        assert_eq!(read_u32(&mut memory, page.process_address + 0xC8), page.thread_address);
++        // the handle-table size / kernel release version word
+         assert_eq!(read_u32(&mut memory, page.process_address + 0xA4), 0x0226_0200);
+ 
++        // both layouts find the resource limit, and it carries ceilings
++        assert_eq!(read_u32(&mut memory, page.process_address + 0x7C), page.resource_limit_address);
++        assert_eq!(read_u32(&mut memory, page.process_address + 0x84), page.resource_limit_address);
++        assert_eq!(read_u32(&mut memory, page.resource_limit_address + 0x08), 0x30);
++        assert_eq!(read_u32(&mut memory, page.resource_limit_address + 0x10), 0x20);
++
+         // the thread points back at its process and carries its id
+         assert_eq!(read_u32(&mut memory, page.thread_address + 0x80), page.process_address);
+         assert_eq!(read_u32(&mut memory, page.thread_address + 0x84), 7);
++        // the thread's TLS pointers aim inside the objects page, not at 0
++        let tls = read_u32(&mut memory, page.thread_address + 0x94);
++        assert_eq!(tls, KERNEL_OBJECTS_ADDRESS + KTHREAD_TLS_OFFSET);
++        assert_eq!(read_u32(&mut memory, page.thread_address + 0x98), tls);
+ 
+         // the code set names the title and its segments
+         let mut id = [0u8; 8];
