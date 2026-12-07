@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0086 + simple plugin folder: FS archives live directly in the title data dir (no user layer); plugins are .3gx files directly in sdmc/plugins and are told the matching guest path /plugins/<name>\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0087: decoded block cache for the ARM interpreter (dataproc fields and shifter operands predecoded once, single load/store routed, branches precomputed; blocks restart in place on loop back edges; core empties the cache when guest code changes: plugin load, code-dirty recheck, state load). Local bench: register loop 95 -> 174 MIPS, load/store loop 100 -> 111 MIPS; differential test vs the step path included\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-07T15:02:06Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-138-1/3ds2apple-3gx.ipa",
+          "size": 7946685,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0087: decoded block cache for the ARM interpreter (dataproc fields and shifter operands predecoded once, single load/store routed, branches precomputed; blocks restart in place on loop back edges; core empties the cache when guest code changes: plugin load, code-dirty recheck, state load). Local bench: register loop 95 -> 174 MIPS, load/store loop 100 -> 111 MIPS; differential test vs the step path included\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-07T14:37:07Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-134-1/3ds2apple-3gx.ipa",
           "size": 7942605,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0085: detect code patches instead of scheduling re-checks\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-07T12:10:50Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-133-1/3ds2apple-3gx.ipa",
-          "size": 7942397,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0084: do not batch while the plugin entry watch is armed\n"
         }
       ]
     }
