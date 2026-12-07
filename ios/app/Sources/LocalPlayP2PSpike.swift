@@ -499,7 +499,7 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
 // MARK: - Raw echo session
 
 final class LocalPlayP2PEchoSession {
-    var onProgress: ((UInt32, UInt32, UInt64) -> Void)?
+    var onProgress: ((UInt32, UInt32, UInt32, UInt64) -> Void)?
     var onError: ((String) -> Void)?
 
     private let connection: NWConnection
