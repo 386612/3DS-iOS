@@ -1,0 +1,87 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1050,14 +1050,31 @@
+                     if self.memory.take_code_dirty() {
+                         // guest code changed under the interpreter too
+                         self.cpu.invalidate_block_cache();
++                        let writes = self.memory.take_code_writes();
++                        let mut stale = 0;
+                         if let Some(library) = self.recompiled.as_mut() {
+-                            let stale = library.check(&mut self.memory);
+-                            if stale != 0 {
+-                                log::info!(
+-                                    "3GX: code patch changed {stale} AOT functions; they now run in the interpreter"
+-                                );
+-                            }
++                            stale = library.check(&mut self.memory);
+                         }
++                        // Report every detected patch, not only the ones
++                        // that retired AOT functions: a write that retires
++                        // nothing still rewired the guest (a hook branch
++                        // into code the AOT never compiled, say), and its
++                        // address is the clue the next step needs.
++                        let detail: Vec<String> = writes
++                            .iter()
++                            .map(|&addr| {
++                                let mut bytes = [0u8; 4];
++                                self.memory.read_bytes(addr, &mut bytes);
++                                format!(
++                                    "0x{addr:08X}=0x{:08X}",
++                                    u32::from_le_bytes(bytes)
++                                )
++                            })
++                            .collect();
++                        log::info!(
++                            "3GX: code patch changed {stale} AOT functions; writes at [{}]",
++                            detail.join(", ")
++                        );
+                     }
+                     let (base, end) = self.memory.code_range();
+                     if end > base {
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -88,6 +88,11 @@
+     code_watch: (VAddr, VAddr),
+     /// a write landed in the code_watch range since the last take_code_dirty
+     code_dirty: bool,
++    /// the first few addresses written inside the code_watch range since
++    /// the last take_code_writes, so a patch report can name where the
++    /// guest patched its code (a hook branch, a cheat write) instead of
++    /// only that something changed
++    code_writes: Vec<VAddr>,
+     /// how the GPU's drawing comes down for such a read or write while the cpu runs
+     gpu_sync: Option<GpuSync>,
+ 
+@@ -243,6 +248,7 @@
+             cpu_write_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+             write_guards: BTreeMap::new(),
+             code_watch: (0, 0),
++            code_writes: Vec::new(),
+             code_dirty: false,
+             gpu_sync: None,
+             mappings: BTreeMap::new(),
+@@ -304,6 +310,9 @@
+     fn wrote_page(&mut self, vaddr: VAddr) {
+         if vaddr >= self.code_watch.0 && vaddr < self.code_watch.1 {
+             self.code_dirty = true;
++            if self.code_writes.len() < 32 && self.code_writes.last() != Some(&vaddr) {
++                self.code_writes.push(vaddr);
++            }
+         }
+         if self.watched.is_empty() {
+             return;
+@@ -852,6 +861,12 @@
+         std::mem::take(&mut self.code_dirty)
+     }
+ 
++    /// the addresses recorded by wrote_page inside the code range since
++    /// the last call; clears the list
++    pub fn take_code_writes(&mut self) -> Vec<VAddr> {
++        std::mem::take(&mut self.code_writes)
++    }
++
+     /// the range guard_code_range was called with, for re-guarding
+     pub fn code_range(&self) -> (VAddr, VAddr) {
+         self.code_watch
