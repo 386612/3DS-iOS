@@ -1,0 +1,67 @@
+diff --git a/crates/zakuro-core/src/services/gsp.rs b/crates/zakuro-core/src/services/gsp.rs
+--- a/crates/zakuro-core/src/services/gsp.rs
++++ b/crates/zakuro-core/src/services/gsp.rs
+@@ -365,29 +365,43 @@
+     if base == 0 {
+         return;
+     }
+-    let client = system.services.gsp.thread_index * FRAMEBUFFER_INFO_CLIENT_STRIDE;
++    // every registered client owns a slot in the table: the game in the
++    // primary one, a plugin framework in the one it was handed when it
++    // registered its relay queue. Real GSP picks up all of them at a
++    // refresh. A framework's menu lives in its own slot, and applying
++    // the slots in registration order makes the menu win the refresh
++    // it opens on (and the game's picture win again once the framework
++    // posts the game's info back to close).
++    let mut clients = vec![system.services.gsp.thread_index];
++    for (slot, _) in &system.services.gsp.extra_relay_queues {
++        clients.push(*slot);
++    }
+ 
+-    for screen in 0..2u32 {
+-        let record = base + FRAMEBUFFER_INFO_BASE + client + screen * FRAMEBUFFER_INFO_SCREEN_STRIDE;
+-        let header = system.memory.read32(record);
+-        let index = header & 0xFF;
+-        let is_dirty = (header >> 8) & 0xFF;
+-        if is_dirty == 0 {
+-            continue;
+-        }
++    for client_index in clients {
++        let client = client_index * FRAMEBUFFER_INFO_CLIENT_STRIDE;
+ 
+-        let entry = record + FRAMEBUFFER_ENTRY_BASE + index * FRAMEBUFFER_ENTRY_STRIDE;
+-        let left = system.memory.read32(entry + 0x04);
+-        let left = virtual_to_physical(system, left);
+-        let right = system.memory.read32(entry + 0x08);
+-        let right = virtual_to_physical(system, right);
+-        let stride = system.memory.read32(entry + 0x0C);
+-        let format = system.memory.read32(entry + 0x10);
+-        system.set_framebuffer(screen, index, left, right, stride, format);
++        for screen in 0..2u32 {
++            let record = base + FRAMEBUFFER_INFO_BASE + client + screen * FRAMEBUFFER_INFO_SCREEN_STRIDE;
++            let header = system.memory.read32(record);
++            let index = header & 0xFF;
++            let is_dirty = (header >> 8) & 0xFF;
++            if is_dirty == 0 {
++                continue;
++            }
+ 
+-        // real GSP clears the flag once it picked the update up,
+-        // so a title polling it to know its last frame got consumed keeps moving instead of thinking GSP is stuck
+-        system.memory.write32(record, index);
++            let entry = record + FRAMEBUFFER_ENTRY_BASE + index * FRAMEBUFFER_ENTRY_STRIDE;
++            let left = system.memory.read32(entry + 0x04);
++            let left = virtual_to_physical(system, left);
++            let right = system.memory.read32(entry + 0x08);
++            let right = virtual_to_physical(system, right);
++            let stride = system.memory.read32(entry + 0x0C);
++            let format = system.memory.read32(entry + 0x10);
++            system.set_framebuffer(screen, index, left, right, stride, format);
++
++            // real GSP clears the flag once it picked the update up,
++            // so a title polling it to know its last frame got consumed keeps moving instead of thinking GSP is stuck
++            system.memory.write32(record, index);
++        }
+     }
+ }
+ 
