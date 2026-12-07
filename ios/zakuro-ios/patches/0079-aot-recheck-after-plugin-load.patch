@@ -1,0 +1,57 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1004,6 +1004,53 @@
+                 log::info!("{line}");
+             }
+         }
++        // 3GX: a plugin framework installs its own hooks into the game's
++        // code while it initializes — CTRPF's framebuffer-swap hook is the
++        // load-bearing one, since the framework learns the screen
++        // addresses from it and its menu draws nowhere without it. AOT
++        // functions keep running the pre-hook bytes until the library
++        // re-checks memory, which at load time happens before the
++        // framework has written anything. Re-check a few times over the
++        // first minute after a plugin loads, then stop: a check is a
++        // full scan, so this must not become a periodic cost.
++        {
++            use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++            static PLUGIN_STEPS: AtomicU64 = AtomicU64::new(0);
++            static RECHECKS_DONE: AtomicU64 = AtomicU64::new(0);
++            static WAS_LOADED: AtomicBool = AtomicBool::new(false);
++            const RECHECK_AT: [u64; 6] = [
++                20_000_000,
++                100_000_000,
++                250_000_000,
++                500_000_000,
++                1_000_000_000,
++                2_000_000_000,
++            ];
++            let loaded = crate::services::plg_ldr::plugin_already_loaded(self);
++            if loaded && !WAS_LOADED.swap(true, Ordering::Relaxed) {
++                PLUGIN_STEPS.store(0, Ordering::Relaxed);
++                RECHECKS_DONE.store(0, Ordering::Relaxed);
++            } else if !loaded {
++                WAS_LOADED.store(false, Ordering::Relaxed);
++            }
++            if loaded {
++                let n = PLUGIN_STEPS.fetch_add(1, Ordering::Relaxed) + 1;
++                let done = RECHECKS_DONE.load(Ordering::Relaxed) as usize;
++                if done < RECHECK_AT.len() && n >= RECHECK_AT[done] {
++                    RECHECKS_DONE.store(done as u64 + 1, Ordering::Relaxed);
++                    if let Some(library) = self.recompiled.as_mut() {
++                        let stale = library.check(&mut self.memory);
++                        if stale != 0 {
++                            log::info!(
++                                "3GX: AOT recheck {}/{} invalidated {stale} functions",
++                                done + 1,
++                                RECHECK_AT.len()
++                            );
++                        }
++                    }
++                }
++            }
++        }
+         if !self.memory.is_executable(pc) {
+             let count = self.prefetch_aborts.entry(pc).or_insert(0);
+             *count += 1;
