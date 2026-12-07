@@ -1,0 +1,664 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+index f6486d2..f18ce16 100644
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -511,6 +511,8 @@ impl System {
+                 if self.cpu.cycles.wrapping_sub(self.last_code_check) >= 16_700_000 {
+                     self.last_code_check = self.cpu.cycles;
+                     if self.memory.take_code_dirty() {
++                        // guest code changed under the interpreter too
++                        self.cpu.invalidate_block_cache();
+                         if let Some(library) = self.recompiled.as_mut() {
+                             let stale = library.check(&mut self.memory);
+                             if stale != 0 {
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+index 6f98412..e727276 100644
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -86,6 +86,8 @@ pub fn set_loaded_plugin(
+     state.plugin_memory = Some(memory);
+     state.builtin_data_handle = builtin_data_handle;
+     state.builtin_data_file_id = builtin_data_file_id;
++    // the mapping changed what lives at the plugin's addresses
++    system.cpu.invalidate_block_cache();
+ }
+ 
+ /// Whether the plugin loader is currently enabled by the guest.
+@@ -138,6 +140,8 @@ pub fn note_guest_pc(system: &mut System, pc: u32) {
+         }
+     };
+     if should_check {
++        // initialization rewrote code the interpreter may have cached
++        system.cpu.invalidate_block_cache();
+         if let Some(library) = system.recompiled.as_mut() {
+             let stale = library.check(&mut system.memory);
+             if stale != 0 {
+diff --git a/crates/zakuro-core/src/state/mod.rs b/crates/zakuro-core/src/state/mod.rs
+index 50cfbc3..e05b340 100644
+--- a/crates/zakuro-core/src/state/mod.rs
++++ b/crates/zakuro-core/src/state/mod.rs
+@@ -150,6 +150,7 @@ impl System {
+     pub fn load_state(&mut self, bytes: &[u8]) -> Result<(), String> {
+         self.idle_interrupted(true);
+         self.spin.forget();
++        self.cpu.invalidate_block_cache();
+         let mut reader = Reader(bytes);
+         if reader.take(MAGIC.len())? != MAGIC {
+             return Err("it is not a saved state".into());
+diff --git a/crates/zakuro-cpu/src/arm/dataproc.rs b/crates/zakuro-cpu/src/arm/dataproc.rs
+index 019de45..0faa6f3 100644
+--- a/crates/zakuro-cpu/src/arm/dataproc.rs
++++ b/crates/zakuro-cpu/src/arm/dataproc.rs
+@@ -6,24 +6,52 @@ use super::alu::*;
+ use super::shifter;
+ use crate::{Bus, Cpu, Exit, PC};
+ 
+-/// reads Rn, counting the extra pipeline step a register shift adds
++/// the static fields of a data processing instruction, everything about it
++/// that does not depend on the register file or the flags
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct Fields {
++    pub opcode: u8,
++    pub set_flags: bool,
++    pub rd: u8,
++    pub rn: u8,
++    /// Rn is PC in a register shifted form, so it reads one more step ahead
++    pub rn_pc_extra: bool,
++    pub operand2: shifter::Operand2,
++}
++
++/// extracts a data processing instruction's static fields from its opcode
+ #[inline(always)]
+-fn read_rn(cpu: &Cpu, op: u32) -> u32 {
+-    let rn = bits(op, 16, 19) as usize;
+-    if rn == PC && op & (1 << 25) == 0 && op & (1 << 4) != 0 {
+-        cpu.regs[PC].wrapping_add(4)
+-    } else {
+-        cpu.regs[rn]
++pub fn decode_fields(op: u32) -> Fields {
++    let rn = bits(op, 16, 19) as u8;
++    Fields {
++        opcode: bits(op, 21, 24) as u8,
++        set_flags: op & (1 << 20) != 0,
++        rd: bits(op, 12, 15) as u8,
++        rn,
++        rn_pc_extra: rn as usize == PC && op & (1 << 25) == 0 && op & (1 << 4) != 0,
++        operand2: shifter::decode_operand2(op),
+     }
+ }
+ 
+ pub fn execute<B: Bus>(cpu: &mut Cpu, _bus: &mut B, op: u32) -> Option<Exit> {
+-    let opcode = bits(op, 21, 24);
+-    let set_flags = op & (1 << 20) != 0;
+-    let rd = bits(op, 12, 15) as usize;
++    execute_fields(cpu, &decode_fields(op))
++}
+ 
+-    let (operand, shifter_carry) = shifter::decode_operand(cpu, op);
+-    let a = read_rn(cpu, op);
++/// executes a data processing instruction from fields decoded earlier;
++/// the caller has PC reading one instruction ahead, exactly like the
++/// fetch loop leaves it
++#[inline(always)]
++pub fn execute_fields(cpu: &mut Cpu, fields: &Fields) -> Option<Exit> {
++    let opcode = fields.opcode as u32;
++    let set_flags = fields.set_flags;
++    let rd = fields.rd as usize;
++
++    let (operand, shifter_carry) = shifter::eval_operand2(cpu, &fields.operand2);
++    let a = if fields.rn_pc_extra {
++        cpu.regs[PC].wrapping_add(4)
++    } else {
++        cpu.regs[fields.rn as usize]
++    };
+     let carry_in = cpu.cpsr.c;
+ 
+     // compare opcodes (TST/TEQ/CMP/CMN) never write a register
+diff --git a/crates/zakuro-cpu/src/arm/shifter.rs b/crates/zakuro-cpu/src/arm/shifter.rs
+index ad1be7a..a4ce7a1 100644
+--- a/crates/zakuro-cpu/src/arm/shifter.rs
++++ b/crates/zakuro-cpu/src/arm/shifter.rs
+@@ -111,37 +111,73 @@ pub fn shift_by_register(ty: ShiftType, value: u32, amount: u32, carry_in: bool)
+ /// decodes the "shifter operand" of a data processing instruction, returns the operand and the carry it makes
+ #[inline(always)]
+ pub fn decode_operand(cpu: &Cpu, op: u32) -> (u32, bool) {
+-    let carry_in = cpu.cpsr.c;
++    eval_operand2(cpu, &decode_operand2(op))
++}
++
++/// the static shape of a data processing shifter operand, everything about
++/// it that does not depend on the register file or the flags, so a decoded
++/// instruction can be re-executed w/o decoding its opcode again
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Operand2 {
++    /// an 8 bit value rotated right; the carry it makes is its top bit, or
++    /// the incoming carry when the rotate is zero (then the value is the
++    /// immediate itself and `carry_from_value` is false)
++    Immediate { value: u32, carry_from_value: bool },
++    /// a register shifted by an immediate amount
++    RegisterImmediate { rm: u8, ty: ShiftType, amount: u8 },
++    /// a register shifted by the bottom byte of another register
++    RegisterRegister { rm: u8, ty: ShiftType, rs: u8 },
++}
+ 
++/// extracts the shifter operand's static shape from an opcode
++#[inline(always)]
++pub fn decode_operand2(op: u32) -> Operand2 {
+     if op & (1 << 25) != 0 {
+-        // immediate, an 8 bit value rotated right by twice a 4 bit field
+         let imm = op & 0xFF;
+         let rotate = bits(op, 8, 11) * 2;
+         if rotate == 0 {
+-            (imm, carry_in)
++            Operand2::Immediate { value: imm, carry_from_value: false }
+         } else {
+-            let value = imm.rotate_right(rotate);
+-            (value, value >> 31 != 0)
++            Operand2::Immediate { value: imm.rotate_right(rotate), carry_from_value: true }
+         }
+     } else {
+-        let rm = (op & 0xF) as usize;
++        let rm = (op & 0xF) as u8;
+         let ty = ShiftType::from_bits(bits(op, 5, 6));
+-
+         if op & (1 << 4) == 0 {
+-            let amount = bits(op, 7, 11);
+-            shift_by_immediate(ty, cpu.regs[rm], amount, carry_in)
++            Operand2::RegisterImmediate { rm, ty, amount: bits(op, 7, 11) as u8 }
+         } else {
+-            // register shift
+-            let rs = bits(op, 8, 11) as usize;
+-            let value = if rm == PC {
++            Operand2::RegisterRegister { rm, ty, rs: bits(op, 8, 11) as u8 }
++        }
++    }
++}
++
++/// evaluates a previously decoded shifter operand against the current
++/// register file and flags; the caller has PC reading one instruction
++/// ahead, exactly like the fetch loop leaves it
++#[inline(always)]
++pub fn eval_operand2(cpu: &Cpu, operand2: &Operand2) -> (u32, bool) {
++    let carry_in = cpu.cpsr.c;
++    match *operand2 {
++        Operand2::Immediate { value, carry_from_value } => {
++            if carry_from_value {
++                (value, value >> 31 != 0)
++            } else {
++                (value, carry_in)
++            }
++        }
++        Operand2::RegisterImmediate { rm, ty, amount } => {
++            shift_by_immediate(ty, cpu.regs[rm as usize], amount as u32, carry_in)
++        }
++        Operand2::RegisterRegister { rm, ty, rs } => {
++            let value = if rm as usize == PC {
+                 cpu.regs[PC].wrapping_add(4)
+             } else {
+-                cpu.regs[rm]
++                cpu.regs[rm as usize]
+             };
+-            let amount = if rs == PC {
++            let amount = if rs as usize == PC {
+                 cpu.regs[PC].wrapping_add(4)
+             } else {
+-                cpu.regs[rs]
++                cpu.regs[rs as usize]
+             };
+             shift_by_register(ty, value, amount, carry_in)
+         }
+diff --git a/crates/zakuro-cpu/src/block.rs b/crates/zakuro-cpu/src/block.rs
+new file mode 100644
+index 0000000..b99dc42
+--- /dev/null
++++ b/crates/zakuro-cpu/src/block.rs
+@@ -0,0 +1,124 @@
++//! decoded block cache for the ARM interpreter: straight line runs of the
++//! instruction forms that dominate interpreted loops (data processing,
++//! single load/store, branch) are decoded once into their static fields
++//! and re-executed from the cache, skipping the fetch and the decode tree
++//! on every pass. Anything outside those forms ends the block and runs
++//! through the ordinary step path, so the cache only ever holds semantics
++//! the shared executors below define.
++
++use zakuro_common::bits::{bit, bits};
++
++use crate::arm::dataproc;
++use crate::Bus;
++
++/// one decoded instruction: its address, its raw opcode (the bus still
++/// wants it for its per instruction context) and what it does
++#[derive(Debug, Clone, Copy)]
++pub struct DecodedOp {
++    pub addr: u32,
++    pub opcode: u32,
++    pub kind: Decoded,
++}
++
++#[derive(Debug, Clone, Copy)]
++pub enum Decoded {
++    DataProc { cond: u8, fields: dataproc::Fields },
++    /// a single data transfer, executed by the shared load/store handler
++    /// from its raw opcode: its addressing modes are too many to predecode
++    /// profitably, but the route to it is static
++    Single { cond: u8 },
++    Branch { cond: u8, link: bool, target: u32 },
++}
++
++/// a decoded straight line run starting at `start`
++#[derive(Debug, Clone)]
++pub struct Block {
++    pub ops: Vec<DecodedOp>,
++}
++
++/// longest run worth caching; longer code is rarely re-entered whole
++const MAX_BLOCK_OPS: usize = 32;
++
++/// decodes the block starting at `start`, or None when its first
++/// instruction is not a covered form. The block stops after the first
++/// instruction that can redirect execution, and never crosses a page.
++pub fn decode_block<B: Bus>(bus: &mut B, start: u32) -> Option<Block> {
++    let mut ops = Vec::new();
++    let mut addr = start;
++    loop {
++        let opcode = bus.fetch32(addr);
++        let Some((kind, redirects)) = decode_op(addr, opcode) else {
++            break;
++        };
++        ops.push(DecodedOp { addr, opcode, kind });
++        if redirects || ops.len() >= MAX_BLOCK_OPS {
++            break;
++        }
++        addr = addr.wrapping_add(4);
++        if addr & 0xFFF == 0 {
++            break;
++        }
++    }
++    if ops.is_empty() {
++        None
++    } else {
++        Some(Block { ops })
++    }
++}
++
++/// the covered forms of one opcode, mirroring the decode tree in
++/// arm::execute exactly for those forms; the second value says whether
++/// the instruction can redirect execution (and so ends the block)
++fn decode_op(addr: u32, op: u32) -> Option<(Decoded, bool)> {
++    let cond = (op >> 28) as u8;
++    if cond == 0xF {
++        return None;
++    }
++    match bits(op, 25, 27) {
++        0b000 => {
++            // multiplies, sync, extra load/stores and the miscellaneous
++            // hole all live in this space and are not covered
++            if op & 0x0000_0090 == 0x0000_0090 {
++                return None;
++            }
++            if bits(op, 23, 24) == 0b10 && !bit(op, 20) {
++                return None;
++            }
++            let fields = dataproc::decode_fields(op);
++            let redirects = fields.rd as u32 == 15 && !(0b1000..=0b1011).contains(&(fields.opcode as u32));
++            Some((Decoded::DataProc { cond, fields }, redirects))
++        }
++        0b001 => {
++            // the MSR / undefined hole in the immediate space
++            if bits(op, 23, 24) == 0b10 && !bit(op, 20) {
++                return None;
++            }
++            let fields = dataproc::decode_fields(op);
++            let redirects = fields.rd as u32 == 15 && !(0b1000..=0b1011).contains(&(fields.opcode as u32));
++            Some((Decoded::DataProc { cond, fields }, redirects))
++        }
++        0b010 => Some((Decoded::Single { cond }, single_redirects(op))),
++        0b011 => {
++            if bit(op, 4) {
++                return None; // media space
++            }
++            Some((Decoded::Single { cond }, single_redirects(op)))
++        }
++        0b101 => {
++            let offset = sign_extend(op & 0x00FF_FFFF, 24) << 2;
++            let target = addr.wrapping_add(8).wrapping_add(offset as u32);
++            Some((Decoded::Branch { cond, link: bit(op, 24), target }, true))
++        }
++        _ => None,
++    }
++}
++
++/// a single load/store ends its block when it loads into PC
++fn single_redirects(op: u32) -> bool {
++    bit(op, 20) && bits(op, 12, 15) == 15
++}
++
++fn sign_extend(value: u32, bits: u32) -> i32 {
++    let shift = 32 - bits;
++    ((value << shift) as i32) >> shift
++}
+diff --git a/crates/zakuro-cpu/src/lib.rs b/crates/zakuro-cpu/src/lib.rs
+index f5a09b6..e36b49c 100644
+--- a/crates/zakuro-cpu/src/lib.rs
++++ b/crates/zakuro-cpu/src/lib.rs
+@@ -1,6 +1,7 @@
+ //! ARM11 MPCore (ARMv6K) CPU emulation
+ 
+ pub mod arm;
++pub mod block;
+ pub mod cp15;
+ pub mod psr;
+ pub mod thumb;
+@@ -53,6 +54,9 @@ pub const PC: usize = 15;
+ pub const LR: usize = 14;
+ pub const SP: usize = 13;
+ 
++/// slots in the decoded block cache, a power of two
++const BLOCK_SLOTS: usize = 2048;
++
+ /// all of it kept in a save state
+ #[derive(Clone, serde::Serialize, serde::Deserialize)]
+ pub struct Cpu {
+@@ -78,6 +82,13 @@ pub struct Cpu {
+     branched: bool,
+     halted: bool,
+ 
++    /// decoded blocks for the interpreter's hot loops, direct mapped by
++    /// start address; the embedding system empties this whenever guest
++    /// code changes. Not part of the saved state: it is a pure cache,
++    /// rebuilt on demand
++    #[serde(skip)]
++    blocks: Vec<Option<(u32, block::Block)>>,
++
+     /// free running instruction counter, used for scheduling
+     pub cycles: u64,
+ }
+@@ -117,10 +128,18 @@ impl Cpu {
+             exclusive_addr: None,
+             branched: false,
+             halted: false,
++            blocks: vec![None; BLOCK_SLOTS],
+             cycles: 0,
+         }
+     }
+ 
++    /// drops every decoded block; the embedding system calls this whenever
++    /// guest code may have changed (a plugin load, code pages rewritten,
++    /// a saved state restored), since the cache cannot see bus writes
++    pub fn invalidate_block_cache(&mut self) {
++        self.blocks.clear();
++    }
++
+     /// the core as running code sees it, see Snapshot
+     pub fn snapshot(&self) -> Snapshot {
+         let [b0, b1, b2, b3, b4, b5] = self.banked_spsr;
+@@ -293,6 +312,13 @@ impl Cpu {
+             if self.halted {
+                 return Exit::Halted;
+             }
++            if !self.cpsr.thumb {
++                match self.run_block(bus, end) {
++                    Ok(true) => continue,
++                    Ok(false) => {}
++                    Err(exit) => return exit,
++                }
++            }
+             if let Some(exit) = self.step(bus) {
+                 return exit;
+             }
+@@ -300,6 +326,94 @@ impl Cpu {
+         Exit::Timeout
+     }
+ 
++    /// runs the decoded block at the current PC when one is cached or can
++    /// be decoded; Ok(false) means the instruction here is not a covered
++    /// form and the caller should step it instead
++    fn run_block<B: Bus>(&mut self, bus: &mut B, end: u64) -> Result<bool, Exit> {
++        let start = self.regs[PC];
++        if self.blocks.len() != BLOCK_SLOTS {
++            self.blocks = vec![None; BLOCK_SLOTS];
++        }
++        let slot = &mut self.blocks[((start >> 2) as usize) & (BLOCK_SLOTS - 1)];
++        if !matches!(slot, Some((at, _)) if *at == start) {
++            let Some(block) = block::decode_block(bus, start) else {
++                return Ok(false);
++            };
++            if block.ops.len() < 2 {
++                return Ok(false);
++            }
++            *slot = Some((start, block));
++        }
++        let (_, block) = slot.take().expect("filled above");
++        let exit = self.execute_block(bus, &block, end);
++        self.blocks[((start >> 2) as usize) & (BLOCK_SLOTS - 1)] = Some((start, block));
++        match exit {
++            Some(exit) => Err(exit),
++            None => Ok(true),
++        }
++    }
++
++    /// executes one decoded block w/ the same per instruction bookkeeping
++    /// step does (cycle count, bus context, PC one instruction ahead while
++    /// an instruction runs), stopping at the budget, at an exit, or when
++    /// an instruction redirects execution. A branch back to the block's
++    /// own start restarts it in place: that is the shape of every hot
++    /// loop, and it keeps the run loop's overhead off it
++    fn execute_block<B: Bus>(&mut self, bus: &mut B, block: &block::Block, end: u64) -> Option<Exit> {
++        let start = block.ops[0].addr;
++        'passes: loop {
++            for op in &block.ops {
++                if self.cycles >= end {
++                    self.regs[PC] = op.addr;
++                    return None;
++                }
++                self.cycles += 1;
++                let addr = op.addr;
++                let base_reg = ((op.opcode >> 16) & 0xF) as usize;
++                let base_value = if base_reg == PC { addr.wrapping_add(8) } else { self.regs[base_reg] };
++                bus.set_cpu_context(addr, op.opcode, false, base_reg as u8, base_value);
++                self.regs[PC] = addr.wrapping_add(8);
++                let exit = match op.kind {
++                    block::Decoded::DataProc { cond, ref fields } => {
++                        if cond == 0xE || check_condition(cond as u32, &self.cpsr) {
++                            arm::dataproc::execute_fields(self, fields)
++                        } else {
++                            None
++                        }
++                    }
++                    block::Decoded::Single { cond } => {
++                        if cond == 0xE || check_condition(cond as u32, &self.cpsr) {
++                            arm::loadstore::single(self, bus, op.opcode)
++                        } else {
++                            None
++                        }
++                    }
++                    block::Decoded::Branch { cond, link, target } => {
++                        if cond == 0xE || check_condition(cond as u32, &self.cpsr) {
++                            if link {
++                                self.regs[LR] = addr.wrapping_add(4);
++                            }
++                            self.branch(target);
++                        }
++                        None
++                    }
++                };
++                if self.branched {
++                    self.branched = false;
++                    if self.regs[PC] == start && exit.is_none() {
++                        continue 'passes;
++                    }
++                    return exit;
++                }
++                self.regs[PC] = addr.wrapping_add(4);
++                if exit.is_some() {
++                    return exit;
++                }
++            }
++            return None;
++        }
++    }
++
+     /// runs exactly one instruction
+     /// always inlined, a call for every instruction the interpreter runs costs it about a tenth,
+     /// and the compiler's choice flips w/ unrelated changes to its callers
+diff --git a/crates/zakuro-cpu/tests/diff_block.rs b/crates/zakuro-cpu/tests/diff_block.rs
+new file mode 100644
+index 0000000..4bdeda8
+--- /dev/null
++++ b/crates/zakuro-cpu/tests/diff_block.rs
+@@ -0,0 +1,155 @@
++//! scratch differential test: the decoded block path (Cpu::run) against
++//! the plain step path over pseudo random streams of covered instructions
++mod common;
++
++use common::{TestBus, CODE_BASE, DATA_BASE};
++use zakuro_cpu::{Bus, Cpu, Exit};
++
++struct Rng(u64);
++
++impl Rng {
++    fn next(&mut self) -> u32 {
++        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
++        (self.0 >> 33) as u32
++    }
++    fn below(&mut self, n: u32) -> u32 {
++        self.next() % n
++    }
++}
++
++const WORDS: usize = 512;
++
++fn gen_stream(rng: &mut Rng) -> Vec<u32> {
++    let conds = [0x0u32, 0x1, 0x2, 0x3, 0x4, 0x5, 0x8, 0x9, 0xA, 0xB, 0xC, 0xD, 0xE];
++    let mut out = Vec::with_capacity(WORDS);
++    for i in 0..WORDS {
++        let cond = conds[rng.below(conds.len() as u32) as usize] << 28;
++        let word = match rng.below(100) {
++            0..=29 => {
++                let opcode = rng.below(16) << 21;
++                let s = rng.below(2) << 20;
++                let rn = rng.below(16) << 16;
++                let rd = if rng.below(12) == 0 { 15 << 12 } else { rng.below(15) << 12 };
++                let shift = if rng.below(2) == 0 {
++                    rng.below(32) << 7 | rng.below(4) << 5
++                } else {
++                    rng.below(16) << 8 | rng.below(4) << 5 | 1 << 4
++                };
++                let rm = rng.below(16);
++                cond | opcode | s | rn | rd | shift | rm
++            }
++            30..=54 => {
++                let opcode = rng.below(16) << 21;
++                let s = rng.below(2) << 20;
++                let rn = rng.below(16) << 16;
++                let rd = if rng.below(12) == 0 { 15 << 12 } else { rng.below(15) << 12 };
++                let rot = rng.below(16) << 8;
++                let imm = rng.below(256);
++                cond | (1 << 25) | opcode | s | rn | rd | rot | imm
++            }
++            55..=79 => {
++                let p = rng.below(2) << 24;
++                let u = rng.below(2) << 23;
++                let b = rng.below(2) << 22;
++                let w = if p == 0 { 0 } else { rng.below(2) << 21 };
++                let l = rng.below(2) << 20;
++                let rn = 10 << 16;
++                let rd = if l != 0 && rng.below(16) == 0 { 15 << 12 } else { rng.below(15) << 12 };
++                let off = rng.below(256) * 4;
++                cond | (1 << 26) | p | u | b | w | l | rn | rd | off
++            }
++            80..=89 => {
++                let link = rng.below(4) == 0;
++                let here = i as i32;
++                let target = rng.below(WORDS as u32) as i32;
++                let off = (target - here - 2) as u32 & 0x00FF_FFFF;
++                cond | (0b101 << 25) | ((link as u32) << 24) | off
++            }
++            _ => {
++                let rd = rng.below(15) << 12;
++                let imm = rng.below(256);
++                cond | (1 << 25) | (0b1101 << 21) | rd | imm
++            }
++        };
++        out.push(word);
++    }
++    out
++}
++
++fn setup(stream: &[u32]) -> (Cpu, TestBus) {
++    let mut bus = TestBus::default();
++    for (i, w) in stream.iter().enumerate() {
++        bus.write_bytes(CODE_BASE + 4 * i as u32, &w.to_le_bytes());
++    }
++    for i in 0..0x4000u32 {
++        bus.write_bytes(DATA_BASE + i, &[(i * 31 + 7) as u8]);
++    }
++    let mut cpu = Cpu::new();
++    for r in 0..10 {
++        cpu.regs[r] = 0x1000 + r as u32 * 0x111;
++    }
++    cpu.regs[10] = DATA_BASE + 0x2000;
++    cpu.regs[13] = DATA_BASE + 0x3800;
++    cpu.regs[15] = CODE_BASE;
++    (cpu, bus)
++}
++
++fn snapshot(cpu: &Cpu, bus: &TestBus) -> (Vec<u32>, u32, u64, Vec<u8>) {
++    let regs = cpu.regs.to_vec();
++    let flags = (cpu.cpsr.n as u32) << 31
++        | (cpu.cpsr.z as u32) << 30
++        | (cpu.cpsr.c as u32) << 29
++        | (cpu.cpsr.v as u32) << 28
++        | (cpu.cpsr.thumb as u32) << 5;
++    let mem = bus.mem[DATA_BASE as usize..(DATA_BASE + 0x4000) as usize].to_vec();
++    (regs, flags, cpu.cycles, mem)
++}
++
++#[test]
++fn block_path_matches_step_path() {
++    for seed in 1..=12u64 {
++        let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15));
++        let stream = gen_stream(&mut rng);
++        let (mut cpu_run, mut bus_run) = setup(&stream);
++        let (mut cpu_step, mut bus_step) = setup(&stream);
++        for chunk in 0..300 {
++            // the embedding system empties the block cache whenever guest
++            // code may have changed; these streams write over their own
++            // data, so the test does it at the same grain
++            cpu_run.invalidate_block_cache();
++            let exit_run = cpu_run.run(&mut bus_run, 977);
++            let mut exit_step = Exit::Timeout;
++            let end = cpu_step.cycles + 977;
++            while cpu_step.cycles < end {
++                if let Some(exit) = cpu_step.step(&mut bus_step) {
++                    exit_step = exit;
++                    break;
++                }
++            }
++            let a = snapshot(&cpu_run, &bus_run);
++            let b = snapshot(&cpu_step, &bus_step);
++            assert_eq!(
++                std::mem::discriminant(&exit_run),
++                std::mem::discriminant(&exit_step),
++                "seed {seed} chunk {chunk}: exits differ {exit_run:?} vs {exit_step:?}"
++            );
++            if a != b {
++                for r in 0..16 {
++                    if a.0[r] != b.0[r] {
++                        println!("seed {seed} chunk {chunk}: r{r} run={:#010x} step={:#010x}", a.0[r], b.0[r]);
++                    }
++                }
++                if a.1 != b.1 { println!("seed {seed} chunk {chunk}: flags run={:#x} step={:#x}", a.1, b.1); }
++                if a.2 != b.2 { println!("seed {seed} chunk {chunk}: cycles run={} step={}", a.2, b.2); }
++                if a.3 != b.3 {
++                    let at = a.3.iter().zip(&b.3).position(|(x, y)| x != y).unwrap();
++                    println!("seed {seed} chunk {chunk}: mem differs at +{at:#x} run={:#x} step={:#x}", a.3[at], b.3[at]);
++                }
++                panic!("seed {seed} chunk {chunk}: state diverged");
++            }
++            if !matches!(exit_run, Exit::Timeout) {
++                break;
++            }
++        }
++    }
++}
