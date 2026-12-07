@@ -1,0 +1,36 @@
+diff --git a/crates/zakuro-core/src/memory/config.rs b/crates/zakuro-core/src/memory/config.rs
+--- a/crates/zakuro-core/src/memory/config.rs
++++ b/crates/zakuro-core/src/memory/config.rs
+@@ -31,10 +31,14 @@
+     assert_eq!(page.len(), CONFIG_MEM_SIZE as usize);
+     page.fill(0);
+ 
+-    // report firmware 11.x, where every retail console ended up
+-    page[0x00] = 0x00; // kernel version revision
+-    page[0x01] = 0x34; // kernel version minor
+-    page[0x02] = 0x02; // kernel version major
++    // report firmware 11.x, where every retail console ended up.
++    // the version word's bytes are [unused, revision, minor, major], so
++    // read as a little-endian u32 it is SYSTEM_VERSION(2, 52, 0); guest
++    // code (osGetKernelVersion) masks the low byte and compares the rest
++    page[0x00] = 0x00; // unused
++    page[0x01] = 0x00; // kernel version revision
++    page[0x02] = 0x34; // kernel version minor
++    page[0x03] = 0x02; // kernel version major
+     write_u32(page, 0x04, 0); // update flag
+     write_u64(page, 0x08, 0); // NS title id
+     write_u32(page, 0x10, 0x0000_0002); // syscore version
+@@ -49,9 +53,11 @@
+     write_u32(page, 0x44, sys);
+     write_u32(page, 0x48, base);
+ 
++    // firm version, same byte layout as the kernel version above
+     page[0x60] = 0x00;
+-    page[0x61] = 0x34;
+-    page[0x62] = 0x02;
++    page[0x61] = 0x00;
++    page[0x62] = 0x34;
++    page[0x63] = 0x02;
+     write_u32(page, 0x64, 0x0000_0002);
+     write_u32(page, 0x68, 0x0000_F297);
+ 
