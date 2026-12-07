@@ -1094,6 +1094,18 @@ pub unsafe extern "C" fn zk_plugin_load(
             return -2;
         }
     };
+    // The plugin is told it lives at its Luma path on the SD card, so
+    // make that folder real there: on a console the framework and the
+    // plugin keep files beside the .3gx (cheat lists, per-plugin data),
+    // and creating a file in a folder that does not exist would fail.
+    if let Some(data_dir) = system.config.data_dir.as_deref() {
+        if let Some((dir, _)) = plugin_path.rsplit_once('/') {
+            let host_dir = std::path::Path::new(data_dir)
+                .join("sdmc")
+                .join(dir.trim_start_matches('/'));
+            let _ = std::fs::create_dir_all(host_dir);
+        }
+    }
     let legacy_v1 = prepared.header.version == FormatVersion::V1;
     if !legacy_v1
         && (prepared.requires_external_exe_load_function
