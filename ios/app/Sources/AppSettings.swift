@@ -1437,13 +1437,15 @@ final class AppSettings: ObservableObject {
 
         // Migrate the former global switch once. A previously enabled global
         // logger maps to all categories; the default OFF maps to an empty set.
+        let migratedLogCategories: Set<LogCategory>
         if let stored = defaults.stringArray(forKey: Keys.logCategories) {
-            enabledLogCategories = Set(stored.compactMap(LogCategory.init(rawValue:)))
+            migratedLogCategories = Set(stored.compactMap(LogCategory.init(rawValue:)))
         } else {
-            enabledLogCategories = Self.bool(defaults, Keys.logCapture, fallback: false)
+            migratedLogCategories = Self.bool(defaults, Keys.logCapture, fallback: false)
                 ? Set(LogCategory.allCases) : []
         }
-        defaults.set(enabledLogCategories.map(\.rawValue).sorted(), forKey: Keys.logCategories)
+        enabledLogCategories = migratedLogCategories
+        defaults.set(migratedLogCategories.map(\.rawValue).sorted(), forKey: Keys.logCategories)
         defaults.removeObject(forKey: Keys.logCapture)
 
         if let data = defaults.data(forKey: Keys.perGameOverrides),
