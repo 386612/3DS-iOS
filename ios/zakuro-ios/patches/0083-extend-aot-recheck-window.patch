@@ -1,0 +1,31 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1034,13 +1034,26 @@
+             static LOAD_CYCLE: AtomicU64 = AtomicU64::new(0);
+             static RECHECKS_DONE: AtomicU64 = AtomicU64::new(0);
+             static WAS_LOADED: AtomicBool = AtomicBool::new(false);
+-            const RECHECK_AT: [u64; 6] = [
++            // the checks have to span the framework's whole startup,
++            // not just the load: it writes its hooks into the game's
++            // code once the title settles, which took ~30s on device,
++            // and a hook written after the last check never takes
++            // effect — the framework then waits forever for a callback
++            // that cannot come and its menu never arms. The old
++            // step-count schedule reached ~60s of wall time because
++            // recompiled runs count as one step each; in cycles the
++            // same span needs thresholds two orders larger.
++            const RECHECK_AT: [u64; 10] = [
+                 20_000_000,
+                 100_000_000,
+                 250_000_000,
+                 500_000_000,
+                 1_000_000_000,
+                 2_000_000_000,
++                4_000_000_000,
++                8_000_000_000,
++                16_000_000_000,
++                32_000_000_000,
+             ];
+             let loaded = crate::services::plg_ldr::plugin_already_loaded(self);
+             if loaded && !WAS_LOADED.swap(true, Ordering::Relaxed) {
