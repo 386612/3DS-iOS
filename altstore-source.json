@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX: the plugin lives only at its console location on the SD card\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0086 + simple plugin folder: FS archives live directly in the title data dir (no user layer); plugins are .3gx files directly in sdmc/plugins and are told the matching guest path /plugins/<name>\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-07T14:37:07Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-137-1/3ds2apple-3gx.ipa",
+          "size": 7947304,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0086 + simple plugin folder: FS archives live directly in the title data dir (no user layer); plugins are .3gx files directly in sdmc/plugins and are told the matching guest path /plugins/<name>\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-07T13:43:29Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-133-1/3ds2apple-3gx.ipa",
           "size": 7942397,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0084: do not batch while the plugin entry watch is armed\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-07T11:47:27Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-132-1/3ds2apple-3gx.ipa",
-          "size": 7940960,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0083: keep AOT rechecks going for the framework's whole startup\n"
         }
       ]
     }
