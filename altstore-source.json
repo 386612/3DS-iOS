@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0099: retire the synthesized frame pulses once a real hook install is detected, so they stop double-waking frameworks whose hook works\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0100: also log the framework's pause counter, frame-paused flag and frames-to-play\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T09:17:21Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-152-1/3ds2apple-3gx.ipa",
+          "size": 7966946,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0100: also log the framework's pause counter, frame-paused flag and frames-to-play\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T08:51:38Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-147-1/3ds2apple-3gx.ipa",
           "size": 7963469,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0095: also log the framework's text-page count and screen frame counters\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T07:18:49Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-146-1/3ds2apple-3gx.ipa",
-          "size": 7963151,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0094: log the legacy framework's own hid pointer and scan globals\n"
         }
       ]
     }
