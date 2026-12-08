@@ -46,6 +46,12 @@ enum LocalPlayP2PSpikeProtocol {
     static let serviceDomain = "local."
     static let instanceSuffix = " · "
     static let connectTimeout: TimeInterval = 10
+    /// iOS 26 needs a short settle window after the browse result before the
+    /// peer-to-peer NWConnection can reach .ready (T0 evidence, task-38).
+    static let settleDelay: TimeInterval = 0.8
+    /// Delay before the one retry of a failed/timed-out attempt.
+    static let retryDelay: TimeInterval = 0.5
+    static let maxConnectAttempts = 2
     static let echoCount: UInt32 = 100
     static let echoBytes: Int = 1024
     static let maximumLabelBytes = 63
@@ -109,11 +115,40 @@ struct LocalPlayP2PSpikePeer: Identifiable, Equatable {
     let name: String
     let details: String
     let endpoint: NWEndpoint
+    /// The Bonjour endpoint parts, kept so a connection can be retried with a
+    /// clean service endpoint (the original one may be pinned to en0, which is
+    /// exactly the AP-isolated LAN path that fails).
+    let serviceName: String
+    let serviceType: String
+    let serviceDomain: String
+    /// The interfaces on which the browser discovered the service. AWDL shows
+    /// up as an interface named "awdl0"; it is the path that does not depend on
+    /// the router forwarding client traffic.
+    let interfaces: [NWInterface]
 
     var id: String { name + "|" + details }
 
     static func == (lhs: LocalPlayP2PSpikePeer, rhs: LocalPlayP2PSpikePeer) -> Bool {
         lhs.id == rhs.id
+    }
+
+    /// The AWDL interface if the browse result included it.
+    var awdlInterface: NWInterface? {
+        interfaces.first { $0.name == "awdl0" }
+    }
+
+    var interfaceSummary: String {
+        interfaces.map { $0.name + "[" + LocalPlayP2PSpikePeer.typeName($0.type) + "]" }.joined(separator: ", ")
+    }
+
+    static func typeName(_ type: NWInterface.InterfaceType) -> String {
+        switch type {
+        case .wifi: return "wifi"
+        case .cellular: return "cellular"
+        case .wiredEthernet: return "ethernet"
+        case .loopback: return "loopback"
+        default: return "other"
+        }
     }
 }
 
@@ -144,6 +179,20 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
     private var roomPort: UInt16?
     private var onLoopbackPort: ((UInt16) -> Void)?
     private var isHost = false
+    /// The peer/attempt state for the current "Connect" press. The browser is
+    /// deliberately kept alive until the connection is ready or all attempts
+    /// fail: iOS 26 needs it for the peer-to-peer resolution path.
+    private var pendingPeer: LocalPlayP2PSpikePeer?
+    private var pendingOnLoopbackPort: ((UInt16) -> Void)?
+    private var sessionGeneration = 0
+    private var attemptGeneration = 0
+    private var connectAttempt = 0
+    private var retryScheduled = false
+    /// Observes the app's paths while browsing, mostly to log whether awdl0 is
+    /// visible (the browse result's interfaces are the primary source, this is
+    /// a fallback for pinning the connection).
+    private var pathMonitor: NWPathMonitor?
+    private var monitoredAWDL: NWInterface?
 
     // MARK: - Logging
 
@@ -194,9 +243,15 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
                     self?.handleListenerState(state)
                 }
             }
+            listener.serviceRegistrationUpdateHandler = { [weak self] change in
+                Task { @MainActor [weak self] in
+                    self?.note("service registration change: " + String(describing: change))
+                }
+            }
             self.listener = listener
             self.state = .advertising
-            note("advertising " + LocalPlayP2PSpikeProtocol.serviceType + " as " + name)
+            note("advertising " + LocalPlayP2PSpikeProtocol.serviceType + " as " + name
+                 + " params=[" + Self.parametersSummary(parameters) + "]")
             listener.start(queue: networkQueue)
         } catch {
             fail("listener could not start: " + String(describing: error))
@@ -207,7 +262,8 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         switch state {
         case .ready:
             self.state = .advertising
-            note("listener ready; waiting for a nearby device")
+            note("listener ready on " + String(describing: listener?.port)
+                 + " (service " + LocalPlayP2PSpikeProtocol.serviceType + "); waiting for a nearby device")
         case .failed(let error):
             fail("listener failed: " + String(describing: error))
         case .waiting(let error):
@@ -220,6 +276,14 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
     }
 
     private func accept(_ connection: NWConnection) {
+        connection.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor [weak self] in
+                self?.note("accepted connection state=" + Self.connectionStateText(state)
+                           + " " + Self.pathSummary(connection.currentPath))
+            }
+        }
+        note("accepted endpoint=" + String(describing: connection.endpoint)
+             + " " + Self.pathSummary(connection.currentPath))
         switch mode {
         case .echo:
             note("accepted a P2P peer (raw echo responder)")
@@ -260,9 +324,9 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         let browser = NWBrowser(for: .bonjour(type: LocalPlayP2PSpikeProtocol.serviceType,
                                              domain: LocalPlayP2PSpikeProtocol.serviceDomain),
                                 using: parameters)
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        browser.browseResultsChangedHandler = { [weak self] results, changes in
             Task { @MainActor [weak self] in
-                self?.updatePeers(results)
+                self?.handleBrowseResults(results, changes)
             }
         }
         browser.stateUpdateHandler = { [weak self] state in
@@ -272,7 +336,9 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         }
         self.browser = browser
         self.state = .browsing
-        note("browsing " + LocalPlayP2PSpikeProtocol.serviceType + " over peer-to-peer Wi-Fi")
+        note("browsing " + LocalPlayP2PSpikeProtocol.serviceType + " over peer-to-peer Wi-Fi params=["
+             + Self.parametersSummary(parameters) + "]")
+        startPathMonitor()
         browser.start(queue: networkQueue)
     }
 
@@ -291,14 +357,29 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         }
     }
 
-    private func updatePeers(_ results: Set<NWBrowser.Result>) {
+    private func handleBrowseResults(_ results: Set<NWBrowser.Result>,
+                                     _ changes: Set<NWBrowser.Result.Change>) {
+        note("browse update: results=" + String(results.count) + " changes=" + String(changes.count))
         var found: [LocalPlayP2PSpikePeer] = []
         for result in results {
-            if case let .service(name, type, domain, interface) = result.endpoint {
-                let details = type + "." + domain + (interface == nil ? "" : " via " + String(describing: interface))
+            switch result.endpoint {
+            case let .service(name, type, domain, interface):
+                let ifaces = result.interfaces.map {
+                    $0.name + "[" + LocalPlayP2PSpikePeer.typeName($0.type) + "]"
+                }.joined(separator: ", ")
+                let details = type + "." + domain
+                    + " ifaces=[" + ifaces + "]"
+                    + (interface == nil ? "" : " endpoint-iface=" + interface!.name)
+                note("peer " + name + " " + details)
                 found.append(LocalPlayP2PSpikePeer(name: name,
                                                    details: details,
-                                                   endpoint: result.endpoint))
+                                                   endpoint: result.endpoint,
+                                                   serviceName: name,
+                                                   serviceType: type,
+                                                   serviceDomain: domain,
+                                                   interfaces: result.interfaces))
+            default:
+                note("browse result is not a service: " + String(describing: result.endpoint))
             }
         }
         peers = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -307,58 +388,158 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
     func connect(to peer: LocalPlayP2PSpikePeer,
                  mode: LocalPlayP2PSpikeMode,
                  onLoopbackPort: ((UInt16) -> Void)? = nil) {
-        // Drop a previous attempt (browse, echo or relay) before connecting,
-        // so a second try never leaves a ghost NWConnection/listener behind.
-        stop()
-        browser?.cancel()
-        browser = nil
+        // Keep the browser alive through the settle window and the retry: the
+        // iOS 26 peer-to-peer browsing path sometimes needs the browse to stay
+        // up while the NWConnection is preparing (T0 task-38).
+        connectTimeout?.cancel()
+        connectTimeout = nil
+        connection?.cancel()
+        connection = nil
+        echoSession?.stop()
+        echoSession = nil
+        relayPipe?.close()
+        relayPipe = nil
+        loopbackServer?.stop()
+        loopbackServer = nil
+        sessionGeneration += 1
+        attemptGeneration += 1
+        retryScheduled = false
+        let session = sessionGeneration
+        pendingPeer = peer
+        pendingOnLoopbackPort = onLoopbackPort
         self.mode = mode
         self.isHost = false
-        self.onLoopbackPort = onLoopbackPort
-        self.peers = []
+        self.onLoopbackPort = nil
         self.relayNote = ""
-
-        let parameters = NWParameters.tcp
-        parameters.includePeerToPeer = true
-        let connection = NWConnection(to: peer.endpoint, using: parameters)
-        self.connection = connection
+        self.connectAttempt = 0
         self.state = .connecting
-        note("connecting to " + peer.name)
+        note("selected " + peer.name + " ifaces=[" + peer.interfaceSummary + "]"
+             + " awdl0=" + (peer.awdlInterface == nil ? "no" : "yes")
+             + "; settling " + String(LocalPlayP2PSpikeProtocol.settleDelay)
+             + " s before NWConnection, browser stays up")
+        DispatchQueue.main.asyncAfter(deadline: .now() + LocalPlayP2PSpikeProtocol.settleDelay) { [weak self] in
+            self?.beginConnectionAttempt(session: session)
+        }
+    }
 
+    private func beginConnectionAttempt(session: Int) {
+        guard session == sessionGeneration, let peer = pendingPeer else { return }
+        retryScheduled = false
+        connectAttempt += 1
+        attemptGeneration += 1
+        let attempt = connectAttempt
+        let generation = attemptGeneration
+        let plan = connectionPlan(for: peer, attempt: attempt)
+        note("connection attempt #" + String(attempt) + ": " + plan.reason
+             + " endpoint=" + String(describing: plan.endpoint)
+             + " params=[" + Self.parametersSummary(plan.parameters) + "]")
+        let connection = NWConnection(to: plan.endpoint, using: plan.parameters)
+        self.connection = connection
+        state = .connecting
+        connection.stateUpdateHandler = { [weak self] state in
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.sessionGeneration == session,
+                      self.attemptGeneration == generation else { return }
+                self.handleConnectionState(state, attempt: attempt)
+            }
+        }
+        connection.start(queue: networkQueue)
         let timeout = DispatchWorkItem { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, self.state == .connecting else { return }
-                self.fail("connection timed out after " + String(Int(LocalPlayP2PSpikeProtocol.connectTimeout)) + " s")
+                guard let self,
+                      self.sessionGeneration == session,
+                      self.attemptGeneration == generation else { return }
+                self.note("attempt #" + String(attempt) + " still "
+                          + Self.connectionStateText(connection.state) + " after "
+                          + String(Int(LocalPlayP2PSpikeProtocol.connectTimeout)) + " s; "
+                          + Self.pathSummary(connection.currentPath))
+                self.retryOrFail("timed out", session: session)
             }
         }
         connectTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + LocalPlayP2PSpikeProtocol.connectTimeout,
                                       execute: timeout)
-
-        connection.stateUpdateHandler = { [weak self] state in
-            Task { @MainActor [weak self] in
-                self?.handleConnectionState(state)
-            }
-        }
-        connection.start(queue: networkQueue)
     }
 
-    private func handleConnectionState(_ state: NWConnection.State) {
+    private func connectionPlan(for peer: LocalPlayP2PSpikePeer,
+                                attempt: Int) -> (parameters: NWParameters,
+                                                    endpoint: NWEndpoint,
+                                                    reason: String) {
+        let parameters = NWParameters.tcp
+        parameters.includePeerToPeer = true
+        let awdlInterface = peer.awdlInterface ?? monitoredAWDL
+        switch attempt {
+        case 1:
+            if let awdl = awdlInterface {
+                parameters.requiredInterface = awdl
+                let endpoint = NWEndpoint.service(name: peer.serviceName,
+                                                  type: peer.serviceType,
+                                                  domain: peer.serviceDomain,
+                                                  interface: awdl)
+                return (parameters, endpoint, "service endpoint pinned to awdl0")
+            }
+            let endpoint = NWEndpoint.service(name: peer.serviceName,
+                                              type: peer.serviceType,
+                                              domain: peer.serviceDomain,
+                                              interface: nil)
+            return (parameters, endpoint, "service endpoint without an interface (awdl0 not in browse result)")
+        default:
+            if let awdl = awdlInterface {
+                parameters.requiredInterface = awdl
+                return (parameters, peer.endpoint, "original endpoint pinned to awdl0")
+            }
+            return (parameters, peer.endpoint, "original endpoint, default interface selection")
+        }
+    }
+
+    private func retryOrFail(_ message: String, session: Int) {
+        guard session == sessionGeneration, !retryScheduled else { return }
+        retryScheduled = true
+        connectTimeout?.cancel()
+        connectTimeout = nil
+        connection?.cancel()
+        connection = nil
+        // Invalidate the current attempt before scheduling the retry, so a
+        // late .ready/.failed from the cancelled connection cannot be applied.
+        attemptGeneration += 1
+        if connectAttempt < LocalPlayP2PSpikeProtocol.maxConnectAttempts {
+            note("attempt #" + String(connectAttempt) + " did not connect (" + message
+                 + "); retrying in " + String(LocalPlayP2PSpikeProtocol.retryDelay)
+                 + " s, browser still running")
+            state = .connecting
+            DispatchQueue.main.asyncAfter(deadline: .now() + LocalPlayP2PSpikeProtocol.retryDelay) { [weak self] in
+                self?.beginConnectionAttempt(session: session)
+            }
+        } else {
+            fail("connection failed after " + String(connectAttempt) + " attempts: " + message)
+        }
+    }
+
+    private func handleConnectionState(_ state: NWConnection.State, attempt: Int) {
+        note("connection #" + String(attempt) + " state=" + Self.connectionStateText(state)
+             + " " + Self.pathSummary(connection?.currentPath))
         switch state {
         case .ready:
             connectTimeout?.cancel()
             connectTimeout = nil
-            note("P2P connection ready")
+            note("P2P connection ready after attempt #" + String(attempt)
+                 + "; stopping the browser now")
+            browser?.cancel()
+            browser = nil
             if mode == .echo {
                 self.state = .connected
                 if let connection { startEchoSession(connection: connection, initiator: true) }
             } else {
+                onLoopbackPort = pendingOnLoopbackPort
                 beginGuestRelay()
             }
         case .failed(let error):
-            fail("connection failed: " + String(describing: error))
+            retryOrFail("failed: " + String(describing: error), session: sessionGeneration)
         case .waiting(let error):
-            note("connection waiting: " + String(describing: error))
+            note("connection waiting: " + String(describing: error)
+                 + "; the framework keeps retrying until our "
+                 + String(Int(LocalPlayP2PSpikeProtocol.connectTimeout)) + " s deadline")
         case .cancelled:
             note("connection cancelled")
         default:
@@ -440,12 +621,21 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
     // MARK: - Stop
 
     func stop() {
+        sessionGeneration += 1
+        attemptGeneration += 1
+        retryScheduled = false
+        pendingPeer = nil
+        pendingOnLoopbackPort = nil
+        connectAttempt = 0
         connectTimeout?.cancel()
         connectTimeout = nil
         listener?.cancel()
         listener = nil
         browser?.cancel()
         browser = nil
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        monitoredAWDL = nil
         connection?.cancel()
         connection = nil
         echoSession?.stop()
@@ -463,16 +653,84 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
 
     private func fail(_ message: String) {
         note("error: " + message)
+        sessionGeneration += 1
+        attemptGeneration += 1
+        retryScheduled = false
+        pendingPeer = nil
+        pendingOnLoopbackPort = nil
+        connectTimeout?.cancel()
+        connectTimeout = nil
         state = .failed(message)
         listener?.cancel()
         browser?.cancel()
+        browser = nil
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        monitoredAWDL = nil
         connection?.cancel()
+        connection = nil
         echoSession?.stop()
         echoSession = nil
         relayPipe?.close()
         relayPipe = nil
         loopbackServer?.stop()
         loopbackServer = nil
+    }
+
+    private func startPathMonitor() {
+        pathMonitor?.cancel()
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.note("path monitor: " + Self.pathSummary(path))
+                if let awdl = path.availableInterfaces.first(where: { $0.name == "awdl0" }) {
+                    self.monitoredAWDL = awdl
+                    self.note("path monitor: recorded awdl0 for connection pinning")
+                }
+            }
+        }
+        pathMonitor = monitor
+        monitor.start(queue: networkQueue)
+        note("path monitor started")
+    }
+
+    // MARK: - Diagnostics helpers
+
+    private static func connectionStateText(_ state: NWConnection.State) -> String {
+        switch state {
+        case .setup: return "setup"
+        case .preparing: return "preparing"
+        case .waiting(let error): return "waiting(" + String(describing: error) + ")"
+        case .ready: return "ready"
+        case .failed(let error): return "failed(" + String(describing: error) + ")"
+        case .cancelled: return "cancelled"
+        default: return "unknown"
+        }
+    }
+
+    private static func pathSummary(_ path: NWPath?) -> String {
+        guard let path else { return "path=nil" }
+        let interfaces = path.availableInterfaces.map {
+            $0.name + "[" + LocalPlayP2PSpikePeer.typeName($0.type) + "]"
+        }.joined(separator: ",")
+        return "path status=" + String(describing: path.status)
+            + " wifi=" + String(path.usesInterfaceType(.wifi))
+            + " ifaces=[" + interfaces + "]"
+            + " local=" + String(describing: path.localEndpoint)
+            + " remote=" + String(describing: path.remoteEndpoint)
+    }
+
+    private static func parametersSummary(_ parameters: NWParameters) -> String {
+        var text = "includePeerToPeer=" + String(parameters.includePeerToPeer)
+        if let interface = parameters.requiredInterface {
+            text += " requiredInterface=" + interface.name
+                + "[" + LocalPlayP2PSpikePeer.typeName(interface.type) + "]"
+        }
+        if let prohibited = parameters.prohibitedInterfaces, !prohibited.isEmpty {
+            text += " prohibitedInterfaces=[" + prohibited.map { $0.name }.joined(separator: ",") + "]"
+        }
+        return text
     }
 
     // MARK: - Service helpers
