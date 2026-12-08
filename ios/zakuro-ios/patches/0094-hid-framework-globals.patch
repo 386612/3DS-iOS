@@ -1,0 +1,32 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1053,8 +1053,27 @@
+             {
+                 LAST_HID.store(cycles, Ordering::Relaxed);
+                 HID_DUMPS.fetch_add(1, Ordering::Relaxed);
++                // the legacy framework's own hidSharedMem pointer and
++                // its scan globals (addresses from the kumaneko build
++                // of the 0.5.1 framework; only logged, never trusted
++                // for anything but this readout)
++                let fw_ptr = self.memory.read32(0x0708_A548);
++                let va = if (0x1000_0000..0x1020_0000).contains(&fw_ptr) {
++                    fw_ptr
++                } else {
++                    va
++                };
+                 let idx = self.memory.read32(va + 0x10);
+-                let mut line = format!("3GX diag: hid pad va=0x{va:08X} idx={idx} held:");
++                let tick0 = self.memory.read32(va) as u64
++                    | ((self.memory.read32(va + 4) as u64) << 32);
++                let tick1 = self.memory.read32(va + 8) as u64
++                    | ((self.memory.read32(va + 12) as u64) << 32);
++                let k_old = self.memory.read32(0x0708_92EC);
++                let k_held = self.memory.read32(0x0708_92F0);
++                let k_down = self.memory.read32(0x0708_9308);
++                let mut line = format!(
++                    "3GX diag: hid pad fw=0x{fw_ptr:08X} va=0x{va:08X} idx={idx} tick={tick0:016X}/{tick1:016X} kOld={k_old:08X} kHeld={k_held:08X} kDown={k_down:08X} held:"
++                );
+                 for i in 0..8u32 {
+                     line += &format!(" {:08X}", self.memory.read32(va + 0x28 + i * 0x10));
+                 }
