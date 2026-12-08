@@ -1,0 +1,65 @@
+diff --git a/crates/zakuro-cpu/src/block.rs b/crates/zakuro-cpu/src/block.rs
+--- a/crates/zakuro-cpu/src/block.rs
++++ b/crates/zakuro-cpu/src/block.rs
+@@ -27,6 +27,16 @@
+     /// from its raw opcode: its addressing modes are too many to predecode
+     /// profitably, but the route to it is static
+     Single { cond: u8 },
++    /// a load/store multiple, executed by the shared block handler from
++    /// its raw opcode, same reasoning as Single: memcpy shaped loops in
++    /// interpreted code (a plugin framework's rendering, say) lean on
++    /// these and paid the full step decode on every pass
++    Multiple { cond: u8 },
++    /// a coprocessor load/store, which on this core is the VFP's:
++    /// executed by the shared VFP handler from its raw opcode. VFP
++    /// heavy interpreted code (font rendering, say) moves its data
++    /// through these
++    VfpLoadStore { cond: u8 },
+     Branch { cond: u8, link: bool, target: u32 },
+ }
+ 
+@@ -104,6 +114,8 @@
+             }
+             Some((Decoded::Single { cond }, single_redirects(op)))
+         }
++        0b100 => Some((Decoded::Multiple { cond }, multiple_redirects(op))),
++        0b110 => Some((Decoded::VfpLoadStore { cond }, false)),
+         0b101 => {
+             let offset = sign_extend(op & 0x00FF_FFFF, 24) << 2;
+             let target = addr.wrapping_add(8).wrapping_add(offset as u32);
+@@ -118,6 +130,11 @@
+     bit(op, 20) && bits(op, 12, 15) == 15
+ }
+ 
++/// a load multiple ends its block when PC is in its register list
++fn multiple_redirects(op: u32) -> bool {
++    bit(op, 20) && bit(op, 15)
++}
++
+ fn sign_extend(value: u32, bits: u32) -> i32 {
+     let shift = 32 - bits;
+     ((value << shift) as i32) >> shift
+diff --git a/crates/zakuro-cpu/src/lib.rs b/crates/zakuro-cpu/src/lib.rs
+--- a/crates/zakuro-cpu/src/lib.rs
++++ b/crates/zakuro-cpu/src/lib.rs
+@@ -388,6 +388,20 @@
+                             None
+                         }
+                     }
++                    block::Decoded::Multiple { cond } => {
++                        if cond == 0xE || check_condition(cond as u32, &self.cpsr) {
++                            arm::loadstore::block(self, bus, op.opcode)
++                        } else {
++                            None
++                        }
++                    }
++                    block::Decoded::VfpLoadStore { cond } => {
++                        if cond == 0xE || check_condition(cond as u32, &self.cpsr) {
++                            crate::vfp::coprocessor_load_store(self, bus, op.opcode)
++                        } else {
++                            None
++                        }
++                    }
+                     block::Decoded::Branch { cond, link, target } => {
+                         if cond == 0xE || check_condition(cond as u32, &self.cpsr) {
+                             if link {
