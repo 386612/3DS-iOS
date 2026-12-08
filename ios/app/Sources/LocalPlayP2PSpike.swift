@@ -164,6 +164,11 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
     @Published private(set) var echoVerified: UInt32 = 0
     @Published private(set) var echoBytes: UInt64 = 0
     @Published private(set) var relayNote: String = ""
+    /// Auto-run diagnostics (task-38): how many P2P peers the listener accepted
+    /// and the advertised Bonjour name, so a headless host can report result.
+    @Published private(set) var acceptedPeerCount = 0
+    @Published private(set) var advertisedName = ""
+    @Published private(set) var currentAttempt = 0
 
     private let networkQueue = DispatchQueue(label: "3ds2apple.p2p.network")
     private let relayQueue = DispatchQueue(label: "3ds2apple.p2p.relay")
@@ -220,6 +225,8 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         self.mode = mode
         self.roomPort = roomPort
         self.isHost = true
+        self.acceptedPeerCount = 0
+        self.currentAttempt = 0
         self.relayNote = mode == .relay ? "host relay -> 127.0.0.1:" + String(roomPort ?? 0) : "raw echo responder"
 
         let parameters = NWParameters.tcp
@@ -249,6 +256,7 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
                 }
             }
             self.listener = listener
+            self.advertisedName = name
             self.state = .advertising
             note("advertising " + LocalPlayP2PSpikeProtocol.serviceType + " as " + name
                  + " params=[" + Self.parametersSummary(parameters) + "]")
@@ -284,6 +292,7 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         }
         note("accepted endpoint=" + String(describing: connection.endpoint)
              + " " + Self.pathSummary(connection.currentPath))
+        acceptedPeerCount += 1
         switch mode {
         case .echo:
             note("accepted a P2P peer (raw echo responder)")
@@ -412,6 +421,8 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         self.onLoopbackPort = nil
         self.relayNote = ""
         self.connectAttempt = 0
+        self.currentAttempt = 0
+        self.acceptedPeerCount = 0
         self.state = .connecting
         note("selected " + peer.name + " ifaces=[" + peer.interfaceSummary + "]"
              + " awdl0=" + (peer.awdlInterface == nil ? "no" : "yes")
@@ -428,6 +439,7 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         connectAttempt += 1
         attemptGeneration += 1
         let attempt = connectAttempt
+        currentAttempt = attempt
         let generation = attemptGeneration
         let plan = connectionPlan(for: peer, attempt: attempt)
         note("connection attempt #" + String(attempt) + ": " + plan.reason
@@ -648,6 +660,9 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         state = .idle
         peers = []
         relayNote = ""
+        acceptedPeerCount = 0
+        advertisedName = ""
+        currentAttempt = 0
         note("stopped")
     }
 
@@ -661,6 +676,9 @@ final class LocalPlayP2PSpikeCoordinator: ObservableObject {
         connectTimeout?.cancel()
         connectTimeout = nil
         state = .failed(message)
+        acceptedPeerCount = 0
+        advertisedName = ""
+        currentAttempt = 0
         listener?.cancel()
         browser?.cancel()
         browser = nil
@@ -1115,11 +1133,36 @@ struct LocalPlayP2PSpikeView: View {
     @State private var joinPassword = ""
     @State private var selectedMode: LocalPlayP2PSpikeMode = .relay
     @State private var userNote: String?
+    /// task-38 auto-run state; the product shell never compiles this view.
+    @State private var autoStarted = false
+    @State private var autoTask: Task<Void, Never>?
+    @State private var autoStatus = "manual"
+    @State private var autoResultPath: String?
 
     private let poll = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Form {
+            if LocalPlayP2PAutoLaunch.request != nil {
+                Section {
+                    Text(autoStatus)
+                        .font(.footnote)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("p2p-auto-status")
+                    if let autoResultPath {
+                        Text(verbatim: autoResultPath)
+                            .font(.caption2.monospaced())
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("p2p-auto-result-path")
+                    }
+                    Text("P2PspikeAutoResult-<host|join>.json is written to the app Documents folder.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Auto run (diagnostic)")
+                }
+            }
+
             Section {
                 LabeledContent("P2P", value: p2p.state.text)
                     .accessibilityIdentifier("p2p-state")
@@ -1188,8 +1231,10 @@ struct LocalPlayP2PSpikeView: View {
                             HStack {
                                 Button("Connect echo") { connect(peer: peer, mode: .echo) }
                                     .buttonStyle(.bordered)
+                                    .accessibilityIdentifier("p2p-connect-echo-" + String(index))
                                 Button("Connect relay") { connect(peer: peer, mode: .relay) }
                                     .buttonStyle(.borderedProminent)
+                                    .accessibilityIdentifier("p2p-connect-relay-" + String(index))
                             }
                             .accessibilityIdentifier("p2p-peer-" + String(index))
                         }
@@ -1274,14 +1319,270 @@ struct LocalPlayP2PSpikeView: View {
             if nickname.isEmpty { nickname = coordinator.defaultNickname }
             coordinator.start()
             coordinator.refresh()
+            startP2PAutoIfRequested()
         }
         .onDisappear {
+            autoTask?.cancel()
+            autoTask = nil
             p2p.stop()
             coordinator.stop()
         }
         .onReceive(poll) { _ in
             coordinator.refresh()
         }
+    }
+
+    // MARK: - Auto run (task-38, diagnostic only)
+
+    private func startP2PAutoIfRequested() {
+        guard !autoStarted, let request = LocalPlayP2PAutoLaunch.request else { return }
+        autoStarted = true
+        autoStatus = "auto " + request.roleName + " (" + request.modeName + ") starting"
+        print("P2PspikeAuto: request role=\(request.roleName) mode=\(request.modeName) timeout=\(Int(request.timeout))")
+        AppLog.log("[3ds2apple] P2P spike auto: starting %@ %@",
+                   request.roleName, request.modeName)
+        autoTask = Task { @MainActor in
+            await runP2PAuto(request)
+        }
+    }
+
+    private func runP2PAuto(_ request: LocalPlayP2PAutoLaunch.Request) async {
+        var payload = autoBasePayload(request)
+        payload["result"] = "STARTING"
+        writeAutoResult(request, payload)
+        switch request.role {
+        case .host:
+            payload = await runP2PAutoHost(request, payload)
+        case .join(let target):
+            payload = await runP2PAutoJoin(request, target: target, payload)
+        }
+        payload["endedAt"] = ISO8601DateFormatter().string(from: Date())
+        payload = fillAutoSnapshot(payload)
+        payload["result"] = payload["result"] as? String ?? "UNKNOWN"
+        writeAutoResult(request, payload)
+        autoStatus = "auto " + request.roleName + " " + (payload["result"] as? String ?? "UNKNOWN")
+        print("P2PspikeAuto: finished role=\(request.roleName) result=\(payload["result"] as? String ?? "UNKNOWN")")
+        AppLog.log("[3ds2apple] P2P spike auto: finished %@ %@",
+                   request.roleName, payload["result"] as? String ?? "UNKNOWN")
+    }
+
+    private func runP2PAutoHost(_ request: LocalPlayP2PAutoLaunch.Request,
+                                _ payload: [String: Any]) async -> [String: Any] {
+        var result = payload
+        userNote = nil
+        if request.relay {
+            hostPort = "0"
+            openRoomAndAdvertiseRelay()
+            let roomUp = await waitForAuto(seconds: 5) { self.coordinator.effectivePort != nil }
+            guard roomUp, userNote == nil else {
+                result["result"] = "FAIL"
+                result["reason"] = userNote ?? "the room did not open"
+                writeAutoResult(request, result)
+                return result
+            }
+        } else {
+            advertiseEchoHost()
+        }
+        if case .failed(let message) = p2p.state {
+            result["result"] = "FAIL"
+            result["reason"] = message
+            autoStatus = "host FAIL: " + message
+            writeAutoResult(request, result)
+            return result
+        }
+        result["advertisedName"] = p2p.advertisedName
+        result["result"] = "RUNNING"
+        autoStatus = "host " + request.modeName + " advertising " + p2p.advertisedName
+        writeAutoResult(request, result)
+
+        let deadline = Date().addingTimeInterval(request.timeout)
+        var lastWrite = Date()
+        while Date() < deadline {
+            if Task.isCancelled {
+                result["result"] = "CANCELLED"
+                return result
+            }
+            result = fillAutoSnapshot(result)
+            result["result"] = "RUNNING"
+            let members = coordinator.status?.members.count ?? 0
+            autoStatus = "host " + request.modeName
+                + ": accepted=" + String(p2p.acceptedPeerCount)
+                + " echoReceived=" + String(p2p.echoReceived)
+                + " members=" + String(members)
+                + " p2p=" + p2p.state.text
+            if request.relay {
+                if p2p.acceptedPeerCount > 0 && members >= 2 { break }
+            } else if p2p.acceptedPeerCount > 0 && p2p.echoReceived > 0 {
+                break
+            }
+            if Date().timeIntervalSince(lastWrite) >= 2 {
+                writeAutoResult(request, result)
+                lastWrite = Date()
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        result = fillAutoSnapshot(result)
+        if request.relay {
+            let members = coordinator.status?.members.count ?? 0
+            let ok = p2p.acceptedPeerCount > 0 && members >= 2
+            result["result"] = ok ? "PASS" : "TIMEOUT"
+            result["reason"] = ok ? "a guest joined the relayed room" : "no relayed guest joined before the timeout"
+        } else {
+            let ok = p2p.acceptedPeerCount > 0 && p2p.echoReceived > 0
+            result["result"] = ok ? "PASS" : "TIMEOUT"
+            result["reason"] = ok ? "the guest connected and raw echo arrived" : "no raw echo arrived before the timeout"
+        }
+        autoStatus = "host " + request.modeName + " " + (result["result"] as? String ?? "?")
+            + " accepted=" + String(p2p.acceptedPeerCount)
+            + " echoReceived=" + String(p2p.echoReceived)
+        writeAutoResult(request, result)
+        return result
+    }
+
+    private func runP2PAutoJoin(_ request: LocalPlayP2PAutoLaunch.Request,
+                                target: String,
+                                _ payload: [String: Any]) async -> [String: Any] {
+        var result = payload
+        result["targetName"] = target
+        result["result"] = "BROWSING"
+        autoStatus = "join: browsing for " + target
+        writeAutoResult(request, result)
+        p2p.startBrowsing()
+
+        let discovery = await waitForAuto(seconds: min(30, request.timeout)) {
+            !self.p2p.peers.isEmpty
+        }
+        guard discovery, let peer = matchAutoPeer(target) else {
+            result = fillAutoSnapshot(result)
+            result["result"] = "FAIL"
+            result["reason"] = "no nearby peer was discovered"
+            autoStatus = "join FAIL: no peer"
+            writeAutoResult(request, result)
+            return result
+        }
+        result["peerFound"] = true
+        result["peerName"] = peer.name
+        result["peerInterfaces"] = peer.interfaceSummary
+        result["awdl0Available"] = peer.awdlInterface != nil
+        result["result"] = "CONNECTING"
+        autoStatus = "join: connecting to " + peer.name
+        writeAutoResult(request, result)
+
+        connect(peer: peer, mode: request.relay ? .relay : .echo)
+
+        if request.relay {
+            let relayUp = await waitForAuto(seconds: request.timeout) {
+                self.p2p.state == .relaying && self.coordinator.status?.state == .connected
+            }
+            result = fillAutoSnapshot(result)
+            let members = coordinator.status?.members.count ?? 0
+            let ok = relayUp && members >= 2
+            result["result"] = ok ? "PASS" : "FAIL"
+            result["reason"] = ok
+                ? "relayed room connected with the host"
+                : "relay room did not connect before the timeout"
+        } else {
+            let connected = await waitForAuto(seconds: min(20, request.timeout)) {
+                self.p2p.state == .connected
+            }
+            result = fillAutoSnapshot(result)
+            if connected {
+                result["result"] = "ECHO"
+                autoStatus = "join: connected, sending 100 x 1 KiB echo"
+                writeAutoResult(request, result)
+                p2p.runEcho(count: 100, bytes: 1024)
+                let echoOK = await waitForAuto(seconds: request.timeout) {
+                    self.p2p.echoVerified >= 100
+                }
+                result = fillAutoSnapshot(result)
+                result["echoOK"] = echoOK
+                result["result"] = echoOK ? "PASS" : "FAIL"
+                result["reason"] = echoOK
+                    ? "100 x 1 KiB raw echo verified"
+                    : "echo did not verify 100 messages before the timeout"
+            } else {
+                result["echoOK"] = false
+                result["result"] = "FAIL"
+                result["reason"] = "the P2P connection did not become ready"
+            }
+        }
+        autoStatus = "join " + (result["result"] as? String ?? "?")
+            + " p2p=" + p2p.state.text
+            + " verified=" + String(p2p.echoVerified)
+            + " room=" + (coordinator.status?.state.rawValue ?? "none")
+        writeAutoResult(request, result)
+        return result
+    }
+
+    private func autoBasePayload(_ request: LocalPlayP2PAutoLaunch.Request) -> [String: Any] {
+        var payload: [String: Any] = [
+            "role": request.roleName,
+            "mode": request.modeName,
+            "diag": true,
+            "startedAt": ISO8601DateFormatter().string(from: Date()),
+            "timeoutSeconds": Int(request.timeout),
+        ]
+        switch request.role {
+        case .host:
+            payload["requestedRole"] = "host"
+        case .join(let name):
+            payload["requestedRole"] = "join"
+            payload["targetName"] = name
+        }
+        return payload
+    }
+
+    private func fillAutoSnapshot(_ payload: [String: Any]) -> [String: Any] {
+        var result = payload
+        result["p2pState"] = p2p.state.text
+        result["advertisedName"] = p2p.advertisedName
+        result["acceptedPeers"] = p2p.acceptedPeerCount
+        result["currentAttempt"] = p2p.currentAttempt
+        result["echoSent"] = Int(p2p.echoSent)
+        result["echoReceived"] = Int(p2p.echoReceived)
+        result["echoVerified"] = Int(p2p.echoVerified)
+        result["echoBytes"] = Int(p2p.echoBytes)
+        result["roomState"] = coordinator.status?.state.rawValue ?? "none"
+        result["roomAddress"] = coordinator.status?.address ?? ""
+        result["roomError"] = coordinator.status?.error?.message ?? ""
+        result["members"] = coordinator.status?.members.map {
+            ["nickname": $0.nickname, "game": $0.game ?? "", "mac": $0.mac ?? ""]
+        } ?? [[String: String]]()
+        result["notes"] = Array(p2p.notes.suffix(40))
+        result["autoStatus"] = autoStatus
+        return result
+    }
+
+    private func writeAutoResult(_ request: LocalPlayP2PAutoLaunch.Request,
+                                 _ payload: [String: Any]) {
+        let filled = fillAutoSnapshot(payload)
+        if let url = LocalPlayP2PAutoLaunch.writeResult(roleName: request.roleName,
+                                                        payload: filled) {
+            autoResultPath = url.lastPathComponent
+        }
+    }
+
+    private func matchAutoPeer(_ target: String) -> LocalPlayP2PSpikePeer? {
+        let wanted = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !wanted.isEmpty else { return p2p.peers.first }
+        if let exact = p2p.peers.first(where: { $0.name == wanted }) { return exact }
+        if let contains = p2p.peers.first(where: {
+            $0.name.localizedCaseInsensitiveContains(wanted)
+        }) {
+            return contains
+        }
+        return p2p.peers.first
+    }
+
+    private func waitForAuto(seconds: TimeInterval,
+                             _ predicate: @escaping () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if Task.isCancelled { return false }
+            if predicate() { return true }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        return predicate()
     }
 
     private var roomStateText: String {

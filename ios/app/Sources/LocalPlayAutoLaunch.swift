@@ -113,13 +113,22 @@ enum LocalPlayAutoLaunch {
 /// Rendered as a zero-size layer in the app root; inert without arguments.
 struct LocalPlayAutoPresenter: View {
     @State private var isPresented = LocalPlayAutoLaunch.request != nil
+        || LocalPlayP2PAutoLaunch.request != nil
 
     var body: some View {
         Color.clear
             .frame(width: 0, height: 0)
             .sheet(isPresented: $isPresented) {
                 NavigationStack {
-                    LocalPlayDiagnosticsPage()
+                    // task-38: the P2P spike has its own headless run
+                    // (-p2pAutoHost / -p2pAutoJoin); room auto runs keep the
+                    // original diagnostic page. A launch with both sets would
+                    // be ambiguous, so the P2P request wins.
+                    if LocalPlayP2PAutoLaunch.request != nil {
+                        LocalPlayP2PSpikeView()
+                    } else {
+                        LocalPlayDiagnosticsPage()
+                    }
                 }
             }
     }
