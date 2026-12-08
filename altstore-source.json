@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0097: log the OSD hook object's state (flags, target, word at target, wrapper slot)\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0099: retire the synthesized frame pulses once a real hook install is detected, so they stop double-waking frameworks whose hook works\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T08:51:38Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-151-1/3ds2apple-3gx.ipa",
+          "size": 7968042,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0099: retire the synthesized frame pulses once a real hook install is detected, so they stop double-waking frameworks whose hook works\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T08:18:57Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-146-1/3ds2apple-3gx.ipa",
           "size": 7963151,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0094: log the legacy framework's own hid pointer and scan globals\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T06:25:02Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-145-1/3ds2apple-3gx.ipa",
-          "size": 7960598,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0093: log the HID pad section as the guest sees it while a plugin is loaded\n"
         }
       ]
     }
