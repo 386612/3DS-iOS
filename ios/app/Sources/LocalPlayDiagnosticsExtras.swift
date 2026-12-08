@@ -73,6 +73,17 @@ struct LocalPlayDiagnosticsPage: View {
                 }
                 Button("Join room bound to Wi-Fi source") { joinBoundRoom() }
                     .accessibilityIdentifier("room-bind-source-join")
+                Button("Test TCP connect (Wi-Fi source)") {
+                    lanRoute.refreshSources()
+                    _ = lanRoute.probeTCPConnect(address: joinAddress)
+                }
+                .accessibilityIdentifier("room-bind-source-probe")
+                if !lanRoute.probeStatus.isEmpty {
+                    Text(lanRoute.probeStatus)
+                        .font(.caption)
+                        .foregroundStyle(lanRoute.probeOK == true ? .green : .orange)
+                        .accessibilityIdentifier("room-bind-source-probe-status")
+                }
                 if lanRoute.status != "idle" {
                     Text(lanRoute.status)
                         .font(.caption)
@@ -360,6 +371,8 @@ struct LocalPlayDiagnosticsPage: View {
             if let bindSource = request.bindSource {
                 payload["bindSource"] = bindSource
                 payload["wifiSource"] = lanRoute.preferredSource?.address ?? ""
+                payload["tcpProbeOK"] = lanRoute.probeOK ?? false
+                payload["tcpProbeStatus"] = lanRoute.probeStatus
                 payload["lanRouteStatus"] = lanRoute.status
                 payload["lanRouteError"] = lanRoute.error ?? ""
             }

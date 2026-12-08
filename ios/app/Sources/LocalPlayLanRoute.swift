@@ -121,6 +121,92 @@ enum LocalPlayLANRoute {
     }
 }
 
+// MARK: - Source-bound connect helper (shared by the relay and the probe)
+
+enum LocalPlayLANConnect {
+    /// Connects from an explicit local IPv4 source with a poll-based timeout.
+    /// Failures carry source/target and the raw errno so the result can say
+    /// "No route", "timeout" or "refused" instead of only the Rust local reset.
+    static func boundConnect(source: String, targetHost: String, targetPort: UInt16,
+                             timeout: TimeInterval = 5) throws -> Int32 {
+        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw LocalPlayLANRouteError.socket("socket() failed: errno " + String(errno))
+        }
+        var success = false
+        defer { if !success { Darwin.close(fd) } }
+
+        let originalFlags = fcntl(fd, F_GETFL, 0)
+        _ = fcntl(fd, F_SETFL, originalFlags | O_NONBLOCK)
+
+        var local = sockaddr_in()
+        local.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        local.sin_family = sa_family_t(AF_INET)
+        local.sin_port = in_port_t(0)
+        guard source.withCString({ inet_pton(AF_INET, $0, &local.sin_addr) }) == 1 else {
+            throw LocalPlayLANRouteError.interface("not an IPv4 source: " + source)
+        }
+        let bound = withUnsafePointer(to: &local) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockAddress in
+                Darwin.bind(fd, sockAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bound == 0 else {
+            throw LocalPlayLANRouteError.interface("bind(" + source + ") failed: errno "
+                + String(errno))
+        }
+
+        var remote = sockaddr_in()
+        remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        remote.sin_family = sa_family_t(AF_INET)
+        remote.sin_port = in_port_t(targetPort.bigEndian)
+        guard targetHost.withCString({ inet_pton(AF_INET, $0, &remote.sin_addr) }) == 1 else {
+            throw LocalPlayLANRouteError.target("not an IPv4 target: " + targetHost)
+        }
+        let connectResult = withUnsafePointer(to: &remote) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockAddress in
+                Darwin.connect(fd, sockAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if connectResult != 0 {
+            guard errno == EINPROGRESS else {
+                throw LocalPlayLANRouteError.connect("connect(" + targetHost + ":"
+                    + String(targetPort) + ") via " + source + " failed: errno " + String(errno))
+            }
+            var descriptor = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+            let polled = withUnsafeMutablePointer(to: &descriptor) { pointer in
+                Darwin.poll(pointer, 1, Int32(timeout * 1000))
+            }
+            guard polled > 0 else {
+                throw LocalPlayLANRouteError.connect("connect(" + targetHost + ":"
+                    + String(targetPort) + ") via " + source + " timed out after "
+                    + String(Int(timeout)) + "s (poll errno " + String(errno) + ")")
+            }
+            var socketError: Int32 = 0
+            var length = socklen_t(MemoryLayout<Int32>.size)
+            let gotError = getsockopt(fd, SOL_SOCKET, SO_ERROR, &socketError, &length)
+            guard gotError == 0, socketError == 0 else {
+                throw LocalPlayLANRouteError.connect("connect(" + targetHost + ":"
+                    + String(targetPort) + ") via " + source + " failed: errno "
+                    + String(socketError == 0 ? errno : socketError))
+            }
+        }
+
+        _ = fcntl(fd, F_SETFL, originalFlags)
+        var noDelay: Int32 = 1
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &noDelay, socklen_t(MemoryLayout<Int32>.size))
+        success = true
+        return fd
+    }
+
+    static func probe(source: String, targetHost: String, targetPort: UInt16) throws -> String {
+        let fd = try boundConnect(source: source, targetHost: targetHost,
+                                  targetPort: targetPort)
+        Darwin.close(fd)
+        return "TCP connect OK via " + source + " -> " + targetHost + ":" + String(targetPort)
+    }
+}
+
 // MARK: - Coordinator used by the diagnostic page
 
 @MainActor
@@ -128,6 +214,8 @@ final class LocalPlayLANRouteCoordinator: ObservableObject {
     @Published private(set) var sources: [LocalPlayLANSource] = []
     @Published private(set) var status = "idle"
     @Published private(set) var error: String?
+    @Published private(set) var probeStatus = ""
+    @Published private(set) var probeOK: Bool?
 
     private var relay: LocalPlayLANRouteRelay?
 
@@ -148,6 +236,39 @@ final class LocalPlayLANRouteCoordinator: ObservableObject {
         }
     }
 
+    /// Direct source-bound TCP probe before any room join. It separates
+    /// "the Wi-Fi route cannot reach A at all" (No route/timeout) from a relay
+    /// or room-protocol problem.
+    @discardableResult
+    func probeTCPConnect(address: String) -> Bool {
+        error = nil
+        probeOK = nil
+        guard let target = LocalPlayLANRoute.parseTarget(address) else {
+            probeStatus = "target must be IPv4:port"
+            error = probeStatus
+            return false
+        }
+        guard let source = preferredSource else {
+            probeStatus = "no Wi-Fi IPv4 source"
+            error = probeStatus
+            return false
+        }
+        do {
+            probeStatus = try LocalPlayLANConnect.probe(source: source.address,
+                                                        targetHost: target.host,
+                                                        targetPort: target.port)
+            probeOK = true
+            AppLog.log("[3ds2apple] LANRoute probe: %@", probeStatus)
+            return true
+        } catch {
+            probeOK = false
+            probeStatus = String(describing: error)
+            self.error = probeStatus
+            AppLog.log("[3ds2apple] LANRoute probe failed: %@", probeStatus)
+            return false
+        }
+    }
+
     func joinBound(address: String, password: String, nickname: String) {
         error = nil
         guard let target = LocalPlayLANRoute.parseTarget(address) else {
@@ -161,10 +282,27 @@ final class LocalPlayLANRouteCoordinator: ObservableObject {
             return
         }
         stop()
+        guard probeTCPConnect(address: address) else {
+            status = "probe failed; relay not started"
+            return
+        }
         status = "binding " + source.name + " " + source.address + " -> " + target.host + ":" + String(target.port)
         let relay = LocalPlayLANRouteRelay(source: source.address,
                                            targetHost: target.host,
                                            targetPort: target.port)
+        relay.onStatus = { [weak self] text in
+            DispatchQueue.main.async {
+                self?.status = text
+                AppLog.log("[3ds2apple] LANRoute: %@", text)
+            }
+        }
+        relay.onFailure = { [weak self] text in
+            DispatchQueue.main.async {
+                self?.error = "relay: " + text
+                self?.status = "failed"
+                AppLog.log("[3ds2apple] LANRoute relay failed: %@", text)
+            }
+        }
         do {
             let localPort = try relay.start()
             self.relay = relay
@@ -203,6 +341,8 @@ final class LocalPlayLANRouteRelay {
     private var listener: LocalPlayP2PLoopbackServer?
     private var pipe: LocalPlayLANPipe?
     private var stopped = false
+    var onStatus: ((String) -> Void)?
+    var onFailure: ((String) -> Void)?
 
     init(source: String, targetHost: String, targetPort: UInt16) {
         self.source = source
@@ -232,19 +372,23 @@ final class LocalPlayLANRouteRelay {
             Darwin.close(fd)
             return
         }
+        let connecting = "outbound connecting " + source + " -> "
+            + targetHost + ":" + String(targetPort)
+        onStatus?(connecting)
         do {
-            let remote = try connectBound()
+            let remote = try LocalPlayLANConnect.boundConnect(source: source,
+                                                              targetHost: targetHost,
+                                                              targetPort: targetPort)
             let pipe = LocalPlayLANPipe(local: fd, remote: remote)
             self.pipe = pipe
-            print("LANRoute: outbound connected from " + source + " to "
-                  + targetHost + ":" + String(targetPort))
+            onStatus?("outbound connected " + source + " -> " + targetHost + ":" + String(targetPort))
             pipe.start { [weak self] in
                 DispatchQueue.main.async {
                     self?.pipe = nil
                 }
             }
         } catch {
-            print("LANRoute: outbound connect failed: " + String(describing: error))
+            onFailure?(String(describing: error))
             Darwin.close(fd)
             DispatchQueue.main.async {
                 self.pipe = nil
@@ -252,57 +396,7 @@ final class LocalPlayLANRouteRelay {
         }
     }
 
-    private func connectBound() throws -> Int32 {
-        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            throw LocalPlayLANRouteError.socket("socket() failed: errno " + String(errno))
-        }
-        var failed = true
-        defer { if failed { Darwin.close(fd) } }
 
-        var local = sockaddr_in()
-        local.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        local.sin_family = sa_family_t(AF_INET)
-        local.sin_port = in_port_t(0)
-        let bound = source.withCString {
-            inet_pton(AF_INET, $0, &local.sin_addr)
-        }
-        guard bound == 1 else {
-            throw LocalPlayLANRouteError.interface("not an IPv4 source: " + source)
-        }
-        let bindResult = withUnsafePointer(to: &local) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockAddress in
-                Darwin.bind(fd, sockAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard bindResult == 0 else {
-            throw LocalPlayLANRouteError.interface("bind(" + source + ") failed: errno " + String(errno))
-        }
-
-        var remote = sockaddr_in()
-        remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        remote.sin_family = sa_family_t(AF_INET)
-        remote.sin_port = in_port_t(targetPort.bigEndian)
-        let target = targetHost.withCString {
-            inet_pton(AF_INET, $0, &remote.sin_addr)
-        }
-        guard target == 1 else {
-            throw LocalPlayLANRouteError.target("not an IPv4 target: " + targetHost)
-        }
-        let connectResult = withUnsafePointer(to: &remote) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockAddress in
-                Darwin.connect(fd, sockAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard connectResult == 0 else {
-            throw LocalPlayLANRouteError.connect("connect(" + targetHost + ":"
-                + String(targetPort) + ") via " + source + " failed: errno " + String(errno))
-        }
-        var noDelay: Int32 = 1
-        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &noDelay, socklen_t(MemoryLayout<Int32>.size))
-        failed = false
-        return fd
-    }
 }
 
 /// One relay queue, two blocking sockets with short receive timeouts: enough
