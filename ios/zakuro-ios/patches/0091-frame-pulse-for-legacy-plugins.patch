@@ -1,0 +1,99 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1711,6 +1711,11 @@
+         services::gsp::signal_interrupt(self, services::gsp::InterruptId::Pdc0);
+         services::gsp::signal_interrupt(self, services::gsp::InterruptId::Pdc1);
+ 
++        // a plugin framework whose OSD hook never landed sleeps its
++        // menu thread on a per-frame event; deliver the pulse here,
++        // at the frame edge where the hook's callback would have run
++        services::plg_ldr::pulse_plugin_frame_events(self);
++
+     }
+ 
+     /// frame interpolation at a refresh
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -110,6 +110,80 @@
+ }
+ 
+ /// The 32 configuration words passed through SetPluginLoadParameters.
++/// Deliver the per-frame LightEvent pulse a plugin framework's OSD
++/// hook callback would normally send. Legacy frameworks park their
++/// menu thread on that event (a LightEvent in the plugin's own memory,
++/// waited on through the address arbiter) and only poll their hotkey
++/// once it fires, so when the hook's installer fails silently the menu
++/// thread sleeps forever and the plugin looks dead even though every
++/// thread is healthy. The loader stands in for the callback: once a
++/// frame, an arbiter waiter inside the plugin's memory whose event
++/// word still reads 0 gets the word set and a wakeup, which is exactly
++/// what the callback's pulse does. An address is only pulsed after it
++/// was already seen parked and clear on the previous frame: a mutex
++/// word is never clear while waited on (and only for the instant of a
++/// release), while an event word sits clear for whole frames.
++pub fn pulse_plugin_frame_events(system: &mut System) {
++    use crate::kernel::thread::{ThreadStatus, WaitResult};
++    use std::sync::Mutex;
++    use zakuro_cpu::Bus as _;
++    static SEEN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
++    static LOGGED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
++
++    if !plugin_already_loaded(system) {
++        return;
++    }
++    let mut current: Vec<u32> = Vec::new();
++    for thread in &system.kernel.threads {
++        if thread.status == ThreadStatus::WaitArbiter {
++            if let Some(address) = thread.wait_address {
++                if (0x0600_0000..0x0800_0000).contains(&address)
++                    && system.memory.read32(address) == 0
++                {
++                    current.push(address);
++                }
++            }
++        }
++    }
++    current.sort_unstable();
++    current.dedup();
++
++    let mut seen = SEEN.lock().unwrap();
++    let mut woke_any = false;
++    for &address in &current {
++        if !seen.contains(&address) {
++            continue;
++        }
++        system.memory.write32(address, 1);
++        for index in 0..system.kernel.threads.len() {
++            let is_waiter = {
++                let parked = &system.kernel.threads[index];
++                parked.status == ThreadStatus::WaitArbiter
++                    && parked.wait_address == Some(address)
++            };
++            if !is_waiter {
++                continue;
++            }
++            let thread = system.kernel.thread_mut(index as u32);
++            thread.clear_wait();
++            thread.wait_result = Some(WaitResult::Signaled(0));
++            thread.status = ThreadStatus::Ready;
++            woke_any = true;
++        }
++        let mut logged = LOGGED.lock().unwrap();
++        if !logged.contains(&address) {
++            logged.push(address);
++            log::info!(
++                "3GX: frame pulse synthesized for plugin event at 0x{address:08X} (its OSD hook never pulsed it)"
++            );
++        }
++    }
++    if woke_any {
++        system.kernel.reschedule_pending = true;
++    }
++    *seen = current;
++}
++
+ pub fn plugin_config(system: &System) -> [u32; CONFIG_WORDS] {
+     system.services.plg_ldr.config
+ }
