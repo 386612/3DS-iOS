@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0094: log the legacy framework's own hid pointer and scan globals\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0095: also log the framework's text-page count and screen frame counters\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T07:36:37Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-147-1/3ds2apple-3gx.ipa",
+          "size": 7963469,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0095: also log the framework's text-page count and screen frame counters\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T07:18:49Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-143-1/3ds2apple-3gx.ipa",
           "size": 7961694,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0091: deliver the per-frame event pulse for legacy plugins whose OSD hook never lands\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-07T22:57:09Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-142-1/3ds2apple-3gx.ipa",
-          "size": 7961307,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0090: make the periodic thread snapshot fire on device\n"
         }
       ]
     }
