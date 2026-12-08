@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 0106: present plugin menus from guest memory while a framework drives the screens\n",
+      "localizedDescription": "## 今回の変更点\n- 0107: block cache covers load/store multiple and VFP load/store\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T13:01:09Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-159-1/3ds2apple-3gx.ipa",
+          "size": 7980681,
+          "localizedDescription": "## 今回の変更点\n- 0107: block cache covers load/store multiple and VFP load/store\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T11:44:40Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-155-1/3ds2apple-3gx.ipa",
           "size": 7978826,
           "localizedDescription": "## 今回の変更点\n- 0103: alias the VRAM physical window into the page tables for plugins\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T10:28:46Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-154-1/3ds2apple-3gx.ipa",
-          "size": 7978131,
-          "localizedDescription": "## 今回の変更点\n- 0102: follow the plugin's LCD buffer select so its menu is presented\n"
         }
       ]
     }
