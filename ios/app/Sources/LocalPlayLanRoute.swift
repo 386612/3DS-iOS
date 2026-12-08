@@ -247,7 +247,7 @@ final class LocalPlayLANRouteRelay {
             print("LANRoute: outbound connect failed: " + String(describing: error))
             Darwin.close(fd)
             DispatchQueue.main.async {
-                self?.pipe = nil
+                self.pipe = nil
             }
         }
     }
