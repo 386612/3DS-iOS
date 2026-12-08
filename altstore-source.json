@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0090: make the periodic thread snapshot fire on device\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0091: deliver the per-frame event pulse for legacy plugins whose OSD hook never lands\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T05:27:02Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-143-1/3ds2apple-3gx.ipa",
+          "size": 7961694,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0091: deliver the per-frame event pulse for legacy plugins whose OSD hook never lands\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-07T22:57:09Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-139-1/3ds2apple-3gx.ipa",
           "size": 7956831,
           "localizedDescription": "## 今回の変更点\n- 3GX: choose which plugin to load when several are installed: a launch with 2+ .3gx files in sdmc/plugins pauses before starting on a picker (one button per file, plus Don't load a plugin and Cancel); 0 or 1 file keeps the current automatic behavior. The pick travels with the GameLaunch to the plugin load\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-07T15:02:06Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-138-1/3ds2apple-3gx.ipa",
-          "size": 7946685,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0087: decoded block cache for the ARM interpreter (dataproc fields and shifter operands predecoded once, single load/store routed, branches precomputed; blocks restart in place on loop back edges; core empties the cache when guest code changes: plugin load, code-dirty recheck, state load). Local bench: register loop 95 -> 174 MIPS, load/store loop 100 -> 111 MIPS; differential test vs the step path included\n"
         }
       ]
     }
