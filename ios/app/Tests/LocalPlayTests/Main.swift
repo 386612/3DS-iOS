@@ -15,6 +15,7 @@ struct LocalPlayTestsMain {
         runErrorMessageTests()
         runPermissionCopyTests()
         runLANAddressFilterTests()
+        runPortFallbackTests()
         runProtocolConstantTests()
         exit(tests.finish())
     }

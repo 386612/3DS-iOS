@@ -490,3 +490,66 @@ func runLANAddressFilterTests() {
         tests.expectEqual(LocalPlayLANAddresses.addresses(from: interfaces), ["172.20.10.1"])
     }
 }
+
+// MARK: - Host port default + busy fallback (0.6.1 task-37)
+
+func runPortFallbackTests() {
+    tests.test("the default room port is 9527 and falls back in +10000 steps") {
+        tests.expectEqual(LocalPlayPortFallback.defaultPort, 9527)
+        tests.expectEqual(LocalPlayPortFallback.step, 10_000)
+        let sequence = LocalPlayPortFallback.candidates(requestedPort: LocalPlayPortFallback.defaultPort)
+        tests.expectEqual(sequence, [9527, 19527, 29527, 39527, 49527, 59527])
+        tests.expect(sequence.count <= LocalPlayPortFallback.maximumAttempts, "attempt cap")
+        for index in 1..<sequence.count {
+            tests.expectEqual(Int(sequence[index]) - Int(sequence[index - 1]), 10_000, "step")
+        }
+        tests.expect(sequence.first == 9527, "default first")
+    }
+
+    tests.test("a custom port is tried once and never shifted") {
+        tests.expectEqual(LocalPlayPortFallback.candidates(requestedPort: 25000), [25000])
+        tests.expectEqual(LocalPlayPortFallback.candidates(requestedPort: 19527), [19527])
+        tests.expectEqual(LocalPlayPortFallback.candidates(requestedPort: 65535), [65535])
+    }
+
+    tests.test("an empty port field asks the system for a free port, single attempt") {
+        tests.expectEqual(LocalPlayPortFallback.candidates(requestedPort: 0), [0])
+    }
+
+    tests.test("the AddrInUse error detection only matches an occupied default port") {
+        let rustText = "zk_room_host: could not open the room on port 9527 (AddrInUse): Address already in use (os error 98)"
+        tests.expect(LocalPlayPortFallback.isAddressInUseError(rustText), "Rust (AddrInUse) text")
+        tests.expect(LocalPlayPortFallback.isAddressInUseError("Address already in use"), "std text")
+        tests.expect(LocalPlayPortFallback.isAddressInUseError("address in use (os error 98)"), "lower-case text")
+        tests.expect(!LocalPlayPortFallback.isAddressInUseError("operation not permitted"), "other error")
+        tests.expect(!LocalPlayPortFallback.isAddressInUseError("could not open the room"), "generic error")
+        tests.expect(!LocalPlayPortFallback.isAddressInUseError(""), "empty text")
+    }
+
+    tests.test("the manual join field defaults to the product port 9527") {
+        let bare = tests.expectNotNil(LocalPlayPortFallback.parseJoinAddress("192.168.1.11"))
+        tests.expectEqual(bare?.host, "192.168.1.11")
+        tests.expectEqual(bare?.port, 9527)
+        tests.expectEqual(bare?.text, "192.168.1.11:9527")
+
+        let explicit = tests.expectNotNil(LocalPlayPortFallback.parseJoinAddress(" 192.168.1.11:25000 "))
+        tests.expectEqual(explicit?.port, 25000)
+
+        tests.expectNil(LocalPlayPortFallback.parseJoinAddress(""))
+        tests.expectNil(LocalPlayPortFallback.parseJoinAddress("abc"))
+        tests.expectNil(LocalPlayPortFallback.parseJoinAddress("192.168.1.256"))
+    }
+
+    tests.test("the hint and the fallback notice name the ports") {
+        let hint = LocalPlayPortFallback.hint
+        tests.expect(hint.contains("9527"), "hint names the default port")
+        tests.expect(hint.contains("19527"), "hint names the first fallback")
+        let notice = LocalPlayPortFallback.fallbackNotice(requested: 9527, actual: 19527)
+        tests.expect(notice.contains("9527"), "notice names the busy port")
+        tests.expect(notice.contains("19527"), "notice names the actual port")
+        let direct = LocalPlayPortFallbackNotice(requested: 9527, actual: 9527)
+        let fallback = LocalPlayPortFallbackNotice(requested: 9527, actual: 19527)
+        tests.expect(!direct.isFallback, "a direct bind is not a fallback")
+        tests.expect(fallback.isFallback, "a shifted bind is a fallback")
+    }
+}

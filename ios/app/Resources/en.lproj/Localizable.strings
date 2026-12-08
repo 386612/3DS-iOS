@@ -1460,3 +1460,9 @@
 
 /* 0.6.1 Local Play diagnostic page (diag builds only). */
 "Open or join a room between devices and run the local network echo test." = "Open or join a room between devices and run the local network echo test.";
+
+/* 0.6.1 task-37: Local Play default port 9527 + busy fallback. */
+"The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose." = "The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose.";
+"Port %ld was busy; the room uses %ld instead." = "Port %ld was busy; the room uses %ld instead.";
+"Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted.";
+"Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "Type the host's IPv4 address and port, for example 192.168.1.11:9527.";

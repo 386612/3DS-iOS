@@ -262,3 +262,83 @@ enum LocalPlayLANAddresses {
         return result.sorted()
     }
 }
+
+// MARK: - Host port default + busy fallback (0.6.1 task-37, internal beta)
+
+/// The host-port policy for opening a room: the product default is 9527; when
+/// the default port is busy the app tries 19527, 29527, ... (+10000, at most
+/// 10 candidates, bounded by the UInt16 port range) and keeps the first port
+/// that binds. A custom port typed by the user is tried once and never
+/// shifted. Pure and Foundation-only so LocalPlayTests covers the rule.
+enum LocalPlayPortFallback {
+    /// The product default room port (user decision for the internal beta).
+    static let defaultPort: UInt16 = 9527
+    /// Distance between fallback candidates.
+    static let step: UInt16 = 10_000
+    /// Maximum number of candidates to try (the UInt16 range ends earlier).
+    static let maximumAttempts = 10
+
+    /// The ports to try, in order.
+    /// - 0 (empty field): let the system pick a free port; single attempt.
+    /// - the default port: 9527, 19527, 29527, ... (no integer overflow).
+    /// - any custom port: exactly that port, no fallback.
+    static func candidates(requestedPort: UInt16) -> [UInt16] {
+        if requestedPort == 0 { return [0] }
+        guard requestedPort == defaultPort else { return [requestedPort] }
+        var ports: [UInt16] = []
+        var port = defaultPort
+        for _ in 0..<maximumAttempts {
+            ports.append(port)
+            let (next, overflow) = port.addingReportingOverflow(step)
+            guard !overflow else { break }
+            port = next
+        }
+        return ports
+    }
+
+    /// Whether a zk_room_host error text means the port is occupied (Rust
+    /// reports "(AddrInUse)"; std maps it to "Address already in use").
+    /// Only this failure advances to the next default-port candidate.
+    static func isAddressInUseError(_ errorText: String) -> Bool {
+        let lower = errorText.lowercased()
+        return lower.contains("addrinuse")
+            || lower.contains("address already in use")
+            || lower.contains("address in use")
+    }
+
+    /// Parses the manual join field; when the port is omitted the product
+    /// default (9527) is used (the legacy model parser keeps 24873 for its own
+    /// callers outside the Local Play page).
+    static func parseJoinAddress(_ raw: String) -> LocalPlayEndpoint? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.contains(":") else {
+            return LocalPlayAddress.parse(trimmed)
+        }
+        return LocalPlayAddress.parse(trimmed + ":" + String(defaultPort))
+    }
+
+    /// The hint under the port field.
+    static var hint: String {
+        L10n.format(
+            "The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose.",
+            Int(defaultPort),
+            Int(defaultPort) + Int(step),
+            Int(defaultPort) + 2 * Int(step)
+        )
+    }
+
+    /// The notice after a successful fallback.
+    static func fallbackNotice(requested: UInt16, actual: UInt16) -> String {
+        L10n.format("Port %ld was busy; the room uses %ld instead.", Int(requested), Int(actual))
+    }
+}
+
+/// A room opened on a fallback port because the requested/default port was
+/// busy. isFallback is false when the requested port bound directly.
+struct LocalPlayPortFallbackNotice: Equatable {
+    let requested: UInt16
+    let actual: UInt16
+
+    var isFallback: Bool { requested != actual }
+}

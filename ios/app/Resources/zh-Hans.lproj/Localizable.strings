@@ -1462,3 +1462,9 @@
 
 /* 0.6.1 Local Play diagnostic page (diag builds only). */
 "Open or join a room between devices and run the local network echo test." = "在两台设备之间开房或加入房间，并运行本地网络回环测试。";
+
+/* 0.6.1 task-37：本地联机默认端口 9527 + 占用回退。 */
+"The default port is %ld. If it is busy, the app tries %ld, %ld, … instead (a custom port is tried only once). Leave the port empty to let the system choose." = "默认端口为 %ld；若被占用，App 会依次尝试 %ld、%ld……（自定义端口只尝试一次）。端口留空则由系统选择。";
+"Port %ld was busy; the room uses %ld instead." = "端口 %ld 被占用，房间改用 %ld。";
+"Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "例如 192.168.1.11:9527；省略端口时默认 9527。";
+"Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "请输入房主的 IPv4 地址和端口，例如 192.168.1.11:9527。";

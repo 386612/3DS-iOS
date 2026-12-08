@@ -141,6 +141,9 @@ final class LocalPlayCoordinator: ObservableObject {
     /// Local network privacy as proved by positive evidence only; the default
     /// is unknown (a ready browser does not prove access on iOS 26 Wi-Fi).
     @Published private(set) var permission: LocalPlayPermissionState = .unknown
+    /// Set when the default host port was busy and the room opened on a
+    /// fallback candidate; the page then shows the actual port and the notice.
+    @Published private(set) var portFallback: LocalPlayPortFallbackNotice?
     @Published private(set) var clientError: ClientError?
     @Published private(set) var localIPv4Addresses: [String] = []
     /// True while the page is visible and polling (foreground-only feature).
@@ -194,7 +197,7 @@ final class LocalPlayCoordinator: ObservableObject {
 
     var roomNameDefault: String { LocalPlayProtocol.defaultRoomName }
 
-    var portFieldDefault: String { String(LocalPlayProtocol.defaultPort) }
+    var portFieldDefault: String { String(LocalPlayPortFallback.defaultPort) }
 
     /// The structured error to display, nil when nothing failed.
     var activeErrorKind: LocalPlayErrorKind? {
@@ -230,6 +233,9 @@ final class LocalPlayCoordinator: ObservableObject {
     // MARK: - Actions
 
     /// Opens a room. The page parses/validates the port field before calling.
+    /// The default port (9527) falls back to 19527/29527/... while the port is
+    /// reported busy; a custom port is tried once. The page then shows the real
+    /// port from the status document plus the fallback notice.
     func host(roomName: String, port: UInt16, password: String, nickname: String) {
         let request = HostRequest(roomName: roomName,
                                   port: port,
@@ -239,19 +245,45 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
-        AppLog.log("[3ds2apple] local play: opening a room (port %ld)", Int(port))
-        if let errorText = LocalPlayRuntime.host(port: port,
-                                                 roomName: roomName,
-                                                 password: password,
-                                                 nickname: nickname) {
-            AppLog.log("[3ds2apple] local play: opening the room failed: %@", errorText)
-            refresh()
-            if status?.failureKind == nil {
-                clientError = ClientError(kind: Self.synchronousFailureKind(errorText),
-                                          detail: errorText)
+        portFallback = nil
+
+        let candidates = LocalPlayPortFallback.candidates(requestedPort: port)
+        var lastErrorText = ""
+        for (index, candidate) in candidates.enumerated() {
+            AppLog.log("[3ds2apple] local play: opening a room (port %ld)", Int(candidate))
+            let errorText = LocalPlayRuntime.host(port: candidate,
+                                                  roomName: roomName,
+                                                  password: password,
+                                                  nickname: nickname)
+            if let errorText {
+                lastErrorText = errorText
+                let hasNext = index + 1 < candidates.count
+                if hasNext && LocalPlayPortFallback.isAddressInUseError(errorText) {
+                    AppLog.log("[3ds2apple] local play: port %ld is busy; trying the next fallback port",
+                               Int(candidate))
+                    continue
+                }
+                AppLog.log("[3ds2apple] local play: opening the room failed: %@", errorText)
+                refresh()
+                if status?.failureKind == nil {
+                    clientError = ClientError(kind: Self.synchronousFailureKind(errorText),
+                                              detail: errorText)
+                }
+                return
             }
-        } else {
+            if port != 0 && candidate != port {
+                portFallback = LocalPlayPortFallbackNotice(requested: port, actual: candidate)
+                AppLog.log("[3ds2apple] local play: port %ld was busy; the room opened on %ld",
+                           Int(port), Int(candidate))
+            }
             refresh()
+            return
+        }
+        // Only the default sequence can exhaust: every candidate was busy.
+        AppLog.log("[3ds2apple] local play: every fallback port was busy")
+        refresh()
+        if status?.failureKind == nil {
+            clientError = ClientError(kind: .portInUse, detail: lastErrorText)
         }
     }
 
@@ -264,6 +296,7 @@ final class LocalPlayCoordinator: ObservableObject {
         hostRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
+        portFallback = nil
         AppLog.log("[3ds2apple] local play: joining a room")
         if let errorText = LocalPlayRuntime.join(address: address,
                                                  password: password,
@@ -287,6 +320,7 @@ final class LocalPlayCoordinator: ObservableObject {
         joinRequest = nil
         clientError = nil
         didAutoSuffixNickname = false
+        portFallback = nil
         refresh()
     }
 

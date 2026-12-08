@@ -34,7 +34,7 @@ struct LocalPlayView: View {
 
     @State private var nickname = ""
     @State private var roomName = LocalPlayProtocol.defaultRoomName
-    @State private var portField = String(LocalPlayProtocol.defaultPort)
+    @State private var portField = String(LocalPlayPortFallback.defaultPort)
     @State private var hostPassword = ""
     @State private var joinAddress = ""
     @State private var joinPassword = ""
@@ -195,6 +195,14 @@ struct LocalPlayView: View {
                 SettingsInfoRow(title: "Port", value: String(port))
                     .accessibilityIdentifier("local-play-port-used")
             }
+            if let fallback = coordinator.portFallback, fallback.isFallback {
+                Text(LocalPlayPortFallback.fallbackNotice(requested: fallback.requested,
+                                                          actual: fallback.actual))
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("local-play-port-fallback")
+            }
             memberRows
         } header: {
             Text("Room")
@@ -291,7 +299,7 @@ struct LocalPlayView: View {
     private var addressPortText: String {
         if let port = coordinator.effectivePort { return String(port) }
         if let parsed = LocalPlayPort.parse(portField), parsed != 0 { return String(parsed) }
-        return String(LocalPlayProtocol.defaultPort)
+        return String(LocalPlayPortFallback.defaultPort)
     }
 
     // MARK: - Host
@@ -312,7 +320,7 @@ struct LocalPlayView: View {
             Text("Open a room")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Leave the port empty to pick a free one automatically.")
+                Text(LocalPlayPortFallback.hint)
                 Text("The password is only an entry code for the room; it does not encrypt the connection.")
                 if sessionIsActive {
                     Button(L10n.tr(leaveButtonTitle), role: .destructive) {
@@ -349,7 +357,7 @@ struct LocalPlayView: View {
             Text("Join a room")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Example: 192.168.1.11:24873. The port defaults to 24873 when omitted.")
+                Text("Example: 192.168.1.11:9527. The port defaults to 9527 when omitted.")
                 Text("If the devices can see each other but cannot connect, the router may isolate clients. One device can open a personal hotspot and the other can join it.")
             }
             .font(.footnote)
@@ -424,7 +432,7 @@ struct LocalPlayView: View {
             roomName = LocalPlayProtocol.defaultRoomName
         }
         if portField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            portField = String(LocalPlayProtocol.defaultPort)
+            portField = String(LocalPlayPortFallback.defaultPort)
         }
     }
 
@@ -444,8 +452,8 @@ struct LocalPlayView: View {
 
     private func joinRoom() {
         validationMessage = nil
-        guard let endpoint = LocalPlayAddress.parse(joinAddress) else {
-            validationMessage = L10n.tr("Type the host's IPv4 address and port, for example 192.168.1.11:24873.")
+        guard let endpoint = LocalPlayPortFallback.parseJoinAddress(joinAddress) else {
+            validationMessage = L10n.tr("Type the host's IPv4 address and port, for example 192.168.1.11:9527.")
             return
         }
         let requestNickname = coordinator.nicknameForRequest(nickname)
