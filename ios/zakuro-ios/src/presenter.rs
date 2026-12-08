@@ -256,13 +256,18 @@ impl PresentScreen {
 /// pixels (read back by Zakuro's own helpers, exactly as `zk_read_screen`
 /// would) that the presenter uploads. Must run on the serial queue.
 fn present_screen(system: &mut System, screen: Screen) -> PresentScreen {
-    if let Some(image) = system.gpu_screen(screen) {
-        let scale = system.gpu.scale();
-        return PresentScreen::Gpu {
-            image,
-            width: screen.width() * scale,
-            height: screen.height() * scale,
-        };
+    // a plugin framework with its menu up writes the screens itself,
+    // into guest memory: the GPU's own screen images predate that, so
+    // read the screens back from memory for as long as it drives them
+    if !system.plugin_drives_display() {
+        if let Some(image) = system.gpu_screen(screen) {
+            let scale = system.gpu.scale();
+            return PresentScreen::Gpu {
+                image,
+                width: screen.width() * scale,
+                height: screen.height() * scale,
+            };
+        }
     }
     PresentScreen::Cpu {
         screen: system.read_screen_scaled(screen),

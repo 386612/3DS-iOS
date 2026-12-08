@@ -1,0 +1,37 @@
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -309,6 +309,15 @@
+         self.select_override[screen as usize].take()
+     }
+ 
++    /// whether a guest is driving either screen's buffer select
++    /// itself right now (a select override is waiting): while it
++    /// lasts, the screens' pictures are being written by the cpu into
++    /// guest memory, which is what a presenter must show — the GPU's
++    /// own images of the screens predate them
++    pub fn has_select_override(&self) -> bool {
++        self.select_override.iter().any(|o| o.is_some())
++    }
++
+     /// the buffer select a guest last wrote straight to a screen's LCD
+     /// setup registers, without taking it: while a framework's menu is
+     /// up the game is parked and posts nothing, so the frame edge
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -2104,6 +2104,14 @@
+         memory::config::set_slider_3d(self.memory.phys.shared_page_mut(), value);
+     }
+ 
++    /// whether a guest is driving the screens' buffer select itself
++    /// (a plugin framework with its menu up): its pictures are written
++    /// by the cpu into guest memory, so a presenter must read them
++    /// back from there instead of showing the GPU's own screen images
++    pub fn plugin_drives_display(&self) -> bool {
++        self.memory.has_select_override()
++    }
++
+     /// where a screen's picture lives on the host GPU, for a presenter sharing its device to draw straight from
+     /// none when the GPU doesn't show the screens itself or didn't draw what the screen shows (read_screen_scaled has that)
+     /// the presenter's work runs after the GPU draws the picture, so the newest goes up
