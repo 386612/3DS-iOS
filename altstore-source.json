@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0096: give plugin-space system-tick reads a console uptime base so CTRPF's hook allocator stops rejecting every wrapper\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0097: log the OSD hook object's state (flags, target, word at target, wrapper slot)\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T08:18:57Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-149-1/3ds2apple-3gx.ipa",
+          "size": 7962331,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0097: log the OSD hook object's state (flags, target, word at target, wrapper slot)\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T08:02:12Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-145-1/3ds2apple-3gx.ipa",
           "size": 7960598,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0093: log the HID pad section as the guest sees it while a plugin is loaded\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T05:47:48Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-144-1/3ds2apple-3gx.ipa",
-          "size": 7961679,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0092: pulse the LightEvent's parked value (-2), not 0\n"
         }
       ]
     }
