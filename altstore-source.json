@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 0105: follow a guest-written LCD select at the frame edge too\n",
+      "localizedDescription": "## 今回の変更点\n- 0106: present plugin menus from guest memory while a framework drives the screens\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T11:44:40Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-158-1/3ds2apple-3gx.ipa",
+          "size": 7980445,
+          "localizedDescription": "## 今回の変更点\n- 0106: present plugin menus from guest memory while a framework drives the screens\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T11:28:26Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-154-1/3ds2apple-3gx.ipa",
           "size": 7978131,
           "localizedDescription": "## 今回の変更点\n- 0102: follow the plugin's LCD buffer select so its menu is presented\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T09:45:28Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-153-1/3ds2apple-3gx.ipa",
-          "size": 7968715,
-          "localizedDescription": "## 今回の変更点\n- 0101: serve LCD setup registers and the physical window to plugins\n"
         }
       ]
     }
