@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 0108: remove the 3GX diagnostic instrumentation now that the issues are fixed\n",
+      "localizedDescription": "## 今回の変更点\n- 0109: deliver vblanks to plugin relay queues at half rate while a framework menu is up\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T14:14:07Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-161-1/3ds2apple-3gx.ipa",
+          "size": 7965830,
+          "localizedDescription": "## 今回の変更点\n- 0109: deliver vblanks to plugin relay queues at half rate while a framework menu is up\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T13:41:21Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-157-1/3ds2apple-3gx.ipa",
           "size": 7975583,
           "localizedDescription": "## 今回の変更点\n- 0105: follow a guest-written LCD select at the frame edge too\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T11:11:59Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-156-1/3ds2apple-3gx.ipa",
-          "size": 7978160,
-          "localizedDescription": "## 今回の変更点\n- 0104: honor a guest-written LCD buffer select at the next framebuffer post\n"
         }
       ]
     }
