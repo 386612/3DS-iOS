@@ -1,0 +1,84 @@
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -37,6 +37,8 @@
+     plugin_memory: Option<crate::plugin_memory::PluginMemoryBlock>,
+     hook_address: u32,
+     hook_started: bool,
++    code_sweeps_left: u8,
++    next_code_sweep: u64,
+     builtin_data_handle: u32,
+     builtin_data_file_id: u32,
+ }
+@@ -64,6 +66,8 @@
+             plugin_memory: None,
+             hook_address: 0,
+             hook_started: false,
++            code_sweeps_left: 0,
++            next_code_sweep: 0,
+             builtin_data_handle: 0,
+             builtin_data_file_id: 0,
+         }
+@@ -84,12 +88,36 @@
+     state.hook_address = memory.trampoline_address;
+     state.hook_started = false;
+     state.plugin_memory = Some(memory);
++    // The plugin's own initialization keeps running on its threads after
++    // this call returns and rewrites game code as it goes (CTRPF installs
++    // its framebuffer-swap hook there). Those writes can land after the
++    // entry-return check in note_guest_pc and before the code write guard
++    // is armed, leaving the AOT library and the interpreter's block cache
++    // executing the pre-patch bytes forever. Schedule a few unconditional
++    // re-checks over the first seconds so a late install is still picked
++    // up; each one that changes nothing costs one scan.
++    state.code_sweeps_left = 5;
++    state.next_code_sweep = system.cpu.cycles + 67_000_000;
+     state.builtin_data_handle = builtin_data_handle;
+     state.builtin_data_file_id = builtin_data_file_id;
+     // the mapping changed what lives at the plugin's addresses
+     system.cpu.invalidate_block_cache();
+ }
+ 
++/// Whether a post-load code re-check is due; consumes the slot and
++/// schedules the next one with a doubling gap (about 0.25s, 0.75s, 1.75s,
++/// 3.75s and 7.75s after the load).
++pub fn take_code_sweep(system: &mut System) -> bool {
++    let state = &mut system.services.plg_ldr;
++    if state.code_sweeps_left == 0 || system.cpu.cycles < state.next_code_sweep {
++        return false;
++    }
++    state.code_sweeps_left -= 1;
++    let gap = 67_000_000u64 << (4 - state.code_sweeps_left);
++    state.next_code_sweep = system.cpu.cycles + gap;
++    true
++}
++
+ /// Whether the plugin loader is currently enabled by the guest.
+ pub fn plugin_loader_enabled(system: &System) -> bool {
+     system.services.plg_ldr.enabled
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1158,6 +1158,22 @@
+                     if end > base {
+                         self.memory.guard_code_range(base, end - base);
+                     }
++                    // A plugin's initialization can rewrite game code
++                    // after every guarded check has passed (its hook
++                    // install runs on the plugin's own threads), so for
++                    // the first seconds after a load, re-check on the
++                    // loader's schedule whether or not a write was seen.
++                    if crate::services::plg_ldr::take_code_sweep(self) {
++                        self.cpu.invalidate_block_cache();
++                        if let Some(library) = self.recompiled.as_mut() {
++                            let stale = library.check(&mut self.memory);
++                            if stale != 0 {
++                                log::info!(
++                                    "3GX: plugin init sweep changed {stale} AOT functions"
++                                );
++                            }
++                        }
++                    }
+                 }
+             }
+         }
