@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 0101: serve LCD setup registers and the physical window to plugins\n",
+      "localizedDescription": "## 今回の変更点\n- 0102: follow the plugin's LCD buffer select so its menu is presented\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T10:28:46Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-154-1/3ds2apple-3gx.ipa",
+          "size": 7978131,
+          "localizedDescription": "## 今回の変更点\n- 0102: follow the plugin's LCD buffer select so its menu is presented\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T09:45:28Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-149-1/3ds2apple-3gx.ipa",
           "size": 7962331,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0097: log the OSD hook object's state (flags, target, word at target, wrapper slot)\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T08:02:12Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-148-1/3ds2apple-3gx.ipa",
-          "size": 7964523,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0096: give plugin-space system-tick reads a console uptime base so CTRPF's hook allocator stops rejecting every wrapper\n"
         }
       ]
     }
