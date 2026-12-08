@@ -1,0 +1,28 @@
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -103,6 +103,24 @@
+     state.next_code_sweep = system.cpu.cycles + 67_000_000;
+     state.builtin_data_handle = builtin_data_handle;
+     state.builtin_data_file_id = builtin_data_file_id;
++    // Luma hands a plugin a window onto physical memory at
++    // address | 0x80000000, and a framework draws its menu through it:
++    // every framebuffer read and write (including its full-screen
++    // buffer copies) goes to the framebuffer address with the bit set.
++    // Alias the VRAM range into the page tables so those accesses land
++    // on the physical pages directly; served one word at a time through
++    // the unmapped-access fallback instead, a single menu frame costs
++    // tens of milliseconds of translation overhead. (The LCD setup
++    // registers in the same window stay on the fallback: they are a
++    // mirror, not physical pages, and they are only touched a few
++    // times per frame.)
++    system.memory.map(
++        0x9800_0000,
++        0x1800_0000,
++        0x0060_0000,
++        crate::memory::Permission::RW,
++        crate::memory::MemoryState::Shared,
++    );
+     // the mapping changed what lives at the plugin's addresses
+     system.cpu.invalidate_block_cache();
+ }
