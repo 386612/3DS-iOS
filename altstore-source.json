@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 0102: follow the plugin's LCD buffer select so its menu is presented\n",
+      "localizedDescription": "## 今回の変更点\n- 0103: alias the VRAM physical window into the page tables for plugins\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T10:47:40Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-155-1/3ds2apple-3gx.ipa",
+          "size": 7978826,
+          "localizedDescription": "## 今回の変更点\n- 0103: alias the VRAM physical window into the page tables for plugins\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T10:28:46Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-151-1/3ds2apple-3gx.ipa",
           "size": 7968042,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0099: retire the synthesized frame pulses once a real hook install is detected, so they stop double-waking frameworks whose hook works\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T08:18:57Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-149-1/3ds2apple-3gx.ipa",
-          "size": 7962331,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0097: log the OSD hook object's state (flags, target, word at target, wrapper slot)\n"
         }
       ]
     }
