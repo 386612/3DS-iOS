@@ -1,0 +1,22 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1068,6 +1068,9 @@
+                     | ((self.memory.read32(va + 4) as u64) << 32);
+                 let tick1 = self.memory.read32(va + 8) as u64
+                     | ((self.memory.read32(va + 12) as u64) << 32);
++                let is_paused = self.memory.read32(0x0708_719C);
++                let is_frame_paused = self.memory.read32(0x0708_6C18) & 0xFF;
++                let frames_to_play = self.memory.read32(0x0708_6C24);
+                 let hook_flags = self.memory.read32(0x0708_6C30) & 0xFF;
+                 let hook_target = self.memory.read32(0x0708_6C34);
+                 let hook_idx = self.memory.read32(0x0708_6C44);
+@@ -1094,7 +1097,7 @@
+                 let k_held = self.memory.read32(0x0708_92F0);
+                 let k_down = self.memory.read32(0x0708_9308);
+                 let mut line = format!(
+-                    "3GX diag: hid pad fw=0x{fw_ptr:08X} va=0x{va:08X} idx={idx} tick={tick0:016X}/{tick1:016X} kOld={k_old:08X} kHeld={k_held:08X} kDown={k_down:08X} tpages={text_pages:08X} scr={s1a:08X},{s1b:08X}/{s2a:08X},{s2b:08X} hook=f{hook_flags:02X} t=0x{hook_target:08X} w=0x{hook_word:08X} i={hook_idx} wrap0=0x{wrap0:08X} held:"
++                    "3GX diag: hid pad fw=0x{fw_ptr:08X} va=0x{va:08X} idx={idx} tick={tick0:016X}/{tick1:016X} kOld={k_old:08X} kHeld={k_held:08X} kDown={k_down:08X} tpages={text_pages:08X} scr={s1a:08X},{s1b:08X}/{s2a:08X},{s2b:08X} hook=f{hook_flags:02X} t=0x{hook_target:08X} w=0x{hook_word:08X} i={hook_idx} wrap0=0x{wrap0:08X} pause={is_paused} fp={is_frame_paused} ftp={frames_to_play} held:"
+                 );
+                 for i in 0..8u32 {
+                     line += &format!(" {:08X}", self.memory.read32(va + 0x28 + i * 0x10));
