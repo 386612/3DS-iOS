@@ -1,0 +1,37 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1034,6 +1034,33 @@
+                 log::info!("{line}");
+             }
+         }
++        // 3GX diagnostics: the pad section of the HID shared block as
++        // the guest sees it (through the VA the last client mapped it
++        // at), about once a second while a plugin is loaded. Splits
++        // "the block never carries the button" from "the framework's
++        // scan never extracts it" when a hotkey does nothing.
++        {
++            use std::sync::atomic::{AtomicU64, Ordering};
++            use zakuro_cpu::Bus as _;
++            static LAST_HID: AtomicU64 = AtomicU64::new(0);
++            static HID_DUMPS: AtomicU64 = AtomicU64::new(0);
++            let cycles = self.cpu.cycles;
++            let va = self.services.hid.shared_memory_address;
++            if crate::services::plg_ldr::plugin_already_loaded(self)
++                && va != 0
++                && HID_DUMPS.load(Ordering::Relaxed) < 40
++                && cycles.saturating_sub(LAST_HID.load(Ordering::Relaxed)) >= 268_000_000
++            {
++                LAST_HID.store(cycles, Ordering::Relaxed);
++                HID_DUMPS.fetch_add(1, Ordering::Relaxed);
++                let idx = self.memory.read32(va + 0x10);
++                let mut line = format!("3GX diag: hid pad va=0x{va:08X} idx={idx} held:");
++                for i in 0..8u32 {
++                    line += &format!(" {:08X}", self.memory.read32(va + 0x28 + i * 0x10));
++                }
++                log::info!("{line}");
++            }
++        }
+         // Code patches are detected, not scheduled: the exe's text
+         // pages are write-guarded in the memory (guard_code_range), so
+         // when a plugin framework installs its hooks into the game's
