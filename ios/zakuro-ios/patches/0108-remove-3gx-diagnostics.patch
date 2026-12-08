@@ -1,0 +1,950 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -487,624 +487,6 @@
+         // a branch thru an uninitialized func ptr lands on the null page, whose zero words decode as harmless no ops
+         let pc = self.cpu.regs[15];
+         crate::services::plg_ldr::note_guest_pc(self, pc);
+-        // 3GX diagnostics: sample where plugin code is executing every few
+-        // million plugin instructions, so a plugin spinning in a loop with
+-        // no supervisor calls still shows up in the device log. Plugin code
+-        // is the only code that ever runs from this range.
+-        if (0x0700_0000..0x0800_0000).contains(&pc) {
+-            use std::sync::atomic::{AtomicU64, Ordering};
+-            static PLUGIN_STEPS: AtomicU64 = AtomicU64::new(0);
+-            let n = PLUGIN_STEPS.fetch_add(1, Ordering::Relaxed) + 1;
+-            if n % 4_000_000 == 0 {
+-                log::info!(
+-                    "3GX diag: plugin pc sample #{n} pc=0x{pc:08X} lr=0x{:08X} r0=0x{:08X} r1=0x{:08X} r2=0x{:08X} r3=0x{:08X}",
+-                    self.cpu.regs[14],
+-                    self.cpu.regs[0],
+-                    self.cpu.regs[1],
+-                    self.cpu.regs[2],
+-                    self.cpu.regs[3],
+-                );
+-                // 3GX diagnostics: validate the framework allocator's bins
+-                // on every sample and log the FIRST violation, so the log
+-                // brackets when a bin first points at memory whose header
+-                // is not allocator metadata (in-use data listed as free).
+-                // The state address is this plugin's, found via the spin
+-                // dumps; the check is inert until the state looks live.
+-                {
+-                    static BINWATCH_DONE: AtomicU64 = AtomicU64::new(0);
+-                    if BINWATCH_DONE.load(Ordering::Relaxed) == 0 {
+-                        let state = 0x0708_3638u32;
+-                        let rd = |s: &mut Self, a: u32| -> Option<u32> {
+-                            if s.memory.mapping_at(a).is_none() {
+-                                return None;
+-                            }
+-                            let mut b = [0u8; 4];
+-                            s.memory.read_bytes(a, &mut b);
+-                            Some(u32::from_le_bytes(b))
+-                        };
+-                        let mut live = false;
+-                        for i in 0..128u32 {
+-                            let head = state + i * 8;
+-                            if rd(self, head + 8) == Some(head) {
+-                                live = true;
+-                                break;
+-                            }
+-                        }
+-                        if live {
+-                            for i in 0..128u32 {
+-                                let head = state + i * 8;
+-                                let (Some(fd), Some(bk)) =
+-                                    (rd(self, head + 8), rd(self, head + 12))
+-                                else {
+-                                    continue;
+-                                };
+-                                if fd == 0 && bk == 0 {
+-                                    continue;
+-                                }
+-                                let bad = if fd == head {
+-                                    bk != head
+-                                } else if (0x0600_0000..0x0650_0000).contains(&fd) {
+-                                    match (rd(self, fd + 4), rd(self, fd + 8), rd(self, fd + 12))
+-                                    {
+-                                        (Some(sz), Some(cfd), Some(cbk)) => {
+-                                            (sz & !3) < 0x10
+-                                                || cbk != head
+-                                                || (cfd != head
+-                                                    && !(0x0600_0000..0x0650_0000)
+-                                                        .contains(&cfd))
+-                                        }
+-                                        _ => true,
+-                                    }
+-                                } else {
+-                                    true
+-                                };
+-                                if bad {
+-                                    BINWATCH_DONE.store(1, Ordering::Relaxed);
+-                                    let (csz, cfd, cbk) = if (0x0600_0000..0x0650_0000).contains(&fd)
+-                                    {
+-                                        (
+-                                            rd(self, fd + 4).unwrap_or(0),
+-                                            rd(self, fd + 8).unwrap_or(0),
+-                                            rd(self, fd + 12).unwrap_or(0),
+-                                        )
+-                                    } else {
+-                                        (0, 0, 0)
+-                                    };
+-                                    log::info!(
+-                                        "3GX diag: BINWATCH first bad at sample #{n}: bin{i} head_fd=0x{fd:08X} head_bk=0x{bk:08X} chunk_sz=0x{csz:08X} chunk_fd=0x{cfd:08X} chunk_bk=0x{cbk:08X} pc=0x{pc:08X} lr=0x{:08X}",
+-                                        self.cpu.regs[14]
+-                                    );
+-                                    let mut line =
+-                                        String::from("3GX diag: BINWATCH threads:");
+-                                    for (index, thread) in self.kernel.threads.iter().enumerate()
+-                                    {
+-                                        let (tpc, tlr) =
+-                                            if self.kernel.current_thread == Some(index as u32) {
+-                                                (self.cpu.regs[15], self.cpu.regs[14])
+-                                            } else {
+-                                                (thread.context.regs[15], thread.context.regs[14])
+-                                            };
+-                                        if (0x0700_0000..0x0800_0000).contains(&tpc) {
+-                                            line += &format!(
+-                                                " [{} pc=0x{tpc:08X} lr=0x{tlr:08X} {:?}]",
+-                                                thread.name, thread.status
+-                                            );
+-                                        }
+-                                    }
+-                                    log::info!("{line}");
+-                                    break;
+-                                }
+-                            }
+-                        }
+-                    }
+-                }
+-                // 3GX diagnostics: (re)arm the write watch with the link
+-                // words of every chunk currently linked in the bins, so
+-                // the write that overwrites a free chunk's header is
+-                // caught in the act with the writer's pc. Same state
+-                // address and liveness gate as the bin validator above.
+-                {
+-                    let state = 0x0708_3638u32;
+-                    let rd = |s: &mut Self, a: u32| -> Option<u32> {
+-                        if s.memory.mapping_at(a).is_none() {
+-                            return None;
+-                        }
+-                        let mut buf = [0u8; 4];
+-                        s.memory.read_bytes(a, &mut buf);
+-                        Some(u32::from_le_bytes(buf))
+-                    };
+-                    let mut live = false;
+-                    for i in 1..128u32 {
+-                        let head = state + i * 8;
+-                        if let (Some(fd), Some(bk)) = (rd(self, head + 8), rd(self, head + 12)) {
+-                            if fd == head && bk == head {
+-                                live = true;
+-                                break;
+-                            }
+-                        }
+-                    }
+-                    if live {
+-                        let mut slots = std::collections::HashSet::new();
+-                        for i in 1..128u32 {
+-                            let head = state + i * 8;
+-                            let Some(mut node) = rd(self, head + 8) else { continue };
+-                            for _ in 0..256 {
+-                                if node == 0 || node == head {
+-                                    break;
+-                                }
+-                                if !(0x0600_0000..0x0660_0000).contains(&node) {
+-                                    break;
+-                                }
+-                                slots.insert(node + 8);
+-                                slots.insert(node + 12);
+-                                let Some(next) = rd(self, node + 12) else { break };
+-                                node = next;
+-                            }
+-                        }
+-                        if !slots.is_empty() {
+-                            self.memory.set_bin_watch(slots);
+-                        }
+-                    }
+-                }
+-                // 3GX diagnostics: plugin code staying inside one narrow
+-                // window for many consecutive samples is spinning, not
+-                // working. Dump the full register set and the structure
+-                // it is walking, once, so the log shows what it is stuck
+-                // on (the walk loads a tagged value at node+4 and the
+-                // next pointer at node+0xC).
+-                static SPIN_WINDOW: AtomicU64 = AtomicU64::new(0);
+-                static SPIN_DUMPED: AtomicU64 = AtomicU64::new(0);
+-                let base = (pc & !0x7F) as u64;
+-                let packed = SPIN_WINDOW.load(Ordering::Relaxed);
+-                let count = if packed >> 32 == base { (packed & 0xFFFF_FFFF) + 1 } else { 1 };
+-                SPIN_WINDOW.store((base << 32) | count, Ordering::Relaxed);
+-                // Dump on several consecutive samples once a spin is
+-                // suspected: a single sample can catch the walk between
+-                // nodes (node pointer momentarily null), a run of them
+-                // catches it mid-chain and shows the cycle directly.
+-                if count >= 25 && SPIN_DUMPED.fetch_add(1, Ordering::Relaxed) < 8 {
+-                    let r = self.cpu.regs;
+-                    log::info!(
+-                        "3GX diag: SPIN DUMP window=0x{base:08X} r0=0x{:08X} r1=0x{:08X} r2=0x{:08X} r3=0x{:08X} r4=0x{:08X} r5=0x{:08X}",
+-                        r[0], r[1], r[2], r[3], r[4], r[5],
+-                    );
+-                    log::info!(
+-                        "3GX diag: SPIN DUMP r6=0x{:08X} r7=0x{:08X} r8=0x{:08X} r9=0x{:08X} r10=0x{:08X} r11=0x{:08X} r12=0x{:08X} sp=0x{:08X} lr=0x{:08X}",
+-                        r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14],
+-                    );
+-                    for (label, start) in [("r1", r[1]), ("r4", r[4])] {
+-                        let mut node = start;
+-                        let mut chain = String::new();
+-                        for _ in 0..24 {
+-                            if node == 0
+-                                || self.memory.mapping_at(node).is_none()
+-                                || self.memory.mapping_at(node + 0xC).is_none()
+-                            {
+-                                break;
+-                            }
+-                            chain += &format!(" 0x{node:08X}");
+-                            let mut buf = [0u8; 4];
+-                            self.memory.read_bytes(node + 0xC, &mut buf);
+-                            let next = u32::from_le_bytes(buf);
+-                            if next == node {
+-                                chain += " SELF";
+-                                break;
+-                            }
+-                            node = next;
+-                        }
+-                        log::info!("3GX diag: SPIN DUMP chain from {label}:{chain}");
+-                    }
+-                    let mut words = String::new();
+-                    for i in 0..16u32 {
+-                        if self.memory.mapping_at(r[7] + i * 4).is_none() {
+-                            break;
+-                        }
+-                        let mut buf = [0u8; 4];
+-                        self.memory.read_bytes(r[7] + i * 4, &mut buf);
+-                        words += &format!(" +{}=0x{:08X}", i * 4, u32::from_le_bytes(buf));
+-                    }
+-                    log::info!("3GX diag: SPIN DUMP r7 words:{words}");
+-                    // The walk's base register points at an allocator state
+-                    // whose bins start at +8, 8 bytes each (fd, bk); a
+-                    // healthy empty bin holds its own address (base + 8*i)
+-                    // in both words. Print every bin that breaks that
+-                    // pattern, so the log shows exactly which bins are
+-                    // zeroed, stale or populated, and where the healthy
+-                    // range ends.
+-                    let mut bins = String::new();
+-                    for i in 0..128u32 {
+-                        let at = r[7] + 8 + i * 8;
+-                        if self.memory.mapping_at(at).is_none()
+-                            || self.memory.mapping_at(at + 4).is_none()
+-                        {
+-                            bins += &format!(" [{i}:unmapped]");
+-                            break;
+-                        }
+-                        let mut buf = [0u8; 4];
+-                        self.memory.read_bytes(at, &mut buf);
+-                        let fd = u32::from_le_bytes(buf);
+-                        self.memory.read_bytes(at + 4, &mut buf);
+-                        let bk = u32::from_le_bytes(buf);
+-                        let itself = r[7] + i * 8;
+-                        if fd == 0 && bk == 0 {
+-                            bins += &format!(" [{i}:ZERO]");
+-                        } else if fd != itself || bk != itself {
+-                            bins += &format!(" [{i}:fd=0x{fd:08X},bk=0x{bk:08X}]");
+-                        }
+-                    }
+-                    log::info!("3GX diag: SPIN DUMP bins:{bins}");
+-                    // Follow each populated bin's chain in the direction
+-                    // the walk goes (links at +0xC), printing every node's
+-                    // header (size at +4, fd at +8, bk at +0xC). The walk
+-                    // dies when a link reads 0; this shows which chunk's
+-                    // link is broken and what its header holds.
+-                    for i in 0..128u32 {
+-                        let at = r[7] + 8 + i * 8;
+-                        if self.memory.mapping_at(at).is_none()
+-                            || self.memory.mapping_at(at + 4).is_none()
+-                        {
+-                            break;
+-                        }
+-                        let mut buf = [0u8; 4];
+-                        self.memory.read_bytes(at, &mut buf);
+-                        let fd = u32::from_le_bytes(buf);
+-                        let itself = r[7] + i * 8;
+-                        if fd == 0 || fd == itself {
+-                            continue;
+-                        }
+-                        let mut line = format!("3GX diag: SPIN DUMP bin{i} chain:");
+-                        let mut node = fd;
+-                        for _ in 0..24 {
+-                            if node == 0
+-                                || self.memory.mapping_at(node).is_none()
+-                                || self.memory.mapping_at(node + 0xC).is_none()
+-                            {
+-                                line += &format!(" -> BAD(0x{node:08X})");
+-                                break;
+-                            }
+-                            let mut hdr = [0u8; 16];
+-                            self.memory.read_bytes(node, &mut hdr);
+-                            let size = u32::from_le_bytes(hdr[4..8].try_into().unwrap()) & !3;
+-                            let nfd = u32::from_le_bytes(hdr[8..12].try_into().unwrap());
+-                            let nbk = u32::from_le_bytes(hdr[12..16].try_into().unwrap());
+-                            line += &format!(" [0x{node:08X} sz=0x{size:X} fd=0x{nfd:08X} bk=0x{nbk:08X}]");
+-                            if nbk == itself {
+-                                line += " -> head";
+-                                break;
+-                            }
+-                            if nbk == node {
+-                                line += " -> SELF";
+-                                break;
+-                            }
+-                            if nbk == 0 {
+-                                line += " -> ZERO";
+-                                break;
+-                            }
+-                            node = nbk;
+-                        }
+-                        log::info!("{line}");
+-                    }
+-                    // Raw bytes around three representative chunks: bin 2
+-                    // (healthy control), bin 5 (all-zero header) and bin 19
+-                    // (the chain the walk dies on). 64 bytes starting 16
+-                    // before the chunk header, as 4 rows of 4 words.
+-                    // Sweep the Luma heap window and print the physical
+-                    // page behind each 64 KiB step. Within one mapping the
+-                    // physical address must advance linearly; a seam or a
+-                    // foreign mapping shows exactly where the heap's pages
+-                    // stop being the pages the loader prepared.
+-                    {
+-                        let mut line = String::from("3GX diag: SPIN DUMP heapmap:");
+-                        let mut va = 0x0600_0000u32;
+-                        while va < 0x0650_0000 {
+-                            match self.memory.mapping_at(va) {
+-                                Some(m) => {
+-                                    let p = m.paddr + (va - m.base);
+-                                    line += &format!(" [0x{va:06X}->0x{p:08X}]");
+-                                }
+-                                None => line += &format!(" [0x{va:06X}->----]"),
+-                            }
+-                            va += 0x1_0000;
+-                        }
+-                        log::info!("{line}");
+-                    }
+-                    // Classify every page of the heap window by its first
+-                    // 16 bytes: all-zero, FF-pattern (the framework's own
+-                    // embedded texture/font data, seen stomping chunk
+-                    // headers), or other. Printed as ranges so the foreign
+-                    // block's extent and alignment are visible at a glance.
+-                    {
+-                        let mut ranges = String::from("3GX diag: SPIN DUMP heapclass:");
+-                        let mut run_start = 0x0609_0000u32;
+-                        let mut run_class = "";
+-                        let mut va = 0x0609_0000u32;
+-                        while va <= 0x064F_0000 {
+-                            let class = if va == 0x064F_0000 {
+-                                ""
+-                            } else if self.memory.mapping_at(va).is_none() {
+-                                "UNMAPPED"
+-                            } else {
+-                                let mut w = [0u8; 16];
+-                                self.memory.read_bytes(va, &mut w);
+-                                let words: Vec<u32> = (0..4)
+-                                    .map(|k| {
+-                                        u32::from_le_bytes(w[k * 4..k * 4 + 4].try_into().unwrap())
+-                                    })
+-                                    .collect();
+-                                if words.iter().all(|&x| x == 0) {
+-                                    "ZERO"
+-                                } else if words.iter().any(|&x| {
+-                                    x == 0xFFFF_FFFF
+-                                        || x == 0xFFFF_0000
+-                                        || x == 0xFF00_0000
+-                                        || x == 0x00FF_FFFF
+-                                        || x == 0xFFFF_FF00
+-                                }) {
+-                                    "FFPAT"
+-                                } else {
+-                                    "OTHER"
+-                                }
+-                            };
+-                            if class != run_class {
+-                                if !run_class.is_empty() {
+-                                    ranges +=
+-                                        &format!(" [0x{run_start:08X}-0x{va:08X}:{run_class}]");
+-                                }
+-                                run_start = va;
+-                                run_class = class;
+-                            }
+-                            va += 0x1000;
+-                        }
+-                        log::info!("{ranges}");
+-                    }
+-                    for i in [2u32, 5, 19] {
+-                        let at = r[7] + 8 + i * 8;
+-                        if self.memory.mapping_at(at).is_none() {
+-                            continue;
+-                        }
+-                        let mut buf = [0u8; 4];
+-                        self.memory.read_bytes(at, &mut buf);
+-                        let fd = u32::from_le_bytes(buf);
+-                        if fd == 0 || fd == r[7] + i * 8 {
+-                            continue;
+-                        }
+-                        let start = fd - 16;
+-                        if self.memory.mapping_at(start).is_none()
+-                            || self.memory.mapping_at(start + 60).is_none()
+-                        {
+-                            continue;
+-                        }
+-                        let mut raw = [0u8; 64];
+-                        self.memory.read_bytes(start, &mut raw);
+-                        for row in 0..4 {
+-                            let w: Vec<String> = (0..4)
+-                                .map(|k| {
+-                                    let o = row * 16 + k * 4;
+-                                    format!(
+-                                        "0x{:08X}",
+-                                        u32::from_le_bytes(raw[o..o + 4].try_into().unwrap())
+-                                    )
+-                                })
+-                                .collect();
+-                            log::info!(
+-                                "3GX diag: SPIN DUMP raw bin{i} @0x{:08X}: {}",
+-                                start + (row * 16) as u32,
+-                                w.join(" ")
+-                            );
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-        // 3GX diagnostics: one-shot full snapshot, taken when the current
+-        // thread is seen inside the allocator walk that spins. Captures
+-        // everything the offline analysis needs in a single log: the raw
+-        // allocator state and its BSS neighbourhood, every non-zero heap
+-        // page in the corrupted span, and every thread's full registers
+-        // plus stack top. Fires at most twice.
+-        {
+-            use std::sync::atomic::{AtomicU64, Ordering};
+-            static SNAPSHOTS: AtomicU64 = AtomicU64::new(0);
+-            if (0x0704_BD80..0x0704_BE00).contains(&pc)
+-                && SNAPSHOTS.fetch_add(1, Ordering::Relaxed) < 2
+-            {
+-                let fmt_words = |bytes: &[u8]| -> String {
+-                    bytes
+-                        .chunks_exact(4)
+-                        .map(|w| format!("0x{:08X}", u32::from_le_bytes(w.try_into().unwrap())))
+-                        .collect::<Vec<_>>()
+-                        .join(" ")
+-                };
+-                let mut dump_region = |s: &mut Self, tag: &str, start: u32, len: u32, per: usize| {
+-                    let mut off = 0u32;
+-                    while off < len {
+-                        let addr = start + off;
+-                        if s.memory.mapping_at(addr).is_none() {
+-                            break;
+-                        }
+-                        let mut buf = vec![0u8; per * 4];
+-                        s.memory.read_bytes(addr, &mut buf);
+-                        log::info!("3GX diag: SNAP {tag} @0x{addr:08X}: {}", fmt_words(&buf));
+-                        off += (per * 4) as u32;
+-                    }
+-                };
+-                log::info!("3GX diag: SNAP begin (walk window pc=0x{pc:08X})");
+-                // allocator state and the BSS around it
+-                dump_region(self, "state", 0x0708_3638, 0x480, 8);
+-                dump_region(self, "bss", 0x0708_2C00, 0xA00, 8);
+-                dump_region(self, "bss", 0x0708_3A00, 0x600, 8);
+-                // every non-zero heap page in the corrupted span
+-                let mut va = 0x061A_0000u32;
+-                let mut pages = 0u32;
+-                while va < 0x061D_0000 && pages < 48 {
+-                    if self.memory.mapping_at(va).is_some() {
+-                        let mut page = vec![0u8; 0x1000];
+-                        self.memory.read_bytes(va, &mut page);
+-                        if page.iter().any(|&b| b != 0) {
+-                            pages += 1;
+-                            for row in 0..64u32 {
+-                                let o = (row * 64) as usize;
+-                                log::info!(
+-                                    "3GX diag: SNAP heap @0x{:08X}: {}",
+-                                    va + row * 64,
+-                                    fmt_words(&page[o..o + 64])
+-                                );
+-                            }
+-                        }
+-                    }
+-                    va += 0x1000;
+-                }
+-                // all threads: full registers and stack tops
+-                for (index, thread) in self.kernel.threads.iter().enumerate() {
+-                    let regs = if self.kernel.current_thread == Some(index as u32) {
+-                        self.cpu.regs
+-                    } else {
+-                        thread.context.regs
+-                    };
+-                    let rfmt: Vec<String> =
+-                        regs.iter().map(|v| format!("0x{v:08X}")).collect();
+-                    log::info!(
+-                        "3GX diag: SNAP thread {} {:?} regs: {}",
+-                        thread.name,
+-                        thread.status,
+-                        rfmt.join(" ")
+-                    );
+-                    let sp = regs[13];
+-                    if (0x0600_0000..0x0800_0000).contains(&sp)
+-                        && self.memory.mapping_at(sp).is_some()
+-                        && self.memory.mapping_at(sp + 124).is_some()
+-                    {
+-                        let mut stack = [0u8; 128];
+-                        self.memory.read_bytes(sp, &mut stack);
+-                        for row in 0..4 {
+-                            log::info!(
+-                                "3GX diag: SNAP thread {} stack @0x{:08X}: {}",
+-                                thread.name,
+-                                sp + (row * 32) as u32,
+-                                fmt_words(&stack[row * 32..row * 32 + 32])
+-                            );
+-                        }
+-                    }
+-                }
+-                log::info!("3GX diag: SNAP end");
+-            }
+-        }
+-        // 3GX diagnostics: a periodic snapshot of every thread's pc, so a
+-        // game thread that stops making progress once the plugin is up is
+-        // visible in the device log too, not just plugin threads. The
+-        // trigger is the cpu cycle counter (about five seconds apart,
+-        // a handful of times per plugin load): counting step() calls
+-        // never reached the threshold on device, where a frame is one
+-        // batched call, so the snapshot never fired there.
+-        {
+-            use std::sync::atomic::{AtomicU64, Ordering};
+-            static LAST_SNAP: AtomicU64 = AtomicU64::new(0);
+-            static SNAPS: AtomicU64 = AtomicU64::new(0);
+-            let cycles = self.cpu.cycles;
+-            let due = crate::services::plg_ldr::plugin_already_loaded(self)
+-                && SNAPS.load(Ordering::Relaxed) < 8
+-                && cycles.saturating_sub(LAST_SNAP.load(Ordering::Relaxed)) >= 1_340_000_000;
+-            if due {
+-                LAST_SNAP.store(cycles, Ordering::Relaxed);
+-                let n = SNAPS.fetch_add(1, Ordering::Relaxed) + 1;
+-                let mut line = format!("3GX diag: threads @{n}:");
+-                for (index, thread) in self.kernel.threads.iter().enumerate() {
+-                    let (tpc, tlr) = if self.kernel.current_thread == Some(index as u32) {
+-                        (self.cpu.regs[15], self.cpu.regs[14])
+-                    } else {
+-                        (thread.context.regs[15], thread.context.regs[14])
+-                    };
+-                    line += &format!(
+-                        " [{} pc=0x{tpc:08X} lr=0x{tlr:08X} {:?}",
+-                        thread.name, thread.status
+-                    );
+-                    if let Some(address) = thread.wait_address {
+-                        line += &format!(" wait@0x{address:08X}");
+-                    }
+-                    for object in &thread.wait_objects {
+-                        let kind = self
+-                            .kernel
+-                            .objects
+-                            .get(*object)
+-                            .map_or("?", |o| o.type_name());
+-                        line += &format!(" on={kind}#{}", object.0);
+-                    }
+-                    line += "]";
+-                }
+-                log::info!("{line}");
+-            }
+-        }
+-        // 3GX diagnostics: the pad section of the HID shared block as
+-        // the guest sees it (through the VA the last client mapped it
+-        // at), about once a second while a plugin is loaded. Splits
+-        // "the block never carries the button" from "the framework's
+-        // scan never extracts it" when a hotkey does nothing.
+-        {
+-            use std::sync::atomic::{AtomicU64, Ordering};
+-            use zakuro_cpu::Bus as _;
+-            static LAST_HID: AtomicU64 = AtomicU64::new(0);
+-            static HID_DUMPS: AtomicU64 = AtomicU64::new(0);
+-            let cycles = self.cpu.cycles;
+-            let va = self.services.hid.shared_memory_address;
+-            if crate::services::plg_ldr::plugin_already_loaded(self)
+-                && va != 0
+-                && HID_DUMPS.load(Ordering::Relaxed) < 40
+-                && cycles.saturating_sub(LAST_HID.load(Ordering::Relaxed)) >= 268_000_000
+-            {
+-                LAST_HID.store(cycles, Ordering::Relaxed);
+-                HID_DUMPS.fetch_add(1, Ordering::Relaxed);
+-                // the legacy framework's own hidSharedMem pointer and
+-                // its scan globals (addresses from the kumaneko build
+-                // of the 0.5.1 framework; only logged, never trusted
+-                // for anything but this readout)
+-                let fw_ptr = self.memory.read32(0x0708_A548);
+-                let va = if (0x1000_0000..0x1020_0000).contains(&fw_ptr) {
+-                    fw_ptr
+-                } else {
+-                    va
+-                };
+-                let idx = self.memory.read32(va + 0x10);
+-                let tick0 = self.memory.read32(va) as u64
+-                    | ((self.memory.read32(va + 4) as u64) << 32);
+-                let tick1 = self.memory.read32(va + 8) as u64
+-                    | ((self.memory.read32(va + 12) as u64) << 32);
+-                let is_paused = self.memory.read32(0x0708_719C);
+-                let is_frame_paused = self.memory.read32(0x0708_6C18) & 0xFF;
+-                let frames_to_play = self.memory.read32(0x0708_6C24);
+-                let hook_flags = self.memory.read32(0x0708_6C30) & 0xFF;
+-                let hook_target = self.memory.read32(0x0708_6C34);
+-                let hook_idx = self.memory.read32(0x0708_6C44);
+-                let hook_word = if hook_target != 0 {
+-                    self.memory.read32(hook_target)
+-                } else {
+-                    0
+-                };
+-                let wrap0 = self.memory.read32(0x01E8_0000);
+-                let text_pages = self.memory.read32(0x0708_7168);
+-                let scr1 = self.memory.read32(0x0708_70CC);
+-                let scr2 = self.memory.read32(0x0708_7088);
+-                let (s1a, s1b, s2a, s2b) = if scr1 != 0 && scr2 != 0 {
+-                    (
+-                        self.memory.read32(scr1 + 0x68),
+-                        self.memory.read32(scr1 + 0x6C),
+-                        self.memory.read32(scr2 + 0x68),
+-                        self.memory.read32(scr2 + 0x6C),
+-                    )
+-                } else {
+-                    (0, 0, 0, 0)
+-                };
+-                let k_old = self.memory.read32(0x0708_92EC);
+-                let k_held = self.memory.read32(0x0708_92F0);
+-                let k_down = self.memory.read32(0x0708_9308);
+-                let mut line = format!(
+-                    "3GX diag: hid pad fw=0x{fw_ptr:08X} va=0x{va:08X} idx={idx} tick={tick0:016X}/{tick1:016X} kOld={k_old:08X} kHeld={k_held:08X} kDown={k_down:08X} tpages={text_pages:08X} scr={s1a:08X},{s1b:08X}/{s2a:08X},{s2b:08X} hook=f{hook_flags:02X} t=0x{hook_target:08X} w=0x{hook_word:08X} i={hook_idx} wrap0=0x{wrap0:08X} pause={is_paused} fp={is_frame_paused} ftp={frames_to_play} held:"
+-                );
+-                for i in 0..8u32 {
+-                    line += &format!(" {:08X}", self.memory.read32(va + 0x28 + i * 0x10));
+-                }
+-                log::info!("{line}");
+-            }
+-        }
+         // Code patches are detected, not scheduled: the exe's text
+         // pages are write-guarded in the memory (guard_code_range), so
+         // when a plugin framework installs its hooks into the game's
+@@ -2023,21 +1405,6 @@
+         input_gap: u32,
+         output_gap: u32,
+     ) {
+-        // 3GX diagnostics: a texture copy whose output lands inside the
+-        // plugin heap (0x0608B000..0x06500000) is never something the game
+-        // would do on purpose; log it with its full extent
+-        {
+-            use std::sync::atomic::{AtomicU64, Ordering};
+-            static COPY_WATCH: AtomicU64 = AtomicU64::new(0);
+-            if output < 0x0650_0000 && output.saturating_add(size) > 0x0608_B000 {
+-                let n = COPY_WATCH.fetch_add(1, Ordering::Relaxed) + 1;
+-                if n <= 20 {
+-                    log::info!(
+-                        "3GX diag: TEXCOPY into plugin heap #{n}: in=0x{input:08X} out=0x{output:08X} size=0x{size:08X} in_gap=0x{input_gap:08X} out_gap=0x{output_gap:08X}"
+-                    );
+-                }
+-            }
+-        }
+         let linear_base = self.kernel.linear_base;
+         let mut guest = GuestMemory {
+             writes: 0,
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -39,47 +39,6 @@
+ 
+ /// runs one supervisor call
+ pub fn dispatch(system: &mut System, number: u32) {
+-    // 3GX diagnostics: trace supervisor calls made from plugin code so a
+-    // plugin that stalls without logging anything can be located from the
+-    // device log. The first few calls of each kind are logged in full,
+-    // then one in a hundred thousand, so a hot loop stays visible without
+-    // flooding the log.
+-    let plugin_pc = system.cpu.current_pc();
+-    let plugin_caller = (0x0700_0000..0x0800_0000).contains(&plugin_pc);
+-    let plugin_svc_count = plugin_caller.then(|| {
+-        static COUNTS: std::sync::Mutex<[u64; 256]> = std::sync::Mutex::new([0; 256]);
+-        let mut counts = COUNTS.lock().unwrap();
+-        counts[(number & 0xFF) as usize] += 1;
+-        counts[(number & 0xFF) as usize]
+-    });
+-    if let Some(count) = plugin_svc_count {
+-        if count <= 3 || count % 100_000 == 0 {
+-            let thread = system
+-                .kernel
+-                .current()
+-                .map_or("?".to_owned(), |t| t.name.clone());
+-            let port = if number == 0x2D {
+-                let mut bytes = [0u8; 12];
+-                system.memory.read_bytes(system.cpu.regs[0], &mut bytes);
+-                let text: String = bytes
+-                    .iter()
+-                    .take_while(|&&b| b != 0)
+-                    .map(|&b| b as char)
+-                    .collect();
+-                format!(" port=\"{text}\"")
+-            } else {
+-                String::new()
+-            };
+-            log::info!(
+-                "3GX diag: [{thread}] svc 0x{number:02X} #{count} r0={:08X} r1={:08X} r2={:08X} r3={:08X} @0x{plugin_pc:08X} lr 0x{:08X}{port}",
+-                system.cpu.regs[0],
+-                system.cpu.regs[1],
+-                system.cpu.regs[2],
+-                system.cpu.regs[3],
+-                system.cpu.regs[14],
+-            );
+-        }
+-    }
+     if log::log_enabled!(log::Level::Trace) {
+         let thread = system
+             .kernel
+@@ -181,20 +140,6 @@
+             system.kernel.signal_event(event);
+         }
+     }
+-    // 3GX diagnostics: the outcome of the synchronisation calls that gate
+-    // a plugin's start (create/signal/wait, thread creation, service
+-    // connect and requests) — logged while they are still infrequent
+-    if let Some(count) = plugin_svc_count {
+-        if (count <= 50 || count % 100_000 == 0)
+-            && matches!(number, 0x08 | 0x17 | 0x18 | 0x24 | 0x25 | 0x2D | 0x32)
+-        {
+-            log::info!(
+-                "3GX diag: svc 0x{number:02X} -> result 0x{:08X} r1=0x{:08X}",
+-                system.cpu.regs[0],
+-                system.cpu.regs[1],
+-            );
+-        }
+-    }
+ }
+ 
+ // memory
+@@ -390,22 +335,6 @@
+     system.cpu.regs[4] = info.state;
+     system.cpu.regs[5] = 0;
+     system.cpu.regs[0] = 0;
+-    // 3GX diagnostics: what a plugin caller was told about the address, so
+-    // a region walk that stops advancing can be seen from the device log
+-    if (0x0700_0000..0x0800_0000).contains(&system.cpu.current_pc()) {
+-        static RESULTS: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
+-        let mut count = RESULTS.lock().unwrap();
+-        *count += 1;
+-        if *count <= 16 || *count % 100_000 == 0 {
+-            log::info!(
+-                "3GX diag: query 0x{address:08X} -> base 0x{:08X} size 0x{:08X} perm {} state {}",
+-                info.base,
+-                info.size,
+-                info.permission,
+-                info.state,
+-            );
+-        }
+-    }
+ }
+ 
+ /// svcOpenProcess: r0 = Handle* output, r1 = process ID.
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -131,16 +131,6 @@
+     /// while a loop's watched for changing nothing, what each byte the cpu wrote held b4 its first write, see crate::idle
+     write_log: Option<Box<WriteLog>>,
+ 
+-    /// 3GX diagnostics: link words (fd/bk) of chunks currently listed in
+-    /// the plugin allocator's bins; a write landing on one overwrites the
+-    /// free list and is logged with the writer's pc, see crate::System
+-    bin_watch: Option<BinWatch>,
+-
+-    /// 3GX diagnostics: a few exact words watched from plugin load; every
+-    /// write to one is logged with the writer's pc, in order, so the
+-    /// sequence that corrupts a known victim chunk can be read directly
+-    word_watch: Option<WordWatch>,
+-
+     /// physical pages smth keeps a copy of (the textures the GPU decoded) by page number, each w/ the watch it's been unwritten since
+     /// the cpu writes them the slow way thru any addr mapping them, and the first write of anything ends the watch, see watch_physical
+     watched: zakuro_common::hash::IntMap<u32, u64>,
+@@ -148,19 +138,6 @@
+     watches: u64,
+ }
+ 
+-/// watched free-chunk link words and how many writes have hit them
+-#[derive(Default)]
+-struct BinWatch {
+-    slots: std::collections::HashSet<u32>,
+-    hits: u32,
+-}
+-
+-/// exact words under watch and how many writes have hit them
+-struct WordWatch {
+-    words: [u32; 4],
+-    hits: u32,
+-}
+-
+ /// what the cpu's writes wrote over, byte by byte
+ #[derive(Default)]
+ struct WriteLog {
+@@ -280,8 +257,6 @@
+             last_cpu_base_reg: 0xFF,
+             last_cpu_base_value: 0,
+             write_log: None,
+-            bin_watch: None,
+-            word_watch: None,
+             watched: zakuro_common::hash::IntMap::default(),
+             watches: 0,
+         }
+@@ -770,94 +745,7 @@
+         }
+     }
+ 
+-    /// arm (or re-arm) the free-chunk link watch with the current slot set
+-    pub fn set_bin_watch(&mut self, slots: std::collections::HashSet<u32>) {
+-        self.bin_watch = Some(BinWatch { slots, hits: 0 });
+-    }
+-
+-    /// a write of `len` bytes at `addr` carrying `value` (bulk writes pass
+-    /// their first word): log it if it lands on a watched link word
+-    fn note_bin_write(&mut self, addr: u32, len: u32, value: u32) {
+-        let pc = self.last_cpu_pc;
+-        let mut hit = false;
+-        if let Some(watch) = &self.bin_watch {
+-            let mut word = addr & !3;
+-            let last = (addr + len - 1) & !3;
+-            while word <= last {
+-                if watch.slots.contains(&word) {
+-                    hit = true;
+-                    break;
+-                }
+-                word += 4;
+-            }
+-        }
+-        if !hit {
+-            return;
+-        }
+-        let mut stop = false;
+-        if let Some(watch) = &mut self.bin_watch {
+-            watch.hits += 1;
+-            log::info!(
+-                "3GX diag: BINWRITE #{} pc=0x{pc:08X} addr=0x{addr:08X} len={len} value=0x{value:08X}",
+-                watch.hits
+-            );
+-            stop = watch.hits >= 40;
+-        }
+-        if stop {
+-            self.bin_watch = None;
+-        }
+-    }
+-
+-    /// arm the exact-word watch (used for a known corruption victim)
+-    pub fn set_word_watch(&mut self, words: [u32; 4]) {
+-        self.word_watch = Some(WordWatch { words, hits: 0 });
+-    }
+-
+-    /// log a write if it touches one of the watched exact words
+-    fn note_word_write(&mut self, addr: u32, len: u32, value: u32) {
+-        let pc = self.last_cpu_pc;
+-        let mut hit = false;
+-        if let Some(watch) = &self.word_watch {
+-            let mut word = addr & !3;
+-            let last = (addr + len - 1) & !3;
+-            while word <= last {
+-                if watch.words.contains(&word) {
+-                    hit = true;
+-                    break;
+-                }
+-                word += 4;
+-            }
+-        }
+-        if !hit {
+-            return;
+-        }
+-        let mut stop = false;
+-        if let Some(watch) = &mut self.word_watch {
+-            watch.hits += 1;
+-            log::info!(
+-                "3GX diag: WORDWATCH #{} pc=0x{pc:08X} addr=0x{addr:08X} len={len} value=0x{value:08X}",
+-                watch.hits
+-            );
+-            stop = watch.hits >= 200;
+-        }
+-        if stop {
+-            self.word_watch = None;
+-        }
+-    }
+-
+     pub fn write_bytes(&mut self, vaddr: VAddr, data: &[u8]) {
+-        if self.word_watch.is_some() && !data.is_empty() {
+-            let mut word = [0u8; 4];
+-            let n = data.len().min(4);
+-            word[..n].copy_from_slice(&data[..n]);
+-            self.note_word_write(vaddr, data.len() as u32, u32::from_le_bytes(word));
+-        }
+-        if self.bin_watch.is_some() && !data.is_empty() {
+-            let mut word = [0u8; 4];
+-            let n = data.len().min(4);
+-            word[..n].copy_from_slice(&data[..n]);
+-            self.note_bin_write(vaddr, data.len() as u32, u32::from_le_bytes(word));
+-        }
+         let mut done = 0usize;
+         while done < data.len() {
+             let addr = vaddr.wrapping_add(done as u32);
+@@ -1265,12 +1153,6 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 1);
+         }
+-        if self.word_watch.is_some() {
+-            self.note_word_write(addr, 1, u32::from(value));
+-        }
+-        if self.bin_watch.is_some() {
+-            self.note_bin_write(addr, 1, u32::from(value));
+-        }
+         match self.cpu_page_write(addr, 1) {
+             Some(page) => page[(addr & PAGE_MASK) as usize] = value,
+             None => {
+@@ -1286,12 +1168,6 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 2);
+         }
+-        if self.word_watch.is_some() {
+-            self.note_word_write(addr, 2, u32::from(value));
+-        }
+-        if self.bin_watch.is_some() {
+-            self.note_bin_write(addr, 2, u32::from(value));
+-        }
+         let offset = (addr & PAGE_MASK) as usize;
+         if offset <= PAGE_SIZE as usize - 2 {
+             match self.cpu_page_write(addr, 2) {
+@@ -1313,12 +1189,6 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 4);
+         }
+-        if self.word_watch.is_some() {
+-            self.note_word_write(addr, 4, value);
+-        }
+-        if self.bin_watch.is_some() {
+-            self.note_bin_write(addr, 4, value);
+-        }
+         let offset = (addr & PAGE_MASK) as usize;
+         if offset <= PAGE_SIZE as usize - 4 {
+             match self.cpu_page_write(addr, 4) {
+diff --git a/crates/zakuro-core/src/plugin_memory.rs b/crates/zakuro-core/src/plugin_memory.rs
+--- a/crates/zakuro-core/src/plugin_memory.rs
++++ b/crates/zakuro-core/src/plugin_memory.rs
+@@ -230,18 +230,6 @@
+         heap_state,
+     );
+ 
+-    // 3GX diagnostics (this plugin only): the free chunk that ends up at
+-    // the head of dlmalloc bin 19 sits at heap offset 0x133ED0 (0x135ED0 in
+-    // an earlier layout). Watch its fd/bk words from the very start and log
+-    // every write in order, so the exact sequence — allocator linking vs.
+-    // foreign overwrite — is visible in one log.
+-    memory.set_word_watch([
+-        heap_address + 0x0013_3ED8,
+-        heap_address + 0x0013_3EDC,
+-        heap_address + 0x0013_5ED8,
+-        heap_address + 0x0013_5EDC,
+-    ]);
+-
+     Ok(PluginMemoryBlock { block, trampoline_block, executable_size, trampoline_address, heap_address, heap_size, event_address })
+ }
+ 
