@@ -1,0 +1,54 @@
+diff --git a/crates/zakuro-core/src/services/gsp.rs b/crates/zakuro-core/src/services/gsp.rs
+--- a/crates/zakuro-core/src/services/gsp.rs
++++ b/crates/zakuro-core/src/services/gsp.rs
+@@ -67,6 +67,18 @@
+     pub waiting: [Option<(u32, u32)>; 2],
+     /// the ring waits for the next refresh, see outdrawn
+     pub held: bool,
++    /// while a guest drives the screens itself (a plugin framework
++    /// with its menu up), vblanks reach the extra relay queues at
++    /// half rate: the framework redraws its whole menu on every
++    /// vblank it sees, and its software rendering on the interpreter
++    /// is the priciest thing running while it lasts. The decision is
++    /// taken at Pdc0 and reused for Pdc1 so both screens stay in step
++    #[serde(default)]
++    pub plugin_vblank_skip: bool,
++    /// alternates on each refresh the screens are guest driven, so
++    /// the half rate above lands on every other vblank
++    #[serde(default)]
++    pub plugin_vblank_phase: bool,
+ }
+ 
+ /// command ids, straight from 3dbrew's GSP::GPU table
+@@ -489,12 +501,30 @@
+         return;
+     }
+ 
++    // a plugin framework with its menu up redraws everything on each
++    // vblank it sees: while a guest drives the screens, its relay
++    // queues get every other vblank, halving the redraw rate (and
++    // with it the interpreter load and the heat) without touching
++    // the game's own queue or any other interrupt kind
++    if interrupt == InterruptId::Pdc0 {
++        let mut skip = false;
++        if system.memory.has_select_override() {
++            skip = system.services.gsp.plugin_vblank_phase;
++            system.services.gsp.plugin_vblank_phase = !skip;
++        }
++        system.services.gsp.plugin_vblank_skip = skip;
++    }
++    let skip_plugin_vblank = matches!(interrupt, InterruptId::Pdc0 | InterruptId::Pdc1)
++        && system.services.gsp.plugin_vblank_skip;
++
+     let mut queues = vec![(
+         system.services.gsp.thread_index,
+         system.services.gsp.interrupt_event_object,
+     )];
+     for (slot, object) in &system.services.gsp.extra_relay_queues {
+-        queues.push((*slot, Some(crate::kernel::object::ObjectId(*object))));
++        if !skip_plugin_vblank {
++            queues.push((*slot, Some(crate::kernel::object::ObjectId(*object))));
++        }
+     }
+ 
+     for (slot, object) in queues {
