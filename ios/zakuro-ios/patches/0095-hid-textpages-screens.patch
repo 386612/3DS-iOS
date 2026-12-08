@@ -1,0 +1,29 @@
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1068,11 +1068,24 @@
+                     | ((self.memory.read32(va + 4) as u64) << 32);
+                 let tick1 = self.memory.read32(va + 8) as u64
+                     | ((self.memory.read32(va + 12) as u64) << 32);
++                let text_pages = self.memory.read32(0x0708_7168);
++                let scr1 = self.memory.read32(0x0708_70CC);
++                let scr2 = self.memory.read32(0x0708_7088);
++                let (s1a, s1b, s2a, s2b) = if scr1 != 0 && scr2 != 0 {
++                    (
++                        self.memory.read32(scr1 + 0x68),
++                        self.memory.read32(scr1 + 0x6C),
++                        self.memory.read32(scr2 + 0x68),
++                        self.memory.read32(scr2 + 0x6C),
++                    )
++                } else {
++                    (0, 0, 0, 0)
++                };
+                 let k_old = self.memory.read32(0x0708_92EC);
+                 let k_held = self.memory.read32(0x0708_92F0);
+                 let k_down = self.memory.read32(0x0708_9308);
+                 let mut line = format!(
+-                    "3GX diag: hid pad fw=0x{fw_ptr:08X} va=0x{va:08X} idx={idx} tick={tick0:016X}/{tick1:016X} kOld={k_old:08X} kHeld={k_held:08X} kDown={k_down:08X} held:"
++                    "3GX diag: hid pad fw=0x{fw_ptr:08X} va=0x{va:08X} idx={idx} tick={tick0:016X}/{tick1:016X} kOld={k_old:08X} kHeld={k_held:08X} kDown={k_down:08X} tpages={text_pages:08X} scr={s1a:08X},{s1b:08X}/{s2a:08X},{s2b:08X} held:"
+                 );
+                 for i in 0..8u32 {
+                     line += &format!(" {:08X}", self.memory.read32(va + 0x28 + i * 0x10));
