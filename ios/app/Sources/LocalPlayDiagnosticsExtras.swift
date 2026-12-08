@@ -22,6 +22,7 @@ import SwiftUI
 /// page in diagnostic builds only.
 struct LocalPlayDiagnosticsPage: View {
     @ObservedObject private var coordinator = LocalPlayCoordinator.shared
+    @StateObject private var lanRoute = LocalPlayLANRouteCoordinator()
 
     @State private var hostPort = "24873"
     @State private var hostName = "3ds2apple"
@@ -54,6 +55,41 @@ struct LocalPlayDiagnosticsPage: View {
                 Text("This device")
             }
             .accessibilityIdentifier("room-local-address")
+
+            Section {
+                if lanRoute.sources.isEmpty {
+                    Text("No Wi-Fi IPv4 source found. Connect this device to the target Wi-Fi/hotspot first.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(lanRoute.sources) { source in
+                        Text(verbatim: source.name + "  " + source.address)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                    }
+                    if let preferred = lanRoute.preferredSource {
+                        LabeledContent("Preferred source", value: preferred.name + " " + preferred.address)
+                            .accessibilityIdentifier("room-bind-source-preferred")
+                    }
+                }
+                Button("Join room bound to Wi-Fi source") { joinBoundRoom() }
+                    .accessibilityIdentifier("room-bind-source-join")
+                if lanRoute.status != "idle" {
+                    Text(lanRoute.status)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("room-bind-source-status")
+                }
+                if let error = lanRoute.error {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("room-bind-source-error")
+                }
+            } header: {
+                Text("Wi-Fi source route (diagnostic)")
+            } footer: {
+                Text("Guest only: the room client is bound to the selected Wi-Fi source address (en0 first). The host listener stays all-interfaces. Use the normal Join button for the hotspot regression.")
+            }
 
             Section {
                 NavigationLink {
@@ -135,6 +171,7 @@ struct LocalPlayDiagnosticsPage: View {
 
             Section {
                 Button("Leave room", role: .destructive) {
+                    lanRoute.stop()
                     coordinator.leave()
                     errorText = nil
                     refresh()
@@ -146,10 +183,12 @@ struct LocalPlayDiagnosticsPage: View {
         .onAppear {
             if nickname.isEmpty { nickname = coordinator.defaultNickname }
             coordinator.start()
+            lanRoute.refreshSources()
             refresh()
             startAutoRunIfRequested()
         }
         .onDisappear {
+            lanRoute.stop()
             coordinator.stop()
         }
         .onReceive(poll) { _ in
@@ -263,6 +302,19 @@ struct LocalPlayDiagnosticsPage: View {
         refresh()
     }
 
+    private func joinBoundRoom() {
+        let address = joinAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else {
+            errorText = "Type the other device's IPv4:port first."
+            return
+        }
+        lanRoute.refreshSources()
+        lanRoute.joinBound(address: address,
+                           password: joinPassword,
+                           nickname: nicknameOrDefault())
+        refresh()
+    }
+
     private func nicknameOrDefault() -> String {
         coordinator.nicknameForRequest(nickname)
     }
@@ -288,7 +340,14 @@ struct LocalPlayDiagnosticsPage: View {
                 openRoom()
             case .join(let address):
                 joinAddress = address
-                joinRoom()
+                if request.bindSource != nil {
+                    lanRoute.refreshSources()
+                    lanRoute.joinBound(address: address,
+                                       password: joinPassword,
+                                       nickname: nicknameOrDefault())
+                } else {
+                    joinRoom()
+                }
             }
 
             let roomUp = await waitForRoomUp(seconds: 8)
@@ -298,6 +357,12 @@ struct LocalPlayDiagnosticsPage: View {
                 "echoCount": Int(request.echoCount),
                 "startedAt": ISO8601DateFormatter().string(from: Date()),
             ]
+            if let bindSource = request.bindSource {
+                payload["bindSource"] = bindSource
+                payload["wifiSource"] = lanRoute.preferredSource?.address ?? ""
+                payload["lanRouteStatus"] = lanRoute.status
+                payload["lanRouteError"] = lanRoute.error ?? ""
+            }
             var echoOK = false
             if roomUp && request.echoCount > 0 {
                 runEcho(count: request.echoCount)

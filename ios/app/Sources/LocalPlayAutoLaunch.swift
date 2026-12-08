@@ -37,6 +37,9 @@ enum LocalPlayAutoLaunch {
         let echoCount: UInt32
         /// How long the echo test may take before the result is written anyway.
         let timeout: TimeInterval
+        /// "auto" when -autoRoomBind was passed: the join uses the diag
+        /// Wi-Fi-source-bound relay (task-41). nil keeps the normal join.
+        let bindSource: String?
 
         var roleName: String {
             switch role {
@@ -55,6 +58,7 @@ enum LocalPlayAutoLaunch {
         var role: Role?
         var echo: UInt32 = 0
         var timeout: TimeInterval = 60
+        var bindSource: String?
         var index = 0
         while index < arguments.count {
             switch arguments[index] {
@@ -74,12 +78,15 @@ enum LocalPlayAutoLaunch {
                 guard index + 1 < arguments.count, let seconds = TimeInterval(arguments[index + 1]) else { return nil }
                 timeout = seconds
                 index += 2
+            case "-autoRoomBind":
+                bindSource = "auto"
+                index += 1
             default:
                 index += 1
             }
         }
         guard let role else { return nil }
-        return Request(role: role, echoCount: echo, timeout: timeout)
+        return Request(role: role, echoCount: echo, timeout: timeout, bindSource: bindSource)
     }
 
     /// Writes the run result into the app's Documents (the Simulator test reads
