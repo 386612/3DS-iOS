@@ -1,0 +1,27 @@
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -119,10 +119,10 @@
+ /// thread is healthy. The loader stands in for the callback: once a
+ /// frame, an arbiter waiter inside the plugin's memory whose event
+ /// word still reads 0 gets the word set and a wakeup, which is exactly
+-/// what the callback's pulse does. An address is only pulsed after it
+-/// was already seen parked and clear on the previous frame: a mutex
+-/// word is never clear while waited on (and only for the instant of a
+-/// release), while an event word sits clear for whole frames.
++/// what the callback's pulse does. The framework's LightEvent word
++/// sits at -2 while its waiter is parked (1 is signaled, 0 is a pulse
++/// being consumed), so only that exact value is pulsed, and only
++/// after it was already seen parked on the previous frame too.
+ pub fn pulse_plugin_frame_events(system: &mut System) {
+     use crate::kernel::thread::{ThreadStatus, WaitResult};
+     use std::sync::Mutex;
+@@ -138,7 +138,7 @@
+         if thread.status == ThreadStatus::WaitArbiter {
+             if let Some(address) = thread.wait_address {
+                 if (0x0600_0000..0x0800_0000).contains(&address)
+-                    && system.memory.read32(address) == 0
++                    && system.memory.read32(address) == 0xFFFF_FFFE
+                 {
+                     current.push(address);
+                 }
