@@ -1,0 +1,104 @@
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -39,6 +39,9 @@
+     hook_started: bool,
+     code_sweeps_left: u8,
+     next_code_sweep: u64,
++    loaded_cycles: u64,
++    hook_evidence: bool,
++    pulse_retired: bool,
+     builtin_data_handle: u32,
+     builtin_data_file_id: u32,
+ }
+@@ -68,6 +71,9 @@
+             hook_started: false,
+             code_sweeps_left: 0,
+             next_code_sweep: 0,
++            loaded_cycles: 0,
++            hook_evidence: false,
++            pulse_retired: false,
+             builtin_data_handle: 0,
+             builtin_data_file_id: 0,
+         }
+@@ -96,6 +102,9 @@
+     // executing the pre-patch bytes forever. Schedule a few unconditional
+     // re-checks over the first seconds so a late install is still picked
+     // up; each one that changes nothing costs one scan.
++    state.loaded_cycles = system.cpu.cycles;
++    state.hook_evidence = false;
++    state.pulse_retired = false;
+     state.code_sweeps_left = 5;
+     state.next_code_sweep = system.cpu.cycles + 67_000_000;
+     state.builtin_data_handle = builtin_data_handle;
+@@ -118,6 +127,25 @@
+     true
+ }
+ 
++/// Record that guest code demonstrably changed after the plugin loaded:
++/// the framework's own hook install landed, so its per-frame callback can
++/// be expected to pulse its frame events itself.
++pub fn note_hook_evidence(system: &mut System) {
++    system.services.plg_ldr.hook_evidence = true;
++}
++
++/// Note code writes the guard caught; one landing well after the load
++/// (the entry trampoline's own restore lands immediately) counts as a
++/// hook install arriving through the guard.
++pub fn note_dirty_code_write(system: &mut System, writes: &[u32]) {
++    let state = &mut system.services.plg_ldr;
++    if system.cpu.cycles.wrapping_sub(state.loaded_cycles) > 134_000_000
++        && writes.iter().any(|&a| a != 0x0010_0000)
++    {
++        state.hook_evidence = true;
++    }
++}
++
+ /// Whether the plugin loader is currently enabled by the guest.
+ pub fn plugin_loader_enabled(system: &System) -> bool {
+     system.services.plg_ldr.enabled
+@@ -161,6 +189,25 @@
+     if !plugin_already_loaded(system) {
+         return;
+     }
++    {
++        // Retire once the post-load sweeps are done and a hook install was
++        // seen: from then on the framework's own callback pulses its frame
++        // events, and a synthesized pulse on top of it double-wakes the
++        // menu thread and can fake pause/resume acknowledgements the open
++        // sequence waits on. A plugin whose hook never lands keeps the
++        // synthesized pulses.
++        let state = &mut system.services.plg_ldr;
++        if state.pulse_retired {
++            return;
++        }
++        if state.code_sweeps_left == 0 && state.hook_evidence {
++            state.pulse_retired = true;
++            log::info!(
++                "3GX: hook install detected; synthesized frame pulses retired"
++            );
++            return;
++        }
++    }
+     let mut current: Vec<u32> = Vec::new();
+     for thread in &system.kernel.threads {
+         if thread.status == ThreadStatus::WaitArbiter {
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1129,6 +1129,7 @@
+                         // guest code changed under the interpreter too
+                         self.cpu.invalidate_block_cache();
+                         let writes = self.memory.take_code_writes();
++                        crate::services::plg_ldr::note_dirty_code_write(self, &writes);
+                         let mut stale = 0;
+                         if let Some(library) = self.recompiled.as_mut() {
+                             stale = library.check(&mut self.memory);
+@@ -1168,6 +1169,7 @@
+                         if let Some(library) = self.recompiled.as_mut() {
+                             let stale = library.check(&mut self.memory);
+                             if stale != 0 {
++                                crate::services::plg_ldr::note_hook_evidence(self);
+                                 log::info!(
+                                     "3GX: plugin init sweep changed {stale} AOT functions"
+                                 );
