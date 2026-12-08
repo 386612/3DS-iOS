@@ -1,0 +1,46 @@
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -289,6 +289,18 @@
+         }
+     }
+ 
++    /// the buffer select a screen's LCD setup registers currently hold,
++    /// as last written by set_lcd_setup or through the window: a plugin
++    /// framework flips it directly while its menu is up (it draws into
++    /// the buffer that isn't scanned out, then selects it), and the
++    /// system follows it into the GPU's config at the frame edge
++    pub fn lcd_select(&self, screen: u32) -> u32 {
++        if screen >= 2 {
++            return 0;
++        }
++        self.lcd_regs[(screen as usize) * 64 + 0x78 / 4] & 1
++    }
++
+     /// keeps one screen's LCD setup register mirror in step with its
+     /// framebuffer config: the A pair holds the two buffers' left-eye
+     /// addresses, the B pair the right-eye ones, and select is the
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1790,6 +1790,20 @@
+ 
+         // grab any buffer swap the game queued straight in GSP shared memory b4 the LCDs latch whatever's configured
+         services::gsp::refresh(self);
++
++        // a plugin framework with its menu up flips the LCD buffer
++        // select itself (through the physical window) instead of going
++        // through GSP: follow its select into the GPU's config, or the
++        // picture it just drew into the other buffer is never the one
++        // presented — the menu strobes, and lands on the hidden buffer
++        // for good once the flip parity shifts
++        for screen in 0..2u32 {
++            let select = self.memory.lcd_select(screen);
++            let config = &mut self.gpu.framebuffers[screen as usize];
++            if config.active != select {
++                config.active = select;
++            }
++        }
+         if self.gpu.interpolates() {
+             self.pace();
+         }
