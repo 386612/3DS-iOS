@@ -1,0 +1,44 @@
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -309,6 +309,19 @@
+         self.select_override[screen as usize].take()
+     }
+ 
++    /// the buffer select a guest last wrote straight to a screen's LCD
++    /// setup registers, without taking it: while a framework's menu is
++    /// up the game is parked and posts nothing, so the frame edge
++    /// follows the register directly — the framework re-writes it
++    /// every menu frame, and the next post takes it (and with it the
++    /// override ends) once the game drives the screen again
++    pub fn select_override(&self, screen: u32) -> Option<u32> {
++        if screen >= 2 {
++            return None;
++        }
++        self.select_override[screen as usize]
++    }
++
+     /// keeps one screen's LCD setup register mirror in step with its
+     /// framebuffer config: the A pair holds the two buffers' left-eye
+     /// addresses, the B pair the right-eye ones, and select is the
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1790,6 +1790,17 @@
+ 
+         // grab any buffer swap the game queued straight in GSP shared memory b4 the LCDs latch whatever's configured
+         services::gsp::refresh(self);
++
++        // a guest driving the LCD select register itself (a plugin
++        // framework with its menu up, the game parked and posting
++        // nothing) has the buffer it just drew into scanned out: follow
++        // the register it keeps re-writing, until a post takes the
++        // override and the game drives the screen again
++        for screen in 0..2u32 {
++            if let Some(select) = self.memory.select_override(screen) {
++                self.gpu.framebuffers[screen as usize].active = select;
++            }
++        }
+         if self.gpu.interpolates() {
+             self.pace();
+         }
