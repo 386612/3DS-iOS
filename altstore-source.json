@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0095: also log the framework's text-page count and screen frame counters\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0096: give plugin-space system-tick reads a console uptime base so CTRPF's hook allocator stops rejecting every wrapper\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T08:02:12Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-148-1/3ds2apple-3gx.ipa",
+          "size": 7964523,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0096: give plugin-space system-tick reads a console uptime base so CTRPF's hook allocator stops rejecting every wrapper\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T07:36:37Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-144-1/3ds2apple-3gx.ipa",
           "size": 7961679,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0092: pulse the LightEvent's parked value (-2), not 0\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T05:27:02Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-143-1/3ds2apple-3gx.ipa",
-          "size": 7961694,
-          "localizedDescription": "## 今回の変更点\n- 3GX patch 0091: deliver the per-frame event pulse for legacy plugins whose OSD hook never lands\n"
         }
       ]
     }
