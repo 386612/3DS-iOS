@@ -1,0 +1,26 @@
+diff --git a/crates/zakuro-core/src/kernel/svc.rs b/crates/zakuro-core/src/kernel/svc.rs
+--- a/crates/zakuro-core/src/kernel/svc.rs
++++ b/crates/zakuro-core/src/kernel/svc.rs
+@@ -1353,7 +1353,21 @@
+ // info
+ 
+ fn get_system_tick(system: &mut System) {
+-    let tick = system.cpu.cycles;
++    // On hardware the system tick counts up from SoC power-on at
++    // 268,111,856 Hz, so by the time a title (and any plugin in it) runs,
++    // the tick is already minutes past zero. Returning raw emulator cycles
++    // starts the tick near zero instead, and guests that compare the tick
++    // against a small duration since "time zero" misjudge: CTRPF's
++    // HookManager, for one, only reuses a hook wrapper once 5 seconds have
++    // passed since tick 0, so with a near-zero tick every wrapper looks
++    // freshly disabled, AllocNewHook fails, and the OSD hook is silently
++    // never installed. Present a plausible console uptime (3 minutes)
++    // underneath the emulated cycles for plugin-space callers; the game's
++    // own view is unchanged, and every plugin use of the tick is a
++    // difference, so the offset is invisible elsewhere.
++    const SYSTEM_TICK_UPTIME_BASE: u64 = 268_111_856 * 180;
++    let from_plugin = (0x0700_0000..0x0800_0000).contains(&system.cpu.current_pc());
++    let tick = system.cpu.cycles + if from_plugin { SYSTEM_TICK_UPTIME_BASE } else { 0 };
+     system.cpu.regs[0] = tick as u32;
+     system.cpu.regs[1] = (tick >> 32) as u32;
+     // the call itself takes this long on the console, two in a row read ticks this far apart
