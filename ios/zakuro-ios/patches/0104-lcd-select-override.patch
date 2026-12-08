@@ -1,0 +1,100 @@
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -75,6 +75,15 @@
+     /// compare equal, so it retries the pause handshake endlessly
+     lcd_regs: [u32; 128],
+ 
++    /// a buffer select a guest wrote straight to a screen's LCD setup
++    /// registers (through the window), per screen, waiting to be
++    /// honored: the GSP framebuffer posts keep restating the game's
++    /// own select, so a framework that flips the register itself while
++    /// its menu is up has its choice overwritten before it is ever
++    /// presented — the system takes the override at the next post
++    /// instead, and the framework re-writes it every menu frame
++    select_override: [Option<u32>; 2],
++
+     /// host ptr per 4 KiB page, null when unmapped
+     read_table: Vec<*mut u8>,
+     write_table: Vec<*mut u8>,
+@@ -251,6 +260,7 @@
+         Memory {
+             phys: PhysicalMemory::new(new3ds, app_bytes),
+             lcd_regs: [0; 128],
++            select_override: [None; 2],
+             read_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+             write_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+             cpu_read_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+@@ -289,16 +299,14 @@
+         }
+     }
+ 
+-    /// the buffer select a screen's LCD setup registers currently hold,
+-    /// as last written by set_lcd_setup or through the window: a plugin
+-    /// framework flips it directly while its menu is up (it draws into
+-    /// the buffer that isn't scanned out, then selects it), and the
+-    /// system follows it into the GPU's config at the frame edge
+-    pub fn lcd_select(&self, screen: u32) -> u32 {
++    /// takes a buffer select a guest wrote straight to a screen's LCD
++    /// setup registers, if one is waiting to be honored, see
++    /// select_override
++    pub fn take_select_override(&mut self, screen: u32) -> Option<u32> {
+         if screen >= 2 {
+-            return 0;
++            return None;
+         }
+-        self.lcd_regs[(screen as usize) * 64 + 0x78 / 4] & 1
++        self.select_override[screen as usize].take()
+     }
+ 
+     /// keeps one screen's LCD setup register mirror in step with its
+@@ -357,6 +365,12 @@
+             let take = data.len().min(4 - skip);
+             word[skip..skip + take].copy_from_slice(&data[..take]);
+             self.lcd_regs[slot] = u32::from_le_bytes(word);
++            // a write to a screen's select register (offset 0x78) is a
++            // guest driving the display itself; remember the choice so
++            // the next GSP post honors it, see select_override
++            if slot % 64 == 0x78 / 4 {
++                self.select_override[slot / 64] = Some(self.lcd_regs[slot] & 1);
++            }
+             return true;
+         }
+         if addr & 0x8000_0000 != 0 {
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1790,20 +1790,6 @@
+ 
+         // grab any buffer swap the game queued straight in GSP shared memory b4 the LCDs latch whatever's configured
+         services::gsp::refresh(self);
+-
+-        // a plugin framework with its menu up flips the LCD buffer
+-        // select itself (through the physical window) instead of going
+-        // through GSP: follow its select into the GPU's config, or the
+-        // picture it just drew into the other buffer is never the one
+-        // presented — the menu strobes, and lands on the hidden buffer
+-        // for good once the flip parity shifts
+-        for screen in 0..2u32 {
+-            let select = self.memory.lcd_select(screen);
+-            let config = &mut self.gpu.framebuffers[screen as usize];
+-            if config.active != select {
+-                config.active = select;
+-            }
+-        }
+         if self.gpu.interpolates() {
+             self.pace();
+         }
+@@ -1929,6 +1915,12 @@
+             // see draws_in_3d
+             format &= !0x60;
+         }
++        // a guest that drives the LCD select register itself (a plugin
++        // framework with its menu up) overrides the select a post
++        // carries: the post still brings the new buffer addresses, but
++        // which of them is scanned out is the framework's choice until
++        // it stops flipping the register
++        let active = self.memory.take_select_override(screen).unwrap_or(active);
+         self.gpu
+             .set_framebuffer(screen, active, left, right, stride, format);
+         // a plugin framework finds the framebuffers through the LCD
