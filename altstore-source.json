@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 3GX patch 0091: deliver the per-frame event pulse for legacy plugins whose OSD hook never lands\n",
+      "localizedDescription": "## 今回の変更点\n- 3GX patch 0092: pulse the LightEvent's parked value (-2), not 0\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-08T05:47:48Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-144-1/3ds2apple-3gx.ipa",
+          "size": 7961679,
+          "localizedDescription": "## 今回の変更点\n- 3GX patch 0092: pulse the LightEvent's parked value (-2), not 0\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T05:27:02Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-140-1/3ds2apple-3gx.ipa",
           "size": 7959374,
           "localizedDescription": "## 今回の変更点\n- 3GX patch 0088: fix config page kernel/firm version byte layout\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-07T15:16:42Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-139-1/3ds2apple-3gx.ipa",
-          "size": 7956831,
-          "localizedDescription": "## 今回の変更点\n- 3GX: choose which plugin to load when several are installed: a launch with 2+ .3gx files in sdmc/plugins pauses before starting on a picker (one button per file, plus Don't load a plugin and Cancel); 0 or 1 file keeps the current automatic behavior. The pick travels with the GameLaunch to the plugin load\n"
         }
       ]
     }
