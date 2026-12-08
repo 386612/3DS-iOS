@@ -1,0 +1,405 @@
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -66,6 +66,15 @@
+ pub struct Memory {
+     pub phys: PhysicalMemory,
+ 
++    /// the two screens' LCD setup registers (the blocks at 0x10400400
++    /// and 0x10400500, offsets 0x5C..0x9C), mirrored from the GPU's
++    /// framebuffer configs by set_lcd_setup: a plugin framework reads
++    /// them through the physical window (address | 0x80000000) to find
++    /// the framebuffers before it may draw, and reads of 0 there make
++    /// its screen acquire fail forever — the two framebuffer addresses
++    /// compare equal, so it retries the pause handshake endlessly
++    lcd_regs: [u32; 128],
++
+     /// host ptr per 4 KiB page, null when unmapped
+     read_table: Vec<*mut u8>,
+     write_table: Vec<*mut u8>,
+@@ -241,6 +250,7 @@
+     pub fn new(new3ds: bool, app_bytes: u32) -> Memory {
+         Memory {
+             phys: PhysicalMemory::new(new3ds, app_bytes),
++            lcd_regs: [0; 128],
+             read_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+             write_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+             cpu_read_table: vec![std::ptr::null_mut(); PAGE_TABLE_ENTRIES],
+@@ -267,6 +277,82 @@
+         }
+     }
+ 
++    /// word slot of an LCD setup register address — either screen's
++    /// block, in the plain form or the plugin-window (bit 31) form —
++    /// else None; only consulted on a page miss, so a real mapping wins
++    fn lcd_slot(addr: u32) -> Option<usize> {
++        let plain = addr & 0x7FFF_FFFF;
++        if (0x1040_0400..0x1040_0600).contains(&plain) {
++            Some(((plain - 0x1040_0400) >> 2) as usize)
++        } else {
++            None
++        }
++    }
++
++    /// keeps one screen's LCD setup register mirror in step with its
++    /// framebuffer config: the A pair holds the two buffers' left-eye
++    /// addresses, the B pair the right-eye ones, and select is the
++    /// active buffer, exactly as the console's controller reports them
++    pub fn set_lcd_setup(
++        &mut self,
++        screen: u32,
++        a_left: u32,
++        b_left: u32,
++        a_right: u32,
++        b_right: u32,
++        format: u32,
++        active: u32,
++        stride: u32,
++    ) {
++        let base = (screen as usize) * 64;
++        if base >= 128 {
++            return;
++        }
++        let (width, height) = if screen == 0 { (400, 240) } else { (320, 240) };
++        self.lcd_regs[base + 0x5C / 4] = (width << 16) | height;
++        self.lcd_regs[base + 0x68 / 4] = a_left;
++        self.lcd_regs[base + 0x6C / 4] = b_left;
++        self.lcd_regs[base + 0x70 / 4] = format;
++        self.lcd_regs[base + 0x78 / 4] = active;
++        self.lcd_regs[base + 0x90 / 4] = stride;
++        self.lcd_regs[base + 0x94 / 4] = a_right;
++        self.lcd_regs[base + 0x98 / 4] = b_right;
++    }
++
++    /// an unmapped read through the plugin window (bit 31 set, the form
++    /// Luma gives a plugin for physical addresses): the LCD setup
++    /// registers from the mirror, anything else from the physical
++    /// address under the bit, None when neither backs it
++    fn window_read(&mut self, addr: u32, buf: &mut [u8]) -> bool {
++        if let Some(slot) = Self::lcd_slot(addr) {
++            let word = self.lcd_regs[slot].to_le_bytes();
++            let skip = (addr & 3) as usize;
++            let take = buf.len().min(4 - skip);
++            buf[..take].copy_from_slice(&word[skip..skip + take]);
++            return true;
++        }
++        if addr & 0x8000_0000 != 0 {
++            return self.read_physical(addr & 0x7FFF_FFFF, buf);
++        }
++        false
++    }
++
++    /// the write side of window_read
++    fn window_write(&mut self, addr: u32, data: &[u8]) -> bool {
++        if let Some(slot) = Self::lcd_slot(addr) {
++            let mut word = self.lcd_regs[slot].to_le_bytes();
++            let skip = (addr & 3) as usize;
++            let take = data.len().min(4 - skip);
++            word[skip..skip + take].copy_from_slice(&data[..take]);
++            self.lcd_regs[slot] = u32::from_le_bytes(word);
++            return true;
++        }
++        if addr & 0x8000_0000 != 0 {
++            return self.write_physical(addr & 0x7FFF_FFFF, data);
++        }
++        false
++    }
++
+     /// watches the physical pages under a range for writes from now on (the cpu's thru every addr mapping them)
+     /// and gives what unchanged_physical takes to tell if one came since
+     /// the GPU keeps decoded textures this way instead of rereading them every command list to see if they changed
+@@ -1061,8 +1147,13 @@
+         match self.cpu_page_read(addr, 1) {
+             Some(page) => page[(addr & PAGE_MASK) as usize],
+             None => {
+-                self.note_fault(addr);
+-                0
++                let mut buf = [0u8; 1];
++                if self.window_read(addr, &mut buf) {
++                    buf[0]
++                } else {
++                    self.note_fault(addr);
++                    0
++                }
+             }
+         }
+     }
+@@ -1074,8 +1165,13 @@
+             match self.cpu_page_read(addr, 2) {
+                 Some(page) => u16::from_le_bytes([page[offset], page[offset + 1]]),
+                 None => {
+-                    self.note_fault(addr);
+-                    0
++                    let mut buf = [0u8; 2];
++                    if self.window_read(addr, &mut buf) {
++                        u16::from_le_bytes(buf)
++                    } else {
++                        self.note_fault(addr);
++                        0
++                    }
+                 }
+             }
+         } else {
+@@ -1099,8 +1195,13 @@
+                     page[offset + 3],
+                 ]),
+                 None => {
+-                    self.note_fault(addr);
+-                    0
++                    let mut buf = [0u8; 4];
++                    if self.window_read(addr, &mut buf) {
++                        u32::from_le_bytes(buf)
++                    } else {
++                        self.note_fault(addr);
++                        0
++                    }
+                 }
+             }
+         } else {
+@@ -1124,7 +1225,11 @@
+         }
+         match self.cpu_page_write(addr, 1) {
+             Some(page) => page[(addr & PAGE_MASK) as usize] = value,
+-            None => self.note_fault(addr),
++            None => {
++                if !self.window_write(addr, &[value]) {
++                    self.note_fault(addr);
++                }
++            }
+         }
+     }
+ 
+@@ -1143,7 +1248,11 @@
+         if offset <= PAGE_SIZE as usize - 2 {
+             match self.cpu_page_write(addr, 2) {
+                 Some(page) => page[offset..offset + 2].copy_from_slice(&value.to_le_bytes()),
+-                None => self.note_fault(addr),
++                None => {
++                    if !self.window_write(addr, &value.to_le_bytes()) {
++                        self.note_fault(addr);
++                    }
++                }
+             }
+         } else {
+             self.unguard_writes(addr, 2);
+@@ -1166,7 +1275,11 @@
+         if offset <= PAGE_SIZE as usize - 4 {
+             match self.cpu_page_write(addr, 4) {
+                 Some(page) => page[offset..offset + 4].copy_from_slice(&value.to_le_bytes()),
+-                None => self.note_fault(addr),
++                None => {
++                    if !self.window_write(addr, &value.to_le_bytes()) {
++                        self.note_fault(addr);
++                    }
++                }
+             }
+         } else {
+             self.unguard_writes(addr, 4);
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -1132,7 +1132,6 @@
+                         // guest code changed under the interpreter too
+                         self.cpu.invalidate_block_cache();
+                         let writes = self.memory.take_code_writes();
+-                        crate::services::plg_ldr::note_dirty_code_write(self, &writes);
+                         let mut stale = 0;
+                         if let Some(library) = self.recompiled.as_mut() {
+                             stale = library.check(&mut self.memory);
+@@ -1172,7 +1171,6 @@
+                         if let Some(library) = self.recompiled.as_mut() {
+                             let stale = library.check(&mut self.memory);
+                             if stale != 0 {
+-                                crate::services::plg_ldr::note_hook_evidence(self);
+                                 log::info!(
+                                     "3GX: plugin init sweep changed {stale} AOT functions"
+                                 );
+@@ -1800,11 +1798,6 @@
+         services::gsp::signal_interrupt(self, services::gsp::InterruptId::Pdc0);
+         services::gsp::signal_interrupt(self, services::gsp::InterruptId::Pdc1);
+ 
+-        // a plugin framework whose OSD hook never landed sleeps its
+-        // menu thread on a per-frame event; deliver the pulse here,
+-        // at the frame edge where the hook's callback would have run
+-        services::plg_ldr::pulse_plugin_frame_events(self);
+-
+     }
+ 
+     /// frame interpolation at a refresh
+@@ -1924,6 +1917,20 @@
+         }
+         self.gpu
+             .set_framebuffer(screen, active, left, right, stride, format);
++        // a plugin framework finds the framebuffers through the LCD
++        // setup registers (in the physical window), not through the
++        // GSP service, so keep memory's mirror of them in step
++        let config = self.gpu.framebuffers[screen as usize];
++        self.memory.set_lcd_setup(
++            screen,
++            config.address_a_left,
++            config.address_b_left,
++            config.address_a_right,
++            config.address_b_right,
++            config.format,
++            config.active,
++            config.stride,
++        );
+     }
+ 
+     pub fn submit_command_list(&mut self, paddr: u32, size: u32) {
+diff --git a/crates/zakuro-core/src/services/plg_ldr.rs b/crates/zakuro-core/src/services/plg_ldr.rs
+--- a/crates/zakuro-core/src/services/plg_ldr.rs
++++ b/crates/zakuro-core/src/services/plg_ldr.rs
+@@ -40,8 +40,6 @@
+     code_sweeps_left: u8,
+     next_code_sweep: u64,
+     loaded_cycles: u64,
+-    hook_evidence: bool,
+-    pulse_retired: bool,
+     builtin_data_handle: u32,
+     builtin_data_file_id: u32,
+ }
+@@ -72,8 +70,6 @@
+             code_sweeps_left: 0,
+             next_code_sweep: 0,
+             loaded_cycles: 0,
+-            hook_evidence: false,
+-            pulse_retired: false,
+             builtin_data_handle: 0,
+             builtin_data_file_id: 0,
+         }
+@@ -103,8 +99,6 @@
+     // re-checks over the first seconds so a late install is still picked
+     // up; each one that changes nothing costs one scan.
+     state.loaded_cycles = system.cpu.cycles;
+-    state.hook_evidence = false;
+-    state.pulse_retired = false;
+     state.code_sweeps_left = 5;
+     state.next_code_sweep = system.cpu.cycles + 67_000_000;
+     state.builtin_data_handle = builtin_data_handle;
+@@ -127,25 +121,6 @@
+     true
+ }
+ 
+-/// Record that guest code demonstrably changed after the plugin loaded:
+-/// the framework's own hook install landed, so its per-frame callback can
+-/// be expected to pulse its frame events itself.
+-pub fn note_hook_evidence(system: &mut System) {
+-    system.services.plg_ldr.hook_evidence = true;
+-}
+-
+-/// Note code writes the guard caught; one landing well after the load
+-/// (the entry trampoline's own restore lands immediately) counts as a
+-/// hook install arriving through the guard.
+-pub fn note_dirty_code_write(system: &mut System, writes: &[u32]) {
+-    let state = &mut system.services.plg_ldr;
+-    if system.cpu.cycles.wrapping_sub(state.loaded_cycles) > 134_000_000
+-        && writes.iter().any(|&a| a != 0x0010_0000)
+-    {
+-        state.hook_evidence = true;
+-    }
+-}
+-
+ /// Whether the plugin loader is currently enabled by the guest.
+ pub fn plugin_loader_enabled(system: &System) -> bool {
+     system.services.plg_ldr.enabled
+@@ -166,99 +141,6 @@
+ }
+ 
+ /// The 32 configuration words passed through SetPluginLoadParameters.
+-/// Deliver the per-frame LightEvent pulse a plugin framework's OSD
+-/// hook callback would normally send. Legacy frameworks park their
+-/// menu thread on that event (a LightEvent in the plugin's own memory,
+-/// waited on through the address arbiter) and only poll their hotkey
+-/// once it fires, so when the hook's installer fails silently the menu
+-/// thread sleeps forever and the plugin looks dead even though every
+-/// thread is healthy. The loader stands in for the callback: once a
+-/// frame, an arbiter waiter inside the plugin's memory whose event
+-/// word still reads 0 gets the word set and a wakeup, which is exactly
+-/// what the callback's pulse does. The framework's LightEvent word
+-/// sits at -2 while its waiter is parked (1 is signaled, 0 is a pulse
+-/// being consumed), so only that exact value is pulsed, and only
+-/// after it was already seen parked on the previous frame too.
+-pub fn pulse_plugin_frame_events(system: &mut System) {
+-    use crate::kernel::thread::{ThreadStatus, WaitResult};
+-    use std::sync::Mutex;
+-    use zakuro_cpu::Bus as _;
+-    static SEEN: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+-    static LOGGED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+-
+-    if !plugin_already_loaded(system) {
+-        return;
+-    }
+-    {
+-        // Retire once the post-load sweeps are done and a hook install was
+-        // seen: from then on the framework's own callback pulses its frame
+-        // events, and a synthesized pulse on top of it double-wakes the
+-        // menu thread and can fake pause/resume acknowledgements the open
+-        // sequence waits on. A plugin whose hook never lands keeps the
+-        // synthesized pulses.
+-        let state = &mut system.services.plg_ldr;
+-        if state.pulse_retired {
+-            return;
+-        }
+-        if state.code_sweeps_left == 0 && state.hook_evidence {
+-            state.pulse_retired = true;
+-            log::info!(
+-                "3GX: hook install detected; synthesized frame pulses retired"
+-            );
+-            return;
+-        }
+-    }
+-    let mut current: Vec<u32> = Vec::new();
+-    for thread in &system.kernel.threads {
+-        if thread.status == ThreadStatus::WaitArbiter {
+-            if let Some(address) = thread.wait_address {
+-                if (0x0600_0000..0x0800_0000).contains(&address)
+-                    && system.memory.read32(address) == 0xFFFF_FFFE
+-                {
+-                    current.push(address);
+-                }
+-            }
+-        }
+-    }
+-    current.sort_unstable();
+-    current.dedup();
+-
+-    let mut seen = SEEN.lock().unwrap();
+-    let mut woke_any = false;
+-    for &address in &current {
+-        if !seen.contains(&address) {
+-            continue;
+-        }
+-        system.memory.write32(address, 1);
+-        for index in 0..system.kernel.threads.len() {
+-            let is_waiter = {
+-                let parked = &system.kernel.threads[index];
+-                parked.status == ThreadStatus::WaitArbiter
+-                    && parked.wait_address == Some(address)
+-            };
+-            if !is_waiter {
+-                continue;
+-            }
+-            let thread = system.kernel.thread_mut(index as u32);
+-            thread.clear_wait();
+-            thread.wait_result = Some(WaitResult::Signaled(0));
+-            thread.status = ThreadStatus::Ready;
+-            woke_any = true;
+-        }
+-        let mut logged = LOGGED.lock().unwrap();
+-        if !logged.contains(&address) {
+-            logged.push(address);
+-            log::info!(
+-                "3GX: frame pulse synthesized for plugin event at 0x{address:08X} (its OSD hook never pulsed it)"
+-            );
+-        }
+-    }
+-    if woke_any {
+-        system.kernel.reschedule_pending = true;
+-    }
+-    *seen = current;
+-}
+-
+ pub fn plugin_config(system: &System) -> [u32; CONFIG_WORDS] {
+     system.services.plg_ldr.config
+ }
