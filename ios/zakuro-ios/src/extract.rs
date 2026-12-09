@@ -203,7 +203,7 @@ fn classify(journal: &ExtractJournal) -> Classified {
                 over_limit.push(group);
             }
         }
-        lines.push("D0000000 00000000".to_owned());
+        lines.push(format!("{:08X} {:08X}", 0xD000_0000u32, 0u32));
         converted += done;
         if block_offset != entry_offset {
             offset = None;
@@ -211,7 +211,7 @@ fn classify(journal: &ExtractJournal) -> Classified {
     }
 
     if offset != Some(0) && !lines.is_empty() {
-        lines.push("D2000000 00000000".to_owned());
+        lines.push(format!("{:08X} {:08X}", 0xD200_0000u32, 0u32));
     }
 
     for group in groups.iter().filter(|g| g.varies) {
