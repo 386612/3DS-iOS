@@ -51,9 +51,16 @@
       "name": "3ds2apple 3GX",
       "bundleIdentifier": "com.kratos.3ds2apple-3gx",
       "developerName": "386612",
-      "localizedDescription": "## 今回の変更点\n- 0109: deliver vblanks to plugin relay queues at half rate while a framework menu is up\n",
+      "localizedDescription": "## 今回の変更点\n- Build the extract D0/D2 terminator lines instead of literal strings\n",
       "iconURL": "https://raw.githubusercontent.com/386612/3DS-iOS/3gx-support/ios/app/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "versions": [
+        {
+          "version": "0.5.5",
+          "date": "2026-12-09T13:53:36Z",
+          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-163-1/3ds2apple-3gx.ipa",
+          "size": 8025156,
+          "localizedDescription": "## 今回の変更点\n- Build the extract D0/D2 terminator lines instead of literal strings\n"
+        },
         {
           "version": "0.5.5",
           "date": "2026-12-08T14:14:07Z",
@@ -81,13 +88,6 @@
           "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-158-1/3ds2apple-3gx.ipa",
           "size": 7980445,
           "localizedDescription": "## 今回の変更点\n- 0106: present plugin menus from guest memory while a framework drives the screens\n"
-        },
-        {
-          "version": "0.5.5",
-          "date": "2026-12-08T11:28:26Z",
-          "downloadURL": "https://github.com/386612/3DS-iOS/releases/download/3gx-support-157-1/3ds2apple-3gx.ipa",
-          "size": 7975583,
-          "localizedDescription": "## 今回の変更点\n- 0105: follow a guest-written LCD select at the frame edge too\n"
         }
       ]
     }
