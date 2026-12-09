@@ -485,6 +485,42 @@ const char *zk_cheats_json(zk_system_t system);
  */
 int32_t zk_cheats_set_enabled(zk_system_t system, int32_t index, int32_t enabled);
 
+/* ------------------------------- cheat extraction from a running plugin -- */
+
+/**
+ * Starts a cheat-extraction recording: from the next frame, the writes the
+ * running plugin's code makes to the game's memory are journaled, with the
+ * pad held at each frame, until zk_extract_finish() or zk_extract_cancel().
+ * A recording already running is dropped and started over.
+ *
+ * Returns 0, or -1 for a NULL handle. Call it on the runtime's serial queue.
+ */
+int32_t zk_extract_begin(zk_system_t system);
+
+/**
+ * Drops the running recording without reading it. Returns 0, or -1 for a
+ * NULL handle. Call it on the runtime's serial queue.
+ */
+int32_t zk_extract_cancel(zk_system_t system);
+
+/**
+ * Ends the recording and classifies its journal into Gateway lines,
+ * returning one JSON document (a thread-local C string, valid until the
+ * next zk_extract_finish() on this thread; copy it and never free it):
+ *
+ * {"frames":N,"writes":N,"overflowed":false,"converted":N,
+ *  "lines":["XXXXXXXX YYYYYYYY", ...],
+ *  "unconvertible":[{"addr":"0x........","size":4,"writes":N,"values":N,
+ *                     "reason":"value varies"}, ...]}
+ *
+ * A write that always landed with the same value becomes a line (wrapped
+ * in a DD button condition when it only landed while buttons were held);
+ * one whose value changed as it ran is listed as unconvertible instead of
+ * guessed at. With no recording running, the document reports an empty
+ * journal. NULL only for a NULL handle, with the reason in zk_last_error().
+ */
+const char *zk_extract_finish(zk_system_t system);
+
 /* ------------------------------- presentation on the app's CAMetalLayer -- */
 
 /**

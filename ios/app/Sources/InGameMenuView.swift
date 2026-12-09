@@ -105,6 +105,9 @@ struct InGameMenuView: View {
     @State private var cheatError: String?
     @State private var didRequestCheats = false
     @State private var isCheatImporterPresented = false
+    @State private var extractName = ""
+    @State private var isExtractRecording = false
+    @State private var extractResult: ExtractResult?
 
     // MARK: - Grouped style
 
@@ -950,6 +953,8 @@ struct InGameMenuView: View {
                     isCheatImporterPresented = true
                 }
             }
+
+            extractContent
         }
         .onAppear {
             guard !didRequestCheats else { return }
@@ -961,6 +966,166 @@ struct InGameMenuView: View {
                 isCheatImporterPresented = false
                 if let url { importCheatFile(url) }
             }
+        }
+    }
+
+    /// Cheat extraction from the running 3GX plugin: record what one of its
+    /// cheats writes while it is on, convert the recording to Gateway lines,
+    /// and append them to this title's cheat file as a new entry. The name is
+    /// asked up front because a recording of writes cannot know it.
+    @ViewBuilder
+    private var extractContent: some View {
+        sectionHeader(L10n.tr("Extract from a 3GX plugin"))
+        if isExtractRecording {
+            Text(L10n.tr("Recording… Close this menu, turn the cheat on in the plugin's menu, play for a few seconds, then come back and stop the recording."))
+                .font(.footnote)
+                .foregroundStyle(secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            rowGroup {
+                actionRow(L10n.tr("Stop and convert"),
+                          systemImage: "stop.circle",
+                          tint: tintBlue,
+                          identifier: "menu-cheats-extract-stop",
+                          enabled: !cheats.isBusy) {
+                    stopExtract()
+                }
+                rowDivider
+                actionRow(L10n.tr("Cancel recording"),
+                          systemImage: "xmark.circle",
+                          tint: tintBlue,
+                          identifier: "menu-cheats-extract-cancel",
+                          enabled: !cheats.isBusy,
+                          destructive: true) {
+                    cancelExtract()
+                }
+            }
+        } else if let result = extractResult {
+            Text(extractSummaryText(result))
+                .font(.footnote)
+                .foregroundStyle(secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !result.lines.isEmpty {
+                rowGroup {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(result.lines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.system(.footnote, design: .monospaced))
+                                .foregroundStyle(primaryText)
+                        }
+                    }
+                    .padding(.horizontal, rowHorizontalPadding)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            if !result.unconvertible.isEmpty {
+                Text(L10n.format("%ld writes could not be converted: their value changes as they run, so no fixed code can reproduce them.", result.unconvertible.count))
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if result.overflowed {
+                Text(L10n.tr("The recording filled up and stopped early; the cheat may be incomplete."))
+                    .font(.footnote)
+                    .foregroundStyle(secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            rowGroup {
+                actionRow(L10n.tr("Add to cheats"),
+                          systemImage: "plus.circle",
+                          tint: tintBlue,
+                          identifier: "menu-cheats-extract-add",
+                          enabled: !result.lines.isEmpty) {
+                    addExtracted()
+                }
+                rowDivider
+                actionRow(L10n.tr("Discard"),
+                          systemImage: "trash",
+                          tint: tintBlue,
+                          identifier: "menu-cheats-extract-discard",
+                          destructive: true) {
+                    extractResult = nil
+                }
+            }
+        } else {
+            rowGroup {
+                TextField(L10n.tr("Cheat name"), text: $extractName)
+                    .font(.body)
+                    .padding(.horizontal, rowHorizontalPadding)
+                    .padding(.vertical, 10)
+            }
+            rowGroup {
+                actionRow(L10n.tr("Start recording"),
+                          systemImage: "record.circle",
+                          tint: tintBlue,
+                          identifier: "menu-cheats-extract-start",
+                          enabled: !cheats.isBusy) {
+                    startExtract()
+                }
+            }
+        }
+    }
+
+    private func extractSummaryText(_ result: ExtractResult) -> String {
+        L10n.format("%ld writes recorded · %ld converted", result.writes, result.converted)
+    }
+
+    private func startExtract() {
+        cheatError = nil
+        cheats.extract(.begin) { _, error in
+            if let error {
+                cheatError = error
+            } else {
+                isExtractRecording = true
+            }
+        }
+    }
+
+    private func stopExtract() {
+        cheats.extract(.finish) { result, error in
+            isExtractRecording = false
+            if let error {
+                cheatError = error
+            } else {
+                extractResult = result
+            }
+        }
+    }
+
+    private func cancelExtract() {
+        cheats.extract(.cancel) { _, error in
+            isExtractRecording = false
+            if let error {
+                cheatError = error
+            }
+        }
+    }
+
+    /// Appends the converted lines to this title's cheat file as a new entry
+    /// (named before the recording, or a placeholder) and reloads the runtime.
+    private func addExtracted() {
+        guard let result = extractResult, !result.lines.isEmpty, let titleID else { return }
+        do {
+            var document = CheatManager.snapshot(titleID: titleID).document ?? CheatDocument()
+            let name = extractName.trimmingCharacters(in: .whitespacesAndNewlines)
+            document.entries.append(CheatEntry(
+                name: name.isEmpty ? L10n.tr("Extracted cheat") : name,
+                enabled: false,
+                notes: [],
+                lines: result.lines
+            ))
+            try CheatManager.write(document, titleID: titleID)
+            extractResult = nil
+            extractName = ""
+            cheatError = nil
+            cheats.refresh()
+            AppLog.log("[3ds2apple] cheats: extracted %ld lines for %@", result.lines.count, titleID)
+        } catch {
+            cheatError = error.localizedDescription
         }
     }
 

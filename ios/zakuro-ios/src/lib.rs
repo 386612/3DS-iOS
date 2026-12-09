@@ -173,6 +173,7 @@ use zakuro_gpu::SharedDevice;
 
 mod cheats;
 mod dlc;
+mod extract;
 mod gamepack;
 mod perf;
 pub mod plugin;

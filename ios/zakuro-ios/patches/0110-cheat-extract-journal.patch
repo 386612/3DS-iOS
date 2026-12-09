@@ -1,0 +1,168 @@
+diff --git a/crates/zakuro-core/src/memory/mod.rs b/crates/zakuro-core/src/memory/mod.rs
+--- a/crates/zakuro-core/src/memory/mod.rs
++++ b/crates/zakuro-core/src/memory/mod.rs
+@@ -131,6 +131,11 @@
+     /// while a loop's watched for changing nothing, what each byte the cpu wrote held b4 its first write, see crate::idle
+     write_log: Option<Box<WriteLog>>,
+ 
++    /// the cheat extractor's journal while a recording runs, see ExtractJournal
++    extract: Option<Box<ExtractJournal>>,
++    /// the pad the frame being run started with, stamped by the system once a frame
++    extract_pad: u32,
++
+     /// physical pages smth keeps a copy of (the textures the GPU decoded) by page number, each w/ the watch it's been unwritten since
+     /// the cpu writes them the slow way thru any addr mapping them, and the first write of anything ends the watch, see watch_physical
+     watched: zakuro_common::hash::IntMap<u32, u64>,
+@@ -151,6 +156,34 @@
+ /// max bytes a write log keeps
+ const MOST_LOGGED: usize = 1024;
+ 
++/// one guest write a running plugin made to the game's memory while the
++/// cheat extractor was recording, see [`Memory::extract_begin`]
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct ExtractWrite {
++    pub addr: u32,
++    pub value: u32,
++    pub size: u8,
++    /// the pad held while the write happened, stamped once a frame
++    pub pad: u32,
++}
++
++/// the cheat extractor's journal: the writes plugin code made to game
++/// memory during a recording, plus the pad of every frame in it, so a
++/// classifier can tell a button-held write from an always-on one
++#[derive(Default)]
++pub struct ExtractJournal {
++    pub writes: Vec<ExtractWrite>,
++    pub frame_pads: Vec<u32>,
++    /// the journal filled up and stopped taking writes
++    pub overflowed: bool,
++}
++
++/// most writes a recording keeps; a framework redrawing its menu would
++/// drown the cheat's own writes, and seconds of a cheat are plenty
++const MOST_EXTRACT_WRITES: usize = 262_144;
++/// most frames of pad history a recording keeps (an hour at 60fps)
++const MOST_EXTRACT_FRAMES: usize = 216_000;
++
+ /// what writes back the host GPU's drawing over a range for a cpu read or write waiting on it
+ /// the system sets it to its GPU while the cpu runs, when nothing else holds the GPU
+ #[derive(Debug, Clone, Copy)]
+@@ -257,6 +290,8 @@
+             last_cpu_base_reg: 0xFF,
+             last_cpu_base_value: 0,
+             write_log: None,
++            extract: None,
++            extract_pad: 0,
+             watched: zakuro_common::hash::IntMap::default(),
+             watches: 0,
+         }
+@@ -459,6 +494,65 @@
+         self.write_log.is_some()
+     }
+ 
++    /// starts a cheat-extraction recording, forgetting any b4 it: while it
++    /// runs, the bus writes note the ones plugin code makes to the game's
++    /// memory, see extract_note
++    pub fn extract_begin(&mut self) {
++        self.extract = Some(Box::default());
++    }
++
++    /// whether a cheat-extraction recording is running
++    pub fn extract_armed(&self) -> bool {
++        self.extract.is_some()
++    }
++
++    /// ends the recording and hands over its journal, if one was running
++    pub fn extract_take(&mut self) -> Option<ExtractJournal> {
++        self.extract.take().map(|journal| *journal)
++    }
++
++    /// drops a recording without reading it
++    pub fn extract_cancel(&mut self) {
++        self.extract = None;
++    }
++
++    /// stamps the pad a frame runs with and keeps it in the journal's frame
++    /// history; the system calls this once a frame, recording or not
++    pub fn extract_frame(&mut self, pad: u32) {
++        self.extract_pad = pad;
++        if let Some(journal) = self.extract.as_mut() {
++            if journal.frame_pads.len() < MOST_EXTRACT_FRAMES {
++                journal.frame_pads.push(pad);
++            }
++        }
++    }
++
++    /// journals one cpu write for the cheat extractor, when a recording is
++    /// running, the instruction writing is plugin code (the range every
++    /// plugin image loads into), and the write lands in the game's own
++    /// memory: the plugin's image and heap, the blocks it shares with the
++    /// kernel, and the vram window its menu draws thru are not the game's
++    /// to cheat in, so writes there are not the cheat's
++    fn extract_note(&mut self, addr: u32, value: u32, size: u8) {
++        if !(0x0700_0000..0x0800_0000).contains(&self.last_cpu_pc) {
++            return;
++        }
++        if !(0x0010_0000..0x2000_0000).contains(&addr)
++            || (0x0700_0000..0x0800_0000).contains(&addr)
++            || (0x1010_0000..0x1010_2000).contains(&addr)
++            || (0x1F00_0000..0x1F60_0000).contains(&addr)
++        {
++            return;
++        }
++        let pad = self.extract_pad;
++        let journal = self.extract.as_mut().unwrap();
++        if journal.writes.len() >= MOST_EXTRACT_WRITES {
++            journal.overflowed = true;
++            return;
++        }
++        journal.writes.push(ExtractWrite { addr, value, size, pad });
++    }
++
+     /// puts back what the cpu's writes since log_all_writes overwrote, the emulator's way, and keeps noting from there
+     pub(crate) fn undo_writes(&mut self) {
+         let Some(log) = self.write_log.take() else { return };
+@@ -1153,6 +1247,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 1);
+         }
++        if self.extract.is_some() {
++            self.extract_note(addr, u32::from(value), 1);
++        }
+         match self.cpu_page_write(addr, 1) {
+             Some(page) => page[(addr & PAGE_MASK) as usize] = value,
+             None => {
+@@ -1168,6 +1265,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 2);
+         }
++        if self.extract.is_some() {
++            self.extract_note(addr, u32::from(value), 2);
++        }
+         let offset = (addr & PAGE_MASK) as usize;
+         if offset <= PAGE_SIZE as usize - 2 {
+             match self.cpu_page_write(addr, 2) {
+@@ -1189,6 +1289,9 @@
+         if self.write_log.is_some() {
+             self.note_write(addr, 4);
+         }
++        if self.extract.is_some() {
++            self.extract_note(addr, value, 4);
++        }
+         let offset = (addr & PAGE_MASK) as usize;
+         if offset <= PAGE_SIZE as usize - 4 {
+             match self.cpu_page_write(addr, 4) {
+diff --git a/crates/zakuro-core/src/lib.rs b/crates/zakuro-core/src/lib.rs
+--- a/crates/zakuro-core/src/lib.rs
++++ b/crates/zakuro-core/src/lib.rs
+@@ -412,6 +412,9 @@
+         let input = self.services.hid.input;
+         self.idle_interrupted(false);
+         services::hid::update(self, input);
++        // the cheat extractor's frame stamp: the pad this frame runs with,
++        // the same reading the cheat engine judges button conditions by
++        self.memory.extract_frame(self.services.hid.previous.bits());
+         cheats::run(self);
+         // run up to the boundary step() would end the frame at and end it here once,
+         // not again when the next frame's first step sees it passed

@@ -1022,6 +1022,31 @@ final class ROMSession: ObservableObject, SaveStateRuntime {
                 DispatchQueue.main.async { completion(snapshot, error) }
             }
         }
+        CheatRuntime.shared.extractHandler = { [weak self] op, completion in
+            guard let self else {
+                DispatchQueue.main.async { completion(nil, L10n.tr("The game is not running.")) }
+                return
+            }
+            self.runtimeQueue.async { [weak self] in
+                guard let self else {
+                    DispatchQueue.main.async { completion(nil, L10n.tr("The game is not running.")) }
+                    return
+                }
+                let result: ExtractResult?
+                let error: String?
+                switch op {
+                case .begin:
+                    result = nil
+                    error = ExtractBridge.begin(system: self.system)
+                case .cancel:
+                    result = nil
+                    error = ExtractBridge.cancel(system: self.system)
+                case .finish:
+                    (result, error) = ExtractBridge.finish(system: self.system)
+                }
+                DispatchQueue.main.async { completion(result, error) }
+            }
+        }
     }
 
     /// Pauses the session when the app moves to the background (0.1.4).

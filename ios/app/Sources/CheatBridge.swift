@@ -199,6 +199,112 @@ enum CheatBridge {
     }
 }
 
+/// What zk_extract_finish() made of one recording: the Gateway lines that
+/// reproduce the cheat, and the writes no fixed code can reproduce.
+struct ExtractResult: Equatable {
+    var frames = 0
+    var writes = 0
+    var overflowed = false
+    var converted = 0
+    var lines: [String] = []
+    var unconvertible: [Unconvertible] = []
+
+    struct Unconvertible: Equatable {
+        let addr: String
+        let size: Int
+        let writes: Int
+        let values: Int
+        let reason: String
+    }
+
+    static let empty = ExtractResult()
+}
+
+/// One step of an extraction, for CheatRuntime's handler.
+enum ExtractOp {
+    case begin
+    case cancel
+    case finish
+}
+
+/// The zk_extract_* calls. Runtime queue only, like CheatBridge.
+enum ExtractBridge {
+    /// Starts journaling the running plugin's writes to the game's memory.
+    /// Returns nil on success, or a user-facing reason.
+    static func begin(system: zk_system_t?) -> String? {
+        guard let system else {
+            return L10n.tr("The game is not running.")
+        }
+        guard zk_extract_begin(system) == 0 else {
+            return lastErrorMessage(fallback: L10n.tr("Recording could not start."))
+        }
+        return nil
+    }
+
+    /// Drops the running recording. Returns nil on success.
+    static func cancel(system: zk_system_t?) -> String? {
+        guard let system else {
+            return L10n.tr("The game is not running.")
+        }
+        guard zk_extract_cancel(system) == 0 else {
+            return lastErrorMessage(fallback: L10n.tr("Recording could not be cancelled."))
+        }
+        return nil
+    }
+
+    /// Ends the recording and classifies its journal.
+    static func finish(system: zk_system_t?) -> (ExtractResult?, String?) {
+        guard let system else {
+            return (nil, L10n.tr("The game is not running."))
+        }
+        guard let pointer = zk_extract_finish(system) else {
+            return (nil, lastErrorMessage(fallback: L10n.tr("Recording could not be read.")))
+        }
+        let text = String(cString: pointer)
+        guard let data = text.data(using: .utf8),
+              let document = try? JSONDecoder().decode(ExtractJSONDocument.self, from: data) else {
+            return (nil, L10n.tr("Recording could not be read."))
+        }
+        var result = ExtractResult()
+        result.frames = document.frames ?? 0
+        result.writes = document.writes ?? 0
+        result.overflowed = document.overflowed ?? false
+        result.converted = document.converted ?? 0
+        result.lines = document.lines ?? []
+        result.unconvertible = (document.unconvertible ?? []).map {
+            ExtractResult.Unconvertible(addr: $0.addr ?? "", size: $0.size ?? 0,
+                                        writes: $0.writes ?? 0, values: $0.values ?? 0,
+                                        reason: $0.reason ?? "")
+        }
+        return (result, nil)
+    }
+
+    /// zk_last_error() is thread-local: copy it on the thread that saw the
+    /// failure, before hopping anywhere else. (CheatBridge's copy is private.)
+    fileprivate static func lastErrorMessage(fallback: String) -> String {
+        guard let pointer = zk_last_error() else { return fallback }
+        let text = String(cString: pointer).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? fallback : text
+    }
+
+    private struct ExtractJSONDocument: Decodable {
+        let frames: Int?
+        let writes: Int?
+        let overflowed: Bool?
+        let converted: Int?
+        let lines: [String]?
+        let unconvertible: [Item]?
+
+        struct Item: Decodable {
+            let addr: String?
+            let size: Int?
+            let writes: Int?
+            let values: Int?
+            let reason: String?
+        }
+    }
+}
+
 /// Observable state for the in-game Cheats page. ROMSession installs the
 /// handlers (they run its runtime queue) and publishes the snapshot after every
 /// game load; the page observes this object and asks it to refresh/toggle.
@@ -222,6 +328,8 @@ final class CheatRuntime: ObservableObject {
                          _ completion: @escaping (CheatsRuntimeSnapshot) -> Void) -> Void)?
     var toggleHandler: ((_ titleID: String, _ path: String, _ index: Int, _ enabled: Bool,
                          _ completion: @escaping (CheatsRuntimeSnapshot?, String?) -> Void) -> Void)?
+    var extractHandler: ((_ op: ExtractOp,
+                          _ completion: @escaping (ExtractResult?, String?) -> Void) -> Void)?
 
     private init() {}
 
@@ -250,6 +358,22 @@ final class CheatRuntime: ObservableObject {
             guard let self, self.generation == requestGeneration else { return }
             self.isBusy = false
             self.snapshot = snapshot
+        }
+    }
+
+    /// Runs one extraction step (begin/cancel/finish) on the runtime queue;
+    /// finish reports the classified recording.
+    func extract(_ op: ExtractOp, completion: @escaping (ExtractResult?, String?) -> Void) {
+        guard !titleID.isEmpty, let extractHandler else {
+            completion(nil, L10n.tr("The game is not running."))
+            return
+        }
+        let requestGeneration = generation
+        isBusy = true
+        extractHandler(op) { [weak self] result, error in
+            guard let self, self.generation == requestGeneration else { return }
+            self.isBusy = false
+            completion(result, error)
         }
     }
 
