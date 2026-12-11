@@ -976,6 +976,20 @@ struct PerformanceOverlaySettingsView: View {
                     isOn: persistedBinding(settings, \.performanceOverlayShowAvailableMemory)
                 )
                 .accessibilityIdentifier("settings-performance-overlay-available-memory")
+
+                SettingsToggleRow(
+                    title: "Show battery level",
+                    description: "Show the device battery level as a percentage.",
+                    isOn: persistedBinding(settings, \.performanceOverlayShowBattery)
+                )
+                .accessibilityIdentifier("settings-performance-overlay-battery")
+
+                SettingsToggleRow(
+                    title: "Show CPU usage",
+                    description: "Show CPU usage where 100% is one fully busy core.",
+                    isOn: persistedBinding(settings, \.performanceOverlayShowCPU)
+                )
+                .accessibilityIdentifier("settings-performance-overlay-cpu")
             } header: {
                 Text("Information")
             }

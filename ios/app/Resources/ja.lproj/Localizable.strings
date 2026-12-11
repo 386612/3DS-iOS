@@ -615,3 +615,6 @@
 
 "Enable logging" = "ログを有効にする";
 "Master switch for all app and runtime logs. Turn it off to drop every log line and its overhead." = "アプリとランタイムの全ログの一括スイッチ。オフにすると全ログ行とその負荷がなくなります。";
+
+"Show battery level" = "バッテリー残量を表示";
+"Show the device battery level as a percentage." = "デバイスのバッテリー残量をパーセントで表示します。";

@@ -823,6 +823,10 @@ final class AppSettings: ObservableObject {
     @Published var performanceOverlayShowSpeed: Bool
     @Published var performanceOverlayShowProcessMemory: Bool
     @Published var performanceOverlayShowAvailableMemory: Bool
+    /// Battery level line (3ds-ios branch; on by default like the frame rate).
+    @Published var performanceOverlayShowBattery: Bool
+    /// CPU usage line (3ds-ios branch; 100% is one fully busy core).
+    @Published var performanceOverlayShowCPU: Bool
 
     /// The old FPS pill switch, kept for compatibility (0.2.1-beta4). It is a
     /// mirror of `performanceOverlayEnabled`: the Settings page no longer shows
@@ -1265,6 +1269,8 @@ final class AppSettings: ObservableObject {
         var overlayShowSpeed = false
         var overlayShowProcessMemory = false
         var overlayShowAvailableMemory = false
+        var overlayShowBattery = true
+        var overlayShowCPU = true
         if !overlayMigrated {
             // An install that predates the overlay has only the FPS pill's
             // "UI.showFPS" key. The pill was on by default, but the overlay is
@@ -1282,6 +1288,8 @@ final class AppSettings: ObservableObject {
             defaults.set(false, forKey: Keys.performanceOverlayShowSpeed)
             defaults.set(false, forKey: Keys.performanceOverlayShowProcessMemory)
             defaults.set(false, forKey: Keys.performanceOverlayShowAvailableMemory)
+            defaults.set(true, forKey: Keys.performanceOverlayShowBattery)
+            defaults.set(true, forKey: Keys.performanceOverlayShowCPU)
             defaults.set(true, forKey: Keys.performanceOverlayMigrated)
             AppLog.log("[3ds2apple] performance overlay: moved from the FPS pill to the 0.2.2-beta3 default (off, frame rate only)")
         } else {
@@ -1302,6 +1310,10 @@ final class AppSettings: ObservableObject {
                 defaults, Keys.performanceOverlayShowProcessMemory, fallback: false)
             overlayShowAvailableMemory = Self.bool(
                 defaults, Keys.performanceOverlayShowAvailableMemory, fallback: false)
+            overlayShowBattery = Self.bool(
+                defaults, Keys.performanceOverlayShowBattery, fallback: true)
+            overlayShowCPU = Self.bool(
+                defaults, Keys.performanceOverlayShowCPU, fallback: true)
         }
         // 0.2.2-beta3 default migration: the overlay used to ship enabled with
         // the frame rate, the frame time and the app-memory lines on (background
@@ -1339,6 +1351,8 @@ final class AppSettings: ObservableObject {
         performanceOverlayShowSpeed = overlayShowSpeed
         performanceOverlayShowProcessMemory = overlayShowProcessMemory
         performanceOverlayShowAvailableMemory = overlayShowAvailableMemory
+        performanceOverlayShowBattery = overlayShowBattery
+        performanceOverlayShowCPU = overlayShowCPU
         playbackSpeed = PlaybackSpeed(
             rawValue: defaults.integer(forKey: Keys.playbackSpeed)
         ) ?? .normal
@@ -1507,6 +1521,8 @@ final class AppSettings: ObservableObject {
         defaults.set(performanceOverlayShowSpeed, forKey: Keys.performanceOverlayShowSpeed)
         defaults.set(performanceOverlayShowProcessMemory, forKey: Keys.performanceOverlayShowProcessMemory)
         defaults.set(performanceOverlayShowAvailableMemory, forKey: Keys.performanceOverlayShowAvailableMemory)
+        defaults.set(performanceOverlayShowBattery, forKey: Keys.performanceOverlayShowBattery)
+        defaults.set(performanceOverlayShowCPU, forKey: Keys.performanceOverlayShowCPU)
         defaults.set(playbackSpeed.rawValue, forKey: Keys.playbackSpeed)
         defaults.set(turboSpeed.rawValue, forKey: Keys.turboSpeed)
         defaults.set(turboLimit, forKey: Keys.turboLimit)
@@ -2181,6 +2197,8 @@ final class AppSettings: ObservableObject {
         static let performanceOverlayShowSpeed = "UI.performanceOverlayShowSpeed"
         static let performanceOverlayShowProcessMemory = "UI.performanceOverlayShowProcessMemory"
         static let performanceOverlayShowAvailableMemory = "UI.performanceOverlayShowAvailableMemory"
+        static let performanceOverlayShowBattery = "UI.performanceOverlayShowBattery"
+        static let performanceOverlayShowCPU = "UI.performanceOverlayShowCPU"
         static let performanceOverlayMigrated = "UI.performanceOverlayMigrated"
         /// One-time 0.2.2-beta3 migration: the old default combination (enabled,
         /// frame rate + frame time + app memory on) becomes the new default

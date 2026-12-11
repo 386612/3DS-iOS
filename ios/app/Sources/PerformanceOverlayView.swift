@@ -53,6 +53,14 @@ struct PerformanceOverlayView: View {
         if settings.performanceOverlayShowSpeed {
             primary.append("Speed: \(isPreview ? "100%" : model.performanceSpeedText)")
         }
+        if settings.performanceOverlayShowCPU,
+           let percent = isPreview ? 42 : PerformanceMetrics.cpuUsagePercent() {
+            primary.append("CPU: \(percent)%")
+        }
+        if settings.performanceOverlayShowBattery,
+           let percent = isPreview ? 87 : PerformanceMetrics.batteryLevelPercent() {
+            primary.append("Battery: \(percent)%")
+        }
         var memory: [String] = []
         if settings.performanceOverlayShowProcessMemory,
            let bytes = PerformanceMetrics.residentMemoryBytes() {
