@@ -14,8 +14,8 @@ options:
   createIntermediateGroups: true
   # English is the development language; Localizable.strings also ships
   # Simplified Chinese (Resources/zh-Hans.lproj) and Japanese
-  # (Resources/ja.lproj). This branch defaults the UI to Japanese at launch
-  # (AppleLanguages in App.swift); untranslated keys fall back to English.
+  # (Resources/ja.lproj). iOS picks the table from the LiveContainer per-app
+  # language or the system language; untranslated keys fall back to English.
   developmentLanguage: en
 
 targets:

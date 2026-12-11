@@ -19,11 +19,19 @@ struct ThreeDS2AppleApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
-        // Japanese is this branch's default UI language: pin the preferred
-        // localization before anything reads a localized string, whatever the
-        // system language is. Untranslated keys fall back to the English
-        // source text (see Localization.swift).
-        UserDefaults.standard.set(["ja", "en"], forKey: "AppleLanguages")
+        // The UI language follows LiveContainer's per-app setting or the
+        // system language (ja.lproj ships alongside en/zh-Hans; untranslated
+        // keys fall back to English). One-time cleanup: an earlier build of
+        // this branch pinned AppleLanguages to Japanese at every launch, and
+        // the stored value would keep overriding LC/system after the pin was
+        // removed, so drop exactly that value once.
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "UI.appleLanguagesPinRemoved") {
+            if defaults.stringArray(forKey: "AppleLanguages") == ["ja", "en"] {
+                defaults.removeObject(forKey: "AppleLanguages")
+            }
+            defaults.set(true, forKey: "UI.appleLanguagesPinRemoved")
+        }
         // The persisted settings are needed first; the optional user font
         // block environment must be set before any load.
         let launchSettings = AppSettings.shared
