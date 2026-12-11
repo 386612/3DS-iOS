@@ -1,0 +1,143 @@
+name: 3ds2apple build (3ds-ios branch)
+
+on:
+  push:
+    branches:
+      - 3ds-ios
+    paths:
+      - "ios/app/**"
+      - "ios/zakuro-ios/**"
+      - "ios/ZakuroBridge.h"
+      - "scripts/build-zakuro-ios.sh"
+      - "scripts/build-ios-app.sh"
+      - "scripts/package-ipa.sh"
+      - ".github/workflows/3ds-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 3ds-ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build 3ds2apple IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set app build number
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path("ios/app/project.yml")
+          text = path.read_text(encoding="utf-8")
+          old = 'CURRENT_PROJECT_VERSION: "1"'
+          new = f'CURRENT_PROJECT_VERSION: "{os.environ["GITHUB_RUN_NUMBER"]}"'
+          if text.count(old) != 1:
+              raise SystemExit("Expected exactly one CURRENT_PROJECT_VERSION setting")
+          path.write_text(text.replace(old, new), encoding="utf-8")
+          PY
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build Zakuro iOS static library
+        run: scripts/build-zakuro-ios.sh
+
+      - name: Build iOS app
+        run: scripts/build-ios-app.sh --configuration Release
+
+      - name: Download MoltenVK for the presented Metal path
+        run: |
+          mkdir -p build/third_party
+          curl -fL --retry 3 \
+            https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-ios.tar \
+            -o build/third_party/MoltenVK-ios.tar
+          tar -C build/third_party -xf build/third_party/MoltenVK-ios.tar
+          test -d build/third_party/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework
+
+      - name: Package unsigned IPA
+        run: |
+          MVK="$(pwd)/build/third_party/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64"
+          MOLTENVK_FRAMEWORK="$MVK/MoltenVK.framework" \
+            scripts/package-ipa.sh \
+              ios/app/build/Release-iphoneos/3ds2apple.app \
+              "3ds2apple" \
+              --out-dir IPA \
+              --require-moltenvk
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3ds2apple-ipa
+          path: IPA/3ds2apple.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Generate Japanese release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          : > RELEASE_NOTES.md
+
+          before="${{ github.event.before }}"
+          if [[ "${{ github.event_name }}" == "push" && -n "$before" && "$before" != "0000000000000000000000000000000000000000" ]] && git rev-parse --verify --quiet "$before^{commit}" > /dev/null; then
+            subjects="$(git log --no-merges --pretty=format:%s "${before}..HEAD")"
+          else
+            subjects="$(git log -n 30 --no-merges --pretty=format:%s HEAD)"
+          fi
+
+          {
+            echo "## 今回の変更点"
+            found=0
+            while IFS= read -r subject; do
+              [[ -z "$subject" ]] && continue
+              case "$subject" in
+                docs:*|docs\(*\):*|ci:*|ci\(*\):*|build:*|build\(*\):*|chore:*|chore\(*\):*|test:*|test\(*\):*|release:*|release\(*\):*|"Merge "*) continue ;;
+              esac
+              printf -- "- %s\n" "$subject"
+              found=1
+            done <<< "$subjects"
+            if [[ "$found" == "0" ]]; then
+              echo "- アプリ内の変更はありません（ビルド・配布のみ）"
+            fi
+          } >> RELEASE_NOTES.md
+
+      - name: Publish IPA prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: 3ds-ios-${{ github.run_number }}-${{ github.run_attempt }}
+          name: "3ds2apple #${{ github.run_number }}"
+          body_path: RELEASE_NOTES.md
+          files: IPA/3ds2apple.ipa
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+
+      - name: Delete older prereleases of this branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prefix="3ds-ios-"
+          keep="3ds-ios-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease) | .tagName' \
+            | { grep "^${prefix}" || true; } \
+            | while IFS= read -r tag; do
+                [[ -z "$tag" || "$tag" == "$keep" ]] && continue
+                echo "Deleting old prerelease $tag"
+                gh release delete "$tag" --yes --cleanup-tag || true
+              done
