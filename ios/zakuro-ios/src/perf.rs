@@ -72,9 +72,13 @@ fn lock_gpu_line() -> std::sync::MutexGuard<'static, String> {
 /// only clue on a device is `zk_recompiled()` returning 0.
 struct StderrLogger;
 
+/// Master logging switch (Settings -> Debug in the app, through
+/// `zk_set_logging_enabled`). On by default, as before the switch existed.
+static LOGGING_ENABLED: AtomicBool = AtomicBool::new(true);
+
 impl log::Log for StderrLogger {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-        metadata.level() <= log::Level::Info
+        LOGGING_ENABLED.load(Ordering::Relaxed) && metadata.level() <= log::Level::Info
     }
 
     fn log(&self, record: &log::Record<'_>) {
@@ -96,8 +100,25 @@ static INSTALL_LOGGER: Once = Once::new();
 pub fn install_logger() {
     INSTALL_LOGGER.call_once(|| {
         if log::set_logger(&LOGGER).is_ok() {
-            log::set_max_level(log::LevelFilter::Info);
+            log::set_max_level(if LOGGING_ENABLED.load(Ordering::Relaxed) {
+                log::LevelFilter::Info
+            } else {
+                log::LevelFilter::Off
+            });
         }
+    });
+}
+
+/// Turns all runtime logging on or off (the app's master logging switch).
+/// Off also drops the `log` max level, so log macro arguments are not even
+/// formatted. Safe to call before [`install_logger`]: the choice is kept in
+/// [`LOGGING_ENABLED`] and the install honors it.
+pub fn set_logging_enabled(enabled: bool) {
+    LOGGING_ENABLED.store(enabled, Ordering::Relaxed);
+    log::set_max_level(if enabled {
+        log::LevelFilter::Info
+    } else {
+        log::LevelFilter::Off
     });
 }
 

@@ -1434,6 +1434,12 @@ struct DebugSettingsPage: View {
             // checks it on every line; no restart needed).
             Section {
                 SettingsToggleRow(
+                    title: "Enable logging",
+                    description: "Master switch for all app and runtime logs. Turn it off to drop every log line and its overhead.",
+                    isOn: persistedBinding(settings, \.loggingEnabled)
+                )
+                .accessibilityIdentifier("settings-logging-enabled")
+                SettingsToggleRow(
                     title: "Flush log after every message",
                     description: "Writes each log line to disk at once, so a crash keeps the latest lines.",
                     isOn: persistedBinding(settings, \.logFlush)

@@ -896,6 +896,14 @@ int32_t zk_set_country(int32_t country);
 int32_t zk_set_language(int32_t language);
 
 /**
+ * Master logging switch for the runtime side (Settings -> Debug in the app):
+ * 0 silences every log record the runtime writes to stderr, including the
+ * periodic perf summary; nonzero restores info-level logging. The app gates
+ * its own log with the same switch. Safe before any zk_create.
+ */
+void zk_set_logging_enabled(int32_t enabled);
+
+/**
  * Sets the console clock the next load starts at, in milliseconds since 1900:
  * negative values use the device's clock (the default), zero or more pins it,
  * so a run can repeat exactly. @return 0.

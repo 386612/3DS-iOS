@@ -915,6 +915,9 @@ final class AppSettings: ObservableObject {
 
     /// Flush the in-app log file after every line (Settings -> Debug).
     @Published var logFlush: Bool
+    /// Master logging switch (Settings -> Debug): off drops every app and
+    /// runtime log line. Defaults on, as before the switch existed.
+    @Published var loggingEnabled: Bool
 
     // MARK: Experimental renderer options (Debug page; next app launch)
 
@@ -1416,6 +1419,7 @@ final class AppSettings: ObservableObject {
 
         // Debug: flush the log after every line (off by default).
         logFlush = Self.bool(defaults, Keys.logFlush, fallback: false)
+        loggingEnabled = Self.bool(defaults, Keys.loggingEnabled, fallback: true)
 
         if let data = defaults.data(forKey: Keys.perGameOverrides),
            let decoded = try? JSONDecoder().decode([String: PerGameOverrides].self, from: data) {
@@ -1551,9 +1555,13 @@ final class AppSettings: ObservableObject {
         defaults.set(SystemProfile.clampedPlayCoins(playCoins), forKey: Keys.playCoins)
         defaults.set(SystemProfile.clampedStepsPerHour(stepsPerHour), forKey: Keys.stepsPerHour)
         defaults.set(logFlush, forKey: Keys.logFlush)
-        // The log flush switch applies at once: the log writer checks it on
-        // every line (Settings -> Debug).
+        defaults.set(loggingEnabled, forKey: Keys.loggingEnabled)
+        // The log switches apply at once: the log writer checks them on
+        // every line (Settings -> Debug). The runtime side is gated through
+        // the C ABI so its log formatting stops too.
         AppLog.shared.setFlushEachMessage(logFlush)
+        AppLog.shared.setEnabled(loggingEnabled)
+        zk_set_logging_enabled(loggingEnabled ? 1 : 0)
         // Editable layouts (versioned Codable data; see the init).
         defaults.set(landscapeScreenLayout.rawValue, forKey: Keys.landscapeScreenLayout)
         defaults.set(portraitScreenLayout.rawValue, forKey: Keys.portraitScreenLayout)
@@ -2210,6 +2218,7 @@ final class AppSettings: ObservableObject {
         static let playCoins = "UI.playCoins"
         static let stepsPerHour = "UI.stepsPerHour"
         static let logFlush = "UI.logFlush"
+        static let loggingEnabled = "UI.loggingEnabled"
         /// Debug page's experimental renderer options: read once by App.init,
         /// applied on the next app launch.
         static let gpuVertexShaders = "UI.experimental.gpuVertexShaders"

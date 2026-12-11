@@ -19,6 +19,11 @@ struct ThreeDS2AppleApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        // Japanese is this branch's default UI language: pin the preferred
+        // localization before anything reads a localized string, whatever the
+        // system language is. Untranslated keys fall back to the English
+        // source text (see Localization.swift).
+        UserDefaults.standard.set(["ja", "en"], forKey: "AppleLanguages")
         // The persisted settings are needed first; the optional user font
         // block environment must be set before any load.
         let launchSettings = AppSettings.shared
@@ -97,6 +102,9 @@ struct ThreeDS2AppleApp: App {
             setenv("XDG_CACHE_HOME", caches.path, 1)
         }
         // Redirect stderr and start the in-app log before the runtime loads.
+        // The master logging switch gates from the first line.
+        AppLog.shared.setEnabled(launchSettings.loggingEnabled)
+        zk_set_logging_enabled(launchSettings.loggingEnabled ? 1 : 0)
         AppLog.shared.start()
         // 0.5.0-beta1: the Debug page's "flush every message" switch applies at
         // once (the log writer checks it per line).

@@ -13,8 +13,9 @@ options:
     iOS: "16.0"
   createIntermediateGroups: true
   # English is the development language; Localizable.strings also ships
-  # Simplified Chinese (Resources/zh-Hans.lproj). iOS picks the table from the
-  # system language and falls back to English for every other language.
+  # Simplified Chinese (Resources/zh-Hans.lproj) and Japanese
+  # (Resources/ja.lproj). This branch defaults the UI to Japanese at launch
+  # (AppleLanguages in App.swift); untranslated keys fall back to English.
   developmentLanguage: en
 
 targets:
@@ -24,9 +25,10 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Sources
-      # Localized text: Resources/en.lproj and Resources/zh-Hans.lproj each hold
-      # a Localizable.strings table. XcodeGen groups the two into one localized
-      # resource and adds both languages to the project's known regions.
+      # Localized text: Resources/en.lproj, Resources/zh-Hans.lproj and
+      # Resources/ja.lproj each hold a Localizable.strings table. XcodeGen
+      # groups them into one localized resource and adds the languages to the
+      # project's known regions.
       - path: Resources
         buildPhase: resources
     settings:
@@ -73,7 +75,18 @@ targets:
         # build/ios/libzakuro_ios.a is produced by
         # scripts/build-zakuro-ios.sh (repo-root build/, gitignored).
         # SRCROOT is ios/app, so ../../build/ios is <repo>/build/ios.
-        OTHER_LDFLAGS: ["-L$(SRCROOT)/../../build/ios", "-lzakuro_ios"]
+        # The GamePack registration entry points are exported from the app
+        # executable so a per-title GamePack dylib placed in Frameworks/ by
+        # hand can resolve its undefined zk_register_gamepack against the
+        # host when the shell dlopens it (see AOTPackageLoader.swift). Keep
+        # this export narrow; do not export every app symbol.
+        OTHER_LDFLAGS:
+          - "-L$(SRCROOT)/../../build/ios"
+          - "-lzakuro_ios"
+          - "-Wl,-u,_zk_register_gamepack"
+          - "-Wl,-exported_symbol,_zk_register_gamepack"
+          - "-Wl,-exported_symbol,_zk_registered_gamepack_title_id"
+          - "-Wl,-exported_symbol,_zk_unregister_gamepack"
     # Info.plist rooted at a gitignored path so any build (including custom
     # iOS Simulator builds that reuse this spec) resolves it as
     # <project>/build/Info.plist.

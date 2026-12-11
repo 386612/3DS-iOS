@@ -974,6 +974,15 @@ pub extern "C" fn zk_last_error() -> *const c_char {
     }
 }
 
+/// Master logging switch for the runtime side (the app's Settings -> Debug
+/// toggle): 0 silences every `log` record the runtime would write to stderr,
+/// including the periodic perf summary; nonzero restores info-level logging.
+/// The app gates its own log the same way, so one switch covers both sides.
+#[no_mangle]
+pub extern "C" fn zk_set_logging_enabled(enabled: i32) {
+    perf::set_logging_enabled(enabled != 0);
+}
+
 /// 1 when AOT code is available for the next [`zk_create`]: either one game's
 /// recompiled tables linked in at build time (`--features linked`, see
 /// `scripts/README.md`) or a GamePack dylib registered at run time

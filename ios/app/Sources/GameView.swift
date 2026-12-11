@@ -1459,23 +1459,20 @@ struct GameView: View {
     /// same layout/rotation and ignores touches that are not on the lower screen.
     private var presentedTouchOverlay: some View {
         GeometryReader { geometry in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard isTouchscreenEnabled else { return }
-                            let width = max(geometry.size.width, 1)
-                            let height = max(geometry.size.height, 1)
-                            model.setPresentedTouch(
-                                normalisedX: value.location.x / width,
-                                normalisedY: value.location.y / height
-                            )
-                        }
-                        .onEnded { _ in
-                            model.setTouchPoint(x: nil, y: nil)
-                        }
-                )
+            TouchInputSurface(
+                onTouch: { point in
+                    guard isTouchscreenEnabled else { return }
+                    let width = max(geometry.size.width, 1)
+                    let height = max(geometry.size.height, 1)
+                    model.setPresentedTouch(
+                        normalisedX: point.x / width,
+                        normalisedY: point.y / height
+                    )
+                },
+                onEnd: {
+                    model.setTouchPoint(x: nil, y: nil)
+                }
+            )
         }
     }
 
@@ -1485,23 +1482,20 @@ struct GameView: View {
     /// own upright pixels, like the presented path does in the runtime.
     private func bottomTouchOverlay(rotation: ScreenRotation) -> some View {
         GeometryReader { geometry in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard isTouchscreenEnabled else { return }
-                            let point = bottomScreenPoint(
-                                value.location,
-                                in: geometry.size,
-                                rotation: rotation
-                            )
-                            model.setTouchPoint(x: point.x, y: point.y)
-                        }
-                        .onEnded { _ in
-                            model.setTouchPoint(x: nil, y: nil)
-                        }
-                )
+            TouchInputSurface(
+                onTouch: { location in
+                    guard isTouchscreenEnabled else { return }
+                    let point = bottomScreenPoint(
+                        location,
+                        in: geometry.size,
+                        rotation: rotation
+                    )
+                    model.setTouchPoint(x: point.x, y: point.y)
+                },
+                onEnd: {
+                    model.setTouchPoint(x: nil, y: nil)
+                }
+            )
         }
     }
 
@@ -1585,5 +1579,69 @@ private struct SkinEdgeToEdgeStageModifier: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+// MARK: - UIKit touch input surface
+
+/// Receives touch-down immediately through UIKit instead of SwiftUI's gesture
+/// recognizer, while continuing to report every move and a definitive release.
+/// Keep touch delivery independent of SwiftUI gesture recognition.
+private struct TouchInputSurface: UIViewRepresentable {
+    let onTouch: (CGPoint) -> Void
+    let onEnd: () -> Void
+
+    func makeUIView(context: Context) -> TouchInputUIView {
+        let view = TouchInputUIView()
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.onTouch = onTouch
+        view.onEnd = onEnd
+        return view
+    }
+
+    func updateUIView(_ view: TouchInputUIView, context: Context) {
+        view.onTouch = onTouch
+        view.onEnd = onEnd
+    }
+}
+
+private final class TouchInputUIView: UIView {
+    var onTouch: ((CGPoint) -> Void)?
+    var onEnd: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = false
+        isUserInteractionEnabled = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        isMultipleTouchEnabled = false
+        isUserInteractionEnabled = true
+    }
+
+    private func report(_ touch: UITouch) {
+        let point = touch.location(in: self)
+        onTouch?(point)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first else { return }
+        report(touch)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first else { return }
+        report(touch)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onEnd?()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        onEnd?()
     }
 }

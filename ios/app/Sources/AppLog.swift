@@ -31,6 +31,10 @@ final class AppLog {
     /// Settings -> Debug: write through to the file after every line so a crash
     /// cannot lose the last lines. Read/written on the log queue.
     private var flushEachMessage = false
+    /// Settings -> Debug master switch: when off, every line (app and the
+    /// runtime's stderr alike) is dropped before it reaches the ring buffer
+    /// or the file. Read/written on the log queue.
+    private var enabled = true
     private let timestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -60,6 +64,15 @@ final class AppLog {
         }
     }
 
+    /// Settings -> Debug master logging switch. Safe from any thread; takes
+    /// effect for the next line. The stderr redirect stays in place either
+    /// way, so turning logging back on needs no restart.
+    func setEnabled(_ enabled: Bool) {
+        queue.async { [weak self] in
+            self?.enabled = enabled
+        }
+    }
+
     /// NSLog-compatible formatting; safe from any thread.
     static func log(_ format: String, _ arguments: CVarArg...) {
         let message = String(format: format, arguments: arguments)
@@ -70,7 +83,7 @@ final class AppLog {
         let text = message.trimmingCharacters(in: .newlines)
         guard !text.isEmpty else { return }
         queue.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.enabled else { return }
             let stamp = self.timestampFormatter.string(from: Date())
             let block = "\(stamp) [\(source)] \(text)"
             self.lines.append(block)
