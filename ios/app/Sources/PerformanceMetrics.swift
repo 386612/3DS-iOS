@@ -65,22 +65,45 @@ enum PerformanceMetrics {
     }
 
     private static func taskCPUTimeSeconds() -> Double? {
-        var info = mach_task_basic_info()
-        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
+        // MACH_TASK_BASIC_INFO's user/system times count terminated threads
+        // only; the emulation thread lives for the whole session, so on its
+        // own that reads ~0%. TASK_THREAD_TIMES_INFO covers the live
+        // threads. The sum is the task's total CPU time.
+        var basic = mach_task_basic_info()
+        var basicCount = mach_msg_type_number_t(
+            MemoryLayout<mach_task_basic_info>.size / MemoryLayout<natural_t>.size)
+        let basicResult = withUnsafeMutablePointer(to: &basic) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(basicCount)) { rebound in
                 task_info(
                     mach_task_self_,
                     task_flavor_t(MACH_TASK_BASIC_INFO),
                     rebound,
-                    &count
+                    &basicCount
                 )
             }
         }
-        guard result == KERN_SUCCESS else { return nil }
-        let user = Double(info.user_time.seconds) + Double(info.user_time.microseconds) / 1_000_000
-        let system = Double(info.system_time.seconds) + Double(info.system_time.microseconds) / 1_000_000
-        return user + system
+        guard basicResult == KERN_SUCCESS else { return nil }
+
+        var live = task_thread_times_info()
+        var liveCount = mach_msg_type_number_t(
+            MemoryLayout<task_thread_times_info>.size / MemoryLayout<natural_t>.size)
+        let liveResult = withUnsafeMutablePointer(to: &live) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(liveCount)) { rebound in
+                task_info(
+                    mach_task_self_,
+                    task_flavor_t(TASK_THREAD_TIMES_INFO),
+                    rebound,
+                    &liveCount
+                )
+            }
+        }
+        guard liveResult == KERN_SUCCESS else { return nil }
+
+        func seconds(_ value: time_value_t) -> Double {
+            Double(value.seconds) + Double(value.microseconds) / 1_000_000
+        }
+        return seconds(basic.user_time) + seconds(basic.system_time)
+            + seconds(live.user_time) + seconds(live.system_time)
     }
 
     /// Battery level as a whole percent, or nil when the platform does not
