@@ -98,6 +98,9 @@ struct InGameMenuView: View {
     private var currentPage: MenuPage { pagePath.last ?? .root }
     @State private var controlOptionsSheet: ControlOptionsPage?
     @State private var isResetControlsConfirmationPresented = false
+    /// The save-state slot the delete confirmation is about.
+    @State private var pendingSlotDeletion: SaveStateSlot?
+    @State private var isSlotDeletePresented = false
     @State private var didHandleDebugOptions = false
     /// The in-game Cheats page's state: the running game's cheat list, the last
     /// toggle error and the one-time refresh when the page opens.
@@ -199,6 +202,17 @@ struct InGameMenuView: View {
             case .opacity:
                 ControlOpacitySheet(settings: settings)
             }
+        }
+        .alert(slotDeleteTitle, isPresented: $isSlotDeletePresented) {
+            Button(L10n.tr("Delete"), role: .destructive) {
+                if let slot = pendingSlotDeletion {
+                    saveStates.delete(slot: slot.number)
+                }
+                pendingSlotDeletion = nil
+            }
+            Button(L10n.tr("Cancel"), role: .cancel) { pendingSlotDeletion = nil }
+        } message: {
+            Text(L10n.tr("The saved state and its thumbnail are removed. This cannot be undone."))
         }
         .alert(L10n.tr("Reset virtual controls?"), isPresented: $isResetControlsConfirmationPresented) {
             Button(L10n.tr("Reset"), role: .destructive) {
@@ -540,51 +554,71 @@ struct InGameMenuView: View {
         }
     }
 
+    private var slotDeleteTitle: String {
+        guard let slot = pendingSlotDeletion else { return L10n.tr("Delete this state?") }
+        return L10n.format("Delete \u{201C}%@\u{201D}?", slot.title)
+    }
+
     private var saveStateContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             saveStateStatus
             ForEach(saveStates.slots) { slot in
-                rowGroup {
-                    HStack(spacing: 12) {
-                        slotThumbnail(slot)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(slot.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(primaryText)
-                                .lineLimit(1)
-                            Text(slot.detail)
-                                .font(.caption)
-                                .foregroundStyle(secondaryText)
-                                .lineLimit(1)
-                                .accessibilityIdentifier(
-                                    slot.number == SaveStateSupport.quickSlot
-                                        ? "menu-save-state-detail"
-                                        : "menu-save-state-detail-\(slot.number)")
-                        }
-                        Spacer(minLength: 8)
-                        slotActionButton(
-                            L10n.tr("Save"), tint: tintBlue,
-                            identifier: slot.number == SaveStateSupport.quickSlot
-                                ? "menu-save-state-row"
-                                : "menu-save-state-row-\(slot.number)",
-                            enabled: saveStates.canSave
-                        ) {
-                            saveStates.save(slot: slot.number)
-                        }
-                        slotActionButton(
-                            L10n.tr("Load"), tint: tintGreen,
-                            identifier: slot.number == SaveStateSupport.quickSlot
-                                ? "menu-load-state-row"
-                                : "menu-load-state-row-\(slot.number)",
-                            enabled: saveStates.canLoad(slot: slot.number)
-                        ) {
-                            saveStates.load(slot: slot.number) { result in
-                                if case .success = result { onLoadStateCompleted() }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L10n.format("Slot %ld · %@", slot.number, slot.detail))
+                        .font(.footnote)
+                        .foregroundStyle(secondaryText)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier(
+                            slot.number == SaveStateSupport.quickSlot
+                                ? "menu-save-state-detail"
+                                : "menu-save-state-detail-\(slot.number)")
+                    rowGroup {
+                        HStack(spacing: 10) {
+                            slotThumbnail(slot)
+                            Spacer(minLength: 8)
+                            slotActionButton(
+                                L10n.tr("Save"), tint: tintBlue,
+                                identifier: slot.number == SaveStateSupport.quickSlot
+                                    ? "menu-save-state-row"
+                                    : "menu-save-state-row-\(slot.number)",
+                                enabled: saveStates.canSave
+                            ) {
+                                saveStates.save(slot: slot.number)
                             }
+                            slotActionButton(
+                                L10n.tr("Load"), tint: tintGreen,
+                                identifier: slot.number == SaveStateSupport.quickSlot
+                                    ? "menu-load-state-row"
+                                    : "menu-load-state-row-\(slot.number)",
+                                enabled: saveStates.canLoad(slot: slot.number)
+                            ) {
+                                saveStates.load(slot: slot.number) { result in
+                                    if case .success = result { onLoadStateCompleted() }
+                                }
+                            }
+                            Button(role: .destructive) {
+                                pendingSlotDeletion = slot
+                                isSlotDeletePresented = true
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(accentRed)
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!slot.exists || saveStates.busy)
+                            .opacity(slot.exists && !saveStates.busy ? 1 : 0.3)
+                            .accessibilityIdentifier(
+                                slot.number == SaveStateSupport.quickSlot
+                                    ? "menu-delete-state-row"
+                                    : "menu-delete-state-row-\(slot.number)")
+                            .accessibilityLabel(L10n.format("Delete %@", slot.title))
                         }
+                        .padding(.horizontal, rowHorizontalPadding)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, rowHorizontalPadding)
-                    .padding(.vertical, 10)
                 }
             }
         }
@@ -631,6 +665,8 @@ struct InGameMenuView: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(Capsule().fill(tint))

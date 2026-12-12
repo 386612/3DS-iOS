@@ -1473,3 +1473,7 @@
 
 "Game title size" = "Game title size";
 "Size of game titles on the home screen. 100% is the default." = "Size of game titles on the home screen. 100% is the default.";
+
+"Delete this state?" = "Delete this state?";
+"Delete %@" = "Delete %@";
+"The saved state and its thumbnail are removed. This cannot be undone." = "The saved state and its thumbnail are removed. This cannot be undone.";

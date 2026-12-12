@@ -933,6 +933,10 @@ final class SaveStateSupport: ObservableObject {
         var savedThumbnailURL: URL?
         if let thumbnail, (try? AtomicFileWriter.write(thumbnail, to: thumbnailURL)) != nil {
             savedThumbnailURL = thumbnailURL
+        } else {
+            // No fresh thumbnail: drop any previous one so an old picture
+            // is never shown as this save's.
+            try? FileManager.default.removeItem(at: thumbnailURL)
         }
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         return .success(

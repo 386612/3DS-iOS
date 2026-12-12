@@ -1390,3 +1390,7 @@
 
 "Game title size" = "ゲームタイトルの文字サイズ";
 "Size of game titles on the home screen. 100% is the default." = "ホーム画面のゲームタイトルの大きさです。100%がデフォルトです。";
+
+"Delete this state?" = "このステートを削除しますか？";
+"Delete %@" = "%@を削除";
+"The saved state and its thumbnail are removed. This cannot be undone." = "保存されたステートとサムネイルが削除されます。元に戻せません。";
