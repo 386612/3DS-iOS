@@ -234,7 +234,11 @@ enum StorageFormat {
     /// The app language, not the device locale: the UI follows the bundle
     /// language pick, so dates must not fall back to the system locale.
     private static var displayLocale: Locale {
-        Locale(identifier: L10n.currentLanguage == .simplifiedChinese ? "zh_Hans" : "en_US")
+        switch L10n.currentLanguage {
+        case .simplifiedChinese: return Locale(identifier: "zh_Hans")
+        case .japanese: return Locale(identifier: "ja_JP")
+        case .english: return Locale(identifier: "en_US")
+        }
     }
 
     static func date(_ date: Date?) -> String {
