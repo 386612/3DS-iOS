@@ -51,6 +51,9 @@ struct HomeView: View {
     @ObservedObject var library: GameLibrary
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    /// Card title base size (the subheadline size, Dynamic Type aware);
+    /// the Display setting scales it, 100% = this size.
+    @ScaledMetric(relativeTo: .subheadline) private var cardTitleBaseSize: CGFloat = 15
 
     /// The game the delete confirmation is about; nil while the alert is closed.
     @State private var pendingDeletion: GameEntry?
@@ -284,7 +287,8 @@ struct HomeView: View {
                 // last-played. Every row truncates instead of widening the card.
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: cardTitleBaseSize * settings.homeTitleFontScale,
+                                      weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)

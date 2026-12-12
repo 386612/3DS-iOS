@@ -685,6 +685,16 @@ struct GeneralSettingsPage: View {
                     label: { $0.title }
                 )
                 .accessibilityIdentifier("settings-appearance")
+
+                SettingsSliderRow(
+                    title: "Game title size",
+                    description: "Size of game titles on the home screen. 100% is the default.",
+                    valueText: settingsPercentText(settings.homeTitleFontScale),
+                    value: persistedBinding(settings, \.homeTitleFontScale),
+                    range: 0.5...2.0,
+                    step: 0.05
+                )
+                .accessibilityIdentifier("settings-home-title-size")
             } header: {
                 Text("Display")
             }

@@ -729,6 +729,8 @@ final class AppSettings: ObservableObject {
     @Published var screenDirection: ScreenDirection
 
     @Published var audioVolume: Double
+    /// Home library card title size relative to the shipped size (1.0 = 100%).
+    @Published var homeTitleFontScale: Double
     @Published var audioMuted: Bool
     @Published var audioBuffer: AudioBufferSize
 
@@ -1003,6 +1005,12 @@ final class AppSettings: ObservableObject {
             audioVolume = Self.clampVolume(defaults.double(forKey: Keys.audioVolume))
         } else {
             audioVolume = 1.0
+        }
+        if defaults.object(forKey: Keys.homeTitleFontScale) != nil {
+            homeTitleFontScale = Self.clampHomeTitleFontScale(
+                defaults.double(forKey: Keys.homeTitleFontScale))
+        } else {
+            homeTitleFontScale = 1.0
         }
         audioMuted = Self.bool(defaults, Keys.audioMuted, fallback: false)
         audioBuffer = AudioBufferSize(
@@ -1489,6 +1497,7 @@ final class AppSettings: ObservableObject {
         defaults.set(renderResolution.rawValue, forKey: Keys.renderResolution)
         defaults.set(screenDirection.rawValue, forKey: Keys.screenDirection)
         defaults.set(audioVolume, forKey: Keys.audioVolume)
+        defaults.set(homeTitleFontScale, forKey: Keys.homeTitleFontScale)
         defaults.set(audioMuted, forKey: Keys.audioMuted)
         defaults.set(audioBuffer.rawValue, forKey: Keys.audioBuffer)
         defaults.set(showTouchControls, forKey: Keys.showTouchControls)
@@ -2167,6 +2176,7 @@ final class AppSettings: ObservableObject {
         /// screenDirection.
         static let legacyOrientation = "UI.orientation"
         static let audioVolume = "UI.audioVolume"
+        static let homeTitleFontScale = "UI.homeTitleFontScale"
         static let audioBuffer = "UI.audioBuffer"
         static let controlsOpacity = "UI.controlsOpacity"
         static let haptics = "UI.haptics"
@@ -2364,6 +2374,10 @@ final class AppSettings: ObservableObject {
 
     private static func clampVolume(_ value: Double) -> Double {
         min(max(value, 0.0), 1.0)
+    }
+
+    private static func clampHomeTitleFontScale(_ value: Double) -> Double {
+        min(max(value, 0.5), 2.0)
     }
 
     private static func clampOpacity(_ value: Double) -> Double {

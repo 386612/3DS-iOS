@@ -1470,3 +1470,6 @@
 "Rename Game" = "Rename Game";
 "Name" = "Name";
 "The new name applies to the current app language only. Leave it empty to restore the original name." = "The new name applies to the current app language only. Leave it empty to restore the original name.";
+
+"Game title size" = "Game title size";
+"Size of game titles on the home screen. 100% is the default." = "Size of game titles on the home screen. 100% is the default.";
