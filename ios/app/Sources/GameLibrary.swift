@@ -181,7 +181,8 @@ struct GameEntry: Identifiable, Hashable {
     init(game: GameCatalogGame,
          pushedData: InstalledGame?,
          bundledData: BundledGameData?,
-         lastPlayedAt: Date?) {
+         lastPlayedAt: Date?,
+         nameOverride: String? = nil) {
         let manifest = pushedData?.manifest
         let validation: GameValidationState
         if let pushedData {
@@ -199,7 +200,8 @@ struct GameEntry: Identifiable, Hashable {
             // The pushed manifest is authoritative; `preferredDisplayName`
             // picks the SMDH name for this app's language. Without a push the
             // catalog's displayName is the graceful fallback.
-            title: pushedData?.localizedDisplayName
+            title: nameOverride
+                ?? pushedData?.localizedDisplayName
                 ?? manifest?.trimmedDisplayName
                 ?? game.displayName,
             productCode: manifest?.productCode ?? game.productCode,
@@ -286,6 +288,29 @@ struct RemovedGames: Codable {
     }
 }
 
+/// Documents/Library/gameNames.json: display names the user set on this
+/// device, per title id and app language ("en" / "ja" / "zh-Hans").
+///
+/// Renaming a game writes here instead of editing the launcher's
+/// GameInfo.json: the override works for every card state (pushed data,
+/// legacy bundled ROM, data not pushed yet) and cannot disturb the push
+/// validation. An override wins over the manifest and catalog names for
+/// its language only; clearing it (renaming to an empty name) restores
+/// the launcher's title.
+struct GameNameOverrides: Codable {
+    static let supportedSchemaVersion = 1
+
+    var schemaVersion: Int
+    /// User-set name per title ID, then per language tag.
+    var names: [String: [String: String]]
+
+    init(schemaVersion: Int = GameNameOverrides.supportedSchemaVersion,
+         names: [String: [String: String]] = [:]) {
+        self.schemaVersion = schemaVersion
+        self.names = names
+    }
+}
+
 /// What one game deletion removed; the home page shows the result.
 struct GameDeletionSummary {
     /// Display title of the deleted game, for the confirmation banner.
@@ -344,6 +369,8 @@ final class GameLibrary: ObservableObject {
     private var history = PlayHistory()
     /// Games deleted in the app; persisted in Documents/Library/removedGames.json.
     private var removed = RemovedGames()
+    /// Names the user set in the app; persisted in Documents/Library/gameNames.json.
+    private var nameOverrides = GameNameOverrides()
     private let fileManager = FileManager.default
     /// SHA-256 results already computed this app run, keyed by title id.
     private var verificationCache: [String: (fingerprint: String, state: GameValidationState)] = [:]
@@ -383,6 +410,11 @@ final class GameLibrary: ObservableObject {
         libraryDirectory.appendingPathComponent("removedGames.json", isDirectory: false)
     }
 
+    /// Documents/Library/gameNames.json: names the user set on this device.
+    static var gameNamesURL: URL {
+        libraryDirectory.appendingPathComponent("gameNames.json", isDirectory: false)
+    }
+
     // MARK: - Queries
 
     func entry(titleID: String) -> GameEntry? {
@@ -420,6 +452,26 @@ final class GameLibrary: ObservableObject {
 
     func dismissNotice() {
         notice = nil
+    }
+
+    /// Renames one game for the app's current language. An empty (or
+    /// whitespace-only) name clears the override and restores the
+    /// launcher's title. Other languages keep their own names.
+    func renameGame(titleID: String, name: String) {
+        let normalized = titleID.uppercased()
+        let language = L10n.currentLanguage.rawValue
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            nameOverrides.names[normalized]?.removeValue(forKey: language)
+            if nameOverrides.names[normalized]?.isEmpty == true {
+                nameOverrides.names.removeValue(forKey: normalized)
+            }
+        } else {
+            nameOverrides.names[normalized, default: [:]][language] = trimmed
+        }
+        persist(nameOverrides: nameOverrides)
+        reloadEntries()
+        AppLog.log("[3ds2apple] library: renamed %@ (%@)", normalized, language)
     }
 
     /// Marks the game as just played and re-sorts/persists the play history.
@@ -602,6 +654,9 @@ final class GameLibrary: ObservableObject {
         persist(removed: removed)
         history.lastPlayed.removeValue(forKey: titleID)
         persistHistory()
+        if nameOverrides.names.removeValue(forKey: titleID) != nil {
+            persist(nameOverrides: nameOverrides)
+        }
         entries.removeAll { $0.titleID == titleID }
     }
 
@@ -659,6 +714,7 @@ final class GameLibrary: ObservableObject {
 
     private func load() {
         removed = readRemovedGames() ?? RemovedGames()
+        nameOverrides = readGameNameOverrides() ?? GameNameOverrides()
         var loadedHistory = readPlayHistory()
         if loadedHistory == nil {
             // First launch after an older shell: keep the play dates the user
@@ -739,10 +795,12 @@ final class GameLibrary: ObservableObject {
         } else {
             entries = visibleGames.map { game in
                 let bundled = Self.loadBundledData(for: game)
+                let override = nameOverrides.names[game.titleID]?[L10n.currentLanguage.rawValue]
                 return GameEntry(game: game,
                                  pushedData: dataByTitle[game.titleID],
                                  bundledData: bundled,
-                                 lastPlayedAt: history.lastPlayed[game.titleID])
+                                 lastPlayedAt: history.lastPlayed[game.titleID],
+                                 nameOverride: override)
             }
             let known = Set(visibleGames.map { $0.titleID })
             for titleID in dataByTitle.keys where !known.contains(titleID) {
@@ -1017,6 +1075,31 @@ final class GameLibrary: ObservableObject {
     }
 
     // MARK: - Play history persistence
+
+    private func persist(nameOverrides: GameNameOverrides) {
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let data = try encoder.encode(nameOverrides)
+            try AtomicFileWriter.write(data, to: Self.gameNamesURL)
+        } catch {
+            AppLog.log("[3ds2apple] library: could not save gameNames.json: %@", error.localizedDescription)
+        }
+    }
+
+    private func readGameNameOverrides() -> GameNameOverrides? {
+        let url = Self.gameNamesURL
+        guard fileManager.fileExists(atPath: url.path) else { return nil }
+        do {
+            let data = try Data(contentsOf: url)
+            var loaded = try JSONDecoder().decode(GameNameOverrides.self, from: data)
+            loaded.names = loaded.names.filter { GameCatalog.normalizedTitleID($0.key) != nil }
+            return loaded
+        } catch {
+            AppLog.log("[3ds2apple] library: could not read gameNames.json: %@", error.localizedDescription)
+            return nil
+        }
+    }
 
     private func persistHistory() {
         persist(history: history)

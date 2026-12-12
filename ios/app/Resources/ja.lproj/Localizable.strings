@@ -1383,3 +1383,7 @@
 "Port %ld was busy; the room uses %ld instead." = "ポート%ldは使用中でした。ルームでは代わりに%ldを使用します。";
 "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "例：192.168.1.11:9527。省略した場合、ポートは9527になります。";
 "Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "ホストのIPv4アドレスとポートを入力してください（例：192.168.1.11:9527）。";
+
+"Rename Game" = "ゲーム名を変更";
+"Name" = "名前";
+"The new name applies to the current app language only. Leave it empty to restore the original name." = "新しい名前は現在のアプリ言語にのみ適用されます。空にすると元の名前に戻ります。";

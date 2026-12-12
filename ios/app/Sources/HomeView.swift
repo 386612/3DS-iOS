@@ -16,7 +16,9 @@
 //  card starts it or explains exactly what is wrong. There is no explanatory
 //  paragraph under the grid.
 //
-//  Long-pressing a card opens a context menu. Its "Delete Game" action asks a
+//  Long-pressing a card opens a context menu. "Rename Game" sets a per-language
+//  display name stored on this device (Documents/Library/gameNames.json); an
+//  empty name restores the launcher's title. Its "Delete Game" action asks a
 //  second time and then deletes the game: the pushed game data (ROM,
 //  GameInfo.json, cover), the battery saves, the instant save states, the play
 //  history and the per-game settings are removed, and the title is hidden from
@@ -59,6 +61,10 @@ struct HomeView: View {
     /// The game whose pushed data (base, update, DLC) the "Game Data" sheet
     /// shows; nil while the sheet is closed. Only a game with DLC offers it.
     @State private var gameDataEntry: GameEntry?
+    /// The game the rename alert is about; nil while the alert is closed.
+    @State private var pendingRename: GameEntry?
+    @State private var renameText = ""
+    @State private var isRenamePresented = false
 
     /// Headless screenshot path for the new Settings pages; a normal launch
     /// leaves it empty (the links below still drive navigation).
@@ -114,6 +120,18 @@ struct HomeView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .openSkinManagement)) { _ in
                 openPendingSkinManagement()
+            }
+            .alert(L10n.tr("Rename Game"), isPresented: $isRenamePresented) {
+                TextField(L10n.tr("Name"), text: $renameText)
+                Button(L10n.tr("Save")) {
+                    if let entry = pendingRename {
+                        library.renameGame(titleID: entry.titleID, name: renameText)
+                    }
+                    pendingRename = nil
+                }
+                Button(L10n.tr("Cancel"), role: .cancel) { pendingRename = nil }
+            } message: {
+                Text(L10n.tr("The new name applies to the current app language only. Leave it empty to restore the original name."))
             }
             .alert(deleteConfirmationTitle, isPresented: $isDeleteConfirmationPresented) {
                 Button(L10n.tr("Delete"), role: .destructive) {
@@ -316,6 +334,12 @@ struct HomeView: View {
                 }
                 .accessibilityIdentifier("game-data-action")
             }
+            Button {
+                requestRename(entry)
+            } label: {
+                Label(L10n.tr("Rename Game"), systemImage: "pencil")
+            }
+            .accessibilityIdentifier("game-rename-action")
             Button(role: .destructive) {
                 requestDeletion(entry)
             } label: {
@@ -326,6 +350,9 @@ struct HomeView: View {
         // VoiceOver can reach the same actions without a long press.
         .accessibilityAction(named: Text(L10n.tr("Game Data"))) {
             if entry.hasDLC { gameDataEntry = entry }
+        }
+        .accessibilityAction(named: Text(L10n.tr("Rename Game"))) {
+            requestRename(entry)
         }
         .accessibilityAction(named: Text(L10n.tr("Delete Game"))) {
             requestDeletion(entry)
@@ -347,6 +374,12 @@ struct HomeView: View {
             "The game data of “%@” is removed from this device, together with its battery saves, instant save states, play history and per-game settings. This cannot be undone. The AOT pack is part of the installed app, so the game stays hidden from the library; the desktop launcher pushing its data again makes it appear again.",
             entry.title
         )
+    }
+
+    private func requestRename(_ entry: GameEntry) {
+        pendingRename = entry
+        renameText = entry.title
+        isRenamePresented = true
     }
 
     private func requestDeletion(_ entry: GameEntry) {

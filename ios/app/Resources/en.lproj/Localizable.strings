@@ -1466,3 +1466,7 @@
 "Port %ld was busy; the room uses %ld instead." = "Port %ld was busy; the room uses %ld instead.";
 "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted." = "Example: 192.168.1.11:9527. The port defaults to 9527 when omitted.";
 "Type the host's IPv4 address and port, for example 192.168.1.11:9527." = "Type the host's IPv4 address and port, for example 192.168.1.11:9527.";
+
+"Rename Game" = "Rename Game";
+"Name" = "Name";
+"The new name applies to the current app language only. Leave it empty to restore the original name." = "The new name applies to the current app language only. Leave it empty to restore the original name.";

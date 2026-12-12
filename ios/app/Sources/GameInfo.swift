@@ -478,19 +478,20 @@ struct GameInfo: Codable, Hashable {
     /// the launcher's displayName; the catalog name is the caller's fallback.
     func preferredDisplayName(languageTag: String? = L10n.currentLanguage.rawValue) -> String? {
         let language = Self.normalizeLanguage(languageTag)
-        let preferred = language == "zh-Hans" ? ["zh-Hans", "en"] : ["en"]
+        let preferred = language == "en" ? ["en"] : [language, "en"]
         for key in preferred {
             if let name = Self.trimmed(displayNames?[key]) { return name }
         }
         return trimmedDisplayName
     }
 
-    /// The two languages the app ships: Simplified Chinese or English.
+    /// The languages the app ships: Japanese, Simplified Chinese or English.
     static func normalizeLanguage(_ tag: String?) -> String {
         guard let raw = tag?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return "en"
         }
         let normalized = raw.replacingOccurrences(of: "_", with: "-").lowercased()
+        if normalized.hasPrefix("ja") { return "ja" }
         guard normalized.hasPrefix("zh") else { return "en" }
         if normalized.contains("hant") || normalized.contains("-tw")
             || normalized.contains("-hk") || normalized.contains("-mo") {
