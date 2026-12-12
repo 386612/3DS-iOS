@@ -589,7 +589,9 @@ struct SaveManagerView: View {
                 number: number,
                 exists: true,
                 bytes: size,
-                modified: attributes[.modificationDate] as? Date
+                modified: attributes[.modificationDate] as? Date,
+                thumbnailURL: SaveStateSupport.existingThumbnailURL(
+                    namespace: namespace, slot: number)
             )
         }
     }

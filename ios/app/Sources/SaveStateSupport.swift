@@ -25,6 +25,7 @@
 import Combine
 import Foundation
 import os
+import UIKit
 
 /// One instant save-state slot of the loaded game.
 struct SaveStateSlot: Identifiable, Equatable {
@@ -32,6 +33,9 @@ struct SaveStateSlot: Identifiable, Equatable {
     let exists: Bool
     let bytes: UInt64
     let modified: Date?
+    /// Top-screen thumbnail captured when the state was saved
+    /// (slot<N>.png next to the state file), when one exists.
+    var thumbnailURL: URL? = nil
 
     var id: Int { number }
 
@@ -337,12 +341,14 @@ final class SaveStateSupport: ObservableObject {
         errorMessage = nil
         statusText = L10n.format("Deleting %@…", slot.title)
         let slotURL = SaveStateSupport.slotURL(namespace: namespace, slot: number)
+        let thumbnailURL = SaveStateSupport.thumbnailURL(namespace: namespace, slot: number)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var failure: SaveStateError?
             do {
                 if FileManager.default.fileExists(atPath: slotURL.path) {
                     try FileManager.default.removeItem(at: slotURL)
                 }
+                try? FileManager.default.removeItem(at: thumbnailURL)
             } catch {
                 failure = SaveStateError(
                     message: L10n.format("Could not delete %@: %@", slot.title, error.localizedDescription)
@@ -653,6 +659,18 @@ final class SaveStateSupport: ObservableObject {
             .appendingPathComponent("slot\(slot).bin", isDirectory: false)
     }
 
+    /// One slot's thumbnail: Documents/states/<namespace>/slot<N>.png.
+    static func thumbnailURL(namespace: String, slot: Int) -> URL {
+        statesDirectory(namespace: namespace)
+            .appendingPathComponent("slot\(slot).png", isDirectory: false)
+    }
+
+    /// The thumbnail URL when the file is on disk, else nil.
+    static func existingThumbnailURL(namespace: String, slot: Int) -> URL? {
+        let url = thumbnailURL(namespace: namespace, slot: slot)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     /// Fixed file name of the recovery snapshot inside a game's state folder.
     static let backgroundStateFileName = "background.bin"
 
@@ -735,7 +753,8 @@ final class SaveStateSupport: ObservableObject {
                 number: number,
                 exists: true,
                 bytes: size,
-                modified: attributes[.modificationDate] as? Date
+                modified: attributes[.modificationDate] as? Date,
+                thumbnailURL: existingThumbnailURL(namespace: namespace, slot: number)
             )
         }
     }
@@ -852,12 +871,47 @@ final class SaveStateSupport: ObservableObject {
 
     /// Serializes the console and writes it to one instant save-state slot.
     /// Runs on the runtime queue with the frame loop stopped.
+    /// PNG of the top screen at half size (200x120), read back through
+    /// zk_read_screen on the runtime queue while the frame loop is stopped.
+    /// Nil when the readback is unavailable or malformed.
+    private static func captureTopScreenThumbnail(handle: zk_system_t) -> Data? {
+        let width = Int(zk_screen_width(0))
+        let height = Int(zk_screen_height(0))
+        guard width > 0, height > 0 else { return nil }
+        var pixels = Data(count: width * height * 4)
+        let written = pixels.withUnsafeMutableBytes { buffer -> Int in
+            guard let base = buffer.baseAddress else { return 0 }
+            return zk_read_screen(handle, 0, base.assumingMemoryBound(to: UInt8.self), buffer.count)
+        }
+        guard written >= width * height * 4,
+              let image = ScreenImage.makeImage(rgba: pixels, width: width, height: height)
+        else { return nil }
+        let targetWidth = 200
+        let targetHeight = max(1, height * targetWidth / width)
+        guard let context = CGContext(
+            data: nil,
+            width: targetWidth,
+            height: targetHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
+        guard let scaled = context.makeImage() else { return nil }
+        return UIImage(cgImage: scaled).pngData()
+    }
+
     private static func writeState(
         handle: zk_system_t,
         to url: URL,
         number: Int,
         progress: (String) -> Void
     ) -> Result<SaveStateSlot, SaveStateError> {
+        // The top screen as saved, for the slot row's thumbnail. Best
+        // effort: a missing thumbnail never fails the save.
+        let thumbnail = captureTopScreenThumbnail(handle: handle)
         let state: Data
         switch copyState(handle: handle, progress: progress) {
         case .failure(let error):
@@ -875,13 +929,19 @@ final class SaveStateSupport: ObservableObject {
                 )
             )
         }
+        let thumbnailURL = url.deletingPathExtension().appendingPathExtension("png")
+        var savedThumbnailURL: URL?
+        if let thumbnail, (try? AtomicFileWriter.write(thumbnail, to: thumbnailURL)) != nil {
+            savedThumbnailURL = thumbnailURL
+        }
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         return .success(
             SaveStateSlot(
                 number: number,
                 exists: true,
                 bytes: UInt64(state.count),
-                modified: attributes?[.modificationDate] as? Date
+                modified: attributes?[.modificationDate] as? Date,
+                thumbnailURL: savedThumbnailURL
             )
         )
     }

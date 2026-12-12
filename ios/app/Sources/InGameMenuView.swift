@@ -543,26 +543,102 @@ struct InGameMenuView: View {
     private var saveStateContent: some View {
         VStack(alignment: .leading, spacing: cardSpacing) {
             saveStateStatus
-            rowGroup {
-                actionRow(L10n.tr("Save state"),
-                          systemImage: "square.and.arrow.down",
-                          tint: tintBlue,
-                          identifier: "menu-save-state-row",
-                          enabled: saveStates.canSave) {
-                    saveStates.save(slot: SaveStateSupport.quickSlot)
-                }
-                rowDivider
-                actionRow(L10n.tr("Load state"),
-                          systemImage: "arrow.down.doc",
-                          tint: tintGreen,
-                          identifier: "menu-load-state-row",
-                          enabled: saveStates.canLoad) {
-                    saveStates.load(slot: SaveStateSupport.quickSlot) { result in
-                        if case .success = result { onLoadStateCompleted() }
+            ForEach(saveStates.slots) { slot in
+                rowGroup {
+                    HStack(spacing: 12) {
+                        slotThumbnail(slot)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(slot.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(primaryText)
+                                .lineLimit(1)
+                            Text(slot.detail)
+                                .font(.caption)
+                                .foregroundStyle(secondaryText)
+                                .lineLimit(1)
+                                .accessibilityIdentifier(
+                                    slot.number == SaveStateSupport.quickSlot
+                                        ? "menu-save-state-detail"
+                                        : "menu-save-state-detail-\(slot.number)")
+                        }
+                        Spacer(minLength: 8)
+                        slotActionButton(
+                            L10n.tr("Save"), tint: tintBlue,
+                            identifier: slot.number == SaveStateSupport.quickSlot
+                                ? "menu-save-state-row"
+                                : "menu-save-state-row-\(slot.number)",
+                            enabled: saveStates.canSave
+                        ) {
+                            saveStates.save(slot: slot.number)
+                        }
+                        slotActionButton(
+                            L10n.tr("Load"), tint: tintGreen,
+                            identifier: slot.number == SaveStateSupport.quickSlot
+                                ? "menu-load-state-row"
+                                : "menu-load-state-row-\(slot.number)",
+                            enabled: saveStates.canLoad(slot: slot.number)
+                        ) {
+                            saveStates.load(slot: slot.number) { result in
+                                if case .success = result { onLoadStateCompleted() }
+                            }
+                        }
                     }
+                    .padding(.horizontal, rowHorizontalPadding)
+                    .padding(.vertical, 10)
                 }
             }
         }
+    }
+
+    /// Top-screen thumbnail captured at save time, or a placeholder tile
+    /// for an empty slot (or a state saved before thumbnails existed).
+    @ViewBuilder
+    private func slotThumbnail(_ slot: SaveStateSlot) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        if let url = slot.thumbnailURL {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    shape.fill(Color.secondary.opacity(0.15))
+                }
+            }
+            .frame(width: 80, height: 48)
+            .clipShape(shape)
+            // Same URL after an overwrite: reload when the state changes.
+            .id("\(url.path)-\(slot.modified?.timeIntervalSince1970 ?? 0)")
+            .accessibilityHidden(true)
+        } else {
+            shape
+                .fill(Color.secondary.opacity(0.15))
+                .frame(width: 80, height: 48)
+                .overlay {
+                    Image(systemName: "photo")
+                        .font(.system(size: 16))
+                        .foregroundStyle(secondaryText)
+                }
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Compact pill button on the right of a slot row.
+    private func slotActionButton(_ title: String,
+                                  tint: Color,
+                                  identifier: String,
+                                  enabled: Bool,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(tint))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .accessibilityIdentifier(identifier)
     }
 
     private var screenLayoutContent: some View {
@@ -1191,13 +1267,6 @@ struct InGameMenuView: View {
                 .foregroundStyle(secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            Text(L10n.format("Slot %ld · %@", SaveStateSupport.quickSlot,
-                            saveStates.quickSlotInfo.detail))
-                .font(.footnote)
-                .foregroundStyle(secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("menu-save-state-detail")
         }
     }
 
