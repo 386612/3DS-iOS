@@ -33,6 +33,15 @@ enum AppLanguage: String {
     case simplifiedChinese = "zh-Hans"
     case japanese = "ja"
 
+    /// Locale identifier for date/region/month formatting in this language.
+    var localeIdentifier: String {
+        switch self {
+        case .english: return "en_US"
+        case .simplifiedChinese: return "zh_Hans"
+        case .japanese: return "ja_JP"
+        }
+    }
+
     /// The language's own name, the way language pickers show it.
     var displayName: String {
         switch self {

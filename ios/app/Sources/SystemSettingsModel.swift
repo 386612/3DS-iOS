@@ -111,12 +111,11 @@ struct SystemCountry: Hashable, Identifiable {
 
     var id: Int { code }
 
-    /// Name shown in the app's language. The two shipped app languages are
-    /// English and Simplified Chinese; the locale data provides both, and the
-    /// table's English name is the last fallback.
+    /// Name shown in the app's language, from the locale data; the table's
+    /// English name is the last fallback.
     var title: String {
-        let identifier = L10n.currentLanguage == .simplifiedChinese ? "zh_Hans" : "en_US"
-        return Locale(identifier: identifier).localizedString(forRegionCode: isoCode) ?? englishName
+        Locale(identifier: L10n.currentLanguage.localeIdentifier)
+            .localizedString(forRegionCode: isoCode) ?? englishName
     }
 
     /// The shipped default, matching the runtime's own default (USA).
@@ -409,8 +408,7 @@ enum SystemBirthday {
     /// language.
     static func monthTitle(_ month: Int) -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: L10n.currentLanguage == .simplifiedChinese
-                                   ? "zh_Hans" : "en_US")
+        formatter.locale = Locale(identifier: L10n.currentLanguage.localeIdentifier)
         // DateFormatter.monthSymbols is optional on Apple platforms and
         // non-optional on Linux Swift; handle both without a warning.
         let symbols: [String]
